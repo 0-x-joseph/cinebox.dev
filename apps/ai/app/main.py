@@ -1,12 +1,16 @@
 from fastapi import FastAPI
 
+from app.core.config import get_settings
 
-app = FastAPI(
-    title="CineSphere AI Service",
-    version="0.1.0",
-)
+settings = get_settings()
+
+app = FastAPI(title=settings.app_name, version=settings.app_version)
 
 
 @app.get("/")
 def read_root() -> dict[str, str]:
-    return {"service": "ai", "status": "ok"}
+    return {
+        "service": "ai",
+        "status": "ok",
+        "environment": settings.environment,
+    }
