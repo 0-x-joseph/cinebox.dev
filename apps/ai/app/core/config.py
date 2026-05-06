@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: str = "development"
 
+    tmdb_base_url: str = "https://api.themoviedb.org/3"
     tmdb_api_key: str | None = Field(default=None)
     database_url: str | None = Field(default=None)
     qdrant_url: str = "http://localhost:6333"
