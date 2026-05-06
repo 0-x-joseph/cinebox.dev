@@ -46,6 +46,41 @@ class NormalizedCatalogItem:
     people: list[NormalizedPerson]
     keywords: list[NormalizedKeyword]
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tmdb_id": self.tmdb_id,
+            "content_type": self.content_type,
+            "title": self.title,
+            "original_title": self.original_title,
+            "overview": self.overview,
+            "original_language": self.original_language,
+            "release_date": self.release_date,
+            "vote_average": self.vote_average,
+            "vote_count": self.vote_count,
+            "popularity": self.popularity,
+            "adult": self.adult,
+            "poster_path": self.poster_path,
+            "backdrop_path": self.backdrop_path,
+            "genre_ids": self.genre_ids,
+            "people": [
+                {
+                    "person_tmdb_id": person.person_tmdb_id,
+                    "person_name": person.person_name,
+                    "role_type": person.role_type,
+                    "character_name": person.character_name,
+                    "credit_order": person.credit_order,
+                }
+                for person in self.people
+            ],
+            "keywords": [
+                {
+                    "keyword_tmdb_id": keyword.keyword_tmdb_id,
+                    "keyword_name": keyword.keyword_name,
+                }
+                for keyword in self.keywords
+            ],
+        }
+
 
 class CatalogIngestionPipeline:
     def __init__(self, tmdb_client: TMDBClient) -> None:
