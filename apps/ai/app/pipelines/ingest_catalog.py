@@ -194,6 +194,7 @@ def normalize_catalog_item(
 
 def _normalize_people(payload: dict[str, Any]) -> list[NormalizedPerson]:
     people: list[NormalizedPerson] = []
+    seen: set[tuple[int, str, str | None, int | None]] = set()
 
     crew = payload.get("crew", [])
     for member in crew:
@@ -208,16 +209,34 @@ def _normalize_people(payload: dict[str, Any]) -> list[NormalizedPerson]:
             continue
 
         person = _build_person(member, role_type=role_type)
-        if person:
+        if person and _remember_person(people, seen, person):
             people.append(person)
 
     cast = payload.get("cast", [])
     for member in cast[:8]:
         person = _build_person(member, role_type="cast")
-        if person:
+        if person and _remember_person(people, seen, person):
             people.append(person)
 
     return people
+
+
+def _remember_person(
+    people: list[NormalizedPerson],
+    seen: set[tuple[int, str, str | None, int | None]],
+    person: NormalizedPerson,
+) -> bool:
+    key = (
+        person.person_tmdb_id,
+        person.role_type,
+        person.character_name,
+        person.credit_order,
+    )
+    if key in seen:
+        return False
+
+    seen.add(key)
+    return True
 
 
 def _build_person(

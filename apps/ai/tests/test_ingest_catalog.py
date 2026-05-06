@@ -80,6 +80,29 @@ class NormalizeCatalogItemTests(unittest.TestCase):
         self.assertEqual(item.genre_ids, [10765, 18])
         self.assertEqual([keyword.keyword_name for keyword in item.keywords], ["kingdom"])
 
+    def test_normalize_people_deduplicates_same_role_rows(self) -> None:
+        item = normalize_catalog_item(
+            content_type="movie",
+            details={
+                "id": 10,
+                "title": "Sample",
+                "original_title": "Sample",
+                "overview": "",
+                "genres": [],
+            },
+            credits={
+                "crew": [
+                    {"id": 1, "name": "Writer One", "job": "Writer"},
+                    {"id": 1, "name": "Writer One", "job": "Screenplay"},
+                ],
+                "cast": [],
+            },
+            keywords={"keywords": []},
+        )
+
+        self.assertEqual(len(item.people), 1)
+        self.assertEqual(item.people[0].role_type, "writer")
+
 
 if __name__ == "__main__":
     unittest.main()
