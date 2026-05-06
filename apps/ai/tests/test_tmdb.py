@@ -11,7 +11,6 @@ class TMDBClientTests(unittest.IsolatedAsyncioTestCase):
         client = TMDBClient(
             Settings(
                 tmdb_api_key=None,
-                database_url=None,
             )
         )
 
@@ -22,7 +21,6 @@ class TMDBClientTests(unittest.IsolatedAsyncioTestCase):
         client = TMDBClient(
             Settings(
                 tmdb_api_key="secret",
-                database_url=None,
             )
         )
 

@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import sqlite3
+import unittest
+
+from app.pipelines.ingest_catalog import (
+    NormalizedCatalogItem,
+    NormalizedKeyword,
+    NormalizedPerson,
+)
+from app.repositories.catalog import CatalogRepository
+
+
+class CatalogRepositoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.row_factory = sqlite3.Row
+        self.repository = CatalogRepository(self.connection)
+        self.repository.init_schema()
+
+    def tearDown(self) -> None:
+        self.connection.close()
+
+    def test_upsert_items_persists_catalog_rows(self) -> None:
+        item = NormalizedCatalogItem(
+            tmdb_id=550,
+            content_type="movie",
+            title="Fight Club",
+            original_title="Fight Club",
+            overview="An insomniac meets a soap maker.",
+            original_language="en",
+            release_date="1999-10-15",
+            vote_average=8.4,
+            vote_count=28000,
+            popularity=61.2,
+            adult=False,
+            poster_path="/poster.jpg",
+            backdrop_path="/backdrop.jpg",
+            genre_ids=[18, 53],
+            people=[
+                NormalizedPerson(
+                    person_tmdb_id=7467,
+                    person_name="David Fincher",
+                    role_type="director",
+                ),
+                NormalizedPerson(
+                    person_tmdb_id=819,
+                    person_name="Edward Norton",
+                    role_type="cast",
+                    character_name="Narrator",
+                    credit_order=0,
+                ),
+            ],
+            keywords=[
+                NormalizedKeyword(keyword_tmdb_id=825, keyword_name="support group"),
+            ],
+        )
+
+        written = self.repository.upsert_items([item])
+
+        self.assertEqual(written, 1)
+        self.assertEqual(self.repository.count_items(), 1)
+
+        genre_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_genres"
+        ).fetchone()["count"]
+        people_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_people"
+        ).fetchone()["count"]
+        keyword_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_keywords"
+        ).fetchone()["count"]
+
+        self.assertEqual(genre_count, 2)
+        self.assertEqual(people_count, 2)
+        self.assertEqual(keyword_count, 1)
+
+    def test_upsert_items_replaces_related_rows(self) -> None:
+        first = NormalizedCatalogItem(
+            tmdb_id=550,
+            content_type="movie",
+            title="Fight Club",
+            original_title="Fight Club",
+            overview="Original overview",
+            original_language="en",
+            release_date="1999-10-15",
+            vote_average=8.4,
+            vote_count=28000,
+            popularity=61.2,
+            adult=False,
+            poster_path="/poster.jpg",
+            backdrop_path="/backdrop.jpg",
+            genre_ids=[18],
+            people=[],
+            keywords=[],
+        )
+        second = NormalizedCatalogItem(
+            tmdb_id=550,
+            content_type="movie",
+            title="Fight Club",
+            original_title="Fight Club",
+            overview="Updated overview",
+            original_language="en",
+            release_date="1999-10-15",
+            vote_average=8.5,
+            vote_count=28010,
+            popularity=70.0,
+            adult=False,
+            poster_path="/poster2.jpg",
+            backdrop_path="/backdrop2.jpg",
+            genre_ids=[18, 53],
+            people=[
+                NormalizedPerson(
+                    person_tmdb_id=287,
+                    person_name="Brad Pitt",
+                    role_type="cast",
+                    character_name="Tyler Durden",
+                    credit_order=1,
+                )
+            ],
+            keywords=[
+                NormalizedKeyword(keyword_tmdb_id=9837, keyword_name="dual identity"),
+            ],
+        )
+
+        self.repository.upsert_items([first])
+        self.repository.upsert_items([second])
+
+        row = self.connection.execute(
+            "SELECT overview, poster_path FROM catalog_items WHERE tmdb_id = 550 AND content_type = 'movie'"
+        ).fetchone()
+        genre_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_genres WHERE catalog_tmdb_id = 550 AND content_type = 'movie'"
+        ).fetchone()["count"]
+        people_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_people WHERE catalog_tmdb_id = 550 AND content_type = 'movie'"
+        ).fetchone()["count"]
+        keyword_count = self.connection.execute(
+            "SELECT COUNT(*) AS count FROM catalog_item_keywords WHERE catalog_tmdb_id = 550 AND content_type = 'movie'"
+        ).fetchone()["count"]
+
+        self.assertEqual(row["overview"], "Updated overview")
+        self.assertEqual(row["poster_path"], "/poster2.jpg")
+        self.assertEqual(genre_count, 2)
+        self.assertEqual(people_count, 1)
+        self.assertEqual(keyword_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
