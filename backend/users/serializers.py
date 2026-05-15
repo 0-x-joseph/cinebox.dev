@@ -23,8 +23,13 @@ class UserPublicSerializer(ModelSerializer):
         model = User
         fields = [
             "username",
+            "display_name",
             "avatar",
             "bio",
+            "followers_count",
+            "following_count",
+            "location",
+            "timezone",
         ]
 
 
@@ -34,10 +39,30 @@ class UserMeSerializer(ModelSerializer):
         fields = [
             "id",
             "username",
+            "display_name",
             "email",
+            "first_name",
+            "last_name",
             "avatar",
             "bio",
             "is_private",
+            "is_verified",
+            "language",
+            "timezone",
+            "followers_count",
+            "following_count",
+            "last_active",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "first_name",
+            "last_name",
+            "is_verified",
+            "followers_count",
+            "following_count",
+            "last_active",
             "created_at",
             "updated_at",
         ]
