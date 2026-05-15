@@ -6,6 +6,7 @@ from .views.auth import (
     reset_password,
     forgot_password,
 )
+from .views.profile import me, get_user
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenVerifyView,
@@ -20,4 +21,6 @@ urlpatterns = [
     path("auth/logout/", logout, name="logout"),
     path("auth/forgot-password/", forgot_password, name="forgot-password"),
     path("auth/reset-password/", reset_password, name="reset-password"),
+    path("users/me/", me, name="me"),
+    path("users/<str:username>/", get_user, name="get-user"),
 ]

@@ -2,16 +2,13 @@ from rest_framework.serializers import ModelSerializer
 from .models import User
 
 
-class UserSerializer(ModelSerializer):
+class UserRegisterSerializer(ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id",
             "username",
             "email",
             "password",
-            "created_at",
-            "updated_at",
         ]
         extra_kwargs = {"password": {"write_only": True}}
 
@@ -19,3 +16,28 @@ class UserSerializer(ModelSerializer):
         user = User(**validated_data)
         user.set_password(validated_data["password"])
         return user
+
+
+class UserPublicSerializer(ModelSerializer):
+    class Meta:
+        model = User
+        fields = [
+            "username",
+            "avatar",
+            "bio",
+        ]
+
+
+class UserMeSerializer(ModelSerializer):
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "email",
+            "avatar",
+            "bio",
+            "is_private",
+            "created_at",
+            "updated_at",
+        ]

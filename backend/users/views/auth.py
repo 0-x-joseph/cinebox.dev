@@ -6,7 +6,7 @@ from rest_framework.mixins import Response
 from rest_framework.views import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken, AccessToken
-from ..serializers import UserSerializer
+from ..serializers import UserRegisterSerializer
 from ..models import User
 
 # User = get_user_model()
@@ -14,7 +14,7 @@ from ..models import User
 
 @api_view(["POST"])
 def register(request):
-    serializer = UserSerializer(data=request.data)
+    serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
         serializer.save()
         return Response(
