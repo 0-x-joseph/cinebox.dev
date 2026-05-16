@@ -18,9 +18,25 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularSwaggerView,
+    SpectacularRedocView,
+)
 
 api_version = getattr(settings, "API_VERSION", "v1")
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path(f"api/{api_version}/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        f"api/{api_version}/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="swagger-ui",
+    ),
+    path(
+        f"api/{api_version}/redoc/",
+        SpectacularRedocView.as_view(url_name="schema"),
+        name="redoc",
+    ),
     path(f"api/{api_version}/", include("users.urls")),
 ]
