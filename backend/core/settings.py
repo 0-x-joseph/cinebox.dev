@@ -122,8 +122,14 @@ STATIC_URL = "static/"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication"
-    ]
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_RENDERER_CLASSES": [
+        "core.renderers.StandardJSONRenderer",
+    ],
+    "EXCEPTION_HANDLER": "core.exceptions.custom_exception_handler",
 }
 
 AUTH_USER_MODEL = "users.User"
+
+API_VERSION = "v1"
