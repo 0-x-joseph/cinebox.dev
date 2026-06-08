@@ -39,4 +39,5 @@ urlpatterns = [
         name="redoc",
     ),
     path(f"api/{api_version}/", include("users.urls")),
+    path(f"api/{api_version}/media/", include("media.urls")),
 ]

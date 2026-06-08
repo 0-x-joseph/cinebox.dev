@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "users",
+    "media",
 ]
 
 MIDDLEWARE = [
@@ -157,3 +158,6 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API documentation for the movie recommendation social platform",
     "VERSION": "1.0.0",
 }
+
+TMDB_API_KEY = env.str("TMDB_API_KEY")
+TMDB_BASE_URL = env.str("TMDB_BASE_URL")
