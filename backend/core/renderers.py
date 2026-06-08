@@ -36,7 +36,7 @@ class StandardJSONRenderer(JSONRenderer):
 
         meta = {
             "api_version": getattr(settings, "API_VERSION", "v1"),
-            "request_id": request.headers.get("X-Request-Id", str(uuid.uuid4())),
+            "request_id": request.META.get("HTTP_X_Request_Id") or str(uuid.uuid4()),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         if isinstance(data, dict):
