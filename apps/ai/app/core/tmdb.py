@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,9 +14,17 @@ class TMDBClientError(Exception):
 
 
 class TMDBClient:
-    def __init__(self, settings: Settings, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        timeout_seconds: float = 10.0,
+        max_retries: int = 2,
+        retry_backoff_seconds: float = 0.5,
+    ) -> None:
         self._settings = settings
         self._timeout = timeout_seconds
+        self._max_retries = max_retries
+        self._retry_backoff_seconds = retry_backoff_seconds
 
     async def get_json(
         self,
@@ -32,11 +41,15 @@ class TMDBClient:
             base_url=self._settings.tmdb_base_url,
             timeout=self._timeout,
         ) as client:
-            try:
-                response = await client.get(path, params=request_params)
-                response.raise_for_status()
-            except httpx.HTTPError as exc:
-                raise TMDBClientError(f"TMDB request failed: {exc}") from exc
+            for attempt in range(self._max_retries + 1):
+                try:
+                    response = await client.get(path, params=request_params)
+                    response.raise_for_status()
+                    break
+                except httpx.HTTPError as exc:
+                    if attempt >= self._max_retries:
+                        raise TMDBClientError(f"TMDB request failed: {exc}") from exc
+                    await asyncio.sleep(self._retry_backoff_seconds * (attempt + 1))
 
         payload = response.json()
         if not isinstance(payload, dict):

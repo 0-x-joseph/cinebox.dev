@@ -6,10 +6,39 @@ from typing import Any
 from app.core.tmdb import TMDBClient
 
 CONTENT_TYPES = ("movie", "tv")
-DISCOVERY_PATHS = {
-    "movie": "/movie/popular",
-    "tv": "/tv/popular",
-}
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSource:
+    name: str
+    content_type: str
+    path: str
+    params: dict[str, str | int] | None = None
+
+
+CATALOG_SOURCES: tuple[CatalogSource, ...] = (
+    CatalogSource("movie_popular", "movie", "/movie/popular"),
+    CatalogSource("movie_top_rated", "movie", "/movie/top_rated"),
+    CatalogSource("movie_now_playing", "movie", "/movie/now_playing"),
+    CatalogSource("movie_upcoming", "movie", "/movie/upcoming"),
+    CatalogSource("movie_trending_week", "movie", "/trending/movie/week"),
+    CatalogSource("movie_discover_action", "movie", "/discover/movie", {"with_genres": 28}),
+    CatalogSource("movie_discover_comedy", "movie", "/discover/movie", {"with_genres": 35}),
+    CatalogSource("movie_discover_drama", "movie", "/discover/movie", {"with_genres": 18}),
+    CatalogSource("movie_discover_horror", "movie", "/discover/movie", {"with_genres": 27}),
+    CatalogSource("movie_discover_scifi", "movie", "/discover/movie", {"with_genres": 878}),
+    CatalogSource("tv_popular", "tv", "/tv/popular"),
+    CatalogSource("tv_top_rated", "tv", "/tv/top_rated"),
+    CatalogSource("tv_on_the_air", "tv", "/tv/on_the_air"),
+    CatalogSource("tv_airing_today", "tv", "/tv/airing_today"),
+    CatalogSource("tv_trending_week", "tv", "/trending/tv/week"),
+    CatalogSource("tv_discover_action", "tv", "/discover/tv", {"with_genres": 10759}),
+    CatalogSource("tv_discover_comedy", "tv", "/discover/tv", {"with_genres": 35}),
+    CatalogSource("tv_discover_drama", "tv", "/discover/tv", {"with_genres": 18}),
+    CatalogSource("tv_discover_reality", "tv", "/discover/tv", {"with_genres": 10764}),
+    CatalogSource("tv_discover_scifi", "tv", "/discover/tv", {"with_genres": 10765}),
+)
+CATALOG_SOURCE_NAMES = tuple(source.name for source in CATALOG_SOURCES)
 
 
 @dataclass(slots=True)
@@ -82,6 +111,14 @@ class NormalizedCatalogItem:
         }
 
 
+@dataclass(slots=True)
+class IngestedCatalogPage:
+    source_name: str
+    content_type: str
+    page: int
+    items: list[NormalizedCatalogItem]
+
+
 class CatalogIngestionPipeline:
     def __init__(self, tmdb_client: TMDBClient) -> None:
         self._tmdb_client = tmdb_client
@@ -94,10 +131,21 @@ class CatalogIngestionPipeline:
         language: str = "en-US",
     ) -> list[NormalizedCatalogItem]:
         self._validate_content_type(content_type)
+        source = self._get_source(f"{content_type}_popular")
+        return await self.ingest_source(source.name, page=page, language=language)
 
+    async def ingest_source(
+        self,
+        source_name: str,
+        *,
+        page: int = 1,
+        language: str = "en-US",
+    ) -> list[NormalizedCatalogItem]:
+        source = self._get_source(source_name)
         listing = await self._tmdb_client.get_json(
-            DISCOVERY_PATHS[content_type],
+            source.path,
             params={
+                **(source.params or {}),
                 "page": page,
                 "language": language,
             },
@@ -110,13 +158,13 @@ class CatalogIngestionPipeline:
                 continue
 
             details, credits, keywords = await self._fetch_item_payloads(
-                content_type=content_type,
+                content_type=source.content_type,
                 tmdb_id=tmdb_id,
                 language=language,
             )
             records.append(
                 normalize_catalog_item(
-                    content_type=content_type,
+                    content_type=source.content_type,
                     details=details,
                     credits=credits,
                     keywords=keywords,
@@ -124,6 +172,58 @@ class CatalogIngestionPipeline:
             )
 
         return records
+
+    async def ingest_sources(
+        self,
+        *,
+        source_names: list[str] | None = None,
+        content_types: list[str] | None = None,
+        start_page: int = 1,
+        pages: int = 1,
+        language: str = "en-US",
+    ) -> list[NormalizedCatalogItem]:
+        records: list[NormalizedCatalogItem] = []
+        seen: set[tuple[int, str]] = set()
+
+        async for batch in self.iter_source_pages(
+            source_names=source_names,
+            content_types=content_types,
+            start_page=start_page,
+            pages=pages,
+            language=language,
+        ):
+            for item in batch.items:
+                key = (item.tmdb_id, item.content_type)
+                if key not in seen:
+                    seen.add(key)
+                    records.append(item)
+
+        return records
+
+    async def iter_source_pages(
+        self,
+        *,
+        source_names: list[str] | None = None,
+        content_types: list[str] | None = None,
+        start_page: int = 1,
+        pages: int = 1,
+        language: str = "en-US",
+    ):
+        if start_page < 1:
+            raise ValueError("start_page must be greater than 0")
+        if pages < 1:
+            raise ValueError("pages must be greater than 0")
+
+        sources = self._select_sources(source_names=source_names, content_types=content_types)
+        for source in sources:
+            for page in range(start_page, start_page + pages):
+                items = await self.ingest_source(source.name, page=page, language=language)
+                yield IngestedCatalogPage(
+                    source_name=source.name,
+                    content_type=source.content_type,
+                    page=page,
+                    items=items,
+                )
 
     async def _fetch_item_payloads(
         self,
@@ -149,6 +249,32 @@ class CatalogIngestionPipeline:
     def _validate_content_type(self, content_type: str) -> None:
         if content_type not in CONTENT_TYPES:
             raise ValueError(f"Unsupported content type: {content_type}")
+
+    def _get_source(self, source_name: str) -> CatalogSource:
+        for source in CATALOG_SOURCES:
+            if source.name == source_name:
+                return source
+        raise ValueError(f"Unsupported catalog source: {source_name}")
+
+    def _select_sources(
+        self,
+        *,
+        source_names: list[str] | None,
+        content_types: list[str] | None,
+    ) -> list[CatalogSource]:
+        if content_types:
+            for content_type in content_types:
+                self._validate_content_type(content_type)
+
+        selected = list(CATALOG_SOURCES)
+        if source_names:
+            selected = [self._get_source(source_name) for source_name in source_names]
+
+        if content_types:
+            requested = set(content_types)
+            selected = [source for source in selected if source.content_type in requested]
+
+        return selected
 
 
 def normalize_catalog_item(

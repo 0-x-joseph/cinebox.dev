@@ -4,12 +4,15 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Sequence
 
 from app.core.config import get_settings
 from app.core.db import DatabaseConfigError, get_sqlite_connection
 from app.core.tmdb import TMDBClient, TMDBClientError
-from app.pipelines.ingest_catalog import CatalogIngestionPipeline, CONTENT_TYPES
+from app.pipelines.ingest_catalog import (
+    CATALOG_SOURCE_NAMES,
+    CONTENT_TYPES,
+    CatalogIngestionPipeline,
+)
 from app.repositories.catalog import CatalogRepository
 
 
@@ -18,14 +21,26 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--content-type",
         choices=CONTENT_TYPES,
-        default="movie",
-        help="Catalog type to ingest.",
+        action="append",
+        help="Catalog type to ingest. Repeat to include both movie and tv. Defaults to all.",
+    )
+    parser.add_argument(
+        "--source",
+        choices=CATALOG_SOURCE_NAMES,
+        action="append",
+        help="Catalog source to ingest. Repeat for multiple sources. Defaults to all.",
     )
     parser.add_argument(
         "--page",
         type=int,
         default=1,
-        help="TMDB page number to fetch.",
+        help="First TMDB page number to fetch.",
+    )
+    parser.add_argument(
+        "--pages",
+        type=int,
+        default=1,
+        help="Number of pages to fetch per source.",
     )
     parser.add_argument(
         "--language",
@@ -48,8 +63,10 @@ def parse_args() -> argparse.Namespace:
 
 async def run_ingest(
     *,
-    content_type: str,
+    content_types: list[str] | None,
+    sources: list[str] | None,
     page: int,
+    pages: int,
     language: str,
     limit: int,
     persist: bool,
@@ -57,25 +74,45 @@ async def run_ingest(
     settings = get_settings()
     tmdb_client = TMDBClient(settings)
     pipeline = CatalogIngestionPipeline(tmdb_client)
-    items = await pipeline.ingest_popular(
-        content_type=content_type,
-        page=page,
-        language=language,
-    )
-
+    items = []
+    seen: set[tuple[int, str]] = set()
     persisted_count = 0
-    if persist:
-        connection = get_sqlite_connection(settings)
-        try:
-            repository = CatalogRepository(connection)
+    connection = get_sqlite_connection(settings) if persist else None
+
+    try:
+        repository = CatalogRepository(connection) if connection else None
+        if repository:
             repository.init_schema()
-            persisted_count = repository.upsert_items(items)
-        finally:
+
+        async for batch in pipeline.iter_source_pages(
+            source_names=sources,
+            content_types=content_types,
+            start_page=page,
+            pages=pages,
+            language=language,
+        ):
+            new_items = []
+            for item in batch.items:
+                key = (item.tmdb_id, item.content_type)
+                if key in seen:
+                    continue
+                seen.add(key)
+                items.append(item)
+                new_items.append(item)
+
+            if repository and new_items:
+                persisted_count += repository.upsert_items(new_items)
+    finally:
+        if connection:
             connection.close()
 
     return {
         "count": len(items),
         "persisted": persisted_count,
+        "sources": sources or list(CATALOG_SOURCE_NAMES),
+        "content_types": content_types or list(CONTENT_TYPES),
+        "start_page": page,
+        "pages": pages,
         "items": [item.to_dict() for item in items[:limit]],
     }
 
@@ -85,8 +122,10 @@ def main() -> None:
     try:
         rows = asyncio.run(
             run_ingest(
-                content_type=args.content_type,
+                content_types=args.content_type,
+                sources=args.source,
                 page=args.page,
+                pages=args.pages,
                 language=args.language,
                 limit=args.limit,
                 persist=args.persist,

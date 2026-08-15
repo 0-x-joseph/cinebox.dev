@@ -8,12 +8,16 @@ from app.pipelines.ingest_catalog import CatalogIngestionPipeline
 class FakeTMDBClient:
     def __init__(self) -> None:
         self.paths: list[str] = []
+        self.requests: list[tuple[str, dict[str, object] | None]] = []
 
     async def get_json(self, path: str, *, params: dict[str, object] | None = None) -> dict[str, object]:
         self.paths.append(path)
+        self.requests.append((path, params))
 
         if path == "/movie/popular":
             return {"results": [{"id": 550}]}
+        if path == "/tv/top_rated":
+            return {"results": [{"id": 1399}]}
         if path == "/movie/550":
             return {
                 "id": 550,
@@ -37,6 +41,25 @@ class FakeTMDBClient:
             }
         if path == "/movie/550/keywords":
             return {"keywords": [{"id": 825, "name": "support group"}]}
+        if path == "/tv/1399":
+            return {
+                "id": 1399,
+                "name": "Game of Thrones",
+                "original_name": "Game of Thrones",
+                "overview": "Nine noble families fight for control.",
+                "original_language": "en",
+                "first_air_date": "2011-04-17",
+                "vote_average": 8.5,
+                "vote_count": 24000,
+                "popularity": 322.0,
+                "poster_path": "/poster.jpg",
+                "backdrop_path": "/backdrop.jpg",
+                "genre_ids": [10765, 18],
+            }
+        if path == "/tv/1399/credits":
+            return {"crew": [], "cast": []}
+        if path == "/tv/1399/keywords":
+            return {"results": [{"id": 1462, "name": "kingdom"}]}
 
         raise AssertionError(f"Unexpected TMDB path: {path}")
 
@@ -62,6 +85,38 @@ class CatalogIngestionPipelineTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ValueError):
             await pipeline.ingest_popular(content_type="anime")
+
+    async def test_ingest_source_fetches_named_source(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        items = await pipeline.ingest_source("tv_top_rated", page=2, language="en-US")
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].content_type, "tv")
+        self.assertEqual(items[0].tmdb_id, 1399)
+        self.assertEqual(client.requests[0], ("/tv/top_rated", {"page": 2, "language": "en-US"}))
+
+    async def test_ingest_sources_deduplicates_across_sources(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        items = await pipeline.ingest_sources(
+            source_names=["movie_popular", "movie_popular"],
+            start_page=1,
+            pages=1,
+            language="en-US",
+        )
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].tmdb_id, 550)
+
+    async def test_ingest_sources_rejects_bad_pagination(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        with self.assertRaises(ValueError):
+            await pipeline.ingest_sources(start_page=0)
 
 
 if __name__ == "__main__":
