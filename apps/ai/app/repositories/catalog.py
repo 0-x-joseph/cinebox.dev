@@ -10,7 +10,7 @@ class CatalogRepository:
         self._connection = connection
 
     def init_schema(self) -> None:
-        self._connection.executescript(
+        self._connection.execute(
             """
             CREATE EXTENSION IF NOT EXISTS vector;
 
