@@ -305,3 +305,73 @@ class CatalogRepository:
             (text_document, text_embedding, version, tmdb_id, content_type)
         )
         self._connection.commit()
+
+    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+        """Recommend similar items based on vector similarity of their text embeddings."""
+        cursor = self._connection.execute(
+            """
+            SELECT text_embedding
+            FROM catalog_items
+            WHERE tmdb_id = %s AND content_type = %s
+            """,
+            (tmdb_id, content_type),
+        )
+        seed = cursor.fetchone()
+        if not seed or not seed["text_embedding"]:
+            return []
+
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                tmdb_id, title, 
+                1 - (text_embedding <=> %s::vector) AS score
+            FROM catalog_items
+            WHERE text_embedding IS NOT NULL
+              AND NOT (tmdb_id = %s AND content_type = %s)
+            ORDER BY text_embedding <=> %s::vector
+            LIMIT %s
+            """,
+            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit),
+        )
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "title": row["title"],
+                "score": round(row["score"], 4),
+                "reason": "similar plot themes and keywords"
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+        """Recommend similar items based on shared cast and crew (director)."""
+        cursor = self._connection.execute(
+            """
+            WITH seed_people AS (
+                SELECT person_tmdb_id, role_type
+                FROM catalog_item_people
+                WHERE catalog_tmdb_id = %s AND content_type = %s
+            )
+            SELECT 
+                c.tmdb_id, 
+                c.title,
+                SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END) AS score
+            FROM catalog_items c
+            JOIN catalog_item_people p ON c.tmdb_id = p.catalog_tmdb_id AND c.content_type = p.content_type
+            JOIN seed_people sp ON p.person_tmdb_id = sp.person_tmdb_id
+            WHERE NOT (c.tmdb_id = %s AND c.content_type = %s)
+            GROUP BY c.tmdb_id, c.title
+            ORDER BY score DESC
+            LIMIT %s
+            """,
+            (tmdb_id, content_type, tmdb_id, content_type, limit)
+        )
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "title": row["title"],
+                "score": float(row["score"]),
+                "reason": "shares cast or director"
+            }
+            for row in cursor.fetchall()
+        ]
