@@ -159,6 +159,31 @@ class CatalogRepositoryTests(unittest.TestCase):
         self.assertEqual(people_count, 1)
         self.assertEqual(keyword_count, 1)
 
+    def test_recommend_by_description(self) -> None:
+        item1 = NormalizedCatalogItem(tmdb_id=1, content_type="movie", title="Movie 1", original_title="Movie 1", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[], keywords=[])
+        item2 = NormalizedCatalogItem(tmdb_id=2, content_type="movie", title="Movie 2", original_title="Movie 2", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[], keywords=[])
+        
+        self.repository.upsert_items([item1, item2])
+        # Vector size needs to be 384 to match schema
+        v1 = [0.1] * 384
+        v2 = [0.11] * 384
+        self.repository.update_item_embeddings(1, "movie", "doc 1", v1, 1)
+        self.repository.update_item_embeddings(2, "movie", "doc 2", v2, 1)
+        
+        results = self.repository.recommend_by_description(1, "movie", limit=5)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["tmdb_id"], 2)
+
+    def test_recommend_by_cast(self) -> None:
+        item1 = NormalizedCatalogItem(tmdb_id=1, content_type="movie", title="Movie 1", original_title="Movie 1", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[NormalizedPerson(10, "Person A", "crew")], keywords=[])
+        item2 = NormalizedCatalogItem(tmdb_id=2, content_type="movie", title="Movie 2", original_title="Movie 2", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[NormalizedPerson(10, "Person A", "crew")], keywords=[])
+        
+        self.repository.upsert_items([item1, item2])
+        
+        results = self.repository.recommend_by_cast(1, "movie", limit=5)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["tmdb_id"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
