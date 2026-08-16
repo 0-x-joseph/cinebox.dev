@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 
 from app.core.config import get_settings
@@ -61,6 +62,13 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("cinesphere.ingest")
+
 async def run_ingest(
     *,
     content_types: list[str] | None,
@@ -101,7 +109,9 @@ async def run_ingest(
                 new_items.append(item)
 
             if repository and new_items:
-                persisted_count += repository.upsert_items(new_items)
+                inserted = repository.upsert_items(new_items)
+                persisted_count += inserted
+                logger.info(f"Upserted {inserted} items into database.")
     finally:
         if connection:
             connection.close()
@@ -132,9 +142,11 @@ def main() -> None:
             )
         )
     except (DatabaseConfigError, TMDBClientError, ValueError) as exc:
-        print(f"ingest failed: {exc}", file=sys.stderr)
+        logger.error(f"ingest failed: {exc}")
         raise SystemExit(1) from exc
 
+    logger.info(f"Ingestion complete: {rows['count']} items processed, {rows['persisted']} persisted.")
+    # We still print the JSON result to stdout in case a process is piping the output
     print(json.dumps(rows, indent=2))
 
 
