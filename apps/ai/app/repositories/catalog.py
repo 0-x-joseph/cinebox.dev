@@ -338,7 +338,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": "similar plot themes and keywords"
+                "reason": f"Similarity: {round(row['score'] * 100)}%"
             }
             for row in cursor.fetchall()
         ]
@@ -348,14 +348,19 @@ class CatalogRepository:
         cursor = self._connection.execute(
             """
             WITH seed_people AS (
-                SELECT person_tmdb_id, role_type
+                SELECT person_tmdb_id, role_type, person_name
                 FROM catalog_item_people
                 WHERE catalog_tmdb_id = %s AND content_type = %s
+            ),
+            seed_total AS (
+                SELECT SUM(CASE WHEN role_type = 'crew' THEN 3 ELSE 1 END) AS max_score
+                FROM seed_people
             )
             SELECT 
                 c.tmdb_id, 
                 c.title,
-                SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END) AS score
+                (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
+                string_agg(sp.person_name, ', ') AS shared_names
             FROM catalog_items c
             JOIN catalog_item_people p ON c.tmdb_id = p.catalog_tmdb_id AND c.content_type = p.content_type
             JOIN seed_people sp ON p.person_tmdb_id = sp.person_tmdb_id
@@ -370,8 +375,8 @@ class CatalogRepository:
             {
                 "tmdb_id": row["tmdb_id"],
                 "title": row["title"],
-                "score": float(row["score"]),
-                "reason": "shares cast or director"
+                "score": round(row["score"], 4),
+                "reason": f"Shares: {row['shared_names']}"
             }
             for row in cursor.fetchall()
         ]
