@@ -16,8 +16,8 @@ class MockCatalogRepository:
             return [{"tmdb_id": 3, "title": "Movie 3", "score": 3.0, "reason": "shares cast or director"}]
         return []
 
-    def recommend_by_covers(self, tmdb_ids: list[int], limit: int = 5) -> list[dict]:
-        if set(tmdb_ids) == {1, 2, 3}:
+    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5) -> list[dict]:
+        if set(seeds) == {(1, "movie"), (2, "movie"), (3, "movie")}:
             return [{"tmdb_id": 4, "title": "Movie 4", "score": 0.95, "reason": "similar cover art style"}]
         return []
 
@@ -51,7 +51,7 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(data["results"][0]["tmdb_id"], 3)
 
     def test_recommend_by_covers(self):
-        response = self.client.post("/ai/recommend/by-covers", json={"tmdb_ids": [1, 2, 3]})
+        response = self.client.post("/ai/recommend/by-covers", json={"items": [{"tmdb_id": 1, "content_type": "movie"}, {"tmdb_id": 2, "content_type": "movie"}, {"tmdb_id": 3, "content_type": "movie"}]})
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data["source"], "content-based")
@@ -59,7 +59,7 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(data["results"][0]["tmdb_id"], 4)
         
     def test_recommend_by_covers_wrong_length(self):
-        response = self.client.post("/ai/recommend/by-covers", json={"tmdb_ids": [1, 2]})
+        response = self.client.post("/ai/recommend/by-covers", json={"items": [{"tmdb_id": 1, "content_type": "movie"}, {"tmdb_id": 2, "content_type": "movie"}]})
         self.assertEqual(response.status_code, 422)
 
 

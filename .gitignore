@@ -5,3 +5,4 @@ __pycache__/
 .env
 *.db
 apps/ai/data/pgdata/
+apps/ai/data/posters/

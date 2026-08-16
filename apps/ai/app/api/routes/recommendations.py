@@ -24,8 +24,12 @@ class RecommendationRequest(BaseModel):
     tmdb_id: int
     content_type: str = "movie"
 
+class ItemIdentifier(BaseModel):
+    tmdb_id: int
+    content_type: str = "movie"
+
 class ByCoversRequest(BaseModel):
-    tmdb_ids: list[int]
+    items: list[ItemIdentifier]
 
 
 
@@ -57,10 +61,12 @@ def recommend_by_covers(
     req: ByCoversRequest,
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    if len(req.tmdb_ids) != 3:
+    if len(req.items) != 3:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Exactly 3 tmdb_ids must be provided",
+            detail="Exactly 3 items must be provided",
         )
-    results = repository.recommend_by_covers(req.tmdb_ids, limit=5)
+    # Convert list of Pydantic models to list of tuples for repository
+    seed_tuples = [(item.tmdb_id, item.content_type) for item in req.items]
+    results = repository.recommend_by_covers(seed_tuples, limit=5)
     return RecommendationResponse(results=results, source="content-based")

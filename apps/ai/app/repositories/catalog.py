@@ -407,20 +407,30 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
-    def recommend_by_covers(self, tmdb_ids: list[int], limit: int = 5) -> list[dict]:
+    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5) -> list[dict]:
         """Recommend similar items based on the average of 3 poster embeddings."""
-        if not tmdb_ids or len(tmdb_ids) != 3:
+        if not seeds or len(seeds) != 3:
             return []
             
         # First, we calculate the average embedding vector of the 3 requested seeds
         # We average across all matches (should be exactly 3 if they all exist)
+        
+        # Build flattened parameters for the 3 seeds
+        query_params = []
+        for tmdb_id, content_type in seeds:
+            query_params.extend([tmdb_id, content_type])
+            
         cursor = self._connection.execute(
             """
             SELECT AVG(poster_embedding) AS avg_embedding
             FROM catalog_items
-            WHERE tmdb_id = ANY(%s) AND poster_embedding IS NOT NULL
+            WHERE (
+                (tmdb_id = %s AND content_type = %s) OR
+                (tmdb_id = %s AND content_type = %s) OR
+                (tmdb_id = %s AND content_type = %s)
+            ) AND poster_embedding IS NOT NULL
             """,
-            (tmdb_ids,)
+            tuple(query_params)
         )
         row = cursor.fetchone()
         if not row or not row["avg_embedding"]:
@@ -429,6 +439,8 @@ class CatalogRepository:
         avg_embedding_str = row["avg_embedding"]
 
         # Now, find nearest neighbors to this average embedding
+        # Append parameters for the exclusion clause
+        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit]
         cursor = self._connection.execute(
             """
             SELECT 
@@ -436,11 +448,15 @@ class CatalogRepository:
                 1 - (poster_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE poster_embedding IS NOT NULL
-              AND NOT (tmdb_id = ANY(%s))
+              AND NOT (
+                (tmdb_id = %s AND content_type = %s) OR
+                (tmdb_id = %s AND content_type = %s) OR
+                (tmdb_id = %s AND content_type = %s)
+              )
             ORDER BY poster_embedding <=> %s::vector
             LIMIT %s
             """,
-            (avg_embedding_str, tmdb_ids, avg_embedding_str, limit),
+            tuple(search_params),
         )
         
         return [

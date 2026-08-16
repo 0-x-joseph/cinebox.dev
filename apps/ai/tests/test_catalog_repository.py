@@ -199,7 +199,7 @@ class CatalogRepositoryTests(unittest.TestCase):
         self.repository.update_item_poster_embedding(3, "movie", [0.3] * 512)
         self.repository.update_item_poster_embedding(4, "movie", [0.2] * 512)  # Will be very close to the avg of (0.1, 0.2, 0.3)
         
-        results = self.repository.recommend_by_covers([1, 2, 3], limit=5)
+        results = self.repository.recommend_by_covers([(1, "movie"), (2, "movie"), (3, "movie")], limit=5)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["tmdb_id"], 4)
 
