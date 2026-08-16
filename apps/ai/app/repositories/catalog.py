@@ -1,37 +1,43 @@
 from __future__ import annotations
 
-import sqlite3
+import psycopg
 
 from app.pipelines.ingest_catalog import NormalizedCatalogItem
 
 
 class CatalogRepository:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
 
     def init_schema(self) -> None:
         self._connection.executescript(
             """
+            CREATE EXTENSION IF NOT EXISTS vector;
+
             CREATE TABLE IF NOT EXISTS catalog_items (
-                tmdb_id INTEGER NOT NULL,
-                content_type TEXT NOT NULL,
+                tmdb_id BIGINT NOT NULL,
+                content_type VARCHAR(10) NOT NULL,
                 title TEXT NOT NULL,
                 original_title TEXT NOT NULL,
                 overview TEXT NOT NULL,
-                original_language TEXT,
+                original_language VARCHAR(10),
                 release_date TEXT,
-                vote_average REAL,
+                vote_average DOUBLE PRECISION,
                 vote_count INTEGER,
-                popularity REAL,
+                popularity DOUBLE PRECISION,
                 adult INTEGER NOT NULL,
                 poster_path TEXT,
                 backdrop_path TEXT,
+                text_document TEXT,
+                text_embedding vector(384),
+                poster_embedding vector(512),
+                embedding_version INTEGER,
                 PRIMARY KEY (tmdb_id, content_type)
             );
 
             CREATE TABLE IF NOT EXISTS catalog_item_genres (
-                catalog_tmdb_id INTEGER NOT NULL,
-                content_type TEXT NOT NULL,
+                catalog_tmdb_id BIGINT NOT NULL,
+                content_type VARCHAR(10) NOT NULL,
                 genre_id INTEGER NOT NULL,
                 PRIMARY KEY (catalog_tmdb_id, content_type, genre_id),
                 FOREIGN KEY (catalog_tmdb_id, content_type)
@@ -40,11 +46,11 @@ class CatalogRepository:
             );
 
             CREATE TABLE IF NOT EXISTS catalog_item_people (
-                catalog_tmdb_id INTEGER NOT NULL,
-                content_type TEXT NOT NULL,
-                person_tmdb_id INTEGER NOT NULL,
+                catalog_tmdb_id BIGINT NOT NULL,
+                content_type VARCHAR(10) NOT NULL,
+                person_tmdb_id BIGINT NOT NULL,
                 person_name TEXT NOT NULL,
-                role_type TEXT NOT NULL,
+                role_type VARCHAR(50) NOT NULL,
                 character_name TEXT NOT NULL DEFAULT '',
                 credit_order INTEGER,
                 PRIMARY KEY (catalog_tmdb_id, content_type, person_tmdb_id, role_type, character_name),
@@ -54,14 +60,23 @@ class CatalogRepository:
             );
 
             CREATE TABLE IF NOT EXISTS catalog_item_keywords (
-                catalog_tmdb_id INTEGER NOT NULL,
-                content_type TEXT NOT NULL,
-                keyword_tmdb_id INTEGER NOT NULL,
+                catalog_tmdb_id BIGINT NOT NULL,
+                content_type VARCHAR(10) NOT NULL,
+                keyword_tmdb_id BIGINT NOT NULL,
                 keyword_name TEXT NOT NULL,
                 PRIMARY KEY (catalog_tmdb_id, content_type, keyword_tmdb_id),
                 FOREIGN KEY (catalog_tmdb_id, content_type)
                     REFERENCES catalog_items (tmdb_id, content_type)
                     ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS interactions (
+                id SERIAL PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                tmdb_id BIGINT NOT NULL,
+                media_type VARCHAR(10) NOT NULL,
+                action VARCHAR(50) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             """
         )
@@ -94,7 +109,7 @@ class CatalogRepository:
                 adult,
                 poster_path,
                 backdrop_path
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT(tmdb_id, content_type) DO UPDATE SET
                 title = excluded.title,
                 original_title = excluded.original_title,
@@ -126,22 +141,22 @@ class CatalogRepository:
         )
 
         self._connection.execute(
-            "DELETE FROM catalog_item_genres WHERE catalog_tmdb_id = ? AND content_type = ?",
+            "DELETE FROM catalog_item_genres WHERE catalog_tmdb_id = %s AND content_type = %s",
             (item.tmdb_id, item.content_type),
         )
         self._connection.execute(
-            "DELETE FROM catalog_item_people WHERE catalog_tmdb_id = ? AND content_type = ?",
+            "DELETE FROM catalog_item_people WHERE catalog_tmdb_id = %s AND content_type = %s",
             (item.tmdb_id, item.content_type),
         )
         self._connection.execute(
-            "DELETE FROM catalog_item_keywords WHERE catalog_tmdb_id = ? AND content_type = ?",
+            "DELETE FROM catalog_item_keywords WHERE catalog_tmdb_id = %s AND content_type = %s",
             (item.tmdb_id, item.content_type),
         )
 
         self._connection.executemany(
             """
             INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
-            VALUES (?, ?, ?)
+            VALUES (%s, %s, %s)
             """,
             [(item.tmdb_id, item.content_type, genre_id) for genre_id in item.genre_ids],
         )
@@ -155,7 +170,7 @@ class CatalogRepository:
                 role_type,
                 character_name,
                 credit_order
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -177,7 +192,7 @@ class CatalogRepository:
                 content_type,
                 keyword_tmdb_id,
                 keyword_name
-            ) VALUES (?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s)
             """,
             [
                 (

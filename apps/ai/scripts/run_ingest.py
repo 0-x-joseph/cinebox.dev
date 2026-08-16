@@ -6,7 +6,7 @@ import json
 import sys
 
 from app.core.config import get_settings
-from app.core.db import DatabaseConfigError, get_sqlite_connection
+from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.core.tmdb import TMDBClient, TMDBClientError
 from app.pipelines.ingest_catalog import (
     CATALOG_SOURCE_NAMES,
@@ -77,7 +77,7 @@ async def run_ingest(
     items = []
     seen: set[tuple[int, str]] = set()
     persisted_count = 0
-    connection = get_sqlite_connection(settings) if persist else None
+    connection = get_postgres_connection(settings) if persist else None
 
     try:
         repository = CatalogRepository(connection) if connection else None

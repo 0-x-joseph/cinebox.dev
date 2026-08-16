@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     tmdb_api_key: str | None = Field(default=None)
-    database_url: str = "sqlite:///./data/cinesphere_ai.db"
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/cinesphere_ai"
     qdrant_url: str = "http://localhost:6333"
 
 

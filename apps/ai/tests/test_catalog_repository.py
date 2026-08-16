@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-import sqlite3
+import os
+import psycopg
+from psycopg.rows import dict_row
 import unittest
 
 from app.pipelines.ingest_catalog import (
@@ -11,10 +13,22 @@ from app.pipelines.ingest_catalog import (
 from app.repositories.catalog import CatalogRepository
 
 
+TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
+
+def is_postgres_available():
+    try:
+        with psycopg.connect(TEST_DB_URL):
+            pass
+        return True
+    except Exception:
+        return False
+
+
+@unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
 class CatalogRepositoryTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.connection = sqlite3.connect(":memory:")
-        self.connection.row_factory = sqlite3.Row
+        self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
+        self.connection.execute("DROP TABLE IF EXISTS interactions, catalog_item_keywords, catalog_item_people, catalog_item_genres, catalog_items CASCADE")
         self.repository = CatalogRepository(self.connection)
         self.repository.init_schema()
 
