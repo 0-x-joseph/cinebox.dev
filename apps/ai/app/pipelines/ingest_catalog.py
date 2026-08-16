@@ -28,6 +28,12 @@ CATALOG_SOURCES: tuple[CatalogSource, ...] = (
     CatalogSource("movie_discover_drama", "movie", "/discover/movie", {"with_genres": 18}),
     CatalogSource("movie_discover_horror", "movie", "/discover/movie", {"with_genres": 27}),
     CatalogSource("movie_discover_scifi", "movie", "/discover/movie", {"with_genres": 878}),
+    CatalogSource("movie_discover_romance", "movie", "/discover/movie", {"with_genres": 10749}),
+    CatalogSource("movie_discover_thriller", "movie", "/discover/movie", {"with_genres": 53}),
+    CatalogSource("movie_discover_animation", "movie", "/discover/movie", {"with_genres": 16}),
+    CatalogSource("movie_discover_documentary", "movie", "/discover/movie", {"with_genres": 99}),
+    CatalogSource("movie_discover_crime", "movie", "/discover/movie", {"with_genres": 80}),
+    CatalogSource("movie_discover_fantasy", "movie", "/discover/movie", {"with_genres": 14}),
     CatalogSource("tv_popular", "tv", "/tv/popular"),
     CatalogSource("tv_top_rated", "tv", "/tv/top_rated"),
     CatalogSource("tv_on_the_air", "tv", "/tv/on_the_air"),
@@ -38,6 +44,11 @@ CATALOG_SOURCES: tuple[CatalogSource, ...] = (
     CatalogSource("tv_discover_drama", "tv", "/discover/tv", {"with_genres": 18}),
     CatalogSource("tv_discover_reality", "tv", "/discover/tv", {"with_genres": 10764}),
     CatalogSource("tv_discover_scifi", "tv", "/discover/tv", {"with_genres": 10765}),
+    CatalogSource("tv_discover_animation", "tv", "/discover/tv", {"with_genres": 16}),
+    CatalogSource("tv_discover_documentary", "tv", "/discover/tv", {"with_genres": 99}),
+    CatalogSource("tv_discover_crime", "tv", "/discover/tv", {"with_genres": 80}),
+    CatalogSource("tv_discover_mystery", "tv", "/discover/tv", {"with_genres": 9648}),
+    CatalogSource("tv_discover_kids", "tv", "/discover/tv", {"with_genres": 10762}),
 )
 CATALOG_SOURCE_NAMES = tuple(source.name for source in CATALOG_SOURCES)
 
