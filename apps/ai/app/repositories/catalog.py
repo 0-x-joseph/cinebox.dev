@@ -153,14 +153,14 @@ class CatalogRepository:
             (item.tmdb_id, item.content_type),
         )
 
-        self._connection.executemany(
+        self._connection.cursor().executemany(
             """
             INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
             VALUES (%s, %s, %s)
             """,
             [(item.tmdb_id, item.content_type, genre_id) for genre_id in item.genre_ids],
         )
-        self._connection.executemany(
+        self._connection.cursor().executemany(
             """
             INSERT INTO catalog_item_people (
                 catalog_tmdb_id,
@@ -185,7 +185,7 @@ class CatalogRepository:
                 for person in item.people
             ],
         )
-        self._connection.executemany(
+        self._connection.cursor().executemany(
             """
             INSERT INTO catalog_item_keywords (
                 catalog_tmdb_id,
