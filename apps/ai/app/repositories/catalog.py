@@ -204,3 +204,104 @@ class CatalogRepository:
                 for keyword in item.keywords
             ],
         )
+
+    def get_items_missing_embeddings(self, version: int, limit: int = 100) -> list[NormalizedCatalogItem]:
+        """Fetch items that either have no embedding or an outdated embedding version."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                tmdb_id, content_type, title, original_title, overview,
+                original_language, release_date, vote_average, vote_count,
+                popularity, adult, poster_path, backdrop_path
+            FROM catalog_items
+            WHERE embedding_version IS NULL OR embedding_version < %s
+            LIMIT %s
+            """,
+            (version, limit),
+        )
+        rows = cursor.fetchall()
+        
+        items = []
+        for row in rows:
+            # We fetch minimal related data needed for embedding text document
+            item_id = row["tmdb_id"]
+            ctype = row["content_type"]
+            
+            # Fetch genres
+            genre_rows = self._connection.execute(
+                "SELECT genre_id FROM catalog_item_genres WHERE catalog_tmdb_id = %s AND content_type = %s",
+                (item_id, ctype)
+            ).fetchall()
+            genre_ids = [r["genre_id"] for r in genre_rows]
+            
+            # Fetch people
+            people_rows = self._connection.execute(
+                """
+                SELECT person_tmdb_id, person_name, role_type, character_name, credit_order
+                FROM catalog_item_people
+                WHERE catalog_tmdb_id = %s AND content_type = %s
+                """,
+                (item_id, ctype)
+            ).fetchall()
+            from app.pipelines.ingest_catalog import NormalizedPerson, NormalizedKeyword
+            people = [
+                NormalizedPerson(
+                    person_tmdb_id=r["person_tmdb_id"],
+                    person_name=r["person_name"],
+                    role_type=r["role_type"],
+                    character_name=r["character_name"] if r["character_name"] else None,
+                    credit_order=r["credit_order"]
+                ) for r in people_rows
+            ]
+            
+            # Fetch keywords
+            kw_rows = self._connection.execute(
+                """
+                SELECT keyword_tmdb_id, keyword_name
+                FROM catalog_item_keywords
+                WHERE catalog_tmdb_id = %s AND content_type = %s
+                """,
+                (item_id, ctype)
+            ).fetchall()
+            keywords = [
+                NormalizedKeyword(
+                    keyword_tmdb_id=r["keyword_tmdb_id"],
+                    keyword_name=r["keyword_name"]
+                ) for r in kw_rows
+            ]
+
+            item = NormalizedCatalogItem(
+                tmdb_id=row["tmdb_id"],
+                content_type=row["content_type"],
+                title=row["title"],
+                original_title=row["original_title"],
+                overview=row["overview"],
+                original_language=row["original_language"],
+                release_date=row["release_date"],
+                vote_average=row["vote_average"],
+                vote_count=row["vote_count"],
+                popularity=row["popularity"],
+                adult=bool(row["adult"]),
+                poster_path=row["poster_path"],
+                backdrop_path=row["backdrop_path"],
+                genre_ids=genre_ids,
+                people=people,
+                keywords=keywords,
+            )
+            items.append(item)
+            
+        return items
+
+    def update_item_embeddings(self, tmdb_id: int, content_type: str, text_document: str, text_embedding: list[float], version: int) -> None:
+        """Update an item with its newly generated text document and embedding."""
+        self._connection.execute(
+            """
+            UPDATE catalog_items
+            SET text_document = %s,
+                text_embedding = %s::vector,
+                embedding_version = %s
+            WHERE tmdb_id = %s AND content_type = %s
+            """,
+            (text_document, text_embedding, version, tmdb_id, content_type)
+        )
+        self._connection.commit()
