@@ -12,6 +12,7 @@ dependencies = [
     "pgvector>=0.2.0",
     "sentence-transformers>=3.0.0",
     "torch>=2.0.0",
+    "Pillow>=10.0.0",
 ]
 
 [build-system]
@@ -24,3 +25,4 @@ packages = ["app", "scripts"]
 [project.scripts]
 cinesphere-ingest = "scripts.run_ingest:main"
 cinesphere-embed = "scripts.run_embeddings:main"
+cinesphere-embed-posters = "scripts.run_poster_embeddings:main"

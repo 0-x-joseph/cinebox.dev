@@ -184,6 +184,25 @@ class CatalogRepositoryTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["tmdb_id"], 2)
 
+    def test_recommend_by_covers(self) -> None:
+        items = [
+            NormalizedCatalogItem(tmdb_id=1, content_type="movie", title="Movie 1", original_title="Movie 1", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path="/p1.jpg", backdrop_path=None, genre_ids=[], people=[], keywords=[]),
+            NormalizedCatalogItem(tmdb_id=2, content_type="movie", title="Movie 2", original_title="Movie 2", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path="/p2.jpg", backdrop_path=None, genre_ids=[], people=[], keywords=[]),
+            NormalizedCatalogItem(tmdb_id=3, content_type="movie", title="Movie 3", original_title="Movie 3", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path="/p3.jpg", backdrop_path=None, genre_ids=[], people=[], keywords=[]),
+            NormalizedCatalogItem(tmdb_id=4, content_type="movie", title="Movie 4", original_title="Movie 4", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path="/p4.jpg", backdrop_path=None, genre_ids=[], people=[], keywords=[]),
+        ]
+        self.repository.upsert_items(items)
+        
+        # 512 dimensions for CLIP vector
+        self.repository.update_item_poster_embedding(1, "movie", [0.1] * 512)
+        self.repository.update_item_poster_embedding(2, "movie", [0.2] * 512)
+        self.repository.update_item_poster_embedding(3, "movie", [0.3] * 512)
+        self.repository.update_item_poster_embedding(4, "movie", [0.2] * 512)  # Will be very close to the avg of (0.1, 0.2, 0.3)
+        
+        results = self.repository.recommend_by_covers([1, 2, 3], limit=5)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["tmdb_id"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -306,6 +306,32 @@ class CatalogRepository:
         )
         self._connection.commit()
 
+    def get_items_missing_poster_embeddings(self, limit: int = 50) -> list[dict]:
+        """Fetch items that have a poster path but no poster embedding."""
+        cursor = self._connection.execute(
+            """
+            SELECT tmdb_id, content_type, poster_path
+            FROM catalog_items
+            WHERE poster_path IS NOT NULL 
+              AND poster_embedding IS NULL
+            LIMIT %s
+            """,
+            (limit,)
+        )
+        return cursor.fetchall()
+
+    def update_item_poster_embedding(self, tmdb_id: int, content_type: str, poster_embedding: list[float]) -> None:
+        """Update an item with its newly generated poster embedding."""
+        self._connection.execute(
+            """
+            UPDATE catalog_items
+            SET poster_embedding = %s::vector
+            WHERE tmdb_id = %s AND content_type = %s
+            """,
+            (poster_embedding, tmdb_id, content_type)
+        )
+        self._connection.commit()
+
     def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
         """Recommend similar items based on vector similarity of their text embeddings."""
         cursor = self._connection.execute(
@@ -377,6 +403,52 @@ class CatalogRepository:
                 "title": row["title"],
                 "score": round(row["score"], 4),
                 "reason": f"Shares: {row['shared_names']}"
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def recommend_by_covers(self, tmdb_ids: list[int], limit: int = 5) -> list[dict]:
+        """Recommend similar items based on the average of 3 poster embeddings."""
+        if not tmdb_ids or len(tmdb_ids) != 3:
+            return []
+            
+        # First, we calculate the average embedding vector of the 3 requested seeds
+        # We average across all matches (should be exactly 3 if they all exist)
+        cursor = self._connection.execute(
+            """
+            SELECT AVG(poster_embedding) AS avg_embedding
+            FROM catalog_items
+            WHERE tmdb_id = ANY(%s) AND poster_embedding IS NOT NULL
+            """,
+            (tmdb_ids,)
+        )
+        row = cursor.fetchone()
+        if not row or not row["avg_embedding"]:
+            return []
+            
+        avg_embedding_str = row["avg_embedding"]
+
+        # Now, find nearest neighbors to this average embedding
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                tmdb_id, title, 
+                1 - (poster_embedding <=> %s::vector) AS score
+            FROM catalog_items
+            WHERE poster_embedding IS NOT NULL
+              AND NOT (tmdb_id = ANY(%s))
+            ORDER BY poster_embedding <=> %s::vector
+            LIMIT %s
+            """,
+            (avg_embedding_str, tmdb_ids, avg_embedding_str, limit),
+        )
+        
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "title": row["title"],
+                "score": round(row["score"], 4),
+                "reason": "similar cover art style"
             }
             for row in cursor.fetchall()
         ]

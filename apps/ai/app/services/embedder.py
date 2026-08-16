@@ -33,9 +33,10 @@ GENRE_MAP = {
 }
 
 class CatalogEmbedder:
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2") -> None:
+    def __init__(self, text_model_name: str = "all-MiniLM-L6-v2", vision_model_name: str = "clip-ViT-B-32") -> None:
         # SentenceTransformer will download the model to ~/.cache/huggingface on first run
-        self._model = SentenceTransformer(model_name)
+        self._text_model = SentenceTransformer(text_model_name)
+        self._vision_model = SentenceTransformer(vision_model_name)
         
         # The embedding version allows us to re-embed items if we ever change the model
         # or the build_text_document logic.
@@ -84,5 +85,16 @@ class CatalogEmbedder:
             return []
             
         # encode returns a numpy array, we convert to lists of floats for psycopg
-        embeddings = self._model.encode(texts, show_progress_bar=False)
+        embeddings = self._text_model.encode(texts, show_progress_bar=False)
+        return embeddings.tolist()
+
+    def generate_poster_embeddings(self, images: list) -> list[list[float]]:
+        """
+        Generates dense vector embeddings for a list of PIL Images using CLIP.
+        Returns a list of vectors (e.g., 512 dimensions for clip-ViT-B-32).
+        """
+        if not images:
+            return []
+            
+        embeddings = self._vision_model.encode(images, show_progress_bar=False)
         return embeddings.tolist()

@@ -16,6 +16,11 @@ class MockCatalogRepository:
             return [{"tmdb_id": 3, "title": "Movie 3", "score": 3.0, "reason": "shares cast or director"}]
         return []
 
+    def recommend_by_covers(self, tmdb_ids: list[int], limit: int = 5) -> list[dict]:
+        if set(tmdb_ids) == {1, 2, 3}:
+            return [{"tmdb_id": 4, "title": "Movie 4", "score": 0.95, "reason": "similar cover art style"}]
+        return []
+
 
 def override_get_repository():
     return MockCatalogRepository()
@@ -44,6 +49,18 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(data["source"], "content-based")
         self.assertEqual(len(data["results"]), 1)
         self.assertEqual(data["results"][0]["tmdb_id"], 3)
+
+    def test_recommend_by_covers(self):
+        response = self.client.post("/ai/recommend/by-covers", json={"tmdb_ids": [1, 2, 3]})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["source"], "content-based")
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["results"][0]["tmdb_id"], 4)
+        
+    def test_recommend_by_covers_wrong_length(self):
+        response = self.client.post("/ai/recommend/by-covers", json={"tmdb_ids": [1, 2]})
+        self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":
