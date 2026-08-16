@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+import asyncio
 
 from app.core.tmdb import TMDBClient
 
@@ -151,25 +152,29 @@ class CatalogIngestionPipeline:
             },
         )
 
-        records: list[NormalizedCatalogItem] = []
-        for item in listing.get("results", []):
+        semaphore = asyncio.Semaphore(15)
+
+        async def _process_item(item: dict[str, Any]) -> NormalizedCatalogItem | None:
             tmdb_id = item.get("id")
             if not isinstance(tmdb_id, int):
-                continue
+                return None
 
-            details, credits, keywords = await self._fetch_item_payloads(
-                content_type=source.content_type,
-                tmdb_id=tmdb_id,
-                language=language,
-            )
-            records.append(
-                normalize_catalog_item(
+            async with semaphore:
+                details, credits, keywords = await self._fetch_item_payloads(
                     content_type=source.content_type,
-                    details=details,
-                    credits=credits,
-                    keywords=keywords,
+                    tmdb_id=tmdb_id,
+                    language=language,
                 )
+            return normalize_catalog_item(
+                content_type=source.content_type,
+                details=details,
+                credits=credits,
+                keywords=keywords,
             )
+
+        tasks = [_process_item(item) for item in listing.get("results", [])]
+        results = await asyncio.gather(*tasks)
+        records = [r for r in results if r is not None]
 
         return records
 
