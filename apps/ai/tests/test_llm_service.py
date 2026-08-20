@@ -30,11 +30,10 @@ class TestLLMService(unittest.TestCase):
         
         # First yield should be the sources
         first_event = next(generator)
-        self.assertTrue(first_event.startswith("event: sources"))
+        self.assertEqual(first_event["event"], "sources")
         
         # Extract data payload
-        data_str = first_event.split("data: ")[1].strip()
-        sources_data = json.loads(data_str)
+        sources_data = json.loads(first_event["data"])
         
         self.assertEqual(len(sources_data), 2)
         self.assertEqual(sources_data[0]["tmdb_id"], 1)
@@ -42,9 +41,9 @@ class TestLLMService(unittest.TestCase):
         
         # Second yield should be the message token
         second_event = next(generator)
-        self.assertTrue(second_event.startswith("event: message"))
+        self.assertEqual(second_event["event"], "message")
         
-        token_data = json.loads(second_event.split("data: ")[1].strip())
+        token_data = json.loads(second_event["data"])
         self.assertEqual(token_data["token"], "Hello")
 
     def test_stream_rag_response_error_handling(self):
@@ -63,8 +62,8 @@ class TestLLMService(unittest.TestCase):
         
         # Second should be the error event
         error_event = next(generator)
-        self.assertTrue(error_event.startswith("event: error"))
-        self.assertIn("error", error_event)
+        self.assertEqual(error_event["event"], "error")
+        self.assertIn("error", error_event["data"])
 
 if __name__ == "__main__":
     unittest.main()

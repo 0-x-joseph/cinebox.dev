@@ -27,8 +27,8 @@ class ApiChatTests(unittest.TestCase):
     @patch("app.api.routes.chat.llm_service.stream_rag_response")
     def test_chat_endpoint_success(self, mock_stream, mock_embed, mock_rate_limit):
         def fake_stream(query, context):
-            yield "event: sources\ndata: []\n\n"
-            yield "event: message\ndata: {\"token\": \"Hi\"}\n\n"
+            yield {"event": "sources", "data": "[]"}
+            yield {"event": "message", "data": "{\"token\": \"Hi\"}"}
         
         mock_stream.side_effect = fake_stream
 

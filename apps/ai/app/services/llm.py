@@ -27,13 +27,13 @@ class LLMService:
             for item in context_items
         ]
         
-        # We format it as a Server-Sent Event
-        yield f"event: sources\ndata: {json.dumps(sources)}\n\n"
+        # We format it as a dictionary for EventSourceResponse
+        yield {"event": "sources", "data": json.dumps(sources)}
 
         # If we don't have an API key, we mock a response (for tests / offline dev)
         if not self.client:
             logger.warning("No GEMINI_API_KEY provided. Returning mock LLM response.")
-            yield "event: message\ndata: [MOCK] No API key provided. I would have answered your query here.\n\n"
+            yield {"event": "message", "data": "[MOCK] No API key provided. I would have answered your query here."}
             return
 
         # 2. Build the prompt
@@ -63,12 +63,10 @@ class LLMService:
 
             for chunk in response_stream:
                 if chunk.text:
-                    # Sanitize chunk text to be SSE safe (replace newlines)
-                    # Alternatively, just yield the token directly in the data payload.
                     data = json.dumps({"token": chunk.text})
-                    yield f"event: message\ndata: {data}\n\n"
+                    yield {"event": "message", "data": data}
 
         except Exception as e:
             logger.error(f"LLM Provider Error: {str(e)}")
             error_payload = json.dumps({"error": "The AI provider encountered an error or timed out."})
-            yield f"event: error\ndata: {error_payload}\n\n"
+            yield {"event": "error", "data": error_payload}
