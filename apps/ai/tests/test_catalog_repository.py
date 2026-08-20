@@ -203,6 +203,20 @@ class CatalogRepositoryTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["tmdb_id"], 4)
 
+    def test_search_by_text(self) -> None:
+        items = [
+            NormalizedCatalogItem(tmdb_id=1, content_type="movie", title="Movie 1", original_title="Movie 1", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[], keywords=[]),
+        ]
+        self.repository.upsert_items(items)
+        
+        # 384 dimensions for text vector
+        self.repository.update_item_embeddings(1, "movie", "Text document 1", [0.1] * 384, 1)
+        
+        results = self.repository.search_by_text([0.1] * 384, limit=5)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["tmdb_id"], 1)
+        self.assertEqual(results[0]["text_document"], "Text document 1")
+
 
 if __name__ == "__main__":
     unittest.main()

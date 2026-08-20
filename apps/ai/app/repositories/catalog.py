@@ -468,3 +468,28 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+
+    def search_by_text(self, query_embedding: list[float], limit: int = 5) -> list[dict]:
+        """Search for items based on raw text embedding (e.g. from a user query)."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                tmdb_id, title, text_document,
+                1 - (text_embedding <=> %s::vector) AS score
+            FROM catalog_items
+            WHERE text_embedding IS NOT NULL
+            ORDER BY text_embedding <=> %s::vector
+            LIMIT %s
+            """,
+            (query_embedding, query_embedding, limit),
+        )
+        
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "title": row["title"],
+                "text_document": row["text_document"],
+                "score": round(row["score"], 4)
+            }
+            for row in cursor.fetchall()
+        ]
