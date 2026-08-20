@@ -1,0 +1,55 @@
+import unittest
+from unittest.mock import patch, MagicMock
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.api.routes.recommendations import get_repository
+
+class MockCatalogRepository:
+    def search_by_text(self, query_embedding, limit):
+        return [
+            {"tmdb_id": 1, "title": "Movie 1", "text_document": "Plot 1", "score": 0.9}
+        ]
+
+def override_get_repository():
+    return MockCatalogRepository()
+
+class ApiChatTests(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[get_repository] = override_get_repository
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
+    @patch("app.api.routes.chat.llm_service.stream_rag_response")
+    def test_chat_endpoint_success(self, mock_stream, mock_embed, mock_rate_limit):
+        def fake_stream(query, context):
+            yield "event: sources\ndata: []\n\n"
+            yield "event: message\ndata: {\"token\": \"Hi\"}\n\n"
+        
+        mock_stream.side_effect = fake_stream
+
+        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "hello"})
+        
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "text/event-stream; charset=utf-8")
+        
+        content = response.content.decode("utf-8")
+        self.assertIn("event: sources", content)
+        self.assertIn("event: message", content)
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=False)
+    def test_chat_rate_limit_exceeded(self, mock_rate_limit):
+        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "hello"})
+        self.assertEqual(response.status_code, 429)
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    def test_chat_empty_message(self, mock_rate_limit):
+        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "   "})
+        self.assertEqual(response.status_code, 400)
+
+if __name__ == "__main__":
+    unittest.main()
