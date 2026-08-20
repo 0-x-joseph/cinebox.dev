@@ -13,7 +13,7 @@ class LLMService:
         self.api_key = settings.gemini_api_key
         # We only initialize the client if the key is provided
         self.client = genai.Client(api_key=self.api_key) if self.api_key else None
-        self.model_name = "gemini-2.5-flash"
+        self.model_name = "gemini-3.6-flash"
 
     def stream_rag_response(self, query: str, context_items: list[dict]) -> Generator[str, None, None]:
         """
