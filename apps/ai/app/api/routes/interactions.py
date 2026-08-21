@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+
+from app.core.config import get_settings
+from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.repositories.interaction import InteractionRepository
+
+router = APIRouter(prefix="/ai/interactions", tags=["interactions"])
+
+
+def get_interaction_repository() -> InteractionRepository:
+    settings = get_settings()
+    try:
+        connection = get_postgres_connection(settings)
+        return InteractionRepository(connection)
+    except DatabaseConfigError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database connection failed",
+        ) from e
+
+
+class InteractionCreateRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="User identifier")
+    tmdb_id: int = Field(..., description="TMDB item identifier")
+    content_type: str = Field(default="movie", description="Item content type ('movie' or 'tv')")
+    action: Literal["view", "like", "dislike", "watchlist", "rate"] = Field(
+        ..., description="Type of interaction"
+    )
+    rating_value: float | None = Field(
+        default=None, ge=0.0, le=10.0, description="Optional score if action is rate"
+    )
+
+
+class InteractionCreateResponse(BaseModel):
+    status: str = "success"
+    interaction_id: int
+
+
+@router.post("", response_model=InteractionCreateResponse, status_code=status.HTTP_201_CREATED)
+def record_interaction(
+    req: InteractionCreateRequest,
+    repo: InteractionRepository = Depends(get_interaction_repository),
+) -> InteractionCreateResponse:
+    try:
+        interaction_id = repo.record_interaction(
+            user_id=req.user_id,
+            tmdb_id=req.tmdb_id,
+            content_type=req.content_type,
+            action=req.action,
+            rating_value=req.rating_value,
+        )
+        return InteractionCreateResponse(status="success", interaction_id=interaction_id)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to record interaction: {str(e)}",
+        ) from e
