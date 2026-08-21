@@ -74,10 +74,13 @@ class CatalogRepository:
                 id SERIAL PRIMARY KEY,
                 user_id TEXT NOT NULL,
                 tmdb_id BIGINT NOT NULL,
-                media_type VARCHAR(10) NOT NULL,
+                content_type VARCHAR(10) NOT NULL,
                 action VARCHAR(50) NOT NULL,
+                rating_value DOUBLE PRECISION,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE INDEX IF NOT EXISTS idx_interactions_user ON interactions(user_id);
+            CREATE INDEX IF NOT EXISTS idx_interactions_item ON interactions(tmdb_id, content_type);
 
             CREATE TABLE IF NOT EXISTS conversations (
                 id SERIAL PRIMARY KEY,
