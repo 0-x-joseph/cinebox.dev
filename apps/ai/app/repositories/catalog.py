@@ -79,6 +79,7 @@ class CatalogRepository:
                 rating_value DOUBLE PRECISION,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE interactions DROP COLUMN IF EXISTS media_type;
             ALTER TABLE interactions ADD COLUMN IF NOT EXISTS content_type VARCHAR(10) NOT NULL DEFAULT 'movie';
             ALTER TABLE interactions ADD COLUMN IF NOT EXISTS rating_value DOUBLE PRECISION;
             CREATE INDEX IF NOT EXISTS idx_interactions_user ON interactions(user_id);
