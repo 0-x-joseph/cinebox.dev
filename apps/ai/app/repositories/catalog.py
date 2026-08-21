@@ -306,7 +306,7 @@ class CatalogRepository:
         )
         self._connection.commit()
 
-    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on vector similarity of their text embeddings."""
         cursor = self._connection.execute(
             """
@@ -329,9 +329,9 @@ class CatalogRepository:
             WHERE text_embedding IS NOT NULL
               AND NOT (tmdb_id = %s AND content_type = %s)
             ORDER BY text_embedding <=> %s::vector
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
-            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit),
+            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit, offset),
         )
         return [
             {
@@ -343,7 +343,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
-    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on shared cast and crew (director)."""
         cursor = self._connection.execute(
             """
@@ -367,9 +367,9 @@ class CatalogRepository:
             WHERE NOT (c.tmdb_id = %s AND c.content_type = %s)
             GROUP BY c.tmdb_id, c.title
             ORDER BY score DESC
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
-            (tmdb_id, content_type, tmdb_id, content_type, limit)
+            (tmdb_id, content_type, tmdb_id, content_type, limit, offset)
         )
         return [
             {

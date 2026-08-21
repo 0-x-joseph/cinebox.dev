@@ -6,12 +6,12 @@ from app.api.routes.recommendations import get_repository
 from app.repositories.catalog import CatalogRepository
 
 class MockCatalogRepository:
-    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
         if tmdb_id == 1 and content_type == "movie":
             return [{"tmdb_id": 2, "title": "Movie 2", "score": 0.87, "reason": "similar plot themes and keywords"}]
         return []
 
-    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
         if tmdb_id == 1 and content_type == "movie":
             return [{"tmdb_id": 3, "title": "Movie 3", "score": 3.0, "reason": "shares cast or director"}]
         return []

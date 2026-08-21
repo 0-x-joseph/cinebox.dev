@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel
 from typing import Any
 
@@ -33,16 +33,20 @@ class RecommendationResponse(BaseModel):
 @router.post("/by-description", response_model=RecommendationResponse)
 def recommend_by_description(
     req: RecommendationRequest,
+    limit: int = Query(10, le=50),
+    offset: int = Query(0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    results = repository.recommend_by_description(req.tmdb_id, req.content_type, limit=5)
+    results = repository.recommend_by_description(req.tmdb_id, req.content_type, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")
 
 
 @router.post("/by-cast", response_model=RecommendationResponse)
 def recommend_by_cast(
     req: RecommendationRequest,
+    limit: int = Query(10, le=50),
+    offset: int = Query(0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    results = repository.recommend_by_cast(req.tmdb_id, req.content_type, limit=5)
+    results = repository.recommend_by_cast(req.tmdb_id, req.content_type, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")
