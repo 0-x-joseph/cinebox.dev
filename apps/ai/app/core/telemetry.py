@@ -33,6 +33,7 @@ class TelemetryCollector:
     def __init__(self, max_history: int = 1000) -> None:
         self.max_history = max_history
         self._events: collections.deque[TelemetryEvent] = collections.deque(maxlen=max_history)
+        self._rate_limit_bypassed_count: int = 0
 
     @classmethod
     def get_instance(cls) -> TelemetryCollector:
@@ -42,6 +43,14 @@ class TelemetryCollector:
 
     def record(self, event: TelemetryEvent) -> None:
         self._events.append(event)
+
+    def record_rate_limit_bypass(self) -> None:
+        """Increment count of requests processed while rate limiting was bypassed."""
+        self._rate_limit_bypassed_count += 1
+
+    @property
+    def rate_limit_bypassed_count(self) -> int:
+        return self._rate_limit_bypassed_count
 
     def get_recent_events(self, limit: int = 50) -> list[dict[str, Any]]:
         return [asdict(e) for e in list(self._events)[-limit:]]
@@ -55,6 +64,7 @@ class TelemetryCollector:
                 "route_counts": {},
                 "average_latency_ms": 0.0,
                 "error_rate": 0.0,
+                "rate_limit_bypassed_count": self._rate_limit_bypassed_count,
             }
 
         status_counts: dict[str, int] = {}
@@ -77,10 +87,13 @@ class TelemetryCollector:
             "route_counts": route_counts,
             "average_latency_ms": round(total_duration / total, 2),
             "error_rate": round(error_count / total, 4),
+            "rate_limit_bypassed_count": self._rate_limit_bypassed_count,
         }
 
     def clear(self) -> None:
         self._events.clear()
+        self._rate_limit_bypassed_count = 0
+
 
 
 class TelemetryMiddleware(BaseHTTPMiddleware):

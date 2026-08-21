@@ -7,6 +7,7 @@ from app.api.routes.recommendations import router as recommendations_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.interactions import router as interactions_router
 from app.api.routes.data_transfer import router as data_transfer_router
+from app.api.routes.analytics import router as analytics_router
 from app.core.config import get_settings
 from app.core.telemetry import TelemetryMiddleware
 
@@ -31,6 +32,7 @@ app.include_router(recommendations_router)
 app.include_router(chat_router)
 app.include_router(interactions_router)
 app.include_router(data_transfer_router)
+app.include_router(analytics_router)
 
 
 @app.get("/")

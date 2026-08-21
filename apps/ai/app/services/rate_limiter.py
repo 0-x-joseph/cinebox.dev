@@ -1,6 +1,7 @@
 import logging
 import redis
 from app.core.config import Settings
+from app.core.telemetry import TelemetryCollector
 
 logger = logging.getLogger("cinesphere.rate_limiter")
 
@@ -36,5 +37,7 @@ class RateLimiter:
             return current <= max_requests
         except Exception as e:
             logger.warning(f"Redis unavailable during rate limit check for user '{user_id}': {e}. Failing open.")
+            TelemetryCollector.get_instance().record_rate_limit_bypass()
             return True
+
 
