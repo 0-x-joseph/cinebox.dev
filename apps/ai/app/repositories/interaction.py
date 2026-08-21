@@ -51,6 +51,21 @@ class InteractionRepository:
         row = cursor.fetchone()
         return row["id"]
 
+    def bulk_insert_interactions(self, records: list[dict]) -> int:
+        """Bulk insert interaction records and return the count inserted."""
+        if not records:
+            return 0
+        with self._connection.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO interactions (user_id, tmdb_id, content_type, action, rating_value, created_at)
+                VALUES (%(user_id)s, %(tmdb_id)s, %(content_type)s, %(action)s, %(rating_value)s, COALESCE(%(created_at)s::timestamp, CURRENT_TIMESTAMP))
+                """,
+                records,
+            )
+        self._connection.commit()
+        return len(records)
+
     def get_user_interactions(self, user_id: str, limit: int = 100) -> list[dict]:
         """Fetch user interaction history ordered by most recent first."""
         cursor = self._connection.execute(

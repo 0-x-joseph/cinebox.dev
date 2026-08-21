@@ -55,5 +55,21 @@ class ConversationRepositoryTests(unittest.TestCase):
         self.assertEqual(history[1]["role"], "user")
         self.assertEqual(history[1]["content"], "Message 3")
 
+    def test_get_user_conversations_and_bulk_insert(self):
+        records = [
+            {"conversation_id": "c1", "user_id": "user-bulk", "role": "user", "content": "Query 1", "created_at": None},
+            {"conversation_id": "c1", "user_id": "user-bulk", "role": "assistant", "content": "Answer 1", "created_at": None},
+            {"conversation_id": "c2", "user_id": "user-bulk", "role": "user", "content": "Query 2", "created_at": None},
+        ]
+        inserted = self.repository.bulk_insert_conversations(records)
+        self.assertEqual(inserted, 3)
+
+        user_messages = self.repository.get_user_conversations("user-bulk")
+        self.assertEqual(len(user_messages), 3)
+        self.assertEqual(user_messages[0]["content"], "Query 1")
+        self.assertEqual(user_messages[1]["content"], "Answer 1")
+        self.assertEqual(user_messages[2]["conversation_id"], "c2")
+
+
 if __name__ == "__main__":
     unittest.main()
