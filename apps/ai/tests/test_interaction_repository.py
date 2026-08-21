@@ -98,6 +98,20 @@ class InteractionRepositoryTests(unittest.TestCase):
         self.assertEqual(cooccurrences[0]["support_count"], 2)
         self.assertIn("Users who enjoyed Inception also liked this", cooccurrences[0]["reason"])
 
+    def test_bulk_insert_interactions(self):
+        records = [
+            {"user_id": "u_bulk", "tmdb_id": 100, "content_type": "movie", "action": "like", "rating_value": None, "created_at": None},
+            {"user_id": "u_bulk", "tmdb_id": 101, "content_type": "movie", "action": "rate", "rating_value": 9.0, "created_at": None},
+            {"user_id": "u_bulk", "tmdb_id": 102, "content_type": "movie", "action": "dislike", "rating_value": None, "created_at": None},
+        ]
+        inserted = self.repository.bulk_insert_interactions(records)
+        self.assertEqual(inserted, 3)
+
+        interactions = self.repository.get_user_interactions("u_bulk")
+        self.assertEqual(len(interactions), 3)
+        actions = {i["action"] for i in interactions}
+        self.assertEqual(actions, {"like", "rate", "dislike"})
+
 
 if __name__ == "__main__":
     unittest.main()
