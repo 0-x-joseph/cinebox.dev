@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -9,12 +10,26 @@ from app.api.routes.interactions import router as interactions_router
 from app.api.routes.data_transfer import router as data_transfer_router
 from app.api.routes.analytics import router as analytics_router
 from app.core.config import get_settings
+from app.core.db import get_postgres_connection
 from app.core.telemetry import TelemetryMiddleware
+from app.repositories.catalog import CatalogRepository
 
 logger = logging.getLogger("cinesphere.api")
 settings = get_settings()
 
-app = FastAPI(title=settings.app_name, version=settings.app_version)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        with get_postgres_connection(settings) as conn:
+            CatalogRepository(conn).init_schema()
+            logger.info("Database schema initialized and verified.")
+    except Exception as e:
+        logger.warning(f"Could not auto-initialize schema on startup: {e}")
+    yield
+
+
+app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
 app.add_middleware(TelemetryMiddleware)
 
 
