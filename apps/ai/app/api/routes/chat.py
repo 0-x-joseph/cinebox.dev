@@ -1,4 +1,5 @@
 import logging
+import json
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
@@ -20,6 +21,21 @@ embedder = CatalogEmbedder()
 llm_service = LLMService(settings)
 rate_limiter = RateLimiter(settings)
 
+import uuid
+from app.repositories.conversation import ConversationRepository
+from app.core.db import get_postgres_connection, DatabaseConfigError
+
+def get_conversation_repository() -> ConversationRepository:
+    settings = get_settings()
+    try:
+        connection = get_postgres_connection(settings)
+        return ConversationRepository(connection)
+    except DatabaseConfigError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database connection failed",
+        ) from e
+
 class ChatRequest(BaseModel):
     user_id: str
     message: str
@@ -29,6 +45,7 @@ class ChatRequest(BaseModel):
 async def chat(
     req: ChatRequest,
     repository: CatalogRepository = Depends(get_repository),
+    conv_repo: ConversationRepository = Depends(get_conversation_repository)
 ):
     # 1. Rate Limiting
     if not rate_limiter.check_rate_limit(req.user_id, max_requests=10, window_seconds=60):
@@ -44,9 +61,13 @@ async def chat(
             detail="Message cannot be empty",
         )
         
+    conversation_id = req.conversation_id or str(uuid.uuid4())
+    history = conv_repo.get_history(conversation_id)
+    search_query = llm_service.reformulate_query(req.message, history)
+        
     try:
-        # get the 384-dimensional vector for the user's message
-        query_embedding = embedder.generate_text_embeddings([req.message])[0]
+        # get the 384-dimensional vector for the search query
+        query_embedding = embedder.generate_text_embeddings([search_query])[0]
     except Exception as e:
         logger.error(f"Failed to embed query: {e}")
         raise HTTPException(
@@ -56,8 +77,29 @@ async def chat(
 
     # 3. Retrieve context from Postgres
     context_items = repository.search_by_text(query_embedding, limit=5)
+    
+    # Save the user's message
+    conv_repo.add_message(conversation_id, req.user_id, "user", req.message)
 
     # 4. Stream response using SSE
-    generator = llm_service.stream_rag_response(req.message, context_items)
+    async def stream_wrapper():
+        # First, yield the conversation_id so the frontend can track it
+        yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
+        
+        full_response = []
+        # Then stream the actual RAG response
+        for event in llm_service.stream_rag_response(req.message, context_items, history=history):
+            if event["event"] == "message":
+                try:
+                    data = json.loads(event["data"])
+                    if "token" in data:
+                        full_response.append(data["token"])
+                except json.JSONDecodeError:
+                    pass
+            yield event
+            
+        # Finally, save the assistant's response to the database
+        if full_response:
+            conv_repo.add_message(conversation_id, req.user_id, "assistant", "".join(full_response))
     
-    return EventSourceResponse(generator)
+    return EventSourceResponse(stream_wrapper())
