@@ -27,5 +27,15 @@ class TestRateLimiter(unittest.TestCase):
         allowed = self.rate_limiter.check_rate_limit(user_id, max_requests=5, window_seconds=60)
         self.assertFalse(allowed)
 
+    def test_rate_limiter_fails_open_on_redis_error(self):
+        # Create rate limiter pointing to unreachable port
+        bad_settings = Settings(redis_url="redis://localhost:9999/0")
+        broken_limiter = RateLimiter(bad_settings)
+        # Should gracefully return True instead of throwing
+        self.assertFalse(broken_limiter.ping())
+        allowed = broken_limiter.check_rate_limit("u_broken", max_requests=1)
+        self.assertTrue(allowed)
+
+
 if __name__ == "__main__":
     unittest.main()
