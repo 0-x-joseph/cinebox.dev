@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.routes.recommendations import router as recommendations_router
@@ -8,10 +10,21 @@ from app.api.routes.data_transfer import router as data_transfer_router
 from app.core.config import get_settings
 from app.core.telemetry import TelemetryMiddleware
 
+logger = logging.getLogger("cinesphere.api")
 settings = get_settings()
 
 app = FastAPI(title=settings.app_name, version=settings.app_version)
 app.add_middleware(TelemetryMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception(f"Unhandled server error on {request.method} {request.url.path}: {str(exc)}")
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error occurred. Please check service logs."},
+    )
+
 
 app.include_router(health_router)
 app.include_router(recommendations_router)
@@ -27,3 +40,4 @@ def read_root() -> dict[str, str]:
         "status": "ok",
         "environment": settings.environment,
     }
+
