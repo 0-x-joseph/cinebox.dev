@@ -657,3 +657,157 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+
+    def get_catalog_analytics(
+        self,
+        content_type: str | None = None,
+        start_year: int | None = None,
+        end_year: int | None = None,
+        min_votes: int = 0,
+    ) -> dict:
+        """
+        Aggregate catalog analytics (genre distribution, rating trends by year, popularity leaders).
+        """
+        from app.services.embedder import GENRE_MAP
+
+        where_clauses = ["1=1"]
+        params: list = []
+
+        if content_type:
+            where_clauses.append("content_type = %s")
+            params.append(content_type)
+        if min_votes > 0:
+            where_clauses.append("COALESCE(vote_count, 0) >= %s")
+            params.append(min_votes)
+        if start_year:
+            where_clauses.append("SUBSTRING(release_date, 1, 4) >= %s")
+            params.append(str(start_year))
+        if end_year:
+            where_clauses.append("SUBSTRING(release_date, 1, 4) <= %s")
+            params.append(str(end_year))
+
+        where_sql = " AND ".join(where_clauses)
+
+        # 1. Total items and content type breakdown
+        summary_cur = self._connection.execute(
+            f"""
+            SELECT 
+                COUNT(*) AS total_items,
+                COUNT(*) FILTER (WHERE content_type = 'movie') AS movie_count,
+                COUNT(*) FILTER (WHERE content_type = 'tv') AS tv_count,
+                ROUND(AVG(vote_average)::numeric, 2) AS avg_vote,
+                ROUND(AVG(popularity)::numeric, 2) AS avg_pop
+            FROM catalog_items
+            WHERE {where_sql}
+            """,
+            tuple(params),
+        )
+        sum_row = summary_cur.fetchone()
+        total_items = sum_row["total_items"] if sum_row else 0
+        movie_count = sum_row["movie_count"] if sum_row else 0
+        tv_count = sum_row["tv_count"] if sum_row else 0
+        avg_vote = float(sum_row["avg_vote"]) if sum_row and sum_row["avg_vote"] is not None else 0.0
+        avg_pop = float(sum_row["avg_pop"]) if sum_row and sum_row["avg_pop"] is not None else 0.0
+
+        # 2. Genre distribution
+        genre_cur = self._connection.execute(
+            f"""
+            SELECT 
+                g.genre_id,
+                COUNT(*) AS item_count,
+                ROUND(AVG(c.vote_average)::numeric, 2) AS avg_rating
+            FROM catalog_item_genres g
+            JOIN catalog_items c ON c.tmdb_id = g.catalog_tmdb_id AND c.content_type = g.content_type
+            WHERE {where_sql.replace('content_type', 'c.content_type').replace('vote_count', 'c.vote_count').replace('release_date', 'c.release_date')}
+            GROUP BY g.genre_id
+            ORDER BY item_count DESC
+            LIMIT 20
+            """,
+            tuple(params),
+        )
+        genre_dist = []
+        for r in genre_cur.fetchall():
+            gid = r["genre_id"]
+            genre_dist.append(
+                {
+                    "genre_id": gid,
+                    "genre_name": GENRE_MAP.get(gid, f"Genre {gid}"),
+                    "count": r["item_count"],
+                    "avg_rating": float(r["avg_rating"]) if r["avg_rating"] is not None else 0.0,
+                }
+            )
+
+        # 3. Rating & Popularity Trends by Release Year
+        year_cur = self._connection.execute(
+            f"""
+            SELECT 
+                SUBSTRING(release_date, 1, 4)::int AS release_year,
+                COUNT(*) AS count,
+                ROUND(AVG(vote_average)::numeric, 2) AS avg_rating,
+                ROUND(AVG(popularity)::numeric, 2) AS avg_popularity
+            FROM catalog_items
+            WHERE {where_sql} AND release_date ~ '^[0-9]{{4}}'
+            GROUP BY release_year
+            ORDER BY release_year ASC
+            LIMIT 50
+            """,
+            tuple(params),
+        )
+        year_trends = [
+            {
+                "year": r["release_year"],
+                "count": r["count"],
+                "avg_rating": float(r["avg_rating"]) if r["avg_rating"] is not None else 0.0,
+                "avg_popularity": float(r["avg_popularity"]) if r["avg_popularity"] is not None else 0.0,
+            }
+            for r in year_cur.fetchall()
+        ]
+
+        # 4. Top 10 popularity leaders
+        pop_cur = self._connection.execute(
+            f"""
+            SELECT 
+                tmdb_id, content_type, title, popularity, vote_average, vote_count, release_date, poster_path
+            FROM catalog_items
+            WHERE {where_sql}
+            ORDER BY popularity DESC
+            LIMIT 10
+            """,
+            tuple(params),
+        )
+        popularity_leaders = [
+            {
+                "tmdb_id": r["tmdb_id"],
+                "content_type": r["content_type"],
+                "title": r["title"],
+                "popularity": round(r["popularity"], 2) if r["popularity"] is not None else 0.0,
+                "vote_average": round(r["vote_average"], 2) if r["vote_average"] is not None else 0.0,
+                "vote_count": r["vote_count"] or 0,
+                "release_date": r["release_date"],
+                "poster_path": r["poster_path"],
+            }
+            for r in pop_cur.fetchall()
+        ]
+
+        return {
+            "summary": {
+                "total_items": total_items,
+                "movie_count": movie_count,
+                "tv_count": tv_count,
+                "avg_vote_average": avg_vote,
+                "avg_popularity": avg_pop,
+            },
+            "genre_distribution": genre_dist,
+            "release_year_trends": year_trends,
+            "popularity_leaders": popularity_leaders,
+            "metadata": {
+                "data_source": "tmdb_catalog_batch",
+                "filters": {
+                    "content_type": content_type,
+                    "start_year": start_year,
+                    "end_year": end_year,
+                    "min_votes": min_votes,
+                },
+            },
+        }
+
