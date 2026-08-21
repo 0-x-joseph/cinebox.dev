@@ -15,6 +15,43 @@ class LLMService:
         self.client = genai.Client(api_key=self.api_key) if self.api_key else None
         self.model_name = "gemini-3.6-flash"
 
+    def reformulate_query(self, query: str, history: list[dict]) -> str:
+        """
+        Takes the user's latest query and the recent conversation history.
+        Uses Gemini to rewrite the query into a standalone search string.
+        Falls back to the raw query if the LLM call fails or if there is no history.
+        """
+        if not history or not self.client:
+            return query
+
+        history_str = "\n".join(
+            f"{msg['role'].capitalize()}: {msg['content']}"
+            for msg in history[-4:] # Cap to last 4 turns
+        )
+
+        prompt = (
+            "Rewrite the user's follow-up message into a standalone search query "
+            "that captures the context of the conversation history. "
+            "If the follow-up is a completely new topic, just output the new topic.\n"
+            "Do NOT answer the question or provide conversational filler. Just output the search query.\n\n"
+            f"HISTORY:\n{history_str}\n\n"
+            f"USER: {query}\n\n"
+            "REFORMULATED QUERY:"
+        )
+
+        try:
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.0,
+                )
+            )
+            return response.text.strip() if response.text else query
+        except Exception as e:
+            logger.error(f"Failed to reformulate query, falling back to raw message: {e}")
+            return query
+
     def stream_rag_response(self, query: str, context_items: list[dict]) -> Generator[str, None, None]:
         """
         Takes a user query and a list of contextual items (movies/TV shows).

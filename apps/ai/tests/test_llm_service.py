@@ -65,5 +65,42 @@ class TestLLMService(unittest.TestCase):
         self.assertEqual(error_event["event"], "error")
         self.assertIn("error", error_event["data"])
 
+    def test_reformulate_query(self):
+        mock_client = MagicMock()
+        self.llm_service.client = mock_client
+        
+        mock_response = MagicMock()
+        mock_response.text = "short movie about dreams"
+        mock_client.models.generate_content.return_value = mock_response
+        
+        history = [
+            {"role": "user", "content": "movie about stealing ideas in dreams"},
+            {"role": "assistant", "content": "Inception is a good choice."}
+        ]
+        
+        result = self.llm_service.reformulate_query("what about a shorter one?", history)
+        
+        self.assertEqual(result, "short movie about dreams")
+        
+        # Verify the prompt contained the history
+        call_args = mock_client.models.generate_content.call_args
+        prompt = call_args.kwargs["contents"]
+        self.assertIn("stealing ideas in dreams", prompt)
+        self.assertIn("Inception is a good choice.", prompt)
+        
+    def test_reformulate_query_fallback(self):
+        mock_client = MagicMock()
+        self.llm_service.client = mock_client
+        
+        mock_client.models.generate_content.side_effect = Exception("API Failure")
+        
+        history = [
+            {"role": "user", "content": "hi"}
+        ]
+        
+        # Should fallback to the raw query on failure
+        result = self.llm_service.reformulate_query("what about a shorter one?", history)
+        self.assertEqual(result, "what about a shorter one?")
+
 if __name__ == "__main__":
     unittest.main()
