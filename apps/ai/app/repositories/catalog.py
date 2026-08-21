@@ -345,8 +345,8 @@ class CatalogRepository:
         )
         self._connection.commit()
 
-    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
-        """Recommend similar items based on vector similarity of their text embeddings."""
+    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
+        """Recommend similar items based on plot/theme text embedding."""
         cursor = self._connection.execute(
             """
             SELECT text_embedding
@@ -362,19 +362,20 @@ class CatalogRepository:
         cursor = self._connection.execute(
             """
             SELECT 
-                tmdb_id, title, 
+                tmdb_id, content_type, title, 
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
               AND NOT (tmdb_id = %s AND content_type = %s)
             ORDER BY text_embedding <=> %s::vector
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
-            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit),
+            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit, offset),
         )
         return [
             {
                 "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
                 "reason": f"Similarity: {round(row['score'] * 100)}%"
@@ -382,7 +383,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
-    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5) -> list[dict]:
+    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on shared cast and crew (director)."""
         cursor = self._connection.execute(
             """
@@ -397,6 +398,7 @@ class CatalogRepository:
             )
             SELECT 
                 c.tmdb_id, 
+                c.content_type,
                 c.title,
                 (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
                 string_agg(sp.person_name, ', ') AS shared_names
@@ -404,15 +406,16 @@ class CatalogRepository:
             JOIN catalog_item_people p ON c.tmdb_id = p.catalog_tmdb_id AND c.content_type = p.content_type
             JOIN seed_people sp ON p.person_tmdb_id = sp.person_tmdb_id
             WHERE NOT (c.tmdb_id = %s AND c.content_type = %s)
-            GROUP BY c.tmdb_id, c.title
+            GROUP BY c.tmdb_id, c.content_type, c.title
             ORDER BY score DESC
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
-            (tmdb_id, content_type, tmdb_id, content_type, limit)
+            (tmdb_id, content_type, tmdb_id, content_type, limit, offset)
         )
         return [
             {
                 "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
                 "reason": f"Shares: {row['shared_names']}"
@@ -420,7 +423,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
-    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5) -> list[dict]:
+    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on the average of 3 poster embeddings."""
         if not seeds or len(seeds) != 3:
             return []
@@ -453,11 +456,11 @@ class CatalogRepository:
 
         # Now, find nearest neighbors to this average embedding
         # Append parameters for the exclusion clause
-        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit]
+        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit, offset]
         cursor = self._connection.execute(
             """
             SELECT 
-                tmdb_id, title, 
+                tmdb_id, content_type, title, 
                 1 - (poster_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE poster_embedding IS NOT NULL
@@ -467,7 +470,7 @@ class CatalogRepository:
                 (tmdb_id = %s AND content_type = %s)
               )
             ORDER BY poster_embedding <=> %s::vector
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
             tuple(search_params),
         )
@@ -475,9 +478,156 @@ class CatalogRepository:
         return [
             {
                 "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
                 "reason": "similar cover art style"
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def get_popular_items(
+        self,
+        limit: int = 10,
+        offset: int = 0,
+        exclude_keys: set[tuple[int, str]] | None = None,
+    ) -> list[dict]:
+        """Fetch popular items from catalog for cold-start fallback."""
+        params: list[object] = []
+        exclusion_sql = ""
+        if exclude_keys:
+            clauses = []
+            for tmdb_id, content_type in exclude_keys:
+                clauses.append("(tmdb_id = %s AND content_type = %s)")
+                params.extend([tmdb_id, content_type])
+            if clauses:
+                exclusion_sql = "WHERE NOT (" + " OR ".join(clauses) + ")"
+
+        params.extend([limit, offset])
+        cursor = self._connection.execute(
+            f"""
+            SELECT tmdb_id, content_type, title, popularity, vote_average
+            FROM catalog_items
+            {exclusion_sql}
+            ORDER BY popularity DESC NULLS LAST, vote_average DESC NULLS LAST
+            LIMIT %s OFFSET %s
+            """,
+            tuple(params),
+        )
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
+                "title": row["title"],
+                "score": round(min(1.0, (row["popularity"] or 50.0) / 100.0), 4),
+                "reason": "Popular on CineSphere",
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def recommend_by_profile_embedding(
+        self,
+        user_interacted_items: list[dict],
+        exclude_keys: set[tuple[int, str]] | None = None,
+        limit: int = 10,
+        offset: int = 0,
+    ) -> list[dict]:
+        """
+        Build a user profile preference embedding from interacted items weighted by action,
+        and find nearest neighbor items in pgvector.
+        """
+        if not user_interacted_items:
+            return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
+
+        # Lookup embeddings and titles for user items
+        clauses = []
+        params: list[object] = []
+        weights_map = {}
+        for item in user_interacted_items:
+            key = (item["tmdb_id"], item["content_type"])
+            clauses.append("(tmdb_id = %s AND content_type = %s)")
+            params.extend([item["tmdb_id"], item["content_type"]])
+            weights_map[key] = max(0.1, float(item.get("weight", 1.0)))
+
+        cursor = self._connection.execute(
+            f"""
+            SELECT tmdb_id, content_type, title, text_embedding
+            FROM catalog_items
+            WHERE ({' OR '.join(clauses)}) AND text_embedding IS NOT NULL
+            """,
+            tuple(params),
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
+
+        # Parse text embeddings and calculate weighted centroid
+        import json
+        import numpy as np
+
+        centroid = None
+        total_weight = 0.0
+        top_seed_title = rows[0]["title"]
+        max_seed_weight = -1.0
+
+        for r in rows:
+            key = (r["tmdb_id"], r["content_type"])
+            w = weights_map.get(key, 1.0)
+            emb = r["text_embedding"]
+            if isinstance(emb, str):
+                vec = np.array(json.loads(emb) if emb.startswith("[") else [float(x) for x in emb.strip("[]").split(",")], dtype=np.float32)
+            else:
+                vec = np.array(emb, dtype=np.float32)
+
+            if centroid is None:
+                centroid = w * vec
+            else:
+                centroid += w * vec
+            total_weight += w
+
+            if w > max_seed_weight:
+                max_seed_weight = w
+                top_seed_title = r["title"]
+
+        if total_weight > 0 and centroid is not None:
+            centroid = (centroid / total_weight).tolist()
+        else:
+            return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
+
+        # Query nearest neighbors
+        all_exclude = set(exclude_keys or set())
+        for r in rows:
+            all_exclude.add((r["tmdb_id"], r["content_type"]))
+
+        search_params: list[object] = [centroid]
+        exclusion_sql = ""
+        if all_exclude:
+            ex_clauses = []
+            for tmdb_id, content_type in all_exclude:
+                ex_clauses.append("(tmdb_id = %s AND content_type = %s)")
+                search_params.extend([tmdb_id, content_type])
+            exclusion_sql = "AND NOT (" + " OR ".join(ex_clauses) + ")"
+
+        search_params.extend([centroid, limit, offset])
+
+        query = f"""
+            SELECT 
+                tmdb_id, content_type, title,
+                1 - (text_embedding <=> %s::vector) AS score
+            FROM catalog_items
+            WHERE text_embedding IS NOT NULL
+              {exclusion_sql}
+            ORDER BY text_embedding <=> %s::vector
+            LIMIT %s OFFSET %s
+        """
+        cursor = self._connection.execute(query, tuple(search_params))
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
+                "title": row["title"],
+                "score": round(row["score"], 4),
+                "reason": f"Because you liked {top_seed_title}",
             }
             for row in cursor.fetchall()
         ]
@@ -487,7 +637,7 @@ class CatalogRepository:
         cursor = self._connection.execute(
             """
             SELECT 
-                tmdb_id, title, text_document,
+                tmdb_id, content_type, title, text_document,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -500,6 +650,7 @@ class CatalogRepository:
         return [
             {
                 "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
                 "title": row["title"],
                 "text_document": row["text_document"],
                 "score": round(row["score"], 4)
