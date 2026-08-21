@@ -16,7 +16,7 @@ class MockCatalogRepository:
             return [{"tmdb_id": 3, "title": "Movie 3", "score": 3.0, "reason": "shares cast or director"}]
         return []
 
-    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5) -> list[dict]:
+    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
         if set(seeds) == {(1, "movie"), (2, "movie"), (3, "movie")}:
             return [{"tmdb_id": 4, "title": "Movie 4", "score": 0.95, "reason": "similar cover art style"}]
         return []

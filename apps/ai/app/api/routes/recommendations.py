@@ -59,6 +59,8 @@ def recommend_by_cast(
 @router.post("/by-covers", response_model=RecommendationResponse)
 def recommend_by_covers(
     req: ByCoversRequest,
+    limit: int = Query(10, le=50),
+    offset: int = Query(0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
     if len(req.items) != 3:
@@ -68,5 +70,5 @@ def recommend_by_covers(
         )
     # Convert list of Pydantic models to list of tuples for repository
     seed_tuples = [(item.tmdb_id, item.content_type) for item in req.items]
-    results = repository.recommend_by_covers(seed_tuples, limit=5)
+    results = repository.recommend_by_covers(seed_tuples, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")

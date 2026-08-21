@@ -407,7 +407,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
-    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5) -> list[dict]:
+    def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on the average of 3 poster embeddings."""
         if not seeds or len(seeds) != 3:
             return []
@@ -440,7 +440,7 @@ class CatalogRepository:
 
         # Now, find nearest neighbors to this average embedding
         # Append parameters for the exclusion clause
-        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit]
+        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit, offset]
         cursor = self._connection.execute(
             """
             SELECT 
@@ -454,7 +454,7 @@ class CatalogRepository:
                 (tmdb_id = %s AND content_type = %s)
               )
             ORDER BY poster_embedding <=> %s::vector
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
             tuple(search_params),
         )
