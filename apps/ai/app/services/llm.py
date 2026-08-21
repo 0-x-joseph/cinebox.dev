@@ -52,7 +52,7 @@ class LLMService:
             logger.error(f"Failed to reformulate query, falling back to raw message: {e}")
             return query
 
-    def stream_rag_response(self, query: str, context_items: list[dict]) -> Generator[str, None, None]:
+    def stream_rag_response(self, query: str, context_items: list[dict], history: list[dict] = None) -> Generator[str, None, None]:
         """
         Takes a user query and a list of contextual items (movies/TV shows).
         Yields an initial SSE event containing the sources (tmdb_ids and titles),
@@ -70,7 +70,7 @@ class LLMService:
         # If we don't have an API key, we mock a response (for tests / offline dev)
         if not self.client:
             logger.warning("No GEMINI_API_KEY provided. Returning mock LLM response.")
-            yield {"event": "message", "data": "[MOCK] No API key provided. I would have answered your query here."}
+            yield {"event": "message", "data": json.dumps({"token": "[MOCK] No API key provided. I would have answered your query here."})}
             return
 
         # 2. Build the prompt
@@ -78,6 +78,13 @@ class LLMService:
             f"- {item['title']}: {item['text_document']}"
             for item in context_items
         )
+        
+        history_str = ""
+        if history:
+            history_str = "CONVERSATION HISTORY:\n" + "\n".join(
+                f"{msg['role'].capitalize()}: {msg['content']}"
+                for msg in history[-4:]
+            ) + "\n\n"
 
         prompt = (
             f"You are CineSphere AI, an expert movie and TV show assistant.\n"
@@ -85,6 +92,7 @@ class LLMService:
             f"If the context does not contain relevant information to answer the question, "
             f"say so and do not invent movies or facts.\n\n"
             f"CONTEXT:\n{context_str}\n\n"
+            f"{history_str}"
             f"USER QUESTION: {query}"
         )
 
