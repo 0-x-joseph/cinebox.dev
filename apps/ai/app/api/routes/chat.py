@@ -63,10 +63,12 @@ async def chat(
         
     conversation_id = req.conversation_id or str(uuid.uuid4())
     history = conv_repo.get_history(conversation_id)
-    search_query = llm_service.reformulate_query(req.message, history)
+    
+    # 2. Single unified step: multi-turn context resolution & thematic HyDE expansion
+    search_query = llm_service.prepare_search_expansion(req.message, history=history)
         
     try:
-        # get the 384-dimensional vector for the search query
+        # get the 384-dimensional vector for the expanded search query
         query_embedding = embedder.generate_text_embeddings([search_query])[0]
     except Exception as e:
         logger.error(f"Failed to embed query: {e}")
@@ -75,19 +77,22 @@ async def chat(
             detail="Failed to process text.",
         )
 
-    # 3. Retrieve context from Postgres
-    context_items = repository.search_by_text(query_embedding, limit=5)
+    # 3. Retrieve k=15 candidates from Postgres pgvector
+    raw_candidates = repository.search_by_text(query_embedding, limit=15)
+    
+    # 4. Filter and select the relevant subset (up to 5) for grounding & sources SSE event
+    context_items = llm_service.filter_relevant_sources(req.message, raw_candidates, max_sources=5)
     
     # Save the user's message
     conv_repo.add_message(conversation_id, req.user_id, "user", req.message)
 
-    # 4. Stream response using SSE
+    # 5. Stream response using SSE
     async def stream_wrapper():
         # First, yield the conversation_id so the frontend can track it
         yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
         
         full_response = []
-        # Then stream the actual RAG response
+        # Then stream the actual RAG response (emitting only verified context_items in sources event)
         for event in llm_service.stream_rag_response(req.message, context_items, history=history):
             if event["event"] == "message":
                 try:
