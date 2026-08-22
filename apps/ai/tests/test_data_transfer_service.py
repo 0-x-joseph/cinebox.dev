@@ -19,7 +19,7 @@ class DataTransferServiceTests(unittest.TestCase):
             {"user_id": "u1", "tmdb_id": 100, "content_type": "movie", "action": "like", "rating_value": None, "created_at": "2026-08-21 12:00:00"}
         ]
         self.mock_conversation_repo.get_user_conversations.return_value = [
-            {"id": 1, "conversation_id": "c1", "user_id": "u1", "role": "user", "content": "Hi", "created_at": "2026-08-21 12:01:00"}
+            {"id": 1, "conversation_id": "00000000-0000-0000-0000-000000000001", "user_id": "u1", "role": "user", "content": "Hi", "created_at": "2026-08-21 12:01:00"}
         ]
 
         content, mime_type = self.service.export_data("u1", data_type="all", format="json")
@@ -44,7 +44,7 @@ class DataTransferServiceTests(unittest.TestCase):
             {"user_id": "u1", "tmdb_id": 100, "content_type": "movie", "action": "like", "rating_value": None, "created_at": "2026-08-21 12:00:00"}
         ]
         self.mock_conversation_repo.get_user_conversations.return_value = [
-            {"id": 1, "conversation_id": "c1", "user_id": "u1", "role": "user", "content": "Hi", "created_at": "2026-08-21 12:01:00"}
+            {"id": 1, "conversation_id": "00000000-0000-0000-0000-000000000001", "user_id": "u1", "role": "user", "content": "Hi", "created_at": "2026-08-21 12:01:00"}
         ]
         content, mime_type = self.service.export_data("u1", data_type="all", format="xml")
         self.assertEqual(mime_type, "application/xml")
@@ -62,7 +62,7 @@ class DataTransferServiceTests(unittest.TestCase):
                 {"tmdb_id": 200, "content_type": "movie", "action": "like"}
             ],
             "conversations": [
-                {"conversation_id": "c1", "role": "user", "content": "Recommend something"}
+                {"conversation_id": "00000000-0000-0000-0000-000000000001", "role": "user", "content": "Recommend something"}
             ]
         })
 

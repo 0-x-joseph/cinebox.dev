@@ -36,10 +36,26 @@ def get_conversation_repository() -> ConversationRepository:
             detail="Database connection failed",
         ) from e
 
+from pydantic import BaseModel, Field, field_validator
+
 class ChatRequest(BaseModel):
-    user_id: str
-    message: str
-    conversation_id: str | None = None
+    user_id: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1)
+    conversation_id: str | None = Field(default=None)
+
+    @field_validator("conversation_id")
+    @classmethod
+    def validate_conversation_id(cls, v: str | None) -> str | None:
+        if v is not None:
+            v_clean = v.strip()
+            if not v_clean:
+                return None
+            try:
+                uuid.UUID(v_clean)
+            except ValueError:
+                raise ValueError("Invalid conversation_id: must be a valid UUID string")
+            return v_clean
+        return None
 
 @router.post("")
 async def chat(
@@ -80,20 +96,17 @@ async def chat(
     # 3. Retrieve k=15 candidates from Postgres pgvector
     raw_candidates = repository.search_by_text(query_embedding, limit=15)
     
-    # 4. Filter and select the relevant subset (up to 5) for grounding & sources SSE event
-    context_items = llm_service.filter_relevant_sources(req.message, raw_candidates, max_sources=5)
-    
     # Save the user's message
     conv_repo.add_message(conversation_id, req.user_id, "user", req.message)
 
-    # 5. Stream response using SSE
+    # 4. Stream response using SSE with dynamic citation prefix parsing
     async def stream_wrapper():
         # First, yield the conversation_id so the frontend can track it
         yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
         
         full_response = []
-        # Then stream the actual RAG response (emitting only verified context_items in sources event)
-        for event in llm_service.stream_rag_response(req.message, context_items, history=history):
+        # Then stream the actual RAG response (LLM selects cited sources from raw_candidates pool)
+        for event in llm_service.stream_rag_response(req.message, raw_candidates, history=history):
             if event["event"] == "message":
                 try:
                     data = json.loads(event["data"])

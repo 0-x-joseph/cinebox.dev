@@ -404,7 +404,7 @@ class CatalogRepository:
                 c.content_type,
                 c.title,
                 (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
-                string_agg(sp.person_name, ', ') AS shared_names
+                string_agg(DISTINCT sp.person_name, ', ') AS shared_names
             FROM catalog_items c
             JOIN catalog_item_people p ON c.tmdb_id = p.catalog_tmdb_id AND c.content_type = p.content_type
             JOIN seed_people sp ON p.person_tmdb_id = sp.person_tmdb_id
@@ -415,16 +415,19 @@ class CatalogRepository:
             """,
             (tmdb_id, content_type, tmdb_id, content_type, limit, offset)
         )
-        return [
-            {
+        results = []
+        for row in cursor.fetchall():
+            raw_names = row["shared_names"] or ""
+            deduped_names = list(dict.fromkeys([n.strip() for n in raw_names.split(",") if n.strip()]))
+            display_names = ", ".join(deduped_names)
+            results.append({
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": f"Shares: {row['shared_names']}"
-            }
-            for row in cursor.fetchall()
-        ]
+                "reason": f"Shares: {display_names}"
+            })
+        return results
 
     def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
         """Recommend similar items based on the average of poster embeddings across seeds."""

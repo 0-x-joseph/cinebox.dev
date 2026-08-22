@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -379,8 +380,13 @@ class DataTransferService:
     def _validate_conversation_item(self, item: dict, user_id: Any, idx: int) -> None:
         if not user_id:
             raise DataTransferValidationError(f"Conversation message at index {idx} is missing required 'user_id'")
-        if not item.get("conversation_id"):
+        conv_id = str(item.get("conversation_id", "")).strip()
+        if not conv_id:
             raise DataTransferValidationError(f"Conversation message at index {idx} is missing required 'conversation_id'")
+        try:
+            uuid.UUID(conv_id)
+        except ValueError:
+            raise DataTransferValidationError(f"Conversation message at index {idx} has invalid 'conversation_id': must be a valid UUID")
         role = str(item.get("role", "")).strip().lower()
         if role not in VALID_ROLES:
             raise DataTransferValidationError(
