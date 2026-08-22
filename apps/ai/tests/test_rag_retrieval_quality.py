@@ -12,12 +12,12 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         self.service = LLMService(self.settings)
 
     def test_prepare_search_expansion_fallback_without_client(self):
-        service_no_client = LLMService(Settings(gemini_api_key=""))
+        service_no_client = LLMService(Settings(gemini_api_key="", groq_api_key=""))
         raw_query = "mind-bending sci-fi with dreams"
         res = service_no_client.prepare_search_expansion(raw_query)
         self.assertEqual(res, raw_query)
 
-    @patch.object(LLMService, "_generate_with_retry")
+    @patch.object(LLMService, "_generate_gemini")
     def test_fixture_mind_bending_sci_fi_dreams(self, mock_gen):
         mock_gen.return_value = "A science fiction psychological thriller exploring lucid dreams, subconscious manipulation, and reality-bending illusions."
         query = "mind-bending sci-fi with dreams"
@@ -25,7 +25,7 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         self.assertIn("science fiction", expanded.lower())
         self.assertIn("dreams", expanded.lower())
 
-    @patch.object(LLMService, "_generate_with_retry")
+    @patch.object(LLMService, "_generate_gemini")
     def test_fixture_funny_with_strong_female_lead(self, mock_gen):
         mock_gen.return_value = "A witty comedy film featuring a strong, independent female protagonist navigating humorous personal and professional misadventures."
         query = "funny with strong female lead"
@@ -33,7 +33,7 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         self.assertIn("comedy", expanded.lower())
         self.assertIn("female protagonist", expanded.lower())
 
-    @patch.object(LLMService, "_generate_with_retry")
+    @patch.object(LLMService, "_generate_gemini")
     def test_fixture_multi_turn_time_travel_shorter(self, mock_gen):
         mock_gen.return_value = "A compact, fast-paced science fiction film centered on temporal paradoxes and time travel with tight pacing."
         history = [
@@ -69,8 +69,8 @@ class RAGRetrievalQualityTests(unittest.TestCase):
             {"tmdb_id": 101, "title": "Primer", "text_document": "Time travel indie."},
             {"tmdb_id": 102, "title": "Timecrimes", "text_document": "Time loop thriller."},
         ]
-        # Offline mock stream
-        offline_service = LLMService(Settings(gemini_api_key=""))
+        # Offline mock stream (both keys empty)
+        offline_service = LLMService(Settings(gemini_api_key="", groq_api_key=""))
         events = list(offline_service.stream_rag_response("any query", filtered_items))
         
         sources_event = events[0]
