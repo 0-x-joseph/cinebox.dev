@@ -2,10 +2,17 @@ from __future__ import annotations
 
 import json
 import logging
+import random
+import re
 import time
 from typing import Any, Generator
 from google import genai
 from google.genai import types
+
+try:
+    import groq
+except ImportError:
+    groq = None
 
 from app.core.config import Settings
 
@@ -31,51 +38,88 @@ DESCRIPTIVE SEARCH SUMMARY:"""
 
 class LLMService:
     def __init__(self, settings: Settings):
-        self.api_key = settings.gemini_api_key
-        self.client = genai.Client(api_key=self.api_key) if self.api_key else None
-        self.primary_model = "gemini-flash-latest"
-        self.fallback_models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+        self.gemini_api_key = settings.gemini_api_key
+        self.gemini_client = genai.Client(api_key=self.gemini_api_key) if self.gemini_api_key else None
+        
+        self.groq_api_key = settings.groq_api_key
+        self.groq_client = groq.Groq(api_key=self.groq_api_key) if (groq and self.groq_api_key) else None
 
-    def _generate_with_retry(self, prompt: str, temperature: float = 0.0, max_output_tokens: int | None = None) -> str | None:
-        """Helper to invoke Gemini with automatic model fallback on temporary 503/429 errors."""
-        if not self.client:
+        # Gemini model hierarchy (updated to valid models)
+        self.gemini_primary_model = "gemini-3.6-flash"
+        self.gemini_fallback_model = "gemini-3.5-flash-lite"
+
+        # Groq model
+        self.groq_model = "openai/gpt-oss-120b"
+
+    def _extract_retry_delay(self, error: Exception) -> float | None:
+        """Extracts retry delay in seconds from Google/Groq rate-limit errors if present."""
+        err_str = str(error)
+        # Look for e.g. "retry in 42.7s" or "retryDelay': '42s'"
+        match = re.search(r'retry(?:Delay|\s+in\s+)?[\'":\s]*([0-9]+(?:\.[0-9]+)?)s?', err_str, re.IGNORECASE)
+        if match:
+            try:
+                delay = float(match.group(1))
+                if 0 < delay <= 10.0:
+                    return delay
+            except (ValueError, TypeError):
+                pass
+        return None
+
+    def _generate_gemini(self, prompt: str, temperature: float = 0.0, max_tokens: int | None = None) -> str | None:
+        """Calls Gemini with backoff, jitter, and fallback model."""
+        if not self.gemini_client:
             return None
 
+        models_to_try = [self.gemini_primary_model, self.gemini_fallback_model]
         config = types.GenerateContentConfig(
             temperature=temperature,
-            max_output_tokens=max_output_tokens,
+            max_output_tokens=max_tokens,
         )
 
-        all_models = [self.primary_model] + self.fallback_models
-        last_error = None
-
-        for model in all_models:
+        for model in models_to_try:
+            delay = 0.8
             for attempt in range(2):
                 try:
-                    response = self.client.models.generate_content(
+                    resp = self.gemini_client.models.generate_content(
                         model=model,
                         contents=prompt,
                         config=config,
                     )
-                    if response and response.text:
-                        return response.text.strip()
+                    if resp and resp.text:
+                        return resp.text.strip()
                 except Exception as e:
-                    last_error = e
-                    logger.warning(f"Gemini call failed on model {model} (attempt {attempt+1}): {e}")
-                    time.sleep(0.5)
+                    logger.warning(f"Gemini generation failed on model={model} attempt={attempt+1}: {e}")
+                    server_delay = self._extract_retry_delay(e)
+                    wait_time = server_delay if server_delay else (delay + random.uniform(0.1, 0.3))
+                    time.sleep(wait_time)
+                    delay *= 1.5
 
-        logger.error(f"All Gemini models failed. Last error: {last_error}")
+        return None
+
+    def _generate_groq(self, prompt: str, temperature: float = 0.0, max_tokens: int | None = None) -> str | None:
+        """Calls Groq (openai/gpt-oss-120b) as secondary vendor fallback."""
+        if not self.groq_client:
+            return None
+
+        try:
+            resp = self.groq_client.chat.completions.create(
+                model=self.groq_model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=temperature,
+                max_tokens=max_tokens or 256,
+            )
+            if resp and resp.choices and resp.choices[0].message.content:
+                return resp.choices[0].message.content.strip()
+        except Exception as e:
+            logger.warning(f"Groq generation failed on {self.groq_model}: {e}")
+
         return None
 
     def prepare_search_expansion(self, query: str, history: list[dict] | None = None) -> str:
         """
-        Unified Step: Combines multi-turn conversation reformulation and thematic
-        HyDE-style descriptive query expansion into a single fast LLM call.
-        Falls back to raw query on failure.
+        Unified single LLM step: contextual multi-turn reformulation + HyDE thematic expansion.
+        Tries Gemini -> Groq fallback -> raw query fallback.
         """
-        if not self.client:
-            return query
-
         history_str = "None"
         if history:
             history_str = "\n".join(
@@ -84,48 +128,112 @@ class LLMService:
             )
 
         prompt = EXPANSION_PROMPT_TEMPLATE.format(history=history_str, query=query)
-        result = self._generate_with_retry(prompt, temperature=0.0, max_output_tokens=150)
-        return result if result else query
+
+        # 1. Primary: Gemini
+        result = self._generate_gemini(prompt, temperature=0.0)
+        if result:
+            return result
+
+        # 2. Fallback: Groq
+        result = self._generate_groq(prompt, temperature=0.0)
+        if result:
+            logger.info("Search expansion succeeded via Groq fallback.")
+            return result
+
+        # 3. Fallback: Raw query
+        logger.warning("All LLM providers failed for search expansion. Falling back to raw query.")
+        return query
 
     def reformulate_query(self, query: str, history: list[dict] | None = None) -> str:
         """Backwards-compatible alias for prepare_search_expansion."""
         return self.prepare_search_expansion(query, history=history)
 
     def filter_relevant_sources(self, query: str, candidates: list[dict], max_sources: int = 5) -> list[dict]:
-        """
-        Filters and ranks raw k=15 candidates to ensure only truly relevant titles
-        are passed to generation and emitted in the 'sources' SSE event.
-        Discards obvious negative / irrelevant collisions.
-        """
+        """Filters top-15 pgvector candidates to discard low-scoring outliers."""
         if not candidates:
             return []
         if len(candidates) <= max_sources:
             return candidates
 
-        # If similarity scores are available, filter out low-scoring outliers
-        # and prioritize top-scoring relevant candidates
         sorted_candidates = sorted(candidates, key=lambda x: x.get("score", 0.0), reverse=True)
         return sorted_candidates[:max_sources]
+
+    def _stream_gemini(self, prompt: str) -> Generator[str, None, bool]:
+        """Generator yielding tokens from Gemini streaming. Returns True if succeeded."""
+        if not self.gemini_client:
+            return False
+
+        models_to_try = [self.gemini_primary_model, self.gemini_fallback_model]
+        for model in models_to_try:
+            delay = 0.8
+            for attempt in range(2):
+                try:
+                    stream = self.gemini_client.models.generate_content_stream(
+                        model=model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(temperature=0.3),
+                    )
+                    has_tokens = False
+                    for chunk in stream:
+                        if chunk.text:
+                            has_tokens = True
+                            yield chunk.text
+                    if has_tokens:
+                        return True
+                except Exception as e:
+                    logger.warning(f"Gemini streaming failed on model={model} attempt={attempt+1}: {e}")
+                    server_delay = self._extract_retry_delay(e)
+                    wait_time = server_delay if server_delay else (delay + random.uniform(0.1, 0.3))
+                    time.sleep(wait_time)
+                    delay *= 1.5
+
+        return False
+
+    def _stream_groq(self, prompt: str) -> Generator[str, None, bool]:
+        """Generator yielding tokens from Groq streaming. Returns True if succeeded."""
+        if not self.groq_client:
+            return False
+
+        try:
+            stream = self.groq_client.chat.completions.create(
+                model=self.groq_model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.3,
+                stream=True,
+            )
+            has_tokens = False
+            for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    has_tokens = True
+                    yield chunk.choices[0].delta.content
+            if has_tokens:
+                return True
+        except Exception as e:
+            logger.warning(f"Groq streaming failed: {e}")
+
+        return False
 
     def stream_rag_response(
         self, query: str, context_items: list[dict], history: list[dict] | None = None
     ) -> Generator[dict[str, str], None, None]:
         """
-        Takes a user query and a list of contextual items (filtered post-guard).
-        Yields an initial SSE event containing the verified sources,
-        then streams the text tokens generated by Gemini.
+        Streams grounded RAG response:
+        1. Always yields verified sources first.
+        2. Attempts Gemini streaming (with backoff & fallback model).
+        3. If Gemini fails, falls back to Groq streaming.
+        4. If both fail, streams a helpful catalog-grounded fallback summary.
         """
-        # 1. Yield ONLY the verified relevant sources
+        # 1. Yield ONLY verified relevant sources
         sources = [
             {"tmdb_id": item["tmdb_id"], "title": item["title"]}
             for item in context_items
         ]
         yield {"event": "sources", "data": json.dumps(sources)}
 
-        # If no client/key, return mock response for tests
-        if not self.client:
-            logger.warning("No GEMINI_API_KEY provided. Returning mock LLM response.")
-            yield {"event": "message", "data": json.dumps({"token": "[MOCK] No API key provided. I would have answered your query here."})}
+        # If no API keys at all, mock response (offline / test mode)
+        if not self.gemini_client and not self.groq_client:
+            logger.warning("No LLM API keys provided. Returning mock response.")
+            yield {"event": "message", "data": json.dumps({"token": "[MOCK] No API key provided. Matching titles are shown above."})}
             return
 
         # 2. Build the grounded prompt
@@ -151,22 +259,37 @@ class LLMService:
             f"USER QUESTION: {query}"
         )
 
-        # 3. Stream the response
+        # 3. Try Primary: Gemini Streaming
+        gemini_success = False
         try:
-            response_stream = self.client.models.generate_content_stream(
-                model=self.primary_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.3,
-                )
-            )
-
-            for chunk in response_stream:
-                if chunk.text:
-                    data = json.dumps({"token": chunk.text})
-                    yield {"event": "message", "data": data}
-
+            token_gen = self._stream_gemini(prompt)
+            for token in token_gen:
+                gemini_success = True
+                yield {"event": "message", "data": json.dumps({"token": token})}
         except Exception as e:
-            logger.error(f"LLM Provider Streaming Error: {str(e)}")
-            error_payload = json.dumps({"error": "The AI provider encountered an error or timed out."})
-            yield {"event": "error", "data": error_payload}
+            logger.warning(f"Error in Gemini streaming loop: {e}")
+
+        if gemini_success:
+            return
+
+        # 4. Fallback Vendor: Groq Streaming
+        logger.info("Falling back to Groq provider for RAG streaming...")
+        groq_success = False
+        try:
+            token_gen = self._stream_groq(prompt)
+            for token in token_gen:
+                groq_success = True
+                yield {"event": "message", "data": json.dumps({"token": token})}
+        except Exception as e:
+            logger.warning(f"Error in Groq streaming loop: {e}")
+
+        if groq_success:
+            return
+
+        # 5. Last Resort Grounded Message Fallback (Step 4)
+        logger.error("Both Gemini and Groq failed. Emitting graceful catalog fallback message.")
+        fallback_msg = (
+            "I found the relevant options listed above in our catalog matching your request, "
+            "but I couldn't generate a full AI summary at this moment. Please check out the recommended titles!"
+        )
+        yield {"event": "message", "data": json.dumps({"token": fallback_msg})}

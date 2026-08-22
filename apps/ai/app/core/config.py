@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     redis_url: str = "redis://localhost:6379/0"
     gemini_api_key: str | None = Field(default=None)
+    groq_api_key: str | None = Field(default=None)
 
 
 @lru_cache
