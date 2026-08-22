@@ -29,6 +29,21 @@ class TelemetryTests(unittest.TestCase):
         self.assertIn("200", summary["status_codes"])
         self.assertIn("/", summary["route_counts"])
 
+    def test_telemetry_captures_user_id_from_post_body(self):
+        response = self.client.post(
+            "/ai/data/import?format=json",
+            json={
+                "user_id": "post-body-user",
+                "interactions": [{"tmdb_id": 1, "content_type": "movie", "action": "like"}]
+            }
+        )
+        # Even if endpoint fails or succeeds, telemetry should record user_id
+        events = self.collector.get_recent_events(5)
+        self.assertGreaterEqual(len(events), 1)
+        post_event = [e for e in events if e["path"] == "/ai/data/import"][-1]
+        self.assertEqual(post_event["user_id"], "post-body-user")
+        self.assertEqual(post_event["method"], "POST")
+
 
 if __name__ == "__main__":
     unittest.main()

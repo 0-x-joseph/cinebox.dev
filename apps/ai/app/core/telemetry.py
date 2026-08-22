@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections
+import json
 import logging
 import time
 import uuid
@@ -103,6 +104,19 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         
         # Extract user_id from query params or headers
         user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
+
+        # If not present in query or headers, check JSON request body
+        if not user_id and request.method in ("POST", "PUT", "PATCH"):
+            content_type = request.headers.get("content-type", "")
+            if "application/json" in content_type:
+                try:
+                    body_bytes = await request.body()
+                    if body_bytes:
+                        body_json = json.loads(body_bytes)
+                        if isinstance(body_json, dict) and "user_id" in body_json and body_json["user_id"]:
+                            user_id = str(body_json["user_id"])
+                except Exception:
+                    pass
 
         error_msg: str | None = None
         status_code = 500

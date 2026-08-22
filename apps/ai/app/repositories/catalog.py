@@ -427,27 +427,25 @@ class CatalogRepository:
         ]
 
     def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
-        """Recommend similar items based on the average of 3 poster embeddings."""
-        if not seeds or len(seeds) != 3:
+        """Recommend similar items based on the average of poster embeddings across seeds."""
+        if not seeds:
             return []
             
-        # First, we calculate the average embedding vector of the 3 requested seeds
-        # We average across all matches (should be exactly 3 if they all exist)
-        
-        # Build flattened parameters for the 3 seeds
-        query_params = []
+        # Build composite parameters and clauses dynamically
+        query_params: list[object] = []
+        seed_clauses = []
+        seed_ids: list[int] = []
         for tmdb_id, content_type in seeds:
+            seed_clauses.append("(tmdb_id = %s AND content_type = %s)")
             query_params.extend([tmdb_id, content_type])
+            seed_ids.append(tmdb_id)
             
+        seed_or_sql = " OR ".join(seed_clauses)
         cursor = self._connection.execute(
-            """
+            f"""
             SELECT AVG(poster_embedding) AS avg_embedding
             FROM catalog_items
-            WHERE (
-                (tmdb_id = %s AND content_type = %s) OR
-                (tmdb_id = %s AND content_type = %s) OR
-                (tmdb_id = %s AND content_type = %s)
-            ) AND poster_embedding IS NOT NULL
+            WHERE ({seed_or_sql}) AND poster_embedding IS NOT NULL
             """,
             tuple(query_params)
         )
@@ -457,21 +455,19 @@ class CatalogRepository:
             
         avg_embedding_str = row["avg_embedding"]
 
-        # Now, find nearest neighbors to this average embedding
-        # Append parameters for the exclusion clause
-        search_params = [avg_embedding_str] + query_params + [avg_embedding_str, limit, offset]
+        # Find nearest neighbors to this average embedding
+        # Exclude both exact composite keys and numeric seed IDs to prevent collisions
+        seed_id_placeholders = ", ".join(["%s"] * len(seed_ids))
+        search_params = [avg_embedding_str] + query_params + seed_ids + [avg_embedding_str, limit, offset]
         cursor = self._connection.execute(
-            """
+            f"""
             SELECT 
                 tmdb_id, content_type, title, 
                 1 - (poster_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE poster_embedding IS NOT NULL
-              AND NOT (
-                (tmdb_id = %s AND content_type = %s) OR
-                (tmdb_id = %s AND content_type = %s) OR
-                (tmdb_id = %s AND content_type = %s)
-              )
+              AND NOT ({seed_or_sql})
+              AND tmdb_id NOT IN ({seed_id_placeholders})
             ORDER BY poster_embedding <=> %s::vector
             LIMIT %s OFFSET %s
             """,
@@ -488,6 +484,7 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+
 
     def get_popular_items(
         self,
