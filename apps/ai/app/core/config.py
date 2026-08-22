@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     gemini_api_key: str | None = Field(default=None)
     groq_api_key: str | None = Field(default=None)
+    primary_llm_provider: str = Field(default="gemini")
 
 
 @lru_cache

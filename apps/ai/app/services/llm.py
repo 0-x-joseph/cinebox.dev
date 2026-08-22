@@ -50,6 +50,7 @@ class LLMService:
 
         # Groq model
         self.groq_model = "openai/gpt-oss-120b"
+        self.primary_provider = getattr(settings, "primary_llm_provider", "gemini").lower()
 
     def _extract_retry_delay(self, error: Exception) -> float | None:
         """Extracts retry delay in seconds from Google/Groq rate-limit errors if small."""
@@ -116,7 +117,7 @@ class LLMService:
     def prepare_search_expansion(self, query: str, history: list[dict] | None = None) -> str:
         """
         Unified single LLM step: contextual multi-turn reformulation + HyDE thematic expansion.
-        Tries Gemini -> Groq fallback -> raw query fallback.
+        Tries primary provider -> secondary provider -> raw query fallback.
         """
         history_str = "None"
         if history:
@@ -127,18 +128,20 @@ class LLMService:
 
         prompt = EXPANSION_PROMPT_TEMPLATE.format(history=history_str, query=query)
 
-        # 1. Primary: Gemini
-        result = self._generate_gemini(prompt, temperature=0.0)
-        if result:
-            return result
+        providers = ["groq", "gemini"] if self.primary_provider == "groq" else ["gemini", "groq"]
 
-        # 2. Fallback: Groq
-        result = self._generate_groq(prompt, temperature=0.0)
-        if result:
-            logger.info("Search expansion succeeded via Groq fallback.")
-            return result
+        for provider in providers:
+            if provider == "gemini":
+                result = self._generate_gemini(prompt, temperature=0.0)
+                if result:
+                    return result
+            elif provider == "groq":
+                result = self._generate_groq(prompt, temperature=0.0)
+                if result:
+                    logger.info("Search expansion succeeded via Groq.")
+                    return result
 
-        # 3. Fallback: Raw query
+        # Fallback: Raw query
         logger.warning("All LLM providers failed for search expansion. Falling back to raw query.")
         return query
 
@@ -289,23 +292,25 @@ class LLMService:
             f"USER QUESTION: {query}"
         )
 
-        # 3. Try Primary: Gemini Streaming
-        gemini_tokens = list(self._stream_gemini(prompt))
-        if gemini_tokens:
-            for event in self._parse_and_yield_stream(gemini_tokens, context_items):
-                yield event
-            return
+        # 3. Stream from Primary Provider -> Secondary Provider Fallback
+        providers = ["groq", "gemini"] if self.primary_provider == "groq" else ["gemini", "groq"]
 
-        # 4. Fallback Vendor: Groq Streaming
-        logger.info("Falling back to Groq provider for RAG streaming...")
-        groq_tokens = list(self._stream_groq(prompt))
-        if groq_tokens:
-            for event in self._parse_and_yield_stream(groq_tokens, context_items):
-                yield event
-            return
+        for provider in providers:
+            if provider == "gemini":
+                gemini_tokens = list(self._stream_gemini(prompt))
+                if gemini_tokens:
+                    for event in self._parse_and_yield_stream(gemini_tokens, context_items):
+                        yield event
+                    return
+            elif provider == "groq":
+                groq_tokens = list(self._stream_groq(prompt))
+                if groq_tokens:
+                    for event in self._parse_and_yield_stream(groq_tokens, context_items):
+                        yield event
+                    return
 
-        # 5. Last Resort Grounded Fallback
-        logger.error("Both Gemini and Groq failed. Emitting graceful catalog fallback message.")
+        # 4. Last Resort Grounded Fallback
+        logger.error("All LLM providers failed. Emitting graceful catalog fallback message.")
         fallback_sources = [{"tmdb_id": item["tmdb_id"], "title": item["title"]} for item in context_items[:5]]
         yield {"event": "sources", "data": json.dumps(fallback_sources)}
         fallback_msg = (
