@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from collections.abc import Generator
+import psycopg
 from pydantic import BaseModel
 from typing import Any
 
@@ -11,30 +13,38 @@ from app.services.recommender import HybridRecommenderService
 router = APIRouter(prefix="/ai/recommend", tags=["recommendations"])
 
 
-def get_repository() -> CatalogRepository:
+def get_repository() -> Generator[CatalogRepository, None, None]:
+    connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
         connection = get_postgres_connection(settings)
-        return CatalogRepository(connection)
+        yield CatalogRepository(connection)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 
-def get_recommender_service() -> HybridRecommenderService:
+def get_recommender_service() -> Generator[HybridRecommenderService, None, None]:
+    connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
         connection = get_postgres_connection(settings)
         catalog_repo = CatalogRepository(connection)
         interaction_repo = InteractionRepository(connection)
-        return HybridRecommenderService(catalog_repo, interaction_repo)
+        yield HybridRecommenderService(catalog_repo, interaction_repo)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 class RecommendationRequest(BaseModel):

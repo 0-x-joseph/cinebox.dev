@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Literal
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, model_validator
 
@@ -11,16 +13,20 @@ from app.repositories.interaction import InteractionRepository
 router = APIRouter(prefix="/ai/interactions", tags=["interactions"])
 
 
-def get_interaction_repository() -> InteractionRepository:
+def get_interaction_repository() -> Generator[InteractionRepository, None, None]:
+    connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
         connection = get_postgres_connection(settings)
-        return InteractionRepository(connection)
+        yield InteractionRepository(connection)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 class InteractionCreateRequest(BaseModel):

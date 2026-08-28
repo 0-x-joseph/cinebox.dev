@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Any, Literal
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.core.config import Settings, get_settings
@@ -12,17 +14,23 @@ from app.services.analytics import AnalyticsService
 router = APIRouter(prefix="/ai/analytics", tags=["analytics"])
 
 
-def get_analytics_service(settings: Settings = Depends(get_settings)) -> AnalyticsService:
+def get_analytics_service(
+    settings: Settings = Depends(get_settings),
+) -> Generator[AnalyticsService, None, None]:
+    connection: psycopg.Connection | None = None
     try:
         connection = get_postgres_connection(settings)
         catalog_repo = CatalogRepository(connection)
         interaction_repo = InteractionRepository(connection)
-        return AnalyticsService(catalog_repo, interaction_repo, settings)
+        yield AnalyticsService(catalog_repo, interaction_repo, settings)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 @router.get("/catalog")

@@ -1,5 +1,7 @@
 import logging
 import json
+from collections.abc import Generator
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
@@ -25,16 +27,20 @@ import uuid
 from app.repositories.conversation import ConversationRepository
 from app.core.db import get_postgres_connection, DatabaseConfigError
 
-def get_conversation_repository() -> ConversationRepository:
+def get_conversation_repository() -> Generator[ConversationRepository, None, None]:
+    connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
         connection = get_postgres_connection(settings)
-        return ConversationRepository(connection)
+        yield ConversationRepository(connection)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 from pydantic import BaseModel, Field, field_validator
 

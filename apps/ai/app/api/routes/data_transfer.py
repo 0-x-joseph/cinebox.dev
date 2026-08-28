@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Literal
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
@@ -13,18 +15,22 @@ from app.services.data_transfer import DataTransferService, DataTransferValidati
 router = APIRouter(prefix="/ai/data", tags=["data-transfer"])
 
 
-def get_data_transfer_service() -> DataTransferService:
+def get_data_transfer_service() -> Generator[DataTransferService, None, None]:
+    connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
         connection = get_postgres_connection(settings)
         interaction_repo = InteractionRepository(connection)
         conversation_repo = ConversationRepository(connection)
-        return DataTransferService(interaction_repo, conversation_repo)
+        yield DataTransferService(interaction_repo, conversation_repo)
     except DatabaseConfigError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database connection failed",
         ) from e
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 class ImportResponse(BaseModel):
