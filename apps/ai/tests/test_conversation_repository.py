@@ -34,7 +34,7 @@ class ConversationRepositoryTests(unittest.TestCase):
         self.repository.add_message(conv_id, user_id, "user", "Hello")
         self.repository.add_message(conv_id, user_id, "assistant", "Hi there")
         
-        history = self.repository.get_history(conv_id)
+        history = self.repository.get_history(conv_id, user_id)
         self.assertEqual(len(history), 2)
         self.assertEqual(history[0]["role"], "user")
         self.assertEqual(history[0]["content"], "Hello")
@@ -48,12 +48,29 @@ class ConversationRepositoryTests(unittest.TestCase):
         self.repository.add_message(conv_id, user_id, "assistant", "Message 2")
         self.repository.add_message(conv_id, user_id, "user", "Message 3")
         
-        history = self.repository.get_history(conv_id, limit=2)
+        history = self.repository.get_history(conv_id, user_id, limit=2)
         self.assertEqual(len(history), 2)
         self.assertEqual(history[0]["role"], "assistant")
         self.assertEqual(history[0]["content"], "Message 2")
         self.assertEqual(history[1]["role"], "user")
         self.assertEqual(history[1]["content"], "Message 3")
+
+    def test_history_is_scoped_to_conversation_owner(self):
+        conv_id = "shared-conversation-id"
+        self.repository.add_message(conv_id, "user-1", "user", "Private message one")
+        self.repository.add_message(conv_id, "user-2", "user", "Private message two")
+
+        user_one_history = self.repository.get_history(conv_id, "user-1")
+        user_two_history = self.repository.get_history(conv_id, "user-2")
+
+        self.assertEqual(
+            [message["content"] for message in user_one_history],
+            ["Private message one"],
+        )
+        self.assertEqual(
+            [message["content"] for message in user_two_history],
+            ["Private message two"],
+        )
 
     def test_get_user_conversations_and_bulk_insert(self):
         records = [

@@ -13,7 +13,7 @@ class MockCatalogRepository:
         ]
 
 class MockConversationRepository:
-    def get_history(self, conversation_id):
+    def get_history(self, conversation_id, user_id):
         return []
     
     def add_message(self, conversation_id, user_id, role, content):

@@ -97,6 +97,8 @@ class CatalogRepository:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             CREATE INDEX IF NOT EXISTS idx_conversations_conversation_id ON conversations(conversation_id);
+            CREATE INDEX IF NOT EXISTS idx_conversations_owner
+                ON conversations(conversation_id, user_id);
 
             ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_version INTEGER;
             ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_error TEXT;

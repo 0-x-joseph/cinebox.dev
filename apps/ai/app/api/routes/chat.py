@@ -84,7 +84,7 @@ async def chat(
         )
         
     conversation_id = req.conversation_id or str(uuid.uuid4())
-    history = conv_repo.get_history(conversation_id)
+    history = conv_repo.get_history(conversation_id, req.user_id)
     
     # 2. Single unified step: multi-turn context resolution & thematic HyDE expansion
     search_query = llm_service.prepare_search_expansion(req.message, history=history)

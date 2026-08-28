@@ -16,21 +16,23 @@ class ConversationRepository:
         )
         self._connection.commit()
 
-    def get_history(self, conversation_id: str, limit: int = 10) -> list[dict]:
-        """Fetch the most recent messages for a conversation, ordered chronologically."""
+    def get_history(
+        self, conversation_id: str, user_id: str, limit: int = 10
+    ) -> list[dict]:
+        """Fetch one user's recent conversation messages in chronological order."""
         cursor = self._connection.execute(
             """
             SELECT role, content
             FROM (
                 SELECT role, content, created_at
                 FROM conversations
-                WHERE conversation_id = %s
+                WHERE conversation_id = %s AND user_id = %s
                 ORDER BY created_at DESC
                 LIMIT %s
             ) sub
             ORDER BY created_at ASC
             """,
-            (conversation_id, limit)
+            (conversation_id, user_id, limit),
         )
         return [
             {
