@@ -15,15 +15,16 @@ def calculate_interaction_weight(action: str, rating_value: float | None = None)
     if action_lower == "dislike":
         return -3.0
     if action_lower == "rate":
-        if rating_value is not None:
-            # Normalize for 1-10 scale or 1-5 scale
-            if rating_value >= 7.0 or (rating_value <= 5.0 and rating_value >= 4.0):
-                return 3.0
-            if rating_value >= 5.0 or (rating_value <= 5.0 and rating_value >= 3.0):
-                return 1.0
-            return -3.0
-        return 2.0
-    return 1.0
+        if rating_value is None:
+            raise ValueError("rating_value is required for rate interactions")
+        if not 0.0 <= rating_value <= 10.0:
+            raise ValueError("rating_value must be between 0 and 10")
+        if rating_value >= 7.0:
+            return 3.0
+        if rating_value >= 5.0:
+            return 1.0
+        return -3.0
+    raise ValueError(f"Unsupported interaction action: {action}")
 
 
 class InteractionRepository:

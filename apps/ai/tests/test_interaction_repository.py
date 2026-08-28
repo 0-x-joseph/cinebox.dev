@@ -24,10 +24,20 @@ class InteractionWeightTests(unittest.TestCase):
         self.assertEqual(calculate_interaction_weight("watchlist"), 2.0)
         self.assertEqual(calculate_interaction_weight("view"), 1.0)
         self.assertEqual(calculate_interaction_weight("dislike"), -3.0)
-        self.assertEqual(calculate_interaction_weight("rate", 8.5), 3.0)
-        self.assertEqual(calculate_interaction_weight("rate", 4.5), 3.0)  # 5-star scale
-        self.assertEqual(calculate_interaction_weight("rate", 5.5), 1.0)
-        self.assertEqual(calculate_interaction_weight("rate", 2.0), -3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 7.0), 3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 10.0), 3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 5.0), 1.0)
+        self.assertEqual(calculate_interaction_weight("rate", 6.9), 1.0)
+        self.assertEqual(calculate_interaction_weight("rate", 0.0), -3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 4.9), -3.0)
+
+    def test_invalid_weights_are_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("rate")
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("rate", 10.1)
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("unknown")
 
 
 @unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")

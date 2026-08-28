@@ -116,6 +116,30 @@ class DataTransferServiceTests(unittest.TestCase):
         with self.assertRaises(DataTransferValidationError):
             self.service.import_data(bad_payload2, format="json")
 
+        # Rating action without a score
+        missing_rating = json.dumps({
+            "user_id": "u1",
+            "interactions": [{"tmdb_id": 100, "action": "rate"}],
+        })
+        with self.assertRaises(DataTransferValidationError):
+            self.service.import_data(missing_rating, format="json")
+
+        # Score supplied for a non-rating action
+        unexpected_rating = json.dumps({
+            "user_id": "u1",
+            "interactions": [{"tmdb_id": 100, "action": "like", "rating_value": 8}],
+        })
+        with self.assertRaises(DataTransferValidationError):
+            self.service.import_data(unexpected_rating, format="json")
+
+        # Rating outside the documented 0-10 scale
+        out_of_range_rating = json.dumps({
+            "user_id": "u1",
+            "interactions": [{"tmdb_id": 100, "action": "rate", "rating_value": 11}],
+        })
+        with self.assertRaises(DataTransferValidationError):
+            self.service.import_data(out_of_range_rating, format="json")
+
 
 if __name__ == "__main__":
     unittest.main()

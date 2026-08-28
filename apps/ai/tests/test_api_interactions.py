@@ -69,6 +69,43 @@ class ApiInteractionsTests(unittest.TestCase):
         response = self.client.post("/ai/interactions", json=payload)
         self.assertEqual(response.status_code, 422)
 
+    def test_rate_requires_rating_value(self):
+        response = self.client.post(
+            "/ai/interactions",
+            json={
+                "user_id": "user-123",
+                "tmdb_id": 550,
+                "content_type": "movie",
+                "action": "rate",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_non_rate_rejects_rating_value(self):
+        response = self.client.post(
+            "/ai/interactions",
+            json={
+                "user_id": "user-123",
+                "tmdb_id": 550,
+                "content_type": "movie",
+                "action": "like",
+                "rating_value": 8.0,
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_invalid_content_type_is_rejected(self):
+        response = self.client.post(
+            "/ai/interactions",
+            json={
+                "user_id": "user-123",
+                "tmdb_id": 550,
+                "content_type": "podcast",
+                "action": "like",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -361,9 +361,13 @@ class DataTransferService:
         if "tmdb_id" not in item or item["tmdb_id"] is None:
             raise DataTransferValidationError(f"Interaction at index {idx} is missing required 'tmdb_id'")
         try:
-            int(item["tmdb_id"])
-        except ValueError as e:
+            tmdb_id = int(item["tmdb_id"])
+        except (TypeError, ValueError) as e:
             raise DataTransferValidationError(f"Interaction at index {idx} has invalid 'tmdb_id': must be integer") from e
+        if tmdb_id <= 0:
+            raise DataTransferValidationError(
+                f"Interaction at index {idx} has invalid 'tmdb_id': must be greater than 0"
+            )
 
         content_type = str(item.get("content_type", "movie")).strip().lower()
         if content_type not in VALID_CONTENT_TYPES:
@@ -376,6 +380,28 @@ class DataTransferService:
             raise DataTransferValidationError(
                 f"Interaction at index {idx} has invalid action '{action}': must be one of {sorted(VALID_ACTIONS)}"
             )
+
+        raw_rating = item.get("rating_value")
+        has_rating = raw_rating is not None and str(raw_rating).strip() != ""
+        if action == "rate" and not has_rating:
+            raise DataTransferValidationError(
+                f"Interaction at index {idx} requires rating_value when action is 'rate'"
+            )
+        if action != "rate" and has_rating:
+            raise DataTransferValidationError(
+                f"Interaction at index {idx} only allows rating_value when action is 'rate'"
+            )
+        if has_rating:
+            try:
+                rating_value = float(raw_rating)
+            except (TypeError, ValueError) as e:
+                raise DataTransferValidationError(
+                    f"Interaction at index {idx} has invalid rating_value: must be numeric"
+                ) from e
+            if not 0.0 <= rating_value <= 10.0:
+                raise DataTransferValidationError(
+                    f"Interaction at index {idx} has invalid rating_value: must be between 0 and 10"
+                )
 
     def _validate_conversation_item(self, item: dict, user_id: Any, idx: int) -> None:
         if not user_id:

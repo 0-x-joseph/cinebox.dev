@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
@@ -25,14 +25,24 @@ def get_interaction_repository() -> InteractionRepository:
 
 class InteractionCreateRequest(BaseModel):
     user_id: str = Field(..., min_length=1, description="User identifier")
-    tmdb_id: int = Field(..., description="TMDB item identifier")
-    content_type: str = Field(default="movie", description="Item content type ('movie' or 'tv')")
+    tmdb_id: int = Field(..., gt=0, description="TMDB item identifier")
+    content_type: Literal["movie", "tv"] = Field(
+        default="movie", description="Item content type"
+    )
     action: Literal["view", "like", "dislike", "watchlist", "rate"] = Field(
         ..., description="Type of interaction"
     )
     rating_value: float | None = Field(
         default=None, ge=0.0, le=10.0, description="Optional score if action is rate"
     )
+
+    @model_validator(mode="after")
+    def validate_rating_value(self) -> "InteractionCreateRequest":
+        if self.action == "rate" and self.rating_value is None:
+            raise ValueError("rating_value is required when action is 'rate'")
+        if self.action != "rate" and self.rating_value is not None:
+            raise ValueError("rating_value is only allowed when action is 'rate'")
+        return self
 
 
 class InteractionCreateResponse(BaseModel):
