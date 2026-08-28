@@ -65,6 +65,26 @@ class ApiRecommendationsTests(unittest.TestCase):
         response = self.client.post("/ai/recommend/by-covers", json={"items": [{"tmdb_id": 1, "content_type": "movie"}, {"tmdb_id": 2, "content_type": "movie"}]})
         self.assertEqual(response.status_code, 422)
 
+    def test_recommend_by_covers_rejects_duplicate_seeds(self):
+        response = self.client.post(
+            "/ai/recommend/by-covers",
+            json={
+                "items": [
+                    {"tmdb_id": 1, "content_type": "movie"},
+                    {"tmdb_id": 1, "content_type": "movie"},
+                    {"tmdb_id": 2, "content_type": "movie"},
+                ]
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_recommendation_rejects_invalid_identifier(self):
+        response = self.client.post(
+            "/ai/recommend/by-description",
+            json={"tmdb_id": 0, "content_type": "podcast"},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_recommend_for_you(self):
         self.mock_recommender_service.recommend_for_you.return_value = {
             "results": [

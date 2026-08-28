@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from collections.abc import Generator
 import psycopg
-from pydantic import BaseModel
-from typing import Any
+from pydantic import BaseModel, Field
+from typing import Any, Literal
 
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
@@ -48,13 +48,13 @@ def get_recommender_service() -> Generator[HybridRecommenderService, None, None]
 
 
 class RecommendationRequest(BaseModel):
-    tmdb_id: int
-    content_type: str = "movie"
+    tmdb_id: int = Field(..., gt=0)
+    content_type: Literal["movie", "tv"] = "movie"
 
 
 class ItemIdentifier(BaseModel):
-    tmdb_id: int
-    content_type: str = "movie"
+    tmdb_id: int = Field(..., gt=0)
+    content_type: Literal["movie", "tv"] = "movie"
 
 
 class ByCoversRequest(BaseModel):
@@ -127,5 +127,10 @@ def recommend_by_covers(
             detail="Exactly 3 items must be provided",
         )
     seed_tuples = [(item.tmdb_id, item.content_type) for item in req.items]
+    if len(set(seed_tuples)) != 3:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The 3 items must be distinct",
+        )
     results = repository.recommend_by_covers(seed_tuples, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")
