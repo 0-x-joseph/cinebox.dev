@@ -41,6 +41,7 @@ class CatalogEmbedder:
         # The embedding version allows us to re-embed items if we ever change the model
         # or the build_text_document logic.
         self.embedding_version = 1
+        self.poster_embedding_version = 1
 
     def build_text_document(self, item: NormalizedCatalogItem) -> str:
         """

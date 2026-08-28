@@ -203,6 +203,34 @@ class CatalogRepositoryTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["tmdb_id"], 4)
 
+    def test_poster_embedding_status_is_versioned_and_retryable(self) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO catalog_items (
+                tmdb_id, content_type, title, original_title, overview, adult, poster_path
+            ) VALUES (99, 'tv', 'Poster Test', 'Poster Test', '', 0, '/poster.jpg')
+            """
+        )
+        self.connection.commit()
+
+        pending = self.repository.get_items_missing_poster_embeddings(version=2)
+        self.assertTrue(any(row["tmdb_id"] == 99 for row in pending))
+
+        self.repository.mark_poster_embedding_failed(99, "tv", "temporary failure")
+        pending_after_failure = self.repository.get_items_missing_poster_embeddings(version=2)
+        self.assertFalse(any(row["tmdb_id"] == 99 for row in pending_after_failure))
+
+        self.repository.update_item_poster_embedding(99, "tv", [0.1] * 512, version=2)
+        row = self.connection.execute(
+            """
+            SELECT poster_embedding_version, poster_embedding_error
+            FROM catalog_items
+            WHERE tmdb_id = 99 AND content_type = 'tv'
+            """
+        ).fetchone()
+        self.assertEqual(row["poster_embedding_version"], 2)
+        self.assertIsNone(row["poster_embedding_error"])
+
     def test_search_by_text(self) -> None:
         items = [
             NormalizedCatalogItem(tmdb_id=1, content_type="movie", title="Movie 1", original_title="Movie 1", overview="", original_language="en", release_date=None, vote_average=0, vote_count=0, popularity=0, adult=False, poster_path=None, backdrop_path=None, genre_ids=[], people=[], keywords=[]),

@@ -32,6 +32,9 @@ class CatalogRepository:
                 text_embedding vector(384),
                 poster_embedding vector(512),
                 embedding_version INTEGER,
+                poster_embedding_version INTEGER,
+                poster_embedding_error TEXT,
+                poster_embedding_attempted_at TIMESTAMP,
                 PRIMARY KEY (tmdb_id, content_type)
             );
 
@@ -94,6 +97,27 @@ class CatalogRepository:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             CREATE INDEX IF NOT EXISTS idx_conversations_conversation_id ON conversations(conversation_id);
+
+            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_version INTEGER;
+            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_error TEXT;
+            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_attempted_at TIMESTAMP;
+
+            UPDATE catalog_items
+            SET poster_embedding = NULL,
+                poster_embedding_version = NULL
+            WHERE poster_embedding IS NOT NULL
+              AND poster_embedding_version IS NULL
+              AND tmdb_id IN (
+                  SELECT tmdb_id
+                  FROM catalog_items
+                  GROUP BY tmdb_id
+                  HAVING COUNT(DISTINCT content_type) > 1
+              );
+
+            UPDATE catalog_items
+            SET poster_embedding_version = 1
+            WHERE poster_embedding IS NOT NULL
+              AND poster_embedding_version IS NULL;
             """
         )
         self._connection.commit()
@@ -322,29 +346,63 @@ class CatalogRepository:
         )
         self._connection.commit()
 
-    def get_items_missing_poster_embeddings(self, limit: int = 50) -> list[dict]:
-        """Fetch items that have a poster path but no poster embedding."""
+    def get_items_missing_poster_embeddings(
+        self, version: int = 1, limit: int = 50
+    ) -> list[dict]:
+        """Fetch poster embeddings that are missing, stale, or ready to retry."""
         cursor = self._connection.execute(
             """
             SELECT tmdb_id, content_type, poster_path
             FROM catalog_items
-            WHERE poster_path IS NOT NULL 
-              AND poster_embedding IS NULL
+            WHERE poster_path IS NOT NULL
+              AND (
+                  poster_embedding IS NULL
+                  OR poster_embedding_version IS NULL
+                  OR poster_embedding_version < %s
+              )
+              AND (
+                  poster_embedding_attempted_at IS NULL
+                  OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'
+              )
             LIMIT %s
             """,
-            (limit,)
+            (version, limit),
         )
         return cursor.fetchall()
 
-    def update_item_poster_embedding(self, tmdb_id: int, content_type: str, poster_embedding: list[float]) -> None:
+    def update_item_poster_embedding(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        poster_embedding: list[float],
+        version: int = 1,
+    ) -> None:
         """Update an item with its newly generated poster embedding."""
         self._connection.execute(
             """
             UPDATE catalog_items
-            SET poster_embedding = %s::vector
+            SET poster_embedding = %s::vector,
+                poster_embedding_version = %s,
+                poster_embedding_error = NULL,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
             WHERE tmdb_id = %s AND content_type = %s
             """,
-            (poster_embedding, tmdb_id, content_type)
+            (poster_embedding, version, tmdb_id, content_type),
+        )
+        self._connection.commit()
+
+    def mark_poster_embedding_failed(
+        self, tmdb_id: int, content_type: str, error: str
+    ) -> None:
+        """Record a retryable poster failure without inserting a fake vector."""
+        self._connection.execute(
+            """
+            UPDATE catalog_items
+            SET poster_embedding_error = %s,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
+            WHERE tmdb_id = %s AND content_type = %s
+            """,
+            (error[:1000], tmdb_id, content_type),
         )
         self._connection.commit()
 
@@ -813,4 +871,3 @@ class CatalogRepository:
                 },
             },
         }
-

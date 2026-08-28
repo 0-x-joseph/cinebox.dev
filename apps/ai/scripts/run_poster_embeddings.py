@@ -19,6 +19,11 @@ logging.basicConfig(
 logger = logging.getLogger("cinesphere.poster-embed")
 
 
+def poster_cache_path(posters_dir: str, content_type: str, tmdb_id: int) -> str:
+    """Return a collision-safe cache path across TMDB movie and TV namespaces."""
+    return os.path.join(posters_dir, f"{content_type}_{tmdb_id}.jpg")
+
+
 def download_image(url: str, save_path: str) -> Image.Image | None:
     try:
         response = httpx.get(url, timeout=10.0)
@@ -45,59 +50,68 @@ def run_embedder(limit: int) -> None:
         logger.error(str(e))
         sys.exit(1)
 
-    repository = CatalogRepository(connection)
-    
-    logger.info("Initializing CLIP vision model...")
-    embedder = CatalogEmbedder()
-    
-    total_processed = 0
-    batch_size = 50
-    posters_dir = os.path.join(os.getcwd(), "data", "posters")
+    try:
+        repository = CatalogRepository(connection)
 
-    while True:
-        items = repository.get_items_missing_poster_embeddings(limit=batch_size)
-        if not items:
-            logger.info("No more items need poster embeddings. Finished.")
-            break
+        logger.info("Initializing CLIP vision model...")
+        embedder = CatalogEmbedder()
 
-        logger.info(f"Fetched {len(items)} items. Downloading and embedding posters...")
-        
-        for item in items:
-            tmdb_id = item["tmdb_id"]
-            content_type = item["content_type"]
-            poster_path = item["poster_path"]
-            
-            # TMDB image base URL
-            image_url = f"https://image.tmdb.org/t/p/w500{poster_path}"
-            save_path = os.path.join(posters_dir, f"{tmdb_id}.jpg")
-            
-            image = None
-            if os.path.exists(save_path):
-                # Load from disk if we already downloaded it
-                try:
-                    image = Image.open(save_path).convert("RGB")
-                except Exception as e:
-                    logger.error(f"Failed to load cached image {save_path}: {e}")
-            
-            if not image:
-                image = download_image(image_url, save_path)
-                
-            if image:
-                embedding = embedder.generate_poster_embeddings([image])[0]
-                repository.update_item_poster_embedding(tmdb_id, content_type, embedding)
-            else:
-                # If it failed to download, we can't embed it, so just mock a zero vector or skip
-                # Actually, leaving it NULL will cause infinite loop. Let's write a zero-vector so it's marked as processed.
-                # A better approach is another column, but for now we'll write an empty vector (512 dims)
-                zero_vector = [0.0] * 512
-                repository.update_item_poster_embedding(tmdb_id, content_type, zero_vector)
+        total_processed = 0
+        batch_size = 50
+        posters_dir = os.path.join(os.getcwd(), "data", "posters")
 
-            total_processed += 1
-            if limit and total_processed >= limit:
-                logger.info(f"Reached requested limit of {limit} items.")
-                return
+        while True:
+            items = repository.get_items_missing_poster_embeddings(
+                version=embedder.poster_embedding_version,
+                limit=batch_size,
+            )
+            if not items:
+                logger.info("No more items need poster embeddings. Finished.")
+                break
 
-        logger.info(f"Processed {total_processed} items...")
+            logger.info(f"Fetched {len(items)} items. Downloading and embedding posters...")
+
+            for item in items:
+                tmdb_id = item["tmdb_id"]
+                content_type = item["content_type"]
+                poster_path = item["poster_path"]
+
+                image_url = f"https://image.tmdb.org/t/p/w500{poster_path}"
+                save_path = poster_cache_path(posters_dir, content_type, tmdb_id)
+
+                image = None
+                if os.path.exists(save_path):
+                    try:
+                        image = Image.open(save_path).convert("RGB")
+                    except Exception as e:
+                        logger.error(f"Failed to load cached image {save_path}: {e}")
+
+                if not image:
+                    image = download_image(image_url, save_path)
+
+                if image:
+                    embedding = embedder.generate_poster_embeddings([image])[0]
+                    repository.update_item_poster_embedding(
+                        tmdb_id,
+                        content_type,
+                        embedding,
+                        version=embedder.poster_embedding_version,
+                    )
+                else:
+                    repository.mark_poster_embedding_failed(
+                        tmdb_id,
+                        content_type,
+                        "Poster download or decode failed",
+                    )
+
+                total_processed += 1
+                if limit and total_processed >= limit:
+                    logger.info(f"Reached requested limit of {limit} items.")
+                    return
+
+            logger.info(f"Processed {total_processed} items...")
+    finally:
+        connection.close()
 
 
 def main() -> None:
