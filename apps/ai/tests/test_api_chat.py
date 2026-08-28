@@ -36,7 +36,7 @@ class ApiChatTests(unittest.TestCase):
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
-    @patch("app.api.routes.chat.llm_service.reformulate_query", return_value="reformulated")
+    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
     @patch("app.api.routes.chat.llm_service.stream_rag_response")
     def test_chat_endpoint_success(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
         def fake_stream(query, context, history=None):

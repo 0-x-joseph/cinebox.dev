@@ -5,6 +5,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from app.core.config import get_settings, Settings
 from app.repositories.catalog import CatalogRepository
@@ -87,11 +88,19 @@ async def chat(
     history = conv_repo.get_history(conversation_id, req.user_id)
     
     # 2. Single unified step: multi-turn context resolution & thematic HyDE expansion
-    search_query = llm_service.prepare_search_expansion(req.message, history=history)
+    search_query = await run_in_threadpool(
+        llm_service.prepare_search_expansion,
+        req.message,
+        history,
+    )
         
     try:
         # get the 384-dimensional vector for the expanded search query
-        query_embedding = embedder.generate_text_embeddings([search_query])[0]
+        query_vectors = await run_in_threadpool(
+            embedder.generate_text_embeddings,
+            [search_query],
+        )
+        query_embedding = query_vectors[0]
     except Exception as e:
         logger.error(f"Failed to embed query: {e}")
         raise HTTPException(
@@ -100,7 +109,11 @@ async def chat(
         )
 
     # 3. Retrieve k=15 candidates from Postgres pgvector
-    raw_candidates = repository.search_by_text(query_embedding, limit=15)
+    raw_candidates = await run_in_threadpool(
+        repository.search_by_text,
+        query_embedding,
+        15,
+    )
     
     # Save the user's message
     conv_repo.add_message(conversation_id, req.user_id, "user", req.message)
@@ -112,7 +125,12 @@ async def chat(
         
         full_response = []
         # Then stream the actual RAG response (LLM selects cited sources from raw_candidates pool)
-        for event in llm_service.stream_rag_response(req.message, raw_candidates, history=history):
+        response_events = llm_service.stream_rag_response(
+            req.message,
+            raw_candidates,
+            history=history,
+        )
+        async for event in iterate_in_threadpool(response_events):
             if event["event"] == "message":
                 try:
                     data = json.loads(event["data"])

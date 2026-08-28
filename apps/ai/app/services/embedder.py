@@ -36,7 +36,8 @@ class CatalogEmbedder:
     def __init__(self, text_model_name: str = "all-MiniLM-L6-v2", vision_model_name: str = "clip-ViT-B-32") -> None:
         # SentenceTransformer will download the model to ~/.cache/huggingface on first run
         self._text_model = SentenceTransformer(text_model_name)
-        self._vision_model = SentenceTransformer(vision_model_name)
+        self._vision_model_name = vision_model_name
+        self._vision_model = None
         
         # The embedding version allows us to re-embed items if we ever change the model
         # or the build_text_document logic.
@@ -96,6 +97,9 @@ class CatalogEmbedder:
         """
         if not images:
             return []
-            
+
+        if self._vision_model is None:
+            self._vision_model = SentenceTransformer(self._vision_model_name)
+
         embeddings = self._vision_model.encode(images, show_progress_bar=False)
         return embeddings.tolist()
