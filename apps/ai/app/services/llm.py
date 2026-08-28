@@ -207,35 +207,52 @@ class LLMService:
 
     def _parse_and_yield_stream(self, token_gen, context_items: list[dict]) -> Generator[dict[str, str], None, bool]:
         """
-        Consumes tokens from provider, parses the initial JSON array of cited tmdb_ids,
+        Consumes tokens from provider, parses the initial JSON array of citation keys,
         emits the filtered 'sources' event first, then streams remaining prose as 'message' events.
         """
         buffer = ""
         prefix_done = False
-        context_map = {item["tmdb_id"]: item["title"] for item in context_items}
+        context_map = {
+            f"{item.get('content_type', 'movie')}:{item['tmdb_id']}": item
+            for item in context_items
+        }
+        numeric_context: dict[int, list[dict]] = {}
+        for item in context_items:
+            numeric_context.setdefault(item["tmdb_id"], []).append(item)
         streamed_any = False
 
         for token in token_gen:
             streamed_any = True
             if not prefix_done:
                 buffer += token
-                match = re.search(r'(?:```(?:json)?\s*)?\[\s*([0-9\s,]*)\s*\](?:\s*```)?(?:\n|\r\n)?', buffer, re.DOTALL)
-                if match:
-                    id_str = match.group(1)
-                    raw_ids = [int(x.strip()) for x in id_str.split(',') if x.strip().isdigit()]
-                    cited_sources = [
-                        {"tmdb_id": tmdb_id, "title": context_map[tmdb_id]}
-                        for tmdb_id in raw_ids if tmdb_id in context_map
-                    ]
-                    # Emit ONLY the cited/relevant sources
+                array_start = buffer.find("[")
+                array_end = buffer.find("]", array_start + 1) if array_start >= 0 else -1
+                if array_start >= 0 and array_end >= 0:
+                    try:
+                        raw_citations = json.loads(buffer[array_start:array_end + 1])
+                    except json.JSONDecodeError:
+                        raw_citations = []
+
+                    cited_items: list[dict] = []
+                    for citation in raw_citations if isinstance(raw_citations, list) else []:
+                        item = None
+                        if isinstance(citation, str):
+                            item = context_map.get(citation)
+                        elif isinstance(citation, int):
+                            matches = numeric_context.get(citation, [])
+                            if len(matches) == 1:
+                                item = matches[0]
+                        if item and item not in cited_items:
+                            cited_items.append(item)
+
+                    cited_sources = [self._source_payload(item) for item in cited_items]
                     yield {"event": "sources", "data": json.dumps(cited_sources)}
                     prefix_done = True
-                    rem_text = buffer[match.end():].lstrip('\r\n')
+                    rem_text = buffer[array_end + 1:].lstrip("`\r\n ")
                     if rem_text:
                         yield {"event": "message", "data": json.dumps({"token": rem_text})}
                 elif len(buffer) > 300 or "\n\n" in buffer:
-                    # Fallback if no array detected
-                    fallback_sources = [{"tmdb_id": item["tmdb_id"], "title": item["title"]} for item in context_items[:5]]
+                    fallback_sources = [self._source_payload(item) for item in context_items[:5]]
                     yield {"event": "sources", "data": json.dumps(fallback_sources)}
                     prefix_done = True
                     yield {"event": "message", "data": json.dumps({"token": buffer})}
@@ -243,33 +260,42 @@ class LLMService:
                 yield {"event": "message", "data": json.dumps({"token": token})}
 
         if not prefix_done and streamed_any:
-            fallback_sources = [{"tmdb_id": item["tmdb_id"], "title": item["title"]} for item in context_items[:5]]
+            fallback_sources = [self._source_payload(item) for item in context_items[:5]]
             yield {"event": "sources", "data": json.dumps(fallback_sources)}
             if buffer:
                 yield {"event": "message", "data": json.dumps({"token": buffer})}
 
         return streamed_any
 
+    @staticmethod
+    def _source_payload(item: dict) -> dict[str, Any]:
+        return {
+            "tmdb_id": item["tmdb_id"],
+            "content_type": item.get("content_type", "movie"),
+            "title": item["title"],
+        }
+
     def stream_rag_response(
         self, query: str, context_items: list[dict], history: list[dict] | None = None
     ) -> Generator[dict[str, str], None, None]:
         """
         Streams grounded RAG response:
-        1. Prompts the model to prefix its response with a JSON array of the tmdb_ids it actually cites.
+        1. Prompts the model to prefix its response with composite media citation keys.
         2. Parses that prefix into the 'sources' SSE event on-the-fly.
         3. Streams the grounded prose as 'message' SSE events.
         """
         # If no API keys at all, mock response (offline / test mode)
         if not self.gemini_client and not self.groq_client:
             logger.warning("No LLM API keys provided. Returning mock response.")
-            sources = [{"tmdb_id": item["tmdb_id"], "title": item["title"]} for item in context_items[:5]]
+            sources = [self._source_payload(item) for item in context_items[:5]]
             yield {"event": "sources", "data": json.dumps(sources)}
             yield {"event": "message", "data": json.dumps({"token": "[MOCK] No API key provided. Matching titles are shown above."})}
             return
 
         # 2. Build the grounded prompt with structured citation instructions
         context_str = "\n".join(
-            f"- {item['title']} (tmdb_id: {item['tmdb_id']}): {item.get('text_document', item.get('title', ''))}"
+            f"- {item['title']} (citation_key: {item.get('content_type', 'movie')}:{item['tmdb_id']}): "
+            f"{item.get('text_document', item.get('title', ''))}"
             for item in context_items
         )
         
@@ -284,7 +310,7 @@ class LLMService:
             "You are CineSphere AI, an expert movie and TV show assistant.\n"
             "Answer the user's question based strictly on the following catalog context.\n\n"
             "IMPORTANT FORMATTING INSTRUCTIONS:\n"
-            "1. On the very first line of your response, output ONLY a JSON array containing the tmdb_id integers of the titles from CONTEXT that are genuinely relevant and that you will recommend/cite in your answer. Example: [1368881, 309798] or [] if none match.\n"
+            "1. On the very first line, output ONLY a JSON array containing the exact citation_key strings of relevant titles you will cite. Example: [\"movie:1368881\", \"tv:309798\"] or [] if none match.\n"
             "2. After the JSON array on a new line, provide your natural, helpful, grounded answer explaining why the chosen titles fit the user's request.\n"
             "3. If the context does not contain relevant information, state that clearly and do not invent movies or facts.\n\n"
             f"CONTEXT:\n{context_str}\n\n"
@@ -297,21 +323,21 @@ class LLMService:
 
         for provider in providers:
             if provider == "gemini":
-                gemini_tokens = list(self._stream_gemini(prompt))
-                if gemini_tokens:
-                    for event in self._parse_and_yield_stream(gemini_tokens, context_items):
-                        yield event
+                streamed = yield from self._parse_and_yield_stream(
+                    self._stream_gemini(prompt), context_items
+                )
+                if streamed:
                     return
             elif provider == "groq":
-                groq_tokens = list(self._stream_groq(prompt))
-                if groq_tokens:
-                    for event in self._parse_and_yield_stream(groq_tokens, context_items):
-                        yield event
+                streamed = yield from self._parse_and_yield_stream(
+                    self._stream_groq(prompt), context_items
+                )
+                if streamed:
                     return
 
         # 4. Last Resort Grounded Fallback
         logger.error("All LLM providers failed. Emitting graceful catalog fallback message.")
-        fallback_sources = [{"tmdb_id": item["tmdb_id"], "title": item["title"]} for item in context_items[:5]]
+        fallback_sources = [self._source_payload(item) for item in context_items[:5]]
         yield {"event": "sources", "data": json.dumps(fallback_sources)}
         fallback_msg = (
             "I found the relevant options listed above in our catalog matching your request, "

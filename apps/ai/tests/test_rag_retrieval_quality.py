@@ -66,8 +66,8 @@ class RAGRetrievalQualityTests(unittest.TestCase):
 
     def test_stream_rag_response_yields_only_filtered_sources(self):
         filtered_items = [
-            {"tmdb_id": 101, "title": "Primer", "text_document": "Time travel indie."},
-            {"tmdb_id": 102, "title": "Timecrimes", "text_document": "Time loop thriller."},
+            {"tmdb_id": 101, "content_type": "movie", "title": "Primer", "text_document": "Time travel indie."},
+            {"tmdb_id": 102, "content_type": "movie", "title": "Timecrimes", "text_document": "Time loop thriller."},
         ]
         # Offline mock stream (both keys empty)
         offline_service = LLMService(Settings(gemini_api_key="", groq_api_key=""))
@@ -78,6 +78,7 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         sources_data = json.loads(sources_event["data"])
         self.assertEqual(len(sources_data), 2)
         self.assertEqual(sources_data[0]["tmdb_id"], 101)
+        self.assertEqual(sources_data[0]["content_type"], "movie")
         self.assertEqual(sources_data[1]["tmdb_id"], 102)
 
 

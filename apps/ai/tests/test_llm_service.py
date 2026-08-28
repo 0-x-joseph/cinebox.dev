@@ -11,12 +11,11 @@ class TestLLMService(unittest.TestCase):
 
     def test_stream_rag_response_sources_event(self):
         context_items = [
-            {"tmdb_id": 1, "title": "Inception", "text_document": "A movie about dreams."},
-            {"tmdb_id": 2, "title": "Interstellar", "text_document": "A movie about space."}
+            {"tmdb_id": 1, "content_type": "movie", "title": "Inception", "text_document": "A movie about dreams."},
+            {"tmdb_id": 2, "content_type": "movie", "title": "Interstellar", "text_document": "A movie about space."}
         ]
         
-        # Mock streaming tokens from provider prefixing with cited source IDs [1]
-        tokens = ["[1]\n\n", "Inception is a great film."]
+        tokens = ['["movie:1"]\n\n', "Inception is a great film."]
         with patch.object(self.llm_service, "_stream_gemini", return_value=iter(tokens)):
             generator = self.llm_service.stream_rag_response("Query", context_items)
             
@@ -27,6 +26,7 @@ class TestLLMService(unittest.TestCase):
             sources_data = json.loads(first_event["data"])
             self.assertEqual(len(sources_data), 1)
             self.assertEqual(sources_data[0]["tmdb_id"], 1)
+            self.assertEqual(sources_data[0]["content_type"], "movie")
             self.assertEqual(sources_data[0]["title"], "Inception")
             
             # Second yield should be the message token
@@ -35,8 +35,50 @@ class TestLLMService(unittest.TestCase):
             token_data = json.loads(second_event["data"])
             self.assertIn("Inception is a great film", token_data["token"])
 
+    def test_stream_is_not_consumed_before_first_events_are_yielded(self):
+        context_items = [
+            {"tmdb_id": 1, "content_type": "movie", "title": "Inception"}
+        ]
+        consumed = []
+
+        def tokens(*_args, **_kwargs):
+            for token in ['["movie:1"]\n', "First chunk", "Second chunk"]:
+                consumed.append(token)
+                yield token
+
+        with patch.object(self.llm_service, "_stream_gemini", side_effect=tokens):
+            response = self.llm_service.stream_rag_response("Query", context_items)
+
+            sources_event = next(response)
+            self.assertEqual(sources_event["event"], "sources")
+            self.assertEqual(len(consumed), 1)
+
+            first_message = next(response)
+            self.assertEqual(first_message["event"], "message")
+            self.assertEqual(json.loads(first_message["data"])["token"], "First chunk")
+            self.assertEqual(len(consumed), 2)
+
+    def test_composite_citations_do_not_collide_across_media_types(self):
+        context_items = [
+            {"tmdb_id": 7, "content_type": "movie", "title": "Movie Seven"},
+            {"tmdb_id": 7, "content_type": "tv", "title": "TV Seven"},
+        ]
+
+        with patch.object(
+            self.llm_service,
+            "_stream_gemini",
+            return_value=iter(['["tv:7"]\n', "The TV title fits."]),
+        ):
+            response = self.llm_service.stream_rag_response("Query", context_items)
+            sources = json.loads(next(response)["data"])
+
+        self.assertEqual(
+            sources,
+            [{"tmdb_id": 7, "content_type": "tv", "title": "TV Seven"}],
+        )
+
     def test_stream_rag_response_error_handling(self):
-        context_items = [{"tmdb_id": 1, "title": "Inception"}]
+        context_items = [{"tmdb_id": 1, "content_type": "movie", "title": "Inception"}]
         
         # Simulate both Gemini and Groq failing
         with patch.object(self.llm_service, "_stream_gemini", return_value=iter([])), \
