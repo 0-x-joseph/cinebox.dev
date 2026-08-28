@@ -9,6 +9,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",
     )
 
     app_name: str = "CineSphere AI Service"
@@ -18,7 +19,6 @@ class Settings(BaseSettings):
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     tmdb_api_key: str | None = Field(default=None)
     database_url: str = "postgresql://postgres:postgres@localhost:5432/cinesphere_ai"
-    qdrant_url: str = "http://localhost:6333"
     redis_url: str = "redis://localhost:6379/0"
     gemini_api_key: str | None = Field(default=None)
     groq_api_key: str | None = Field(default=None)
