@@ -40,4 +40,5 @@ urlpatterns = [
     ),
     path(f"api/{api_version}/", include("users.urls")),
     path(f"api/{api_version}/media/", include("media.urls")),
+    path(f"api/{api_version}/reviews/", include("reviews.urls")),
 ]
