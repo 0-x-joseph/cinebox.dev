@@ -37,4 +37,7 @@ def error_response(
         return error_response({"detail": "Not found."}, status_code=404)
     """
     payload = errors if errors is not None else {}
-    return Response(payload, status)
+    response = Response(payload, status_code)
+    if message:
+        response["X-Message"] = message
+    return response
