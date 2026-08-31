@@ -88,7 +88,7 @@ def search_multi(query: str, client: TMDBClient):
 
 
 def trending(client: TMDBClient, media_type="all", time_window="week"):
-    if media_type != "all" or media_type != "tv" or media_type != "movie":
+    if media_type not in ("all", "tv", "movie"):
         raise Exception("Unsupported media_type")
     data = client._get(f"trending/{media_type}/{time_window}")
 
