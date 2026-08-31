@@ -15,6 +15,7 @@ class UserRegisterSerializer(ModelSerializer):
     def create(self, validated_data):
         user = User(**validated_data)
         user.set_password(validated_data["password"])
+        user.save()
         return user
 
 
@@ -28,7 +29,6 @@ class UserPublicSerializer(ModelSerializer):
             "bio",
             "followers_count",
             "following_count",
-            "location",
             "timezone",
         ]
 
