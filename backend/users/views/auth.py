@@ -6,12 +6,32 @@ from rest_framework.mixins import Response
 from rest_framework.views import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken, AccessToken
-from ..serializers import UserRegisterSerializer
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from ..serializers import (
+    ForgotPasswordSerializer,
+    LogoutSerializer,
+    ResetPasswordSerializer,
+    UserRegisterSerializer,
+)
 from ..models import User
 
 # User = get_user_model()
 
+AUTH_TAG = ["Authentication"]
 
+
+@extend_schema(
+    tags=AUTH_TAG,
+    summary="Register a new account",
+    description="Creates a new user account with a username, email and password.",
+    request=UserRegisterSerializer,
+    responses={
+        201: OpenApiResponse(description="Account created successfully"),
+        400: OpenApiResponse(
+            description="Validation error (missing fields or username already taken)"
+        ),
+    },
+)
 @api_view(["POST"])
 def register(request):
     serializer = UserRegisterSerializer(data=request.data)
@@ -23,6 +43,16 @@ def register(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(
+    tags=AUTH_TAG,
+    summary="Log out",
+    description="Blacklists the provided refresh token so it can no longer be used to obtain new access tokens.",
+    request=LogoutSerializer,
+    responses={
+        200: OpenApiResponse(description="Logged out successfully"),
+        400: OpenApiResponse(description="Missing or invalid refresh token"),
+    },
+)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout(request):
@@ -48,6 +78,23 @@ def logout(request):
         )
 
 
+@extend_schema(
+    tags=AUTH_TAG,
+    summary="Request a password reset token",
+    description=(
+        "If an account exists for the given email, issues a short-lived reset token. "
+        "A generic response is returned for unknown emails to prevent account enumeration."
+    ),
+    request=ForgotPasswordSerializer,
+    responses={
+        200: OpenApiResponse(
+            description=(
+                "Reset token issued. In development the token is included in the response body."
+            )
+        ),
+        400: OpenApiResponse(description="Email missing or no account exists"),
+    },
+)
 @api_view(["POST"])
 def forgot_password(request):
     email = request.data.get("email")
@@ -70,6 +117,18 @@ def forgot_password(request):
         return Response(generic_response, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(
+    tags=AUTH_TAG,
+    summary="Reset password",
+    description="Sets a new password using the reset token issued by the forgot-password endpoint.",
+    request=ResetPasswordSerializer,
+    responses={
+        200: OpenApiResponse(description="Password reset successfully"),
+        400: OpenApiResponse(
+            description="Invalid or expired token, or passwords do not match"
+        ),
+    },
+)
 @api_view(["POST"])
 def reset_password(request):
     reset_token = request.data.get("reset_token")

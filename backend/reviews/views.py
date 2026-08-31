@@ -4,12 +4,49 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+)
 
 from reviews.models import Review
-from reviews.serializers import ReviewWriteSerializer, ReviewSerializer
+from reviews.serializers import (
+    ReviewPageSerializer,
+    ReviewSerializer,
+    ReviewWriteSerializer,
+)
+
+REVIEW_TAG = ["Reviews"]
+
+REVIEW_ID_PARAM = [
+    OpenApiParameter(
+        "id",
+        type=int,
+        location=OpenApiParameter.PATH,
+        description="Review ID",
+        examples=[OpenApiExample("Review 1", value=1)],
+    ),
+]
 
 
 # TODO: Decide what media id to choose (ether tmdb_id/pk) to link with Review
+@extend_schema(
+    tags=REVIEW_TAG,
+    summary="Create a review",
+    description=(
+        "Adds a review for a media item. A user can review a given media item only once."
+    ),
+    request=ReviewWriteSerializer,
+    responses={
+        201: ReviewSerializer,
+        400: OpenApiResponse(
+            description="Validation error or this media item was already reviewed"
+        ),
+        500: OpenApiResponse(description="Could not create review"),
+    },
+)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_review(request):
@@ -38,6 +75,24 @@ def create_review(request):
         )
 
 
+@extend_schema(
+    tags=REVIEW_TAG,
+    summary="List reviews for a media item",
+    description="Returns a paginated list of reviews for the given TMDB media ID, newest first.",
+    parameters=[
+        OpenApiParameter(
+            "tmdb_id",
+            type=int,
+            location=OpenApiParameter.PATH,
+            description="TMDB ID of the movie or TV show",
+            examples=[OpenApiExample("Fight Club", value=550)],
+        ),
+    ],
+    responses={
+        200: ReviewPageSerializer,
+        500: OpenApiResponse(description="Could not retrieve reviews"),
+    },
+)
 @api_view(["GET"])
 def list_reviews(request, tmdb_id):
     try:
@@ -59,6 +114,24 @@ def list_reviews(request, tmdb_id):
         )
 
 
+@extend_schema(
+    tags=REVIEW_TAG,
+    summary="List reviews written by a user",
+    description="Returns a paginated list of reviews written by the given username, newest first.",
+    parameters=[
+        OpenApiParameter(
+            "username",
+            type=str,
+            location=OpenApiParameter.PATH,
+            description="Username whose reviews to list",
+            examples=[OpenApiExample("alice", value="alice")],
+        ),
+    ],
+    responses={
+        200: ReviewPageSerializer,
+        500: OpenApiResponse(description="Could not retrieve reviews"),
+    },
+)
 @api_view(["GET"])
 def list_user_reviews(request, username):
     try:
@@ -80,6 +153,42 @@ def list_user_reviews(request, username):
         )
 
 
+@extend_schema(
+    methods=["GET"],
+    tags=REVIEW_TAG,
+    summary="Get a review",
+    parameters=REVIEW_ID_PARAM,
+    responses={
+        200: ReviewSerializer,
+        404: OpenApiResponse(description="Review not found"),
+    },
+)
+@extend_schema(
+    methods=["PATCH"],
+    tags=REVIEW_TAG,
+    summary="Update a review",
+    description="Updates a review. Only the review author can edit it.",
+    parameters=REVIEW_ID_PARAM,
+    request=ReviewWriteSerializer,
+    responses={
+        200: ReviewSerializer,
+        400: OpenApiResponse(description="Validation error"),
+        403: OpenApiResponse(description="User is not the review author"),
+        404: OpenApiResponse(description="Review not found"),
+    },
+)
+@extend_schema(
+    methods=["DELETE"],
+    tags=REVIEW_TAG,
+    summary="Delete a review",
+    description="Deletes a review. Only the review author can delete it.",
+    parameters=REVIEW_ID_PARAM,
+    responses={
+        204: OpenApiResponse(description="Review deleted successfully"),
+        403: OpenApiResponse(description="User is not the review author"),
+        404: OpenApiResponse(description="Review not found"),
+    },
+)
 @api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def review_detail(request, pk):
