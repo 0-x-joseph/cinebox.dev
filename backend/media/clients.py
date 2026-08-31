@@ -19,7 +19,6 @@ class TMDBClient:
         }
         if self.page > 0:
             default_params["page"] = self.page
-        print(default_params)
 
         if params:
             default_params.update(params)
