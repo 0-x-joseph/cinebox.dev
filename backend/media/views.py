@@ -62,7 +62,7 @@ def search(request, query):
     try:
         client = TMDBClient()
 
-        data = services.search_tv(query, client)
+        data = services.search_multi(query, client)
 
         return Response(data, status=status.HTTP_200_OK)
     except:
