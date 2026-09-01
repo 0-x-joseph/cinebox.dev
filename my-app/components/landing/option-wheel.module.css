@@ -1,0 +1,63 @@
+.optionWheel {
+  --ow-text-color: #94a3b8;
+  --ow-active-color: #45f0d0;
+  --ow-font-size: 2.25rem;
+  --ow-inset: 24px;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.item {
+  position: absolute;
+  top: 50%;
+  left: var(--ow-inset);
+  color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color));
+  font-size: var(--ow-font-size);
+  font-weight: 300;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transform-origin: left center;
+  will-change: transform, opacity, filter;
+}
+
+.right .item {
+  right: var(--ow-inset);
+  left: auto;
+  transform-origin: right center;
+}
+
+.selected {
+  font-weight: 700;
+  text-shadow: 0 0 24px rgb(69 240 208 / 22%);
+}
+
+.optionWheel:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid rgb(69 240 208 / 70%);
+  outline-offset: 6px;
+}
+
+@media (max-width: 767px) {
+  .optionWheel {
+    --ow-font-size: 1.45rem;
+    --ow-inset: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    will-change: auto;
+  }
+}
