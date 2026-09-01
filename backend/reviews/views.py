@@ -18,6 +18,9 @@ from reviews.serializers import (
     ReviewWriteSerializer,
 )
 
+from activity.choices import EventType
+from activity.services import log_with_req
+
 REVIEW_TAG = ["Reviews"]
 
 REVIEW_ID_PARAM = [
@@ -66,7 +69,9 @@ def create_review(request):
     try:
         review = serializer.save(user=request.user)
 
-        return Response(ReviewSerializer(review).data, status=status.HTTP_201_CREATED)
+        res_data = ReviewSerializer(review).data
+        log_with_req(request, EventType.REVIEWED, res_data)
+        return Response(res_data, status=status.HTTP_201_CREATED)
     except Exception as e:
         print(e)
         return Response(
@@ -207,7 +212,9 @@ def review_detail(request, pk):
         if serializer.is_valid():
             review = serializer.save()
 
-            return Response(ReviewSerializer(review).data, status=status.HTTP_200_OK)
+            res_data = ReviewSerializer(review).data
+            log_with_req(request, EventType.EDIT_REVIEW, res_data)
+            return Response(res_data, status=status.HTTP_200_OK)
 
         return Response(
             {"error": serializer.errors}, status=status.HTTP_400_BAD_REQUEST
@@ -219,7 +226,9 @@ def review_detail(request, pk):
                 {"error": "You do not have permission to delete this review"},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        res_data = ReviewSerializer(review).data
         review.delete()
+        log_with_req(request, EventType.DELETE_REVIEW, res_data)
         return Response(
             {"message": "Review deleted successfully."},
             status=status.HTTP_204_NO_CONTENT,
