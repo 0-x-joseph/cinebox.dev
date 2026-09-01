@@ -1,3 +1,4 @@
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.contrib.auth import get_user_model
 from activity.choices import EventType
@@ -31,3 +32,17 @@ class ActivityServiceTest(APITestCase):
         self.assertIs(act.session, request.session.session_key)
         self.assertEqual(act.context["path"], "/api/v1/media/search/breaking")
         self.assertIs(act.user, self.user)
+
+    def test_log_with_req_anonymous(self):
+        request = self.factory.get("/api/v1/media/search/breaking")
+
+        middleware = SessionMiddleware(get_response=lambda r: None)
+        middleware.process_request(request)
+        request.session.save()
+        request.user = AnonymousUser()
+
+        act = log_with_req(request, EventType.MOVIE_VIEW, {"dummy-data": "dumpass"})
+
+        self.assertIs(act.event_type, EventType.MOVIE_VIEW)
+        self.assertIsNone(act.user)
+        self.assertIs(act.session, request.session.session_key)
