@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-# from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.mixins import Response
 from rest_framework.views import status
@@ -13,9 +13,11 @@ from ..serializers import (
     ResetPasswordSerializer,
     UserRegisterSerializer,
 )
-from ..models import User
 
-# User = get_user_model()
+from activity.choices import EventType
+from activity.services import log_with_req
+
+User = get_user_model()
 
 AUTH_TAG = ["Authentication"]
 
@@ -68,6 +70,7 @@ def logout(request):
         token = RefreshToken(refresh)
         token.blacklist()
 
+        log_with_req(request, EventType.LOGOUT)
         return Response(
             {"message": "logged out successfully"}, status=status.HTTP_200_OK
         )
@@ -110,6 +113,7 @@ def forgot_password(request):
         user = User.objects.get(email=email)
         reset_token = create_reset_token(user)
         # WARNING: This must be emailed not sent directly to the user, update in the future
+        log_with_req(request, EventType.FORGOT_PASSWD)
         return Response(
             {**generic_response, "reset_token": reset_token}, status=status.HTTP_200_OK
         )
@@ -154,6 +158,7 @@ def reset_password(request):
         user = User.objects.get(id=user_id)
         user.set_password(password)
         user.save()
+        log_with_req(request, EventType.RESET_PASSWD)
         return Response(
             {"message": "password reset successfully"}, status=status.HTTP_200_OK
         )
