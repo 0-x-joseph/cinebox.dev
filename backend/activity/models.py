@@ -9,7 +9,12 @@ User = get_user_model()
 
 class Activity(models.Model):
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="activities", db_index=True
+        User,
+        on_delete=models.CASCADE,
+        related_name="activities",
+        db_index=True,
+        null=True,
+        blank=True,
     )
     session = models.CharField(max_length=200, db_index=True, null=True, blank=True)
 
