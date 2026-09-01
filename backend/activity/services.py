@@ -6,18 +6,19 @@ def log_with_req(request, event_type, properties=None):
         properties = {}
 
     context = {
-        "ip": request.Meta.get("REMOTE_ADDR"),
-        "user_agent": request.Meta.get("HTTP_USER_AGENT"),
-        "referrer": request.Meta.get("HTTP_REFERER"),
+        "ip": request.META.get("REMOTE_ADDR"),
+        "user_agent": request.META.get("HTTP_USER_AGENT"),
+        "referrer": request.META.get("HTTP_REFERER"),
         "path": request.path,
     }
 
-    if not request.session.session_key:
-        request.session.save()
+    session_key = request.session.session_key
+    if not session_key:
+        session_key = ""
 
-    Activity.objects.create(
+    return Activity.objects.create(
         user=request.user if request.user.is_authenticated else None,
-        session=request.session.session_key,
+        session=session_key,
         event_type=event_type,
         properties=properties,
         context=context,
