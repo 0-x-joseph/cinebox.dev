@@ -1,4 +1,5 @@
 from .models import Activity
+from django.contrib.auth.models import AnonymousUser
 
 
 def log_with_req(request, event_type, properties=None):
@@ -12,12 +13,15 @@ def log_with_req(request, event_type, properties=None):
         "path": request.path,
     }
 
+    user = request.user
+    if not user:
+        user = AnonymousUser()
     session_key = request.session.session_key
     if not session_key:
         session_key = ""
 
     return Activity.objects.create(
-        user=request.user if request.user.is_authenticated else None,
+        user=request.user,
         session=session_key,
         event_type=event_type,
         properties=properties,
