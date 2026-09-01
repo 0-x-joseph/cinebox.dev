@@ -17,6 +17,9 @@ from media.serializers import (
 )
 from media import services
 
+from activity.services import log_with_req
+from activity.choices import EventType
+
 MEDIA_TAG = ["Media"]
 
 
@@ -49,6 +52,7 @@ def get_movie(request, tmdb_id):
         movie = services.get_or_create_movie(tmdb_id, client)
 
         serializer = MediaSerializer(movie)
+        log_with_req(request, EventType.MOVIE_VIEW, serializer.data)
         return Response(serializer.data, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -83,6 +87,7 @@ def get_tvshow(request, tmdb_id):
         tv = services.get_or_create_tv(tmdb_id, client)
 
         serializer = MediaSerializer(tv)
+        log_with_req(request, EventType.TV_VIEW, serializer.data)
         return Response(serializer.data, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -112,6 +117,7 @@ def search_movie(request, query):
 
         movies = services.search_movies(query, client)
 
+        log_with_req(request, EventType.SEARCH_QUERY, {"type": "movie", "query": query})
         return Response(movies, status=status.HTTP_200_OK)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -141,6 +147,7 @@ def search_tv(request, query):
 
         tv = services.search_tv(query, client)
 
+        log_with_req(request, EventType.SEARCH_QUERY, {"type": "tv", "query": query})
         return Response(tv, status=status.HTTP_200_OK)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -170,6 +177,7 @@ def search(request, query):
 
         data = services.search_multi(query, client)
 
+        log_with_req(request, EventType.SEARCH_QUERY, {"query": query})
         return Response(data, status=status.HTTP_200_OK)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
