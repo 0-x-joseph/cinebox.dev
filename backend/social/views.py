@@ -17,6 +17,7 @@ from activity.services import log_with_req
 from activity.choices import EventType
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from django.http import Http404
 
 User = get_user_model()
 
@@ -37,14 +38,21 @@ def toggle_follow(request, user_id):
 
         event_type = (
             EventType.FOLLOWED_USER
-            if status == "followed"
+            if follow_status == "followed"
             else EventType.UNFOLLOWED_USER
         )
         log_with_req(request, event_type, {"target_user_id": user_id})
 
         return Response({"status": follow_status}, status.HTTP_200_OK)
+    except Http404:
+        return Response(
+            {"error": "UserId does not exist"}, status=status.HTTP_404_NOT_FOUND
+        )
     except Exception as e:
-        return Response({"error": str(e)}, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(
+            {"error": "Internal Server Error - Sorry"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @api_view(["GET"])
@@ -63,9 +71,13 @@ def following_list(request, username):
             return paginator.get_paginated_response(serializer.data)
         serializer = FollowSerializer(follows, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+    except Http404:
+        return Response(
+            {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
+        )
     except Exception as e:
         return Response(
-            {"error": f"Could not retrieve following list - {str(e)}"},
+            {"error": "Could not retrieve following list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -86,9 +98,13 @@ def follower_list(request, username):
             return paginator.get_paginated_response(serializer.data)
         serializer = FollowSerializer(follows, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+    except Http404:
+        return Response(
+            {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
+        )
     except Exception as e:
         return Response(
-            {"error": f"Could not retrieve followers list - {str(e)}"},
+            {"error": "Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -101,9 +117,13 @@ def followers_count(request, username):
         count = get_followers_count(target_user)
 
         return Response({"followers": count}, status=status.HTTP_200_OK)
+    except Http404:
+        return Response(
+            {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
+        )
     except Exception as e:
         return Response(
-            {"error": f"Could not retrieve followers list - {e}"},
+            {"error": f"Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -116,8 +136,12 @@ def following_count(request, username):
         count = get_following_count(target_user)
 
         return Response({"following": count}, status=status.HTTP_200_OK)
+    except Http404:
+        return Response(
+            {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
+        )
     except Exception as e:
         return Response(
-            {"error": f"Could not retrieve followers list - {e}"},
+            {"error": f"Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
