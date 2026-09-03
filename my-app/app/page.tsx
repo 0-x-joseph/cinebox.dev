@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import Link from "next/link";
 
 import { DriftWall } from "@/components/landing/drift-wall";
 import { MovieTypeWheel } from "@/components/landing/movie-type-wheel";
@@ -38,12 +39,12 @@ export default function Home() {
           <div className="text-3xl font-black tracking-tight text-[#45f0d0]">CineBox</div>
 
           <nav className="hidden items-center gap-6 text-sm text-white/80 md:flex">
-            <a href="#" className="transition hover:text-white">
+            <Link href="/discover" className="transition hover:text-white">
               Discover
-            </a>
-            <a href="#" className="transition hover:text-white">
+            </Link>
+            <Link href="/login" className="transition hover:text-white">
               Log in
-            </a>
+            </Link>
             <Button className="rounded-full bg-[#1de8c4] px-5 text-[#031018] hover:bg-[#45f0d0]">
               Join for free
             </Button>
