@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "media",
     "reviews",
     "activity",
+    "social",
 ]
 
 MIDDLEWARE = [
