@@ -19,13 +19,12 @@ def increment_follow_count(sender, instance, created=False, **kwargs):
 
 
 @receiver(post_delete, sender=Follow)
-def decrement_follow_count(sender, instance, deleted=False, **kwargs):
-    if deleted:
-        if User.objects.get(pk=instance.follower.id).following_count > 0:
-            User.objects.filter(pk=instance.follower.id).update(
-                following_count=F("following_count") - 1
-            )
-        if User.objects.get(pk=instance.following.id).followers_count > 0:
-            User.objects.filter(pk=instance.following.id).update(
-                followers_count=F("followers_count") - 1
-            )
+def decrement_follow_count(sender, instance, **kwargs):
+    if User.objects.get(pk=instance.follower.id).following_count > 0:
+        User.objects.filter(pk=instance.follower.id).update(
+            following_count=F("following_count") - 1
+        )
+    if User.objects.get(pk=instance.following.id).followers_count > 0:
+        User.objects.filter(pk=instance.following.id).update(
+            followers_count=F("followers_count") - 1
+        )
