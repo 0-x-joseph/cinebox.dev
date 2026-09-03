@@ -4,6 +4,7 @@ import Link from "next/link";
 import { DriftWall } from "@/components/landing/drift-wall";
 import { MovieTypeWheel } from "@/components/landing/movie-type-wheel";
 import { SpecularButton } from "@/components/landing/specular-button";
+import { StrokeText } from "@/components/landing/stroke-text";
 import { Button } from "@/components/ui/button";
 import { movieWallItems } from "@/lib/movie-wall-data";
 
@@ -59,8 +60,19 @@ export default function Home() {
           <p className="mb-4 text-sm font-semibold uppercase tracking-[0.28em] text-[#45f0d0]">
             Action · Drama · Sci-Fi · Horror · Comedy
           </p>
-          <h1 className="max-w-4xl text-4xl font-black tracking-tight text-white md:text-6xl">
-            For fans of TV... all of it.
+          <h1 className="w-full max-w-4xl text-4xl font-black tracking-tight text-white md:text-6xl">
+            <StrokeText
+              text="For fans of TV... all of it."
+              strokeColor="#45f0d0"
+              fillColor="#ffffff"
+              strokeWidth={1.5}
+              drawDuration={1.3}
+              fillDelay={0.18}
+              stagger={0.035}
+              fontSize={92}
+              fontWeight={800}
+              letterSpacing={-3}
+            />
           </h1>
 
           <SpecularButton

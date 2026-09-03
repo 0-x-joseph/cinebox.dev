@@ -1,0 +1,4 @@
+.root { display: block; width: 100%; line-height: 0; }
+.hover { cursor: pointer; }
+.svg { display: block; width: 100%; height: var(--stroke-height, 160px); overflow: visible; }
+.stroke, .fill { user-select: none; }
