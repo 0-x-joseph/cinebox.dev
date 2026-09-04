@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
+from app.core.auth import get_current_user_id
 from app.core.config import get_settings, Settings
 from app.repositories.catalog import CatalogRepository
 from app.api.routes.recommendations import get_repository
@@ -46,7 +47,9 @@ def get_conversation_repository() -> Generator[ConversationRepository, None, Non
 from pydantic import BaseModel, Field, field_validator
 
 class ChatRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
+    user_id: str | None = Field(
+        default=None, description="Optional user identifier in body (ignored; verified token identity takes precedence)"
+    )
     message: str = Field(..., min_length=1)
     conversation_id: str | None = Field(default=None)
 
@@ -67,11 +70,12 @@ class ChatRequest(BaseModel):
 @router.post("")
 async def chat(
     req: ChatRequest,
+    user_id: str = Depends(get_current_user_id),
     repository: CatalogRepository = Depends(get_repository),
     conv_repo: ConversationRepository = Depends(get_conversation_repository)
 ):
     # 1. Rate Limiting
-    if not rate_limiter.check_rate_limit(req.user_id, max_requests=10, window_seconds=60):
+    if not rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded. Please try again later.",
@@ -85,7 +89,7 @@ async def chat(
         )
         
     conversation_id = req.conversation_id or str(uuid.uuid4())
-    history = conv_repo.get_history(conversation_id, req.user_id)
+    history = conv_repo.get_history(conversation_id, user_id)
     
     # 2. Single unified step: multi-turn context resolution & thematic HyDE expansion
     search_query = await run_in_threadpool(
@@ -116,7 +120,7 @@ async def chat(
     )
     
     # Save the user's message
-    conv_repo.add_message(conversation_id, req.user_id, "user", req.message)
+    conv_repo.add_message(conversation_id, user_id, "user", req.message)
 
     # 4. Stream response using SSE with dynamic citation prefix parsing
     async def stream_wrapper():
@@ -142,6 +146,6 @@ async def chat(
             
         # Finally, save the assistant's response to the database
         if full_response:
-            conv_repo.add_message(conversation_id, req.user_id, "assistant", "".join(full_response))
+            conv_repo.add_message(conversation_id, user_id, "assistant", "".join(full_response))
     
     return EventSourceResponse(stream_wrapper())

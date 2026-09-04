@@ -6,6 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
+from app.core.auth import get_current_user_id
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
 from app.repositories.conversation import ConversationRepository
@@ -41,7 +42,7 @@ class ImportResponse(BaseModel):
 
 @router.get("/export")
 def export_user_data(
-    user_id: str = Query(..., min_length=1, description="User identifier"),
+    user_id: str = Depends(get_current_user_id),
     data_type: Literal["all", "interactions", "conversations"] = Query(
         default="all", description="Type of data to export"
     ),
@@ -74,11 +75,12 @@ async def import_user_data(
     format: Literal["json", "csv", "xml"] = Query(
         default="json", description="Format of the incoming payload"
     ),
+    user_id: str = Depends(get_current_user_id),
     service: DataTransferService = Depends(get_data_transfer_service),
 ) -> ImportResponse:
     body = await request.body()
     try:
-        result = service.import_data(raw_content=body, format=format)
+        result = service.import_data(raw_content=body, format=format, target_user_id=user_id)
         return ImportResponse(
             status=result["status"],
             imported_interactions=result["imported_interactions"],

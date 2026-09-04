@@ -189,6 +189,7 @@ class DataTransferService:
         self,
         raw_content: str | bytes,
         format: Literal["json", "csv", "xml"] = "json",
+        target_user_id: str | None = None,
     ) -> dict[str, Any]:
         """
         Validate and bulk-load interaction/conversation records from JSON, CSV, or XML.
@@ -212,6 +213,13 @@ class DataTransferService:
 
         if not interactions and not conversations:
             raise DataTransferValidationError("No valid interaction or conversation records found in payload")
+
+        if target_user_id is not None:
+            user_id_str = str(target_user_id)
+            for item in interactions:
+                item["user_id"] = user_id_str
+            for item in conversations:
+                item["user_id"] = user_id_str
 
         imported_interactions = self.interaction_repo.bulk_insert_interactions(interactions)
         imported_conversations = self.conversation_repo.bulk_insert_conversations(conversations)

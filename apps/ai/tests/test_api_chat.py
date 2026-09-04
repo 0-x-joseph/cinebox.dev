@@ -5,6 +5,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.api.routes.recommendations import get_repository
 from app.api.routes.chat import get_conversation_repository
+from app.core.auth import get_current_user_id, create_internal_token
+from app.core.config import get_settings
 
 class MockCatalogRepository:
     def search_by_text(self, query_embedding, limit):
@@ -29,6 +31,7 @@ class ApiChatTests(unittest.TestCase):
     def setUp(self):
         app.dependency_overrides[get_repository] = override_get_repository
         app.dependency_overrides[get_conversation_repository] = override_get_conversation_repository
+        app.dependency_overrides[get_current_user_id] = lambda: "u1"
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -45,7 +48,7 @@ class ApiChatTests(unittest.TestCase):
         
         mock_stream.side_effect = fake_stream
 
-        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "hello"})
+        response = self.client.post("/ai/chat", json={"message": "hello"})
         
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["content-type"], "text/event-stream; charset=utf-8")
@@ -57,13 +60,41 @@ class ApiChatTests(unittest.TestCase):
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=False)
     def test_chat_rate_limit_exceeded(self, mock_rate_limit):
-        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "hello"})
+        response = self.client.post("/ai/chat", json={"message": "hello"})
         self.assertEqual(response.status_code, 429)
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     def test_chat_empty_message(self, mock_rate_limit):
-        response = self.client.post("/ai/chat", json={"user_id": "u1", "message": "   "})
+        response = self.client.post("/ai/chat", json={"message": "   "})
         self.assertEqual(response.status_code, 400)
+
+    def test_chat_unauthorized_fails_401(self):
+        app.dependency_overrides.pop(get_current_user_id, None)
+        response = self.client.post("/ai/chat", json={"message": "hello"})
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Missing internal authentication token", response.json()["detail"])
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
+    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
+    @patch("app.api.routes.chat.llm_service.stream_rag_response")
+    def test_chat_with_valid_internal_token(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
+        app.dependency_overrides.pop(get_current_user_id, None)
+        settings = get_settings()
+        token = create_internal_token(user_id="verified-chat-user", secret=settings.ai_service_secret)
+
+        def fake_stream(query, context, history=None):
+            yield {"event": "sources", "data": "[]"}
+            yield {"event": "message", "data": "{\"token\": \"Hi\"}"}
+
+        mock_stream.side_effect = fake_stream
+
+        response = self.client.post(
+            "/ai/chat",
+            headers={"X-Internal-Auth": token},
+            json={"message": "hello"},
+        )
+        self.assertEqual(response.status_code, 200)
 
 if __name__ == "__main__":
     unittest.main()
