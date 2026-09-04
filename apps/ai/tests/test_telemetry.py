@@ -44,6 +44,18 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(post_event["user_id"], "post-body-user")
         self.assertEqual(post_event["method"], "POST")
 
+    def test_telemetry_captures_user_id_from_internal_auth_token(self):
+        from app.core.auth import create_internal_token
+        from app.core.config import get_settings
+
+        token = create_internal_token(user_id="jwt-telemetry-user", secret=get_settings().ai_service_secret)
+        response = self.client.get("/", headers={"X-Internal-Auth": token})
+        self.assertEqual(response.status_code, 200)
+
+        events = self.collector.get_recent_events(5)
+        last_event = events[-1]
+        self.assertEqual(last_event["user_id"], "jwt-telemetry-user")
+
 
 if __name__ == "__main__":
     unittest.main()

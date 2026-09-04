@@ -105,6 +105,17 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         # Extract user_id from query params or headers
         user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
 
+        if not user_id:
+            internal_token = request.headers.get("X-Internal-Auth")
+            if internal_token:
+                try:
+                    import jwt
+                    unverified = jwt.decode(internal_token.strip(), options={"verify_signature": False})
+                    if isinstance(unverified, dict) and unverified.get("user_id"):
+                        user_id = str(unverified["user_id"])
+                except Exception:
+                    pass
+
         # If not present in query or headers, check JSON request body
         if not user_id and request.method in ("POST", "PUT", "PATCH"):
             content_type = request.headers.get("content-type", "")
@@ -128,6 +139,8 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
             error_msg = str(e)
             raise
         finally:
+            if not user_id:
+                user_id = getattr(request.state, "user_id", None)
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
             event = TelemetryEvent(
                 request_id=request_id,
