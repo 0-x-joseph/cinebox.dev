@@ -6,6 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, model_validator
 
+from app.core.auth import get_current_user_id
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
 from app.repositories.interaction import InteractionRepository
@@ -30,7 +31,9 @@ def get_interaction_repository() -> Generator[InteractionRepository, None, None]
 
 
 class InteractionCreateRequest(BaseModel):
-    user_id: str = Field(..., min_length=1, description="User identifier")
+    user_id: str | None = Field(
+        default=None, description="Optional user identifier in body (ignored; verified token identity takes precedence)"
+    )
     tmdb_id: int = Field(..., gt=0, description="TMDB item identifier")
     content_type: Literal["movie", "tv"] = Field(
         default="movie", description="Item content type"
@@ -59,11 +62,12 @@ class InteractionCreateResponse(BaseModel):
 @router.post("", response_model=InteractionCreateResponse, status_code=status.HTTP_201_CREATED)
 def record_interaction(
     req: InteractionCreateRequest,
+    user_id: str = Depends(get_current_user_id),
     repo: InteractionRepository = Depends(get_interaction_repository),
 ) -> InteractionCreateResponse:
     try:
         interaction_id = repo.record_interaction(
-            user_id=req.user_id,
+            user_id=user_id,
             tmdb_id=req.tmdb_id,
             content_type=req.content_type,
             action=req.action,

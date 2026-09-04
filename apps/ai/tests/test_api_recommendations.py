@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.api.routes.recommendations import get_repository, get_recommender_service
+from app.core.auth import get_current_user_id, create_internal_token
+from app.core.config import get_settings
 
 
 class MockCatalogRepository:
@@ -29,6 +31,7 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.mock_recommender_service = MagicMock()
         app.dependency_overrides[get_repository] = lambda: self.mock_repo
         app.dependency_overrides[get_recommender_service] = lambda: self.mock_recommender_service
+        app.dependency_overrides[get_current_user_id] = lambda: "user-123"
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -98,7 +101,7 @@ class ApiRecommendationsTests(unittest.TestCase):
             ],
             "source": "hybrid",
         }
-        response = self.client.get("/ai/recommend/for-you?user_id=user-123&limit=5&offset=0")
+        response = self.client.get("/ai/recommend/for-you?limit=5&offset=0")
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data["source"], "hybrid")
@@ -107,6 +110,29 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(data["results"][0]["reason"], "Because you liked The Matrix")
         self.mock_recommender_service.recommend_for_you.assert_called_once_with(
             user_id="user-123", limit=5, offset=0
+        )
+
+    def test_recommend_for_you_unauthorized_fails_401(self):
+        app.dependency_overrides.pop(get_current_user_id, None)
+        response = self.client.get("/ai/recommend/for-you?limit=5&offset=0")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Missing internal authentication token", response.json()["detail"])
+
+    def test_recommend_for_you_with_valid_internal_token(self):
+        app.dependency_overrides.pop(get_current_user_id, None)
+        settings = get_settings()
+        token = create_internal_token(user_id="verified-user-888", secret=settings.ai_service_secret)
+        self.mock_recommender_service.recommend_for_you.return_value = {
+            "results": [],
+            "source": "hybrid",
+        }
+        response = self.client.get(
+            "/ai/recommend/for-you?limit=5&offset=0",
+            headers={"X-Internal-Auth": token},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.mock_recommender_service.recommend_for_you.assert_called_once_with(
+            user_id="verified-user-888", limit=5, offset=0
         )
 
 

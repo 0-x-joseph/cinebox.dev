@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None)
     groq_api_key: str | None = Field(default=None)
     primary_llm_provider: str = Field(default="gemini")
-    ai_service_secret: str = Field(default="dev-internal-secret-change-me")
+    ai_service_secret: str = Field(default="dev-internal-secret-change-me-32bytes-min")
 
 
 @lru_cache
