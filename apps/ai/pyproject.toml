@@ -17,6 +17,7 @@ dependencies = [
     "groq>=1.0.0,<2.0.0",
     "sse-starlette>=2.1.0",
     "redis>=5.0.0",
+    "pyjwt>=2.8.0",
 ]
 
 [build-system]
