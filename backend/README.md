@@ -16,9 +16,10 @@ Built with:
 This service provides:
 - User authentication
 - User profiles
-- Social features
+- Social features (follow/unfollow)
 - Movie reviews and ratings
 - Recommendation system APIs
+- Notifications
 
 The application uses TMDB as a movie data provider but stores all platform-specific data internally.
 
@@ -27,7 +28,7 @@ The application uses TMDB as a movie data provider but stores all platform-speci
 # Tech Stack
 
 - Python 3.13+
-- Django
+- Django 6
 - Django REST Framework
 - SimpleJWT
 - PostgreSQL
@@ -42,6 +43,7 @@ The application uses TMDB as a movie data provider but stores all platform-speci
 - PostgreSQL
 - pip
 - virtualenv
+- TMDB API Key
 
 ---
 
@@ -73,13 +75,14 @@ DB_PORT=5432
 
 ```bash
 git clone
+git checkout backend
 cd backend
 ```
 
 ## Create virtual environment
 
 ```bash
-python -m venv venv
+python -m venv venv # or use virtualenv
 ```
 
 ## Activate virtual environment
@@ -165,7 +168,7 @@ gunicorn -k uvicorn.workers.UvicornWorker core.asgi:application
 The service:
 
 * exposes port `8000`
-* requires PostgreSQL connection
+* requires PostgreSQL connection, falls back to sqlite
 * uses ASGI entrypoint
 
 Recommended container startup command:
@@ -192,6 +195,37 @@ POST /api/auth/forgot-password/
 POST /api/auth/reset-password/
 
 ```
+
+All endpoints below are namespaced under `/api/v1/`.
+
+---
+
+# Social (Follow / Unfollow)
+
+Endpoints:
+
+```txt
+POST /api/v1/social/toggle-follow/<user_id>/     Toggle follow/unfollow a user
+GET  /api/v1/social/followers/<username>/        List a user's followers (paginated)
+GET  /api/v1/social/followings/<username>/       List a user's followings (paginated)
+GET  /api/v1/social/followers/<username>/count/  A user's follower count
+GET  /api/v1/social/following/<username>/count/  A user's following count
+```
+
+---
+
+# Notifications
+
+Endpoints:
+
+```txt
+GET  /api/v1/notifications/<username>/           List a user's own notifications (paginated)
+POST /api/v1/notifications/toggle-read/          Mark/unmark a notification as read
+```
+
+`POST /api/v1/notifications/toggle-read/` accepts a JSON body `{"id": <notification_id>}` and
+toggles the `read` state of the given notification. Only the recipient may modify their own
+notifications.
 
 ---
 
@@ -243,6 +277,11 @@ POST /api/auth/reset-password/
 backend/
 ├── core/
 ├── users/
+├── media/
+├── reviews/
+├── activity/
+├── social/
+├── notifications/
 ├── .env
 ├── .env.example
 └── manage.py
