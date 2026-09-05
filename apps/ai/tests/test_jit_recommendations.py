@@ -116,7 +116,7 @@ class JitRecommendationsTests(unittest.TestCase):
 
         # Set text embeddings for items 101 and 102
         self.connection.execute(
-            "UPDATE catalog_items SET text_embedding = %s::vector WHERE tmdb_id = 101",
+            "UPDATE catalog_items SET text_embedding = %s::vector WHERE tmdb_id IN (101, 102)",
             (v,),
         )
         # Set an orthogonal or different vector for 103 so similarity is 0
@@ -207,6 +207,8 @@ class JitRecommendationsTests(unittest.TestCase):
         # Results should be popular items in Action (e.g. Action Hero 1)
         self.assertEqual(results[0]["tmdb_id"], 101)
         self.assertIn("Popular in Action", results[0]["reason"])
+        self.assertEqual(results[0]["match_type"], "popularity")
+        self.assertLess(results[0]["score"], 0.45)
 
     def test_similarity_cutoff_filters_and_backfills(self) -> None:
         """Low-similarity items (< 0.45) are not returned as semantic matches but backfilled."""
@@ -218,10 +220,14 @@ class JitRecommendationsTests(unittest.TestCase):
             limit=3,
             offset=0,
         )
-        # All returned items should have scores >= 0.45 or be popular backfill
         self.assertEqual(len(results), 2)  # We have 2 other items in catalog (102 and 103)
-        for r in results:
-            self.assertGreater(r["score"], 0.0)
+        # Item 102 should be similarity match >= 0.45
+        self.assertEqual(results[0]["tmdb_id"], 102)
+        self.assertEqual(results[0]["match_type"], "similarity")
+        self.assertGreaterEqual(results[0]["score"], 0.45)
+        # Item 103 was backfilled due to orthogonal score, so it must be popularity with score < 0.45
+        self.assertEqual(results[1]["match_type"], "popularity")
+        self.assertLess(results[1]["score"], 0.45)
 
     def test_recommend_by_cast_missing_backfills_gracefully(self) -> None:
         """Missing title in recommend_by_cast returns genre popular items instead of empty."""
@@ -233,6 +239,8 @@ class JitRecommendationsTests(unittest.TestCase):
         )
         self.assertGreater(len(results), 0)
         self.assertEqual(results[0]["tmdb_id"], 101)
+        self.assertEqual(results[0]["match_type"], "popularity")
+        self.assertLess(results[0]["score"], 0.45)
 
     def test_recommend_by_covers_missing_seeds_backfills_popular(self) -> None:
         """Seeds without poster embeddings backfill with popular catalog items."""
@@ -244,6 +252,8 @@ class JitRecommendationsTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
         # Top popular item in DB is 101
         self.assertEqual(results[0]["tmdb_id"], 101)
+        self.assertEqual(results[0]["match_type"], "popularity")
+        self.assertLess(results[0]["score"], 0.45)
 
 
 class JitApiIntegrationTests(unittest.TestCase):

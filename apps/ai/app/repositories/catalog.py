@@ -503,6 +503,7 @@ class CatalogRepository:
                 "title": row["title"],
                 "score": round(row["score"], 4),
                 "reason": f"Similarity: {round(row['score'] * 100)}%",
+                "match_type": "similarity",
             }
             for row in cursor.fetchall()
             if row["score"] >= self.SIMILARITY_CUTOFF
@@ -591,7 +592,8 @@ class CatalogRepository:
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": f"Shares: {display_names}"
+                "reason": f"Shares: {display_names}",
+                "match_type": "cast",
             })
 
         # Graceful backfill if title has no recorded cast/crew in DB
@@ -677,7 +679,8 @@ class CatalogRepository:
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": "similar cover art style"
+                "reason": "similar cover art style",
+                "match_type": "cover",
             }
             for row in cursor.fetchall()
         ]
@@ -717,8 +720,9 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
-                "score": round(min(1.0, (row["popularity"] or 50.0) / 100.0), 4),
+                "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
                 "reason": "Popular on CineSphere",
+                "match_type": "popularity",
             }
             for row in cursor.fetchall()
         ]
@@ -769,8 +773,9 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
-                "score": round(min(1.0, (row["popularity"] or 50.0) / 100.0), 4),
+                "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
                 "reason": f"Popular in {primary_genre_name}",
+                "match_type": "popularity",
             }
             for row in cursor.fetchall()
         ]
@@ -803,10 +808,7 @@ class CatalogRepository:
                 text_embedding, embedding_version, poster_path, release_date, adult
             )
             VALUES (%s, %s, %s, %s, %s, %s, %s::vector, 1, %s, %s, 0)
-            ON CONFLICT (tmdb_id, content_type) DO UPDATE SET
-                overview = COALESCE(catalog_items.overview, EXCLUDED.overview),
-                text_document = COALESCE(catalog_items.text_document, EXCLUDED.text_document),
-                text_embedding = COALESCE(catalog_items.text_embedding, EXCLUDED.text_embedding);
+            ON CONFLICT (tmdb_id, content_type) DO NOTHING;
             """,
             (
                 tmdb_id,

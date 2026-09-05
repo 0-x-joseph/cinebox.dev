@@ -81,6 +81,7 @@ class RecommendationItem(BaseModel):
     title: str
     score: float
     reason: str | None = None
+    match_type: Literal["similarity", "popularity", "cast", "cover"] = "similarity"
 
 
 class RecommendationResponse(BaseModel):
