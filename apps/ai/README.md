@@ -34,7 +34,7 @@ Gemini primary -> Groq vendor fallback -> grounded catalog fallback
 | Rate limiting | Redis | Chat is limited to 10 requests per user identifier per 60 seconds. Redis failure is fail-open: requests continue, `/ai/health` reports `degraded`, and bypasses are counted in operational analytics. |
 | Catalog source | TMDB | TMDB is called only by manual ingestion and poster-download jobs. Request handlers never call TMDB; serving continues from the local catalog if TMDB is unavailable. |
 | Primary LLM | Google Gemini: `gemini-3.6-flash`, then `gemini-3.5-flash-lite` | Default provider for query expansion and streamed grounded answers. |
-| Vendor fallback | Groq: `openai/gpt-oss-120b` | Uses an independent provider quota for resilience when Gemini is unavailable or rate-limited. The roadmap records Groq's selected allowance as 30 RPM / 1K RPD. |
+| Vendor fallback | Groq: `openai/gpt-oss-120b` | Uses an independent provider quota for resilience when Gemini is unavailable or rate-limited. Groq's selected allowance is 30 RPM / 1K RPD. |
 | Local ML | Sentence Transformers and CLIP via `sentence-transformers`/PyTorch | Text and poster embeddings run locally with no per-item embedding API quota. Models are loaded lazily where applicable. |
 
 `PRIMARY_LLM_PROVIDER=gemini` uses Gemini first and Groq second. Setting it to `groq` reverses that order for local testing. If neither provider can answer, chat emits retrieved catalog sources and a grounded fallback message rather than inventing titles.
@@ -85,7 +85,7 @@ Configuration is loaded from `apps/ai/.env`:
 | `PRIMARY_LLM_PROVIDER` | Chat | `gemini` by default; use `groq` to reverse provider order during development/testing. |
 | `TMDB_API_KEY` | Ingestion job only | Required by `cinesphere-ingest`; not used by request handlers. |
 
-Catalog ingestion and both embedding generators are manual one-time/periodic jobs. They are not startup hooks, deployment steps, or CI jobs. At the current 6,283-row scale they perform real network/CPU work and must be scheduled intentionally. Section 15 of the roadmap records the completed scale-up, full text-embedding pass, and poster smoke test, but does **not** record trustworthy wall-clock durations; no runtime estimate is claimed here. Capture elapsed times during the next full refresh before establishing deployment windows.
+Catalog ingestion and both embedding generators are manual one-time/periodic jobs. They are not startup hooks, deployment steps, or CI jobs. At the current 6,283-row scale they perform real network/CPU work and must be scheduled intentionally. The completed scale-up, full text-embedding pass, and poster smoke test were verified locally; capture elapsed times during the next full refresh before establishing deployment windows.
 
 A fresh environment creates the database schema when the API starts, but it does not seed the catalog or copy the developer's local database/poster cache. The AI team must run or provision the manual data pipeline before recommendation, retrieval, and catalog analytics endpoints can return populated results.
 
