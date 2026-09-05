@@ -36,6 +36,7 @@ Make sure your local Postgres/pgvector container is running (`docker compose up 
 | **`02_embedding_quality_check.ipynb`** | Recommendation sanity check | Tests 8 anchor titles (*Inception*, *The Godfather*, *Parasite*, etc.) across text similarity and cast graphs to verify recommendations are coherent. |
 | **`03_jit_fallback_similarity_threshold.ipynb`** | Latency profiling & JIT threshold | Measures CPU text embedding (~30ms) vs CLIP (~118ms+), and establishes an empirical 0.45 similarity cutoff for un-ingested TMDB titles. |
 | **`04_analytics_query_prototyping.ipynb`** | User profile analytics | Prototypes and benchmarks SQL queries for user genre affinity, rating histograms, and taste archetypes (<1ms latency). |
+| **`05_lexical_bias_mitigation.ipynb`** | Dense embedding lexical bias | Diagnoses title-token dominance in bi-encoders, demonstrates failure of simple thresholding, and validates overview-first query embedding and overview length floors. |
 
 ---
 
