@@ -437,7 +437,8 @@ class CatalogRepository:
         seed_vector = seed["text_embedding"] if seed else None
 
         # JIT on-demand text embedding for missing titles
-        if not seed_vector and fallback_overview and embedder is not None:
+        has_sufficient_overview = bool(fallback_overview and len(fallback_overview.strip()) >= 20)
+        if not seed_vector and has_sufficient_overview and embedder is not None:
             doc_parts = [f"Title: {fallback_title or 'Unknown'} ({'Movie' if content_type == 'movie' else 'TV Show'})"]
             if fallback_release_date:
                 doc_parts.append(f"Release Date: {fallback_release_date}")
@@ -480,7 +481,7 @@ class CatalogRepository:
                 exclude_keys={(tmdb_id, content_type)},
             )
 
-        # Vector search in pgvector
+        # Vector search in pgvector (excluding items with missing or empty overviews)
         cursor = self._connection.execute(
             """
             SELECT 
@@ -488,6 +489,7 @@ class CatalogRepository:
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
+              AND overview IS NOT NULL AND length(trim(overview)) >= 20
               AND NOT (tmdb_id = %s AND content_type = %s)
             ORDER BY text_embedding <=> %s::vector
             LIMIT %s OFFSET %s

@@ -210,6 +210,27 @@ class JitRecommendationsTests(unittest.TestCase):
         self.assertEqual(results[0]["match_type"], "popularity")
         self.assertLess(results[0]["score"], 0.45)
 
+    def test_missing_seed_with_short_overview_bypasses_jit_embedding(self) -> None:
+        """When a seed has an overview shorter than 20 chars, it skips JIT embedding and backfills."""
+        results = self.repository.recommend_by_description(
+            tmdb_id=889,
+            content_type="movie",
+            limit=5,
+            offset=0,
+            fallback_title="Shorty",
+            fallback_overview="Too short",  # < 20 chars
+            fallback_genre_ids=[28],
+            embedder=self.dummy_embedder,
+        )
+        self.assertGreater(len(results), 0)
+        self.assertEqual(results[0]["match_type"], "popularity")
+        self.assertLess(results[0]["score"], 0.45)
+        # Item 889 should NOT have been persisted into catalog_items
+        cur = self.connection.execute(
+            "SELECT count(*) as count FROM catalog_items WHERE tmdb_id = 889"
+        )
+        self.assertEqual(cur.fetchone()["count"], 0)
+
     def test_similarity_cutoff_filters_and_backfills(self) -> None:
         """Low-similarity items (< 0.45) are not returned as semantic matches but backfilled."""
         # Item 103 has an orthogonal vector (~0.0 cosine similarity with dummy_vector)
