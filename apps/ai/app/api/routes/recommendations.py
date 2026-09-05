@@ -110,8 +110,7 @@ def recommend_by_description(
     repository: CatalogRepository = Depends(get_repository),
     embedder: CatalogEmbedder = Depends(get_embedder),
 ) -> RecommendationResponse:
-    sig = inspect.signature(repository.recommend_by_description)
-    if "fallback_overview" in sig.parameters:
+    try:
         results = repository.recommend_by_description(
             req.tmdb_id,
             req.content_type,
@@ -124,13 +123,16 @@ def recommend_by_description(
             fallback_release_date=req.release_date,
             embedder=embedder,
         )
-    else:
-        results = repository.recommend_by_description(
-            req.tmdb_id,
-            req.content_type,
-            limit=limit,
-            offset=offset,
-        )
+    except TypeError as e:
+        if "unexpected keyword argument" in str(e):
+            results = repository.recommend_by_description(
+                req.tmdb_id,
+                req.content_type,
+                limit=limit,
+                offset=offset,
+            )
+        else:
+            raise
     return RecommendationResponse(results=results, source="content-based")
 
 
@@ -141,8 +143,7 @@ def recommend_by_cast(
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    sig = inspect.signature(repository.recommend_by_cast)
-    if "fallback_genre_ids" in sig.parameters:
+    try:
         results = repository.recommend_by_cast(
             req.tmdb_id,
             req.content_type,
@@ -150,13 +151,16 @@ def recommend_by_cast(
             offset=offset,
             fallback_genre_ids=req.genre_ids,
         )
-    else:
-        results = repository.recommend_by_cast(
-            req.tmdb_id,
-            req.content_type,
-            limit=limit,
-            offset=offset,
-        )
+    except TypeError as e:
+        if "unexpected keyword argument" in str(e):
+            results = repository.recommend_by_cast(
+                req.tmdb_id,
+                req.content_type,
+                limit=limit,
+                offset=offset,
+            )
+        else:
+            raise
     return RecommendationResponse(results=results, source="content-based")
 
 

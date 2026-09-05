@@ -530,6 +530,18 @@ class CatalogRepository:
             )
             valid_results.extend(backfills)
 
+            if len(valid_results) < limit:
+                needed = limit - len(valid_results)
+                exclude_keys = exclude_keys | {
+                    (r["tmdb_id"], r["content_type"]) for r in backfills
+                }
+                general_backfills = self.get_popular_items(
+                    limit=needed,
+                    offset=0,
+                    exclude_keys=exclude_keys,
+                )
+                valid_results.extend(general_backfills)
+
         return valid_results
 
     def recommend_by_cast(
@@ -554,7 +566,7 @@ class CatalogRepository:
             )
             SELECT 
                 c.tmdb_id, 
-                c.content_type,
+                c.content_type, 
                 c.title,
                 (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
                 string_agg(DISTINCT sp.person_name, ', ') AS shared_names
@@ -566,12 +578,13 @@ class CatalogRepository:
             ORDER BY score DESC
             LIMIT %s OFFSET %s
             """,
-            (tmdb_id, content_type, tmdb_id, content_type, limit, offset)
+            (tmdb_id, content_type, tmdb_id, content_type, limit, offset),
         )
+
         results = []
         for row in cursor.fetchall():
             raw_names = row["shared_names"] or ""
-            deduped_names = list(dict.fromkeys([n.strip() for n in raw_names.split(",") if n.strip()]))
+            deduped_names = list(dict.fromkeys([n.strip() for n in raw_names.split(",") if n.strip()]))[:3]
             display_names = ", ".join(deduped_names)
             results.append({
                 "tmdb_id": row["tmdb_id"],
@@ -590,12 +603,23 @@ class CatalogRepository:
                     (tmdb_id, content_type),
                 )
                 genre_ids = [r["genre_id"] for r in g_cur.fetchall()]
-            return self.get_genre_popular_items(
+            results = self.get_genre_popular_items(
                 genre_ids=genre_ids or [],
                 limit=limit,
                 offset=offset,
                 exclude_keys={(tmdb_id, content_type)},
             )
+            if len(results) < limit:
+                needed = limit - len(results)
+                exclude_keys = {(tmdb_id, content_type)} | {
+                    (r["tmdb_id"], r["content_type"]) for r in results
+                }
+                general = self.get_popular_items(
+                    limit=needed,
+                    offset=0,
+                    exclude_keys=exclude_keys,
+                )
+                results.extend(general)
         return results
 
     def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
