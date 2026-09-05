@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "reviews",
     "activity",
     "social",
+    "notifications",
 ]
 
 MIDDLEWARE = [
