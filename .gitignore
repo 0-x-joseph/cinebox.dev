@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.env
+*.db
+apps/ai/data/pgdata/
+apps/ai/data/posters/

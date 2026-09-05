@@ -1,0 +1,127 @@
+import os
+import psycopg
+from psycopg.rows import dict_row
+import unittest
+
+from app.repositories.catalog import CatalogRepository
+from app.repositories.interaction import InteractionRepository, calculate_interaction_weight
+
+TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
+
+
+def is_postgres_available():
+    try:
+        with psycopg.connect(TEST_DB_URL):
+            pass
+        return True
+    except Exception:
+        return False
+
+
+class InteractionWeightTests(unittest.TestCase):
+    def test_weights(self):
+        self.assertEqual(calculate_interaction_weight("like"), 3.0)
+        self.assertEqual(calculate_interaction_weight("watchlist"), 2.0)
+        self.assertEqual(calculate_interaction_weight("view"), 1.0)
+        self.assertEqual(calculate_interaction_weight("dislike"), -3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 7.0), 3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 10.0), 3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 5.0), 1.0)
+        self.assertEqual(calculate_interaction_weight("rate", 6.9), 1.0)
+        self.assertEqual(calculate_interaction_weight("rate", 0.0), -3.0)
+        self.assertEqual(calculate_interaction_weight("rate", 4.9), -3.0)
+
+    def test_invalid_weights_are_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("rate")
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("rate", 10.1)
+        with self.assertRaises(ValueError):
+            calculate_interaction_weight("unknown")
+
+
+@unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
+class InteractionRepositoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
+        self.connection.execute("DROP TABLE IF EXISTS interactions CASCADE")
+        self.connection.execute("DROP TABLE IF EXISTS catalog_items CASCADE")
+        CatalogRepository(self.connection).init_schema()
+        self.repository = InteractionRepository(self.connection)
+
+        # Insert dummy catalog items for co-occurrence test
+        self.connection.execute(
+            """
+            INSERT INTO catalog_items (tmdb_id, content_type, title, original_title, overview, adult)
+            VALUES 
+                (100, 'movie', 'Inception', 'Inception', 'A thief steals corporate secrets...', 0),
+                (101, 'movie', 'Interstellar', 'Interstellar', 'Explorers travel through a wormhole...', 0),
+                (102, 'movie', 'The Prestige', 'The Prestige', 'Two stage magicians engage in rivalry...', 0)
+            """
+        )
+        self.connection.commit()
+
+    def tearDown(self) -> None:
+        self.connection.close()
+
+    def test_record_and_get_user_interactions(self):
+        interaction_id = self.repository.record_interaction(
+            user_id="user_1",
+            tmdb_id=100,
+            content_type="movie",
+            action="like",
+        )
+        self.assertIsInstance(interaction_id, int)
+
+        interactions = self.repository.get_user_interactions("user_1")
+        self.assertEqual(len(interactions), 1)
+        self.assertEqual(interactions[0]["tmdb_id"], 100)
+        self.assertEqual(interactions[0]["content_type"], "movie")
+        self.assertEqual(interactions[0]["action"], "like")
+        self.assertEqual(interactions[0]["weight"], 3.0)
+
+    def test_platform_stats_and_cooccurrences(self):
+        # user_1 likes 100 and 101
+        self.repository.record_interaction("u1", 100, "movie", "like")
+        self.repository.record_interaction("u1", 101, "movie", "like")
+
+        # user_2 likes 100 and 101
+        self.repository.record_interaction("u2", 100, "movie", "like")
+        self.repository.record_interaction("u2", 101, "movie", "watchlist")
+
+        # user_3 likes only 102
+        self.repository.record_interaction("u3", 102, "movie", "like")
+
+        stats = self.repository.get_platform_stats()
+        self.assertEqual(stats["total_positive_interactions"], 5)
+        self.assertEqual(stats["distinct_active_users"], 3)
+
+        # Query co-occurrences for seed 100
+        cooccurrences = self.repository.get_item_cooccurrences(
+            seed_items=[(100, "movie")],
+            exclude_user_id="u4",
+            min_support=2,
+            limit=5,
+        )
+        self.assertEqual(len(cooccurrences), 1)
+        self.assertEqual(cooccurrences[0]["tmdb_id"], 101)
+        self.assertEqual(cooccurrences[0]["support_count"], 2)
+        self.assertIn("Users who enjoyed Inception also liked this", cooccurrences[0]["reason"])
+
+    def test_bulk_insert_interactions(self):
+        records = [
+            {"user_id": "u_bulk", "tmdb_id": 100, "content_type": "movie", "action": "like", "rating_value": None, "created_at": None},
+            {"user_id": "u_bulk", "tmdb_id": 101, "content_type": "movie", "action": "rate", "rating_value": 9.0, "created_at": None},
+            {"user_id": "u_bulk", "tmdb_id": 102, "content_type": "movie", "action": "dislike", "rating_value": None, "created_at": None},
+        ]
+        inserted = self.repository.bulk_insert_interactions(records)
+        self.assertEqual(inserted, 3)
+
+        interactions = self.repository.get_user_interactions("u_bulk")
+        self.assertEqual(len(interactions), 3)
+        actions = {i["action"] for i in interactions}
+        self.assertEqual(actions, {"like", "rate", "dislike"})
+
+
+if __name__ == "__main__":
+    unittest.main()
