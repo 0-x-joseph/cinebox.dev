@@ -20,3 +20,5 @@ rpds-py==0.30.0
 sqlparse==0.5.5
 uritemplate==4.2.0
 uvicorn==0.47.0
+httpx>=0.28.1
+requests>=2.32.0

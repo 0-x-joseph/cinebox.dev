@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "reviews",
     "activity",
     "social",
+    "ai_gateway",
 ]
 
 MIDDLEWARE = [
@@ -177,3 +178,6 @@ SPECTACULAR_SETTINGS = {
 
 TMDB_API_KEY = env.str("TMDB_API_KEY")
 TMDB_BASE_URL = env.str("TMDB_BASE_URL")
+
+AI_SERVICE_URL = env.str("AI_SERVICE_URL", default="http://127.0.0.1:8001")
+AI_SERVICE_SECRET = env.str("AI_SERVICE_SECRET", default="dev-internal-secret-change-me")
