@@ -1,6 +1,8 @@
 const BACKEND_ORIGIN = "http://localhost:8000"
 
-export async function POST(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+type RouteContext = { params: Promise<{ path: string[] }> }
+
+async function proxy(request: Request, { params }: RouteContext) {
   const { path } = await params
   const query = new URL(request.url).search
   const backendPath = `/${path.join("/").replace(/^\/+|\/+$/g, "")}/`
@@ -9,9 +11,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
   headers.delete("content-length")
 
   const response = await fetch(`${BACKEND_ORIGIN}${backendPath}${query}`, {
-    method: "POST",
+    method: request.method,
     headers,
-    body: await request.arrayBuffer(),
+    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
     cache: "no-store",
   })
 
@@ -19,4 +21,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     status: response.status,
     headers: response.headers,
   })
+}
+
+export function GET(request: Request, context: RouteContext) {
+  return proxy(request, context)
+}
+
+export function POST(request: Request, context: RouteContext) {
+  return proxy(request, context)
 }
