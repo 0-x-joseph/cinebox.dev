@@ -6,7 +6,12 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "image.tmdb.org",
-        pathname: "/t/p/w342/**",
+        pathname: "/t/p/**",
+      },
+      {
+        protocol: "https",
+        hostname: "cdn.slate.fr",
+        pathname: "/uploads/store/**",
       },
     ],
   },

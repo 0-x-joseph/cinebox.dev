@@ -39,8 +39,14 @@ export default function LoginPage() {
   const [success, setSuccess] = useState(false)
 
   useEffect(() => {
+    if (localStorage.getItem("access_token") && localStorage.getItem("refresh_token")) {
+      router.replace("/home")
+    }
+  }, [router])
+
+  useEffect(() => {
     if (!success) return
-    const timer = window.setTimeout(() => router.push("/"), 1200)
+    const timer = window.setTimeout(() => router.replace("/home"), 1200)
     return () => window.clearTimeout(timer)
   }, [router, success])
 
