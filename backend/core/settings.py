@@ -184,3 +184,20 @@ AI_SERVICE_URL = env.str("AI_SERVICE_URL", default="http://127.0.0.1:8001")
 AI_SERVICE_SECRET = env.str(
     "AI_SERVICE_SECRET", default="dev-internal-secret-change-me"
 )
+
+# Celery / Redis broker
+CELERY_BROKER_URL = env.str(
+    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
+)
+CELERY_RESULT_BACKEND = env.str(
+    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
+)
+CELERY_TASK_TIME_LIMIT = 60
+
+CELERY_BEAT_SCHEDULE = {
+    "drain-ai-outbox": {
+        "task": "ai_gateway.tasks.drain_outbox",
+        "schedule": 10.0,
+    },
+}
+
