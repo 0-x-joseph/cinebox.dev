@@ -1,6 +1,6 @@
 "use client"
 
-import { LogOut, Search, UserRound } from "lucide-react"
+import { LoaderCircle, LogOut, RefreshCw, Search, UserRound } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -12,6 +12,7 @@ import { SpecularButton } from "@/components/landing/specular-button"
 import { StrokeText } from "@/components/landing/stroke-text"
 import { Button } from "@/components/ui/button"
 import { authApi } from "@/lib/auth-api"
+import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
 import { ScrollExpand } from "./scroll-expand"
@@ -86,6 +87,10 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
 export function HomeExperience({ variant }: { variant: HomeVariant }) {
   const router = useRouter()
   const [authState, setAuthState] = useState<AuthState>("checking")
+  const [homeMovies, setHomeMovies] = useState<MediaItem[]>([])
+  const [homeMoviesLoading, setHomeMoviesLoading] = useState(variant === "home")
+  const [homeMoviesError, setHomeMoviesError] = useState("")
+  const [homeMoviesReload, setHomeMoviesReload] = useState(0)
 
   useEffect(() => {
     const syncSession = () => setAuthState(hasSession() ? "authenticated" : "guest")
@@ -97,6 +102,44 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
   useEffect(() => {
     if (variant === "home" && authState === "guest") router.replace("/login")
   }, [authState, router, variant])
+
+  useEffect(() => {
+    if (variant !== "home" || authState !== "authenticated") return
+
+    let cancelled = false
+    mediaApi.discoverMovies()
+      .then(({ results }) => {
+        if (cancelled) return
+
+        const uniqueMovies = Array.from(
+          new Map(
+            results
+              .filter((movie) => movie.poster_path)
+              .map((movie) => [movie.tmdb_id, movie]),
+          ).values(),
+        )
+        setHomeMovies(uniqueMovies)
+        setHomeMoviesError("")
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setHomeMovies([])
+        setHomeMoviesError(error instanceof Error ? error.message : "Movies could not be loaded right now.")
+      })
+      .finally(() => {
+        if (!cancelled) setHomeMoviesLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [authState, homeMoviesReload, variant])
+
+  const retryHomeMovies = () => {
+    setHomeMoviesLoading(true)
+    setHomeMoviesError("")
+    setHomeMoviesReload((reload) => reload + 1)
+  }
 
   if (authState === "checking") {
     return <main className="min-h-screen bg-[#05070b]" aria-label="Loading CineBox" />
@@ -133,7 +176,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
           <header className="absolute left-0 right-0 top-0 z-20 mx-auto flex w-full max-w-[1280px] items-center justify-between px-6 pt-6 md:px-8">
             <Link href="/" className="text-3xl font-black text-[#45f0d0]">CineBox</Link>
             <nav className="hidden items-center gap-6 text-sm text-white/80 md:flex">
-              <Link href={authenticated ? "/home#movies" : "/discover"} className="transition hover:text-white">Discover</Link>
+              <Link href="/discover" className="transition hover:text-white">Discover</Link>
               {!authenticated && <Link href="/login" className="transition hover:text-white">Log in</Link>}
               {!authenticated && <Button onClick={() => router.push("/login")} className="rounded-full bg-[#1de8c4] px-5 text-[#031018] hover:bg-[#45f0d0]">Join for free</Button>}
               <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-white/70">
@@ -191,7 +234,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
         <div className="mx-auto flex h-20 w-full max-w-[1280px] items-center justify-between px-5 md:px-8">
           <Link href="/" className="text-2xl font-black text-[#45f0d0] md:text-3xl">CineBox</Link>
           <nav className="flex items-center gap-2 md:gap-4">
-            <a href="#movies" className="hidden text-sm text-white/70 transition hover:text-white sm:block">Discover</a>
+            <Link href="/discover" className="hidden text-sm text-white/70 transition hover:text-white sm:block">Discover</Link>
             <button type="button" title="Search movies" aria-label="Search movies" className="grid h-10 w-10 place-items-center border border-white/15 bg-black/30 text-white/75 transition hover:border-[#45f0d0]/60 hover:text-[#45f0d0]">
               <Search className="h-4 w-4" />
             </button>
@@ -220,19 +263,40 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
           <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Made for your next watch</p>
           <div className="mt-3 flex items-end justify-between gap-6">
             <h2 className="text-3xl font-black md:text-5xl">Explore the collection</h2>
-            <span className="hidden text-sm text-white/40 sm:block">{movieWallItems.length} films</span>
+            {!homeMoviesLoading && !homeMoviesError && (
+              <span className="hidden text-sm text-white/40 sm:block">{homeMovies.length} movies</span>
+            )}
           </div>
-          <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {movieWallItems.map((movie) => (
-              <article key={movie.title} className="group min-w-0">
-                <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-white/5">
-                  <Image src={movie.image} alt={`${movie.title} poster`} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 17vw" className="object-cover transition duration-500 group-hover:scale-105" />
-                  <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/15" />
-                </div>
-                <h3 className="mt-3 truncate text-sm font-semibold text-white/85 group-hover:text-[#45f0d0]">{movie.title}</h3>
-              </article>
-            ))}
-          </div>
+          {homeMoviesLoading && (
+            <div className="grid min-h-72 place-items-center" role="status" aria-label="Loading movies">
+              <LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" />
+            </div>
+          )}
+          {!homeMoviesLoading && homeMoviesError && (
+            <div className="mt-10 flex min-h-64 flex-col items-center justify-center border-y border-white/10 px-5 text-center">
+              <p className="max-w-md text-sm leading-6 text-white/55">{homeMoviesError}</p>
+              <button type="button" onClick={retryHomeMovies} className="mt-5 inline-flex items-center gap-2 border border-[#45f0d0]/50 px-4 py-2.5 text-sm font-semibold text-[#45f0d0] transition hover:bg-[#45f0d0] hover:text-black">
+                <RefreshCw className="h-4 w-4" />
+                Try again
+              </button>
+            </div>
+          )}
+          {!homeMoviesLoading && !homeMoviesError && homeMovies.length === 0 && (
+            <div className="mt-10 grid min-h-64 place-items-center border-y border-white/10 text-sm text-white/45">No movies are available yet.</div>
+          )}
+          {!homeMoviesLoading && !homeMoviesError && homeMovies.length > 0 && (
+            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              {homeMovies.map((movie) => (
+                <article key={movie.tmdb_id} className="group min-w-0">
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-white/5">
+                    <Image src={movie.poster_path!} alt={`${movie.title} poster`} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 17vw" className="object-cover transition duration-500 group-hover:scale-105" />
+                    <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/15" />
+                  </div>
+                  <h3 className="mt-3 truncate text-sm font-semibold text-white/85 group-hover:text-[#45f0d0]">{movie.title}</h3>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </main>
