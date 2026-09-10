@@ -115,7 +115,7 @@ def search_movie(request, query):
     try:
         client = TMDBClient()
 
-        movies = services.search_movies(query, client)
+        movies = services.search_movies(query, client, request.GET.dict())
 
         log_with_req(request, EventType.SEARCH_QUERY, {"type": "movie", "query": query})
         return Response(movies, status=status.HTTP_200_OK)
@@ -145,9 +145,13 @@ def search_tv(request, query):
     try:
         client = TMDBClient()
 
-        tv = services.search_tv(query, client)
+        tv = services.search_tv(query, client, request.GET.dict())
 
-        log_with_req(request, EventType.SEARCH_QUERY, {"type": "tv", "query": query})
+        log_with_req(
+            request,
+            EventType.SEARCH_QUERY,
+            {"type": "tv", "query": query}.update(request.GET.dict()),
+        )
         return Response(tv, status=status.HTTP_200_OK)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -175,9 +179,11 @@ def search(request, query):
     try:
         client = TMDBClient()
 
-        data = services.search_multi(query, client)
+        data = services.search_multi(query, client, request.GET.dict())
 
-        log_with_req(request, EventType.SEARCH_QUERY, {"query": query})
+        log_with_req(
+            request, EventType.SEARCH_QUERY, {"query": query}.update(request.GET.dict())
+        )
         return Response(data, status=status.HTTP_200_OK)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -197,7 +203,7 @@ def discover_movies(request):
     try:
         client = TMDBClient()
 
-        data = services.discover_movies(client)
+        data = services.discover_movies(client, request.GET.dict())
 
         return Response(data, status=status.HTTP_200_OK)
     except:
@@ -218,7 +224,7 @@ def discover_tv(request):
     try:
         client = TMDBClient()
 
-        data = services.discover_tv(client)
+        data = services.discover_tv(client, request.GET.dict())
 
         return Response(data, status=status.HTTP_200_OK)
     except:
@@ -239,9 +245,11 @@ def trending(request):
     try:
         client = TMDBClient()
 
-        data = services.trending(client)
+        data = services.trending(client, request.GET.dict())
 
         return Response(data, status=status.HTTP_200_OK)
+    except ValueError as e:
+        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     except:
         return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -260,7 +268,7 @@ def genres(request):
     try:
         client = TMDBClient()
 
-        data = services.get_genres(client)
+        data = services.get_genres(client, request.GET.dict())
 
         return Response(data, status=status.HTTP_200_OK)
     except:

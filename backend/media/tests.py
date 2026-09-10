@@ -92,8 +92,13 @@ class MediaMapperTests(TestCase):
         self.assertEqual(result["tmdb_id"], 550)
         self.assertEqual(result["media_type"], Media.MediaTypeChoices.MOVIE)
         self.assertEqual(result["title"], "Fight Club")
-        self.assertEqual(result["poster_path"], IMAGE_BASE_URL + "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg")
-        self.assertEqual(result["backdrop_path"], IMAGE_BASE_URL + "/hZkgoQYus5vegHoetLkC1zbza7kk.jpg")
+        self.assertEqual(
+            result["poster_path"], IMAGE_BASE_URL + "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg"
+        )
+        self.assertEqual(
+            result["backdrop_path"],
+            IMAGE_BASE_URL + "/hZkgoQYus5vegHoetLkC1zbza7kk.jpg",
+        )
         self.assertEqual(result["release_date"], "1999-10-15")
         self.assertEqual(result["vote_average"], 8.4)
         self.assertEqual(result["genres"], ["Drama"])
@@ -133,7 +138,12 @@ class MediaMapperTests(TestCase):
         self.assertEqual(result["media_type"], Media.MediaTypeChoices.TV)
 
     def test_map_search_item_unknown_type_returns_none(self):
-        item = {"id": 1, "media_type": "person", "name": "Someone", "profile_path": "/p.jpg"}
+        item = {
+            "id": 1,
+            "media_type": "person",
+            "name": "Someone",
+            "profile_path": "/p.jpg",
+        }
         self.assertIsNone(map_search_item(item))
 
     def test_map_search_item_missing_poster(self):
@@ -152,7 +162,9 @@ class TMDBClientTests(TestCase):
         return mock_res
 
     def test_get_builds_url_and_default_params(self):
-        with patch.object(requests_module, "get", return_value=self._mock_response()) as mock_get:
+        with patch.object(
+            requests_module, "get", return_value=self._mock_response()
+        ) as mock_get:
             result = self.client._get("movie/550")
 
         self.assertEqual(result, {"ok": True})
@@ -163,14 +175,18 @@ class TMDBClientTests(TestCase):
         self.assertNotIn("page", kwargs["params"])
 
     def test_get_includes_page_when_set(self):
-        with patch.object(requests_module, "get", return_value=self._mock_response()) as mock_get:
+        with patch.object(
+            requests_module, "get", return_value=self._mock_response()
+        ) as mock_get:
             TMDBClient(page=2)._get("movie/550")
 
         _, kwargs = mock_get.call_args
         self.assertEqual(kwargs["params"]["page"], 2)
 
     def test_get_merges_extra_params(self):
-        with patch.object(requests_module, "get", return_value=self._mock_response()) as mock_get:
+        with patch.object(
+            requests_module, "get", return_value=self._mock_response()
+        ) as mock_get:
             self.client._get("search/movie", params={"query": "fight club"})
 
         _, kwargs = mock_get.call_args
@@ -200,7 +216,7 @@ class MediaServiceTests(TestCase):
         client = FakeClient(self.movie)
         services.get_or_create_movie(550, client)
         media = services.get_or_create_movie(550, client)
-        self.assertEqual(client.calls, [( "movie/550", None)])
+        self.assertEqual(client.calls, [("movie/550", None)])
         self.assertEqual(Media.objects.count(), 1)
         self.assertEqual(media.id, Media.objects.get(tmdb_id=550).id)
 
@@ -217,9 +233,11 @@ class MediaServiceTests(TestCase):
     def test_search_movies(self):
         client = FakeClient(search_response([movie_search_item()]))
         result = services.search_movies("interstellar", client)
-        self.assertEqual(result["page"], 1)
+        self.assertEqual(result["next"], 2)
         self.assertEqual(len(result["results"]), 1)
-        self.assertEqual(result["results"][0]["media_type"], Media.MediaTypeChoices.MOVIE)
+        self.assertEqual(
+            result["results"][0]["media_type"], Media.MediaTypeChoices.MOVIE
+        )
         self.assertEqual(result["results"][0]["title"], "Interstellar")
 
     def test_search_tv(self):
@@ -232,17 +250,24 @@ class MediaServiceTests(TestCase):
         results = [
             movie_search_item(),
             tv_search_item(),
-            {"id": 3, "media_type": "person", "name": "Some Person", "profile_path": "/p.jpg"},
+            {
+                "id": 3,
+                "media_type": "person",
+                "name": "Some Person",
+                "profile_path": "/p.jpg",
+            },
         ]
         client = FakeClient(search_response(results))
         result = services.search_multi("query", client)
         self.assertEqual(len(result["results"]), 2)
-        self.assertEqual(result["results"][0]["media_type"], Media.MediaTypeChoices.MOVIE)
+        self.assertEqual(
+            result["results"][0]["media_type"], Media.MediaTypeChoices.MOVIE
+        )
         self.assertEqual(result["results"][1]["media_type"], Media.MediaTypeChoices.TV)
 
     def test_trending_valid_media_type(self):
         client = FakeClient({"results": [movie_search_item(media_type="movie")]})
-        result = services.trending(client, media_type="movie")
+        result = services.trending(client, {"media_type": "movie"})
         self.assertEqual(len(result["results"]), 1)
 
     def test_trending_default_media_type(self):
@@ -253,7 +278,7 @@ class MediaServiceTests(TestCase):
 
     def test_trending_invalid_media_type_raises(self):
         with self.assertRaises(Exception):
-            services.trending(FakeClient({}), media_type="weird")
+            services.trending(FakeClient({}), {"media_type": "weird"})
 
     def test_discover_movies(self):
         client = FakeClient(search_response([movie_search_item()]))
@@ -304,7 +329,9 @@ class MediaAPITests(APITestCase):
         self.addCleanup(patcher.stop)
         mock_class.return_value._get.return_value = copy.deepcopy(payload)
         if responses:
-            mock_class.return_value._get.side_effect = [copy.deepcopy(r) for r in responses]
+            mock_class.return_value._get.side_effect = [
+                copy.deepcopy(r) for r in responses
+            ]
         return mock_class
 
     def test_get_movie(self):
@@ -354,13 +381,20 @@ class MediaAPITests(APITestCase):
         results = [
             movie_search_item(),
             tv_search_item(),
-            {"id": 3, "media_type": "person", "name": "Some Person", "profile_path": "/p.jpg"},
+            {
+                "id": 3,
+                "media_type": "person",
+                "name": "Some Person",
+                "profile_path": "/p.jpg",
+            },
         ]
         self._mock_tmdb(search_response(results))
         response = self.client.get(reverse("search", args=["query"]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         media_types = {r["media_type"] for r in response.data["results"]}
-        self.assertEqual(media_types, {Media.MediaTypeChoices.MOVIE, Media.MediaTypeChoices.TV})
+        self.assertEqual(
+            media_types, {Media.MediaTypeChoices.MOVIE, Media.MediaTypeChoices.TV}
+        )
         self.assertEqual(len(response.data["results"]), 2)
 
     def test_search_error_returns_empty_500(self):
