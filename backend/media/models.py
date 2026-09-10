@@ -7,7 +7,7 @@ class Media(models.Model):
         MOVIE = "movie", "Movie"
         TV = "tv", "TV show"
 
-    tmdb_id = models.IntegerField(unique=True, blank=False, null=False)
+    tmdb_id = models.IntegerField(blank=False, null=False)
 
     adult = models.BooleanField(default=False)
 
@@ -30,6 +30,14 @@ class Media(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tmdb_id", "media_type"], name="unique_tmdb_media_type"
+            )
+        ]
+        indexes = [models.Index(fields=["tmdb_id", "media_type"])]
 
     def __str__(self) -> str:
         return f"{self.title}"
