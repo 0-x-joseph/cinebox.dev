@@ -7,8 +7,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { mediaApi, type Genre, type Genres, type MediaDetail, type MediaItem, type MediaPage, type MediaType } from "@/lib/media-api"
 
 import CircularGallery from "./circular-gallery"
-import DomeGallery from "./dome-gallery"
-import { LineSidebar } from "./line-sidebar"
+import { MediaMasonry } from "./media-masonry"
+import { StaggeredGenreMenu } from "./staggered-genre-menu"
 
 type Filter = "all" | MediaType
 
@@ -70,21 +70,21 @@ export function DiscoverExperience() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([
+    Promise.allSettled([
       mediaApi.trending(),
       loadMediaPages(mediaApi.discoverMovies),
       loadMediaPages(mediaApi.discoverTv),
       mediaApi.genres(),
     ])
-      .then(([trendingData, movieData, tvData, genreData]) => {
+      .then(([trendingResult, movieResult, tvResult, genreResult]) => {
         if (cancelled) return
-        setTrending(uniqueMedia(trendingData))
-        setMovies(movieData)
-        setTv(tvData)
-        setGenres(genreData)
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : "Unable to load media.")
+        if (trendingResult.status === "fulfilled") setTrending(uniqueMedia(trendingResult.value))
+        if (movieResult.status === "fulfilled") setMovies(movieResult.value)
+        if (tvResult.status === "fulfilled") setTv(tvResult.value)
+        if (genreResult.status === "fulfilled") setGenres(genreResult.value)
+
+        const failures = [trendingResult, movieResult, tvResult, genreResult].filter((result) => result.status === "rejected")
+        if (failures.length === 4) setError("The media service is unavailable.")
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -190,9 +190,17 @@ export function DiscoverExperience() {
     }
   }
 
-  const posterMedia = uniqueMedia(currentItems).filter(withPoster)
+  const posterMedia = useMemo(() => uniqueMedia(currentItems).filter(withPoster), [currentItems])
   const circularItems = posterMedia.slice(0, 18).map((item) => ({ image: item.poster_path, text: item.title }))
-  const featured = posterMedia.slice(0, 175)
+  const masonryItems = useMemo(() => {
+    const heights = [1.3, 1.52, 1.4, 1.68, 1.46, 1.58]
+    return posterMedia.slice(0, 40).map((item, index) => ({
+      id: mediaKey(item),
+      image: item.poster_path,
+      alt: `${item.title} poster`,
+      height: heights[index % heights.length],
+    }))
+  }, [posterMedia])
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-black text-white">
@@ -212,6 +220,13 @@ export function DiscoverExperience() {
         </div>
       </header>
 
+      <StaggeredGenreMenu
+        genres={visibleGenres}
+        activeGenre={activeGenre}
+        disabled={loading || updating}
+        onSelect={(genreId) => void chooseGenre(genreId)}
+      />
+
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-[1280px] px-5 pt-12 md:px-8 md:pt-16">
           <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Live from CineBox API</p>
@@ -220,63 +235,30 @@ export function DiscoverExperience() {
         <div className="h-[500px] md:h-[590px]">
           {loading ? <div className="grid h-full place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div> : circularItems.length > 0 ? (
             <CircularGallery items={circularItems} bend={2} borderRadius={0.045} textColor="#ffffff" font="700 30px sans-serif" scrollSpeed={2} scrollEase={0.06} />
-          ) : <div className="grid h-full place-items-center text-white/45">No trending media available.</div>}
+          ) : <div className="grid h-full place-items-center text-white/45">No media is available right now.</div>}
         </div>
       </section>
 
       <section className="mx-auto max-w-[1280px] px-5 py-16 md:px-8 md:py-24">
-        <div className="grid gap-10 md:grid-cols-[170px_minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,1fr)]">
-          <aside className="hidden md:block">
-            <div className="sticky top-28">
-              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Filter</p>
-              <LineSidebar
-                items={mediaFilters.map((item) => item.label)}
-                activeIndex={mediaFilters.findIndex((item) => item.value === filter)}
-                onItemClick={(index) => chooseFilter(mediaFilters[index].value)}
-              />
-            </div>
-          </aside>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-end justify-between gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Selected spotlight</p>
             <h2 className="mt-2 text-3xl font-black md:text-5xl">Open a new world</h2>
           </div>
-          <div className="flex border border-white/15 p-1 md:hidden" role="group" aria-label="Media type">
-            {(["all", "movie", "tv"] as const).map((value) => (
-              <button key={value} type="button" onClick={() => chooseFilter(value)} className={`h-9 px-4 text-xs font-semibold uppercase transition ${filter === value ? "bg-[#45f0d0] text-black" : "text-white/55 hover:text-white"}`}>{value === "all" ? "All" : value === "movie" ? "Movies" : "TV"}</button>
+          <div className="flex border border-white/15 p-1" role="group" aria-label="Media type">
+            {mediaFilters.map(({ label, value }) => (
+              <button key={value} type="button" onClick={() => chooseFilter(value)} className={`h-9 px-4 text-xs font-semibold uppercase transition ${filter === value ? "bg-[#45f0d0] text-black" : "text-white/55 hover:text-white"}`}>{label}</button>
             ))}
           </div>
-            </div>
+        </div>
 
-            <div className="mt-8 flex gap-2 overflow-x-auto pb-3">
-          {visibleGenres.map((genre) => (
-            <button key={genre.id} type="button" onClick={() => void chooseGenre(genre.id)} className={`shrink-0 border px-3 py-2 text-xs transition ${activeGenre === genre.id ? "border-[#45f0d0] bg-[#45f0d0]/10 text-[#45f0d0]" : "border-white/12 text-white/50 hover:border-white/30 hover:text-white"}`}>{genre.name}</button>
-          ))}
-            </div>
-
-            {error && <p role="alert" className="mt-5 border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-200">{error}</p>}
-            <div className="relative mt-7 h-[560px] overflow-hidden md:h-[680px]">
+        {error && <p role="alert" className="mt-5 border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+        <div className="relative mt-10 min-h-96">
           {updating && <div className="absolute inset-0 z-10 grid place-items-center bg-black/55"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div>}
-          {featured.length > 0 && (
-            <DomeGallery
-              images={featured.map((item) => ({ src: item.poster_path, alt: `${item.title} poster` }))}
-              fit={0.62}
-              minRadius={420}
-              maxRadius={780}
-              overlayBlurColor="#000000"
-              imageBorderRadius="8px"
-              openedImageBorderRadius="8px"
-              openedImageWidth="min(420px, 82vw)"
-              openedImageHeight="min(560px, 72vh)"
-              grayscale={false}
-            />
-          )}
-          {!updating && featured.length === 0 && (
+          {masonryItems.length > 0 && <MediaMasonry items={masonryItems} />}
+          {!updating && masonryItems.length === 0 && (
             <div className="grid h-full place-items-center text-white/45">No media matches this selection.</div>
           )}
-            </div>
-          </div>
         </div>
       </section>
 

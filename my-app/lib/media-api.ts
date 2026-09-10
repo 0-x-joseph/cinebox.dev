@@ -43,6 +43,7 @@ export interface MediaPage {
 }
 
 type QueryParams = Record<string, string | number>
+type MediaCollectionPayload = MediaItem[] | Partial<MediaPage> | null | undefined
 
 const tmdbImage = (value: string | null, size: "w500" | "w1280") => {
   if (!value) return null
@@ -62,9 +63,15 @@ const normalizeItem = <T extends MediaItem>(item: T): T => ({
   poster_path: tmdbImage(item.poster_path, "w500"),
 })
 
-const normalizePage = (page: MediaPage): MediaPage => ({
-  ...page,
-  results: page.results.map(normalizeItem),
+const normalizeItems = (payload: MediaCollectionPayload) => {
+  const results = Array.isArray(payload) ? payload : payload?.results
+  return Array.isArray(results) ? results.map(normalizeItem) : []
+}
+
+const normalizePage = (payload: MediaCollectionPayload): MediaPage => ({
+  page: !Array.isArray(payload) && Number.isFinite(payload?.page) ? payload?.page as number : 1,
+  total_pages: !Array.isArray(payload) && Number.isFinite(payload?.total_pages) ? payload?.total_pages as number : 1,
+  results: normalizeItems(payload),
 })
 
 const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
@@ -72,16 +79,10 @@ const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
   backdrop_path: tmdbImage(detail.backdrop_path, "w1280"),
 })
 
-function accessToken() {
-  return typeof window === "undefined" ? null : localStorage.getItem("access_token")
-}
-
 async function get<T>(path: string): Promise<T> {
-  const token = accessToken()
   const response = await fetch(`${API_BASE}${path}`, {
     headers: {
       accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     cache: "no-store",
   })
@@ -99,13 +100,13 @@ const queryString = (params?: QueryParams) => {
 }
 
 export const mediaApi = {
-  trending: () => get<{ results: MediaItem[] }>("/trending/").then((data) => data.results.map(normalizeItem)),
+  trending: () => get<MediaCollectionPayload>("/trending/").then(normalizeItems),
   genres: () => get<Genres>("/genres/"),
-  discoverMovies: (params?: QueryParams) => get<MediaPage>(`/discover/movies/${queryString(params)}`).then(normalizePage),
-  discoverTv: (params?: QueryParams) => get<MediaPage>(`/discover/tv/${queryString(params)}`).then(normalizePage),
-  search: (query: string, params?: QueryParams) => get<MediaPage>(`/search/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
-  searchMovies: (query: string, params?: QueryParams) => get<MediaPage>(`/search/movies/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
-  searchTv: (query: string, params?: QueryParams) => get<MediaPage>(`/search/tv/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
+  discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies/${queryString(params)}`).then(normalizePage),
+  discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv/${queryString(params)}`).then(normalizePage),
+  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
+  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
+  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
   movie: (tmdbId: number) => get<MediaDetail>(`/movies/${tmdbId}/`).then(normalizeDetail),
   tv: (tmdbId: number) => get<MediaDetail>(`/tv/${tmdbId}/`).then(normalizeDetail),
 }
