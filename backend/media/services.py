@@ -57,52 +57,73 @@ def get_or_create_tv(tmdb_id: int, client: TMDBClient):
 MOVIE, TV = Media.MediaTypeChoices.MOVIE, Media.MediaTypeChoices.TV
 
 
-def search_movies(query: str, client: TMDBClient):
-    data = client._get("search/movie", params={"query": query})
+def search_movies(query: str, client: TMDBClient, params=None):
+    default_params = {"query": query}
+    if params:
+        default_params.update(params)
+    data = client._get("search/movie", default_params)
 
     return {
-        "page": data["page"],
-        "total_pages": data["total_pages"],
+        "next": data["page"] + 1,
+        "previous": data["page"] - 1 if data["page"] > 1 else None,
+        "count": data["total_pages"],
         "results": [map_search_item(r, MOVIE) for r in data["results"]],
     }
 
 
-def search_tv(query: str, client: TMDBClient):
-    data = client._get("search/tv", params={"query": query})
+def search_tv(query: str, client: TMDBClient, params=None):
+    default_params = {"query": query}
+    if params:
+        default_params.update(params)
+    data = client._get("search/tv", default_params)
 
     return {
-        "page": data["page"],
-        "total_pages": data["total_pages"],
+        "next": data["page"] + 1,
+        "previous": data["page"] - 1 if data["page"] > 1 else None,
+        "count": data["total_pages"],
         "results": [map_search_item(r, TV) for r in data["results"]],
     }
 
 
-def search_multi(query: str, client: TMDBClient):
-    data = client._get("search/multi", params={"query": query})
+def search_multi(query: str, client: TMDBClient, params=None):
+    default_params = {"query": query}
+    if params:
+        default_params.update(params)
+    data = client._get("search/multi", default_params)
 
     return {
-        "page": data["page"],
-        "total_pages": data["total_pages"],
+        "next": data["page"] + 1,
+        "previous": data["page"] - 1 if data["page"] > 1 else None,
+        "count": data["total_pages"],
         "results": [r for r in (map_search_item(i) for i in data["results"]) if r],
     }
 
 
-def trending(client: TMDBClient, media_type="all", time_window="week"):
-    if media_type not in ("all", "tv", "movie"):
-        raise Exception("Unsupported media_type")
-    data = client._get(f"trending/{media_type}/{time_window}")
+_VALID_MEDIA_TYPES = ("all", "movie", "tv")
+_VALID_TIME_WINDOWS = ("day", "week")
 
-    return {
-        "results": [map_search_item(r) for r in data["results"]],
-    }
+
+def trending(client: TMDBClient, params=None):
+    params = params or {}
+    media_type = str(params.get("media_type", "all")).lower()
+    time_window = str(params.get("time_window", "week")).lower()
+
+    if media_type not in _VALID_MEDIA_TYPES:
+        raise ValueError("media_type must be one of: all, movie, tv")
+    if time_window not in _VALID_TIME_WINDOWS:
+        raise ValueError("time_window must be one of: day, week")
+
+    data = client._get(f"trending/{media_type}/{time_window}")
+    return {"results": [map_search_item(r) for r in data["results"]]}
 
 
 def discover_movies(client: TMDBClient, params=None):
     data = client._get("discover/movie", params)
 
     return {
-        "page": data["page"],
-        "total_pages": data["total_pages"],
+        "next": data["page"] + 1,
+        "previous": data["page"] - 1 if data["page"] > 1 else None,
+        "count": data["total_pages"],
         "results": [map_search_item(item, MOVIE) for item in data["results"]],
     }
 
@@ -111,15 +132,16 @@ def discover_tv(client: TMDBClient, params=None):
     data = client._get("discover/tv", params)
 
     return {
-        "page": data["page"],
-        "total_pages": data["total_pages"],
+        "next": data["page"] + 1,
+        "previous": data["page"] - 1 if data["page"] > 1 else None,
+        "count": data["total_pages"],
         "results": [map_search_item(item, TV) for item in data["results"]],
     }
 
 
-def get_genres(client: TMDBClient):
-    movies = client._get("genre/movie/list")
-    tv = client._get("genre/tv/list")
+def get_genres(client: TMDBClient, params=None):
+    movies = client._get("genre/movie/list", params)
+    tv = client._get("genre/tv/list", params)
 
     return {
         "movies": movies["genres"],
