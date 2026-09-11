@@ -172,8 +172,8 @@ or `auto_now` behaviours described above.
 
 ```bash
 cd backend
-venv/bin/python manage.py test social
-venv/bin/python manage.py test social.tests.SocialAPITests.test_follower_following_counts_consistent
+poetry run python manage.py test social
+poetry run python manage.py test social.tests.SocialAPITests.test_follower_following_counts_consistent
 ```
 
 The last command is the narrowest proof that the signals keep the denormalized counters consistent.

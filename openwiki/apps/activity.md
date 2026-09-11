@@ -164,7 +164,7 @@ for the `EventType` producers, and the four queryset helpers are untested.
 
 ```bash
 cd backend
-venv/bin/python manage.py test activity
+poetry run python manage.py test activity
 ```
 
 To see the effect end to end, any call to a media detail or search endpoint writes a row; the

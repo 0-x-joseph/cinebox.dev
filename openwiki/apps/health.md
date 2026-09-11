@@ -104,7 +104,7 @@ already in scope as the second parameter.
 - The `trans` logger (used by all four views and both middlewares) writes to **file and console** with
   `propagate: False`. The `django` logger writes to **file only**.
 - The file handler is a `RotatingFileHandler` at `backend/logs/app.log` (10 MB × 5 backups) with a JSON formatter
-  (`python-json-logger`, pinned in `requirements.txt`). The `logs/` directory also contains `django_errors.log`, which
+  (`python-json-logger`, pinned in `pyproject.toml`). The `logs/` directory also contains `django_errors.log`, which
   **no configured handler writes to** — it is legacy or manual, not part of the logging setup.
 
 ## In-code TODOs (unowned work)

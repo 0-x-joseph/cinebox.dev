@@ -73,29 +73,29 @@ Two things to read before trusting anything here:
 
 | Intent | Page | Owning files and symbols | Focused tests | Narrowest validation |
 |---|---|---|---|---|
-| Add or change an API endpoint | [reference/endpoints](reference/endpoints.md), the owning app page | `<app>/urls.py` + `<app>/views.py`, then `core/urls.py` for a new prefix | the app's `tests.py` | `venv/bin/python manage.py test <app>`, then `venv/bin/python manage.py spectacular --validate --file /tmp/schema.yaml` to confirm the route reached the schema |
-| Change the response envelope or pagination | [api-conventions](architecture/api-conventions.md) | `core/renderers.py::StandardJSONRenderer`, `core/responses.py`, `core/exceptions.py` | `core.tests.StandardJSONRendererTests`, `core.tests.RendererResponsesIntegrationTests` | `venv/bin/python manage.py test core` |
-| Change auth, tokens, or logout | [authentication-lifecycle](workflows/authentication-lifecycle.md), [identity-and-authorization](architecture/identity-and-authorization.md) | `users/views/auth.py`, `SIMPLE_JWT` in `core/settings.py`, `users/views/auth.py::create_reset_token` | `users.tests.TokenAPITests`, `LogoutAPITests`, `PasswordResetAPITests` | `venv/bin/python manage.py test users` |
-| Change a model or add a field | [data-model](architecture/data-model.md) | `<app>/models.py` + a new `<app>/migrations/000N_*.py` | the app's tests, plus `makemigrations --check` | `venv/bin/python manage.py makemigrations --check --dry-run` |
-| Change TMDB fetching, mapping, or caching | [media](apps/media.md) | `media/clients.py::TMDBClient._get`, `media/mappers.py`, `media/services.py::get_or_create_movie` / `get_or_create_tv` | `media.tests.MediaServiceTests`, `TMDBClientTests`, `MapperTests`, `MediaAPITests` | `venv/bin/python manage.py test media` |
-| Change review rules or ownership | [reviews](apps/reviews.md) | `reviews/views.py::create_review` / `review_detail`, `reviews/serializers.py` | `reviews.tests.ReviewAPITests` | `venv/bin/python manage.py test reviews` |
-| Change follow/unfollow or the counters | [social](apps/social.md) | `social/views.py::toggle_follow`, `social/services.py`, `social/signals.py` | `social.tests.SocialAPITests` (counter + idempotency tests) | `venv/bin/python manage.py test social` |
-| Add an event type or change what is logged | [activity](apps/activity.md) | `activity/choices.py::EventType`, the calling view, `activity/services.py::log_with_req` | `activity.tests.ActivityServiceTest` + the caller's tests | `venv/bin/python manage.py test activity <app>` |
-| Make an event reach the AI service | [workflows/ai-interaction-delivery](workflows/ai-interaction-delivery.md) | `ai_gateway/mappers.py::_EVENT_ACTION` + `activity_to_interaction` | `ai_gateway.tests.MapperTests`, `EnqueueSignalTests` | `venv/bin/python manage.py test ai_gateway` |
-| Change outbox delivery, retries, or batching | [ai-gateway](apps/ai-gateway.md) | `ai_gateway/tasks.py` (`drain_outbox`, `deliver_user_batch`), `ai_gateway/client.py`, Celery settings | `ai_gateway.tests.TaskTests` | `venv/bin/python manage.py test ai_gateway.tests.TaskTests` |
+| Add or change an API endpoint | [reference/endpoints](reference/endpoints.md), the owning app page | `<app>/urls.py` + `<app>/views.py`, then `core/urls.py` for a new prefix | the app's `tests.py` | `poetry run python manage.py test <app>`, then `poetry run python manage.py spectacular --validate --file /tmp/schema.yaml` to confirm the route reached the schema |
+| Change the response envelope or pagination | [api-conventions](architecture/api-conventions.md) | `core/renderers.py::StandardJSONRenderer`, `core/responses.py`, `core/exceptions.py` | `core.tests.StandardJSONRendererTests`, `core.tests.RendererResponsesIntegrationTests` | `poetry run python manage.py test core` |
+| Change auth, tokens, or logout | [authentication-lifecycle](workflows/authentication-lifecycle.md), [identity-and-authorization](architecture/identity-and-authorization.md) | `users/views/auth.py`, `SIMPLE_JWT` in `core/settings.py`, `users/views/auth.py::create_reset_token` | `users.tests.TokenAPITests`, `LogoutAPITests`, `PasswordResetAPITests` | `poetry run python manage.py test users` |
+| Change a model or add a field | [data-model](architecture/data-model.md) | `<app>/models.py` + a new `<app>/migrations/000N_*.py` | the app's tests, plus `makemigrations --check` | `poetry run python manage.py makemigrations --check --dry-run` |
+| Change TMDB fetching, mapping, or caching | [media](apps/media.md) | `media/clients.py::TMDBClient._get`, `media/mappers.py`, `media/services.py::get_or_create_movie` / `get_or_create_tv` | `media.tests.MediaServiceTests`, `TMDBClientTests`, `MapperTests`, `MediaAPITests` | `poetry run python manage.py test media` |
+| Change review rules or ownership | [reviews](apps/reviews.md) | `reviews/views.py::create_review` / `review_detail`, `reviews/serializers.py` | `reviews.tests.ReviewAPITests` | `poetry run python manage.py test reviews` |
+| Change follow/unfollow or the counters | [social](apps/social.md) | `social/views.py::toggle_follow`, `social/services.py`, `social/signals.py` | `social.tests.SocialAPITests` (counter + idempotency tests) | `poetry run python manage.py test social` |
+| Add an event type or change what is logged | [activity](apps/activity.md) | `activity/choices.py::EventType`, the calling view, `activity/services.py::log_with_req` | `activity.tests.ActivityServiceTest` + the caller's tests | `poetry run python manage.py test activity <app>` |
+| Make an event reach the AI service | [workflows/ai-interaction-delivery](workflows/ai-interaction-delivery.md) | `ai_gateway/mappers.py::_EVENT_ACTION` + `activity_to_interaction` | `ai_gateway.tests.MapperTests`, `EnqueueSignalTests` | `poetry run python manage.py test ai_gateway` |
+| Change outbox delivery, retries, or batching | [ai-gateway](apps/ai-gateway.md) | `ai_gateway/tasks.py` (`drain_outbox`, `deliver_user_batch`), `ai_gateway/client.py`, Celery settings | `ai_gateway.tests.TaskTests` | `poetry run python manage.py test ai_gateway.tests.TaskTests` |
 | Change the AI proxy or chat relay | [ai-gateway](apps/ai-gateway.md), [ai-service-contract](integrations/ai-service-contract.md) | `ai_gateway/views.py`, `ai_gateway/token.py` | **none — untested** | manual: `POST /api/v1/ai/interactions` anonymously → 401 |
-| Add a notification trigger | [notifications](apps/notifications.md) | `notifications/services.py::notify`, the triggering view | `notifications.tests.NotifyServiceTests` | `venv/bin/python manage.py test notifications` |
-| Change settings or environment handling | [configuration-and-runtime](architecture/configuration-and-runtime.md) | `core/settings.py`, `backend/.env.example` | `core.tests` + `manage.py check` | `venv/bin/python manage.py check` |
+| Add a notification trigger | [notifications](apps/notifications.md) | `notifications/services.py::notify`, the triggering view | `notifications.tests.NotifyServiceTests` | `poetry run python manage.py test notifications` |
+| Change settings or environment handling | [configuration-and-runtime](architecture/configuration-and-runtime.md) | `core/settings.py`, `backend/.env.example` | `core.tests` + `manage.py check` | `poetry run python manage.py check` |
 | Investigate a stuck production behaviour | [operations](reference/operations.md) | — | — | see the ORM one-liners in that page |
 
 ## Running the service
 
 ```bash
 cd backend
-venv/bin/python manage.py migrate
-venv/bin/python manage.py runserver                 # or: venv/bin/uvicorn core.asgi:application --reload
-venv/bin/celery -A core worker -l info              # delivery worker (needs Redis; celery is not in requirements.txt)
-venv/bin/celery -A core beat -l info                # the 10 s drain tick — without it, nothing is delivered
+poetry run python manage.py migrate
+poetry run python manage.py runserver                 # or: poetry run uvicorn core.asgi:application --reload
+poetry run celery -A core worker -l info              # delivery worker (needs Redis; celery comes from pyproject.toml)
+poetry run celery -A core beat -l info                # the 10 s drain tick — without it, nothing is delivered
 ```
 
 `SECRET_KEY`, `ALLOWED_HOSTS`, `TMDB_API_KEY`, and `TMDB_BASE_URL` are required at import time; copy
@@ -105,7 +105,7 @@ PostgreSQL block is commented out. Details and divergences: [Configuration and R
 ## Full validation
 
 ```bash
-cd backend && venv/bin/python manage.py test          # 188 tests, ~45 s, all green at the time of writing
+cd backend && poetry run python manage.py test          # 188 tests, ~45 s, all green at the time of writing
 ```
 
 There is **no CI test job** — the only workflow regenerates this wiki. Per-module counts, what each suite actually proves,
@@ -129,7 +129,7 @@ These are verified behaviours, not speculation, and each is documented where it 
 - **The OpenAPI schema omits nine endpoints' bodies.** `social`, `notifications`, and `ai_gateway` never use
   `@extend_schema`, so `/api/v1/docs/` shows those routes with no request or response shape. See
   [Endpoint Reference](reference/endpoints.md#what-the-generated-openapi-document-actually-covers).
-- **`celery`/`redis` are missing from `requirements.txt`** even though `core/__init__.py` imports Celery at startup.
+- **Dependencies come from `backend/pyproject.toml`** (pinned in `backend/poetry.lock`, installed via `poetry install`) — including `celery[redis]`, so the worker commands above work out of the box.
 - **One pending migration drift in `social`** (related-name mismatch) — `makemigrations --check` fails.
 - **`backend/docs/*.mmd`** describes an architecture that was not implemented (Redis queue name, `Review`-triggered signal,
   DLQ, `sync_ai_interactions` backfill). The fidelity table is in
@@ -145,6 +145,6 @@ covered above. The items below are documented as **out of scope for this reposit
 |---|---|---|
 | The AI service implementation (`apps/ai`: FastAPI routes, pgvector catalog, embedders, recommenders, analytics) | Not present in this working tree. Only the boundary the backend consumes is documented, from `origin/main` evidence. | `git show origin/main:apps/ai/app/main.py`; [AI Service Contract](integrations/ai-service-contract.md) |
 | The frontend / UI | No UI code exists in this repository or on `origin/main`; the product's UI is a separate deliverable. | repository root listing (no UI directory); `apps/ai/README.md` refers to a frontend team |
-| `backend/venv/` contents | Vendored virtualenv, ignored by git; documented only as evidence for the celery/redis drift. | `backend/.gitignore:106` |
+| `backend/.venv/` contents | Poetry-managed virtualenv, ignored by git. (The pre-Poetry `backend/venv/` it replaced was documented only as evidence for the celery/redis drift, now closed.) | `backend/.gitignore:106` |
 | `backend/db.sqlite3` contents | Local git-ignored development database. | `backend/.gitignore:6` |
 | Tooling directories `skills/`, `conversation_history/` | Supplied by the wiki tooling at generation time, not service code; the transcript there concerns a different project. | repository root listing |

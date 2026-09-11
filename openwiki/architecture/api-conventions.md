@@ -159,7 +159,7 @@ The schema is also incomplete by app. `@extend_schema` exists only in `media/vie
 `reviews/serializers.py`, and `users/views/{auth,profile}.py`; the nine `@api_view` function views in `social`,
 `notifications`, and `ai_gateway` generate paths with auth but **no** request or response bodies. The affected views are
 enumerated in [Endpoint Reference — schema coverage](../reference/endpoints.md#what-the-generated-openapi-document-actually-covers),
-and `venv/bin/python manage.py spectacular --validate` is the check that surfaces them.
+and `poetry run python manage.py spectacular --validate` is the check that surfaces them.
 
 Where `media` *does* declare a response serializer, the declaration is stale: `MediaSearchResponseSerializer` names
 `page`/`total_pages`/`results` while `media/services.py` returns `next`/`previous`/`count`/`results`. The field-by-field
@@ -183,7 +183,7 @@ The rest of the suite asserts `response.data` **before** rendering, so those tes
 change the renderer, run `core` tests explicitly and expect other suites to stay green even if you break the envelope.
 
 ```bash
-cd backend && venv/bin/python manage.py test core
+cd backend && poetry run python manage.py test core
 ```
 
 ## Related pages

@@ -164,8 +164,8 @@ To make notifications real, the smallest complete change set is:
 
 ```bash
 cd backend
-venv/bin/python manage.py test notifications
-venv/bin/python manage.py test notifications.tests.NotifyServiceTests     # the producer contract
+poetry run python manage.py test notifications
+poetry run python manage.py test notifications.tests.NotifyServiceTests     # the producer contract
 ```
 
 ## Scope boundaries

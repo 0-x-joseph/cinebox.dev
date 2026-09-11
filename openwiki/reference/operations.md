@@ -85,7 +85,7 @@ The only way to inspect them today is the ORM:
 
 ```bash
 cd backend
-venv/bin/python manage.py shell -c "
+poetry run python manage.py shell -c "
 from ai_gateway.models import Interaction
 from django.db.models import Count
 print(Interaction.objects.filter(delivered=False).values('attempts').annotate(n=Count('id')).order_by('attempts'))
@@ -121,10 +121,10 @@ running at all (rows stay at `attempts = 0` forever).
 | Concern | Reality |
 |---|---|
 | Configured database | **SQLite always.** `settings.py` sets `DATABASES = {}` and then assigns the SQLite block; the PostgreSQL block is commented out, and `DB_NAME`/`DB_USER`/`DB_PASSWD`/`DB_HOST`/`DB_PORT` are read by nobody. |
-| Drivers present anyway | `psycopg` and `psycopg-binary` are in `requirements.txt` and installed, but unused. |
+| Drivers present anyway | `psycopg` and `psycopg-binary` are in `pyproject.toml` and installed, but unused. |
 | Dev database file | `backend/db.sqlite3` — present locally, git-ignored (`backend/.gitignore`), and the file the app writes to. SQLite serializes writers, so running the web server, a Celery worker, and beat against one file creates lock contention. |
 | Application server | `WSGI_APPLICATION = "core.wsgi.application"` is set; **`ASGI_APPLICATION` is not**, although `core/asgi.py` exists. The README recommends `uvicorn core.asgi:application`, which works because uvicorn imports the module directly; Django's own tooling does not know about it. |
-| Production server | `uvicorn` is pinned in `requirements.txt`; **`gunicorn` is not present** although the README suggests `gunicorn -k uvicorn.workers.UvicornWorker`. |
+| Production server | `uvicorn` is pinned in `pyproject.toml`; **`gunicorn` is not present** although the README suggests `gunicorn -k uvicorn.workers.UvicornWorker`. |
 | Containers | **No `Dockerfile`, no compose file, no Procfile, no `.dockerignore`** anywhere in the repository, despite the README's "Docker Notes" section. |
 | Static files | `STATIC_URL = "static/"` is set but **`STATIC_ROOT` is not**, so `manage.py collectstatic` fails with `ImproperlyConfigured`. Admin CSS/JS therefore cannot be served by this configuration in a non-DEBUG deployment. |
 | CORS | **Nothing.** No `django-cors-headers`, no CORS middleware, no `CORS_*` settings — a browser frontend on a different origin cannot call this API without a proxy. |
@@ -154,8 +154,8 @@ row is currently done by timestamp and path. See
 
 ```bash
 cd backend
-venv/bin/python manage.py migrate                    # local dev database
-venv/bin/python manage.py makemigrations --check --dry-run   # currently reports pending work for social
+poetry run python manage.py migrate                    # local dev database
+poetry run python manage.py makemigrations --check --dry-run   # currently reports pending work for social
 ```
 
 The `social` model/migration state mismatch is described in
@@ -166,11 +166,11 @@ CI, because no CI job runs it.
 
 ```bash
 cd backend
-venv/bin/python manage.py check                      # system check, currently 0 issues
-venv/bin/python manage.py showmigrations             # applied migration state per app
-venv/bin/python manage.py shell                      # ORM shell for Activity/Interaction/Notification inspection
-venv/bin/celery -A core worker -l info               # delivery worker (needs Redis + celery installed)
-venv/bin/celery -A core beat -l info                 # the 10 s drain tick
+poetry run python manage.py check                      # system check, currently 0 issues
+poetry run python manage.py showmigrations             # applied migration state per app
+poetry run python manage.py shell                      # ORM shell for Activity/Interaction/Notification inspection
+poetry run celery -A core worker -l info               # delivery worker (needs Redis + celery installed)
+poetry run celery -A core beat -l info                 # the 10 s drain tick
 ```
 
 ## Related pages

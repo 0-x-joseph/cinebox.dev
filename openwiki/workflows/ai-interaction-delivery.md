@@ -88,7 +88,7 @@ key names are load-bearing and are **not** validated at the point of logging:
 Every producer currently passes a whole serialized object, so the needed keys are present as a side effect of the
 serializer shape rather than by contract. Renaming a serializer field, or switching a view to pass a hand-built dict, is a
 silent break: `activity_to_interaction` returns `None` and the signal drops the event with no log line. When changing any
-of those three call sites, run `venv/bin/python manage.py test ai_gateway` — `MapperTests` and `EnqueueSignalTests` are the
+of those three call sites, run `poetry run python manage.py test ai_gateway` — `MapperTests` and `EnqueueSignalTests` are the
 only guards on these key names.
 
 ## Delivery guarantees
@@ -160,10 +160,10 @@ dispatching the same rows twice.
 
 ```bash
 cd backend
-venv/bin/python manage.py test ai_gateway                       # whole app: mapper, signal, tasks
-venv/bin/python manage.py test ai_gateway.tests.EnqueueSignalTests
-venv/bin/python manage.py test ai_gateway.tests.TaskTests
-venv/bin/python manage.py test activity                          # the logging service itself
+poetry run python manage.py test ai_gateway                       # whole app: mapper, signal, tasks
+poetry run python manage.py test ai_gateway.tests.EnqueueSignalTests
+poetry run python manage.py test ai_gateway.tests.TaskTests
+poetry run python manage.py test activity                          # the logging service itself
 ```
 
 `TaskTests` is the closest thing to an end-to-end proof: it patches `ai_gateway.tasks.bulk_forward_interactions`, runs the
@@ -171,8 +171,8 @@ real tasks eagerly, and asserts both the HTTP payload and the row state afterwar
 Redis, worker, or AI service, and there is no CI job that runs any of it.
 
 To exercise the real path locally you need three processes: the Django server (or a shell that writes an `Activity`), a
-Celery worker (`venv/bin/celery -A core worker -l info`), and the beat scheduler (`venv/bin/celery -A core beat -l info`),
-plus a reachable Redis and a running AI service. Note that `celery` and `redis` are **not** in `requirements.txt`.
+Celery worker (`poetry run celery -A core worker -l info`), and the beat scheduler (`poetry run celery -A core beat -l info`),
+plus a reachable Redis and a running AI service (`celery[redis]` comes from `pyproject.toml`).
 
 ## Related pages
 
