@@ -27,7 +27,7 @@ class RequestResponseLoggingMiddleware(MiddlewareMixin):
 
     def process_response(self, request, response):
         if request.path.startswith("/api/v1/health/"):
-            return None
+            return response
         if request.path.startswith("/api/"):
             log_data = {
                 "method": request.method,
@@ -61,7 +61,7 @@ class PerformanceLoggingMiddleware(MiddlewareMixin):
 
     def process_response(self, request, response):
         if request.path.startswith("/api/v1/health/"):
-            return None
+            return response
         if hasattr(request, "start_time"):
             duration = time.time() - request.start_time
 
