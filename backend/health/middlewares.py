@@ -8,6 +8,8 @@ logger = logging.getLogger("trans")
 
 class RequestResponseLoggingMiddleware(MiddlewareMixin):
     def process_request(self, request):
+        if request.path.startswith("/api/v1/health/"):
+            return None
         if request.path.startswith("/api/"):
             log_data = {
                 "method": request.method,
@@ -24,6 +26,8 @@ class RequestResponseLoggingMiddleware(MiddlewareMixin):
             logger.info(f"API Request: {json.dumps(log_data)}")
 
     def process_response(self, request, response):
+        if request.path.startswith("/api/v1/health/"):
+            return None
         if request.path.startswith("/api/"):
             log_data = {
                 "method": request.method,
@@ -51,9 +55,13 @@ class PerformanceLoggingMiddleware(MiddlewareMixin):
     SLOW_REQUEST_THRESHOLD = 1.0
 
     def process_request(self, request):
+        if request.path.startswith("/api/v1/health/"):
+            return None
         request.start_time = time.time()
 
     def process_response(self, request, response):
+        if request.path.startswith("/api/v1/health/"):
+            return None
         if hasattr(request, "start_time"):
             duration = time.time() - request.start_time
 
@@ -62,7 +70,7 @@ class PerformanceLoggingMiddleware(MiddlewareMixin):
                     "method": request.method,
                     "path": request.path,
                     "duration": duration,
-                    "status_code": request.status_code,
+                    "status_code": response.status_code,
                 }
                 logger.warning(f"Slow Request: {json.dumps(log_data)}")
         return response
