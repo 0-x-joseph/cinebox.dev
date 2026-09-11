@@ -78,6 +78,7 @@ def readiness_check(request):
     except Exception as e:
         logger.error(f"Migration check failed: {str(e)}")
         checks["migrations"] = "unknown"
+        ready = False
 
     if ready:
         return Response(
