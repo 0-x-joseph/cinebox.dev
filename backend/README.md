@@ -41,8 +41,7 @@ The application uses TMDB as a movie data provider but stores all platform-speci
 
 - Python 3.14+
 - PostgreSQL
-- pip
-- virtualenv
+- Poetry 2.x
 - TMDB API Key
 
 ---
@@ -79,32 +78,22 @@ git checkout backend
 cd backend
 ```
 
-## Create virtual environment
+## Create virtual environment and install dependencies
+
+Poetry manages the virtualenv (in `backend/.venv/`) and resolves everything
+from `pyproject.toml` / `poetry.lock`:
 
 ```bash
-python -m venv venv # or use virtualenv
+poetry install
 ```
 
-## Activate virtual environment
+## Activate the environment (optional)
 
-### Linux / macOS
-
-```bash
-source venv/bin/activate
-```
-
-### Windows
+All commands below use `poetry run`, which needs no activation. If you prefer
+an activated shell:
 
 ```bash
-venv\Scripts\activate
-```
-
----
-
-## Install dependencies
-
-```bash
-pip install -r requirements.txt
+poetry shell
 ```
 
 ---
@@ -112,7 +101,7 @@ pip install -r requirements.txt
 ## Apply migrations
 
 ```bash
-python manage.py migrate
+poetry run python manage.py migrate
 ```
 
 ---
@@ -120,7 +109,7 @@ python manage.py migrate
 ## Create superuser
 
 ```bash
-python manage.py createsuperuser
+poetry run python manage.py createsuperuser
 ```
 
 ---
@@ -130,7 +119,7 @@ python manage.py createsuperuser
 ## Using Django development server
 
 ```bash
-python manage.py runserver
+poetry run python manage.py runserver
 ```
 
 Default:
@@ -142,7 +131,7 @@ Default:
 ## Using Uvicorn (ASGI)
 
 ```bash
-uvicorn core.asgi:application --reload
+poetry run uvicorn core.asgi:application --reload
 ```
 
 ---
@@ -152,7 +141,7 @@ uvicorn core.asgi:application --reload
 Run using Uvicorn:
 
 ```bash
-uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+poetry run uvicorn core.asgi:application --host 0.0.0.0 --port 8000
 ```
 
 Recommended production setup:
@@ -174,7 +163,7 @@ The service:
 Recommended container startup command:
 
 ```bash
-uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+poetry run uvicorn core.asgi:application --host 0.0.0.0 --port 8000
 ```
 
 ---
