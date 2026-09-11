@@ -97,14 +97,19 @@ Un-sticking a batch means either lowering `attempts` (they will be picked up on 
 
 ## Celery logging
 
-The tasks log through a module logger:
+`backend/core/settings.py` has a `LOGGING` block: the `trans` logger — used by the health views and middlewares —
+writes JSON to `backend/logs/app.log` (rotating, 10 MB × 5 backups) and to the console; the `django` logger writes to
+the file only. Levels follow `ENVIRONMENT`: `DEBUG` on dev, `INFO` on prod and stag.
 
-- `logger.warning("AI delivery failed for user %s: %s", user_id, exc)` on every failed delivery.
-- `logger.info("Delivered %s interactions for user %s", …)` and `logger.info("Dispatched %s interactions across %s users", …)`.
+The delivery tasks are **not** covered by that block: `ai_gateway.tasks` uses a module logger with no explicit
+configuration, so it propagates to the root logger — inside a Celery worker that means the worker's console setup.
+In practice:
 
-`backend/core/settings.py` has **no `LOGGING` block**, so the worker uses Celery's default logging configuration: those
-records go to the worker's console at `INFO`/`WARNING`, and nothing is persisted, aggregated, or forwarded. The AI service
-is the only party that can tell you an import actually landed; from the platform side the `delivered` flag is the only
+- `logger.warning("AI delivery failed for user %s: %s", user_id, exc)` on every failed delivery → worker console only.
+- `logger.info("Delivered %s interactions for user %s", …)` and `logger.info("Dispatched %s interactions across %s users", …)` → worker console only.
+- Health and middleware records (`trans`) → persisted to `backend/logs/app.log` **and** console.
+
+The AI service is the only party that can tell you an import actually landed; from the platform side the `delivered` flag is the only
 record of success.
 
 Because the drain is a beat task, the two operator-visible symptoms are: outbox rows accumulating with climbing
@@ -125,7 +130,7 @@ running at all (rows stay at `attempts = 0` forever).
 | CORS | **Nothing.** No `django-cors-headers`, no CORS middleware, no `CORS_*` settings — a browser frontend on a different origin cannot call this API without a proxy. |
 | CSRF / trusted origins | Default middleware only; no `CSRF_TRUSTED_ORIGINS`. JWT-bearing API calls are unaffected, but admin logins behind a proxy origin need it. |
 | Rate limiting | **None.** No DRF `DEFAULT_THROTTLE_CLASSES`/`RATES`. Registration, token issuance, and password-reset requests are unlimited. |
-| Health endpoint | **None.** There is no readiness or liveness route; `/api/v1/schema/` or `/admin/` are the only cheap "is it up" probes. |
+| Health endpoint | Four unauthenticated routes under `/api/v1/health/` — `/` (static ok), `/detailed/` (DB check), `/live/` (process alive), `/ready/` (DB + migrations) — see [health](../apps/health.md). Use `ready/` for orchestrator probes. |
 | Locale / timezone | `LANGUAGE_CODE = "en-us"`, `TIME_ZONE = "UTC"`, `USE_TZ = True`; `User.language` and `User.timezone` are per-user fields that no code reads. |
 | Email | No email backend is configured, so the password-reset token is returned in the HTTP response instead of being sent (see [authentication lifecycle](../workflows/authentication-lifecycle.md#the-password-reset-token)). |
 
