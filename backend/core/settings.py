@@ -13,13 +13,14 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import environ
 from pathlib import Path
 from datetime import timedelta
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Setup environ
 env = environ.Env()
-environ.Env.read_env(BASE_DIR / ".env")
+env.read_env(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -30,6 +31,9 @@ SECRET_KEY = env.str("SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
+
+# ENV: dev, prod, stag
+ENVIRONMENT = env.str("ENVIRONMENT", "dev")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 
@@ -54,6 +58,7 @@ INSTALLED_APPS = [
     "social",
     "ai_gateway",
     "notifications",
+    "health",
 ]
 
 MIDDLEWARE = [
@@ -64,6 +69,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "health.middlewares.RequestResponseLoggingMiddleware",
+    "health.middlewares.PerformanceLoggingMiddleware",
 ]
 
 ROOT_URLCONF = "core.urls"
@@ -186,12 +193,8 @@ AI_SERVICE_SECRET = env.str(
 )
 
 # Celery / Redis broker
-CELERY_BROKER_URL = env.str(
-    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
-)
-CELERY_RESULT_BACKEND = env.str(
-    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
-)
+CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_TASK_TIME_LIMIT = 60
 
 CELERY_BEAT_SCHEDULE = {
@@ -201,3 +204,49 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+LOG_LEVEL = "DEBUG"
+if ENVIRONMENT == "prod":
+    LOG_LEVEL = "INFO"
+if ENVIRONMENT == "stag":
+    LOG_LEVEL = "ERROR"
+
+
+LOGGING = {
+    "version": 1,
+    "formatters": {
+        "json": {
+            "()": "pythonjsonlogger.jsonlogger.JsonFormatter",
+        },
+        "simple": {
+            "format": "{levelname} {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "file": {
+            "level": LOG_LEVEL,
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": os.path.join(BASE_DIR, "logs", "app.log"),
+            "formatter": "json",
+            "backupCount": 5,
+            "maxBytes": 10485760,  # 10MB
+        },
+        "console": {
+            "level": LOG_LEVEL,
+            "class": "logging.StreamHandler",
+            "formatter": "simple",
+        },
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["file"],
+            "level": LOG_LEVEL,
+            "propagate": True,
+        },
+        "trans": {
+            "handlers": ["file", "console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+}

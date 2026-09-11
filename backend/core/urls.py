@@ -44,4 +44,5 @@ urlpatterns = [
     path(f"api/{api_version}/social/", include("social.urls")),
     path(f"api/{api_version}/ai/", include("ai_gateway.urls")),
     path(f"api/{api_version}/notifications/", include("notifications.urls")),
+    path(f"api/{api_version}/health/", include("health.urls")),
 ]

@@ -22,3 +22,4 @@ uritemplate==4.2.0
 uvicorn==0.47.0
 httpx>=0.28.1
 requests>=2.32.0
+python-json-logger==4.2.0
