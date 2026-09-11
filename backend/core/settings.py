@@ -205,10 +205,8 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 LOG_LEVEL = "DEBUG"
-if ENVIRONMENT == "prod":
+if ENVIRONMENT in ("prod", "stag"):
     LOG_LEVEL = "INFO"
-if ENVIRONMENT == "stag":
-    LOG_LEVEL = "ERROR"
 
 
 LOGGING = {
