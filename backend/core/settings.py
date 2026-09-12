@@ -57,14 +57,14 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
-    "users",
-    "media",
-    "reviews",
-    "activity",
-    "social",
-    "ai_gateway",
-    "notifications",
-    "health",
+    "apps.users",
+    "apps.media",
+    "apps.reviews",
+    "apps.activity",
+    "apps.social",
+    "apps.ai_gateway",
+    "apps.notifications",
+    "apps.health",
 ]
 
 MIDDLEWARE = [
@@ -75,8 +75,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "health.middlewares.RequestResponseLoggingMiddleware",
-    "health.middlewares.PerformanceLoggingMiddleware",
+    "apps.health.middlewares.RequestResponseLoggingMiddleware",
+    "apps.health.middlewares.PerformanceLoggingMiddleware",
 ]
 
 ROOT_URLCONF = "core.urls"
@@ -221,7 +221,7 @@ CELERY_TASK_TIME_LIMIT = 60
 
 CELERY_BEAT_SCHEDULE = {
     "drain-ai-outbox": {
-        "task": "ai_gateway.tasks.drain_outbox",
+        "task": "apps.ai_gateway.tasks.drain_outbox",
         "schedule": 10.0,
     },
 }
