@@ -15,9 +15,18 @@ backend-env:
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
 
-# services:
-#   api:
-#     build:
-#       context: .
-#       dockerfile: ./backend/docker/Dockerfile
-#     image: api
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      
