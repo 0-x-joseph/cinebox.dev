@@ -1,7 +1,7 @@
 import copy
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -430,3 +430,87 @@ class MediaAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["movies"], movie_genres["genres"])
         self.assertEqual(response.data["tv"], tv_genres["genres"])
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class MediaCacheTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.movie = movie_payload()
+        self.tv = tv_payload()
+
+    def test_search_movies_serves_second_call_from_cache(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        first = services.search_movies("interstellar", client)
+        second = services.search_movies("interstellar", client)
+        self.assertEqual(first, second)
+        self.assertEqual(len(client.calls), 1)
+
+    def test_search_movies_different_query_misses_cache(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        services.search_movies("interstellar", client)
+        services.search_movies("dune", client)
+        self.assertEqual(len(client.calls), 2)
+
+    def test_search_movies_different_page_misses_cache(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        services.search_movies("interstellar", client)
+        services.search_movies("interstellar", client, {"page": 2})
+        self.assertEqual(len(client.calls), 2)
+
+    def test_trending_serves_second_call_from_cache(self):
+        client = FakeClient({"results": [movie_search_item(media_type="movie")]})
+        first = services.trending(client, {"media_type": "movie"})
+        second = services.trending(client, {"media_type": "movie"})
+        self.assertEqual(first, second)
+        self.assertEqual(len(client.calls), 1)
+
+    def test_trending_different_window_misses_cache(self):
+        client = FakeClient({"results": [movie_search_item(media_type="movie")]})
+        services.trending(client, {"time_window": "day"})
+        services.trending(client, {"time_window": "week"})
+        self.assertEqual(len(client.calls), 2)
+
+    def test_discover_movies_serves_second_call_from_cache(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        services.discover_movies(client)
+        services.discover_movies(client)
+        self.assertEqual(len(client.calls), 1)
+
+    def test_genres_serves_second_call_from_cache(self):
+        movie_genres = {"genres": [{"id": 28, "name": "Action"}]}
+        tv_genres = {"genres": [{"id": 10765, "name": "Sci-Fi & Fantasy"}]}
+        client = FakeClient(None, responses=[movie_genres, tv_genres])
+        first = services.get_genres(client)
+        second = services.get_genres(client)
+        self.assertEqual(first, second)
+        self.assertEqual(len(client.calls), 2)
+
+    def test_detail_extras_served_from_cache_on_second_call(self):
+        client = FakeClient(self.movie)
+        first = services.get_media_detail(550, "movie", client)
+        second = services.get_media_detail(550, "movie", client)
+        self.assertEqual(first, second)
+        self.assertTrue(first["extras_available"])
+        self.assertEqual(len(client.calls), 1)
+
+    def test_cache_failure_falls_back_to_tmdb(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.side_effect = Exception("redis down")
+            mock_cache.set.side_effect = Exception("redis down")
+            result = services.search_movies("interstellar", client)
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(len(client.calls), 1)
+
+    def test_cache_set_failure_still_returns_result(self):
+        client = FakeClient(search_response([movie_search_item()]))
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.return_value = None
+            mock_cache.set.side_effect = Exception("redis down")
+            result = services.search_movies("interstellar", client)
+        self.assertEqual(len(result["results"]), 1)
