@@ -3,7 +3,7 @@
       process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
     }
 
-    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN || "https://localhost"
+    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN 
 
     type RouteContext = { params: Promise<{ path?: string[] }> }
 

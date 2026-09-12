@@ -163,7 +163,11 @@ export function ScrollExpand({
       <div ref={trackRef} className={styles.track}>
         <div ref={stageRef} className={styles.stage}>
           <div ref={frameRef} className={styles.frame}>
-            <Image ref={mediaRef} src={src} alt={alt} fill priority sizes="100vw" className={styles.media} />
+            {src ? (
+              <Image ref={mediaRef} src={src} alt={alt} fill priority unoptimized sizes="100vw" className={styles.media} />
+            ) : (
+              <div ref={mediaRef} className={`${styles.media} bg-[#0b0d10]`} />
+            )}
             <div ref={scrimRef} className={styles.scrim} />
             {children && <div ref={overlayRef} className={styles.overlay}>{children}</div>}
           </div>

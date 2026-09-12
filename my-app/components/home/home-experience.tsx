@@ -20,8 +20,6 @@ import { ScrollExpand } from "./scroll-expand"
 type AuthState = "checking" | "guest" | "authenticated"
 type HomeVariant = "landing" | "home"
 
-const FEATURE_BACKDROP = "https://cdn.slate.fr/uploads/store/story_94323/large_landscape_94323.jpg"
-
 function hasSession() {
   return Boolean(localStorage.getItem("access_token") && localStorage.getItem("refresh_token"))
 }
@@ -88,6 +86,7 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
 export function HomeExperience({ variant }: { variant: HomeVariant }) {
   const router = useRouter()
   const [authState, setAuthState] = useState<AuthState>("checking")
+  const [trendingMovie, setTrendingMovie] = useState<MediaItem | null>(null)
   const [homeMovies, setHomeMovies] = useState<MediaItem[]>([])
   const [homeMoviesLoading, setHomeMoviesLoading] = useState(variant === "home")
   const [homeMoviesError, setHomeMoviesError] = useState("")
@@ -108,19 +107,39 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     if (variant !== "home" || authState !== "authenticated") return
 
     let cancelled = false
-    mediaApi.discoverMovies()
-      .then(({ results }) => {
+    setHomeMoviesLoading(true)
+
+    Promise.allSettled([
+      mediaApi.trending(),
+      mediaApi.discoverMovies(),
+    ])
+      .then(([trendingRes, discoverRes]) => {
         if (cancelled) return
 
-        const uniqueMovies = Array.from(
-          new Map(
-            results
-              .filter((movie) => movie.poster_path)
-              .map((movie) => [movie.tmdb_id, movie]),
-          ).values(),
-        )
-        setHomeMovies(uniqueMovies)
-        setHomeMoviesError("")
+        if (trendingRes.status === "fulfilled" && trendingRes.value.length > 0) {
+          const trendingList = trendingRes.value
+          const featured = trendingList.find((item) => Boolean(item.backdrop_path)) || trendingList[0]
+          if (featured) setTrendingMovie(featured)
+        }
+
+        if (discoverRes.status === "fulfilled") {
+          const uniqueMovies = Array.from(
+            new Map(
+              discoverRes.value.results
+                .filter((movie) => movie.poster_path)
+                .map((movie) => [movie.tmdb_id, movie]),
+            ).values(),
+          )
+          setHomeMovies(uniqueMovies)
+          setHomeMoviesError("")
+        } else {
+          setHomeMovies([])
+          setHomeMoviesError(
+            discoverRes.reason instanceof Error
+              ? discoverRes.reason.message
+              : "Movies could not be loaded right now.",
+          )
+        }
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -180,10 +199,6 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
               <Link href="/discover" className="transition hover:text-white">Discover</Link>
               {!authenticated && <Link href="/login" className="transition hover:text-white">Log in</Link>}
               {!authenticated && <Button onClick={() => router.push("/login")} className="rounded-full bg-[#1de8c4] px-5 text-[#031018] hover:bg-[#45f0d0]">Join for free</Button>}
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-white/70">
-                <Search className="h-4 w-4" />
-                <span>Search</span>
-              </div>
               {authenticated && <ProfileMenu onLoggedOut={() => setAuthState("guest")} />}
             </nav>
           </header>
@@ -229,6 +244,8 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     return <main className="min-h-screen bg-black" aria-label="Redirecting to login" />
   }
 
+  const backdropSrc = trendingMovie?.backdrop_path || trendingMovie?.poster_path || ""
+
   return (
     <main className="min-h-screen bg-black text-white">
       <header className="fixed left-0 right-0 top-0 z-40 border-b border-white/10 bg-black/55 backdrop-blur-xl">
@@ -245,8 +262,8 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
       </header>
 
       <ScrollExpand
-        src={FEATURE_BACKDROP}
-        alt="Interstellar astronaut crossing a frozen landscape"
+        src={backdropSrc}
+        alt={trendingMovie?.title ? `${trendingMovie.title} backdrop` : "Featured movie backdrop"}
         title="Welcome back. Your next story starts here."
         scrollHint="Scroll to enter"
         startWidth={52}
@@ -254,9 +271,32 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
         mediaZoom={1.2}
         overlayScrim={0.68}
       >
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#45f0d0]">Featured tonight</p>
-        <h1 className="mt-3 text-4xl font-black md:text-6xl">Interstellar</h1>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 md:text-base">A journey beyond the stars, and a reminder that the best stories stay with us.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#45f0d0]">
+          Trending tonight
+        </p>
+        {trendingMovie ? (
+          <>
+            <h1 className="mt-3 text-4xl font-black md:text-6xl">{trendingMovie.title}</h1>
+            {trendingMovie.overview && (
+              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 line-clamp-3 md:text-base">
+                {trendingMovie.overview}
+              </p>
+            )}
+            <div className="mt-5">
+              <Link
+                href={`/media/${trendingMovie.media_type || "movie"}/${trendingMovie.tmdb_id}`}
+                className="inline-flex items-center gap-2 rounded-full border border-[#45f0d0] bg-[#45f0d0]/10 px-5 py-2.5 text-sm font-semibold text-[#45f0d0] transition hover:bg-[#45f0d0] hover:text-black"
+              >
+                View details
+              </Link>
+            </div>
+          </>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <div className="h-10 w-72 animate-pulse rounded bg-white/10" />
+            <div className="h-16 w-full max-w-xl animate-pulse rounded bg-white/5" />
+          </div>
+        )}
       </ScrollExpand>
 
       <section id="movies" className="scroll-mt-20 bg-black px-5 py-20 md:px-8 md:py-28">
@@ -288,13 +328,27 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
           {!homeMoviesLoading && !homeMoviesError && homeMovies.length > 0 && (
             <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {homeMovies.map((movie) => (
-                <article key={movie.tmdb_id} className="group min-w-0">
-                  <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-white/5">
-                    <Image src={movie.poster_path!} alt={`${movie.title} poster`} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 17vw" className="object-cover transition duration-500 group-hover:scale-105" />
-                    <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/15" />
-                  </div>
-                  <h3 className="mt-3 truncate text-sm font-semibold text-white/85 group-hover:text-[#45f0d0]">{movie.title}</h3>
-                </article>
+                <Link
+                  key={movie.tmdb_id}
+                  href={`/media/${movie.media_type || "movie"}/${movie.tmdb_id}`}
+                  className="group min-w-0 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#45f0d0]"
+                >
+                  <article>
+                    <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-white/5">
+                      <Image
+                        src={movie.poster_path!}
+                        alt={`${movie.title} poster`}
+                        fill
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 17vw"
+                        className="object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/15" />
+                    </div>
+                    <h3 className="mt-3 truncate text-sm font-semibold text-white/85 group-hover:text-[#45f0d0]">
+                      {movie.title}
+                    </h3>
+                  </article>
+                </Link>
               ))}
             </div>
           )}

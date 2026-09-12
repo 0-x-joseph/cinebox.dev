@@ -7,6 +7,10 @@ export interface MediaItem {
   media_type: MediaType
   title: string
   poster_path: string | null
+  backdrop_path?: string | null
+  overview?: string
+  vote_average?: number
+  release_date?: string | null
 }
 
 export interface CastMember {
@@ -71,7 +75,7 @@ export interface MediaPage {
 type QueryParams = Record<string, string | number>
 type MediaCollectionPayload = MediaItem[] | Partial<MediaPage> | null | undefined
 
-const tmdbImage = (value: string | null, size: "w500" | "w1280") => {
+const tmdbImage = (value: string | null, size: "w300" | "w500" | "w780" | "w1280" | "original") => {
   if (!value) return null
 
   const marker = "/t/p/"
@@ -87,6 +91,7 @@ const tmdbImage = (value: string | null, size: "w500" | "w1280") => {
 const normalizeItem = <T extends MediaItem>(item: T): T => ({
   ...item,
   poster_path: tmdbImage(item.poster_path, "w500"),
+  backdrop_path: item.backdrop_path ? tmdbImage(item.backdrop_path, "original") : (item.backdrop_path ?? null),
 })
 
 const normalizeItems = (payload: MediaCollectionPayload) => {
@@ -102,7 +107,7 @@ const normalizePage = (payload: MediaCollectionPayload): MediaPage => ({
 
 const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
   ...normalizeItem(detail),
-  backdrop_path: tmdbImage(detail.backdrop_path, "w1280"),
+  backdrop_path: tmdbImage(detail.backdrop_path, "original"),
   cast: (detail.cast ?? []).map((person) => ({ ...person, profile_path: tmdbImage(person.profile_path, "w500") })),
   recommendations: (detail.recommendations ?? []).map(normalizeItem),
   watch_providers: Object.fromEntries(Object.entries(detail.watch_providers ?? {}).map(([region, offers]) => [
