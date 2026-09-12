@@ -16,6 +16,19 @@ backend-env:
   REDIS_CACHE_URL: redis://redis-cache:6379/0
 
 services:
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: ./docker/Dockerfile
+    image: api
+    command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+    environment: backend-env
+    
+      
+      
+
+
   backend-db:
     image: postgres:16-alpine
     environment:
