@@ -10,6 +10,7 @@ from drf_spectacular.utils import (
 )
 from ..models import User
 from ..serializers import UserMeSerializer, UserPublicSerializer
+from apps.users import services
 
 USERS_TAG = ["Users"]
 
@@ -42,9 +43,12 @@ def me(request):
         serializer = UserMeSerializer(request.user)
         return Response(serializer.data, status=status.HTTP_200_OK)
     else:
+        old_username = request.user.username
         serializer = UserMeSerializer(request.user, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
+            services.invalidate_user_profile(old_username)
+            services.invalidate_user_profile(request.user.username)
             return Response(
                 {"message": "User updated successfully"}, status=status.HTTP_200_OK
             )
@@ -76,13 +80,17 @@ def me(request):
 @permission_classes([IsAuthenticated])
 def get_user(request, username):
     try:
-        user = User.objects.get(username=username)
-        if user.is_private:
+        profile = services.get_public_profile(username)
+        if profile is None:
+            return Response(
+                {"message": "not user account found with this username"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if profile["private"]:
             return Response(
                 {"message": "user is private"}, status=status.HTTP_204_NO_CONTENT
             )
-        serializer = UserPublicSerializer(user)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(profile["data"], status=status.HTTP_200_OK)
     except:
         return Response(
             {"message": "not user account found with this username"},

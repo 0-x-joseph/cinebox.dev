@@ -1,8 +1,10 @@
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+from unittest.mock import patch
 
 from apps.users.views.auth import create_reset_token
 
@@ -410,3 +412,83 @@ class UserRetrievalAPITests(APIAuthMixin, APITestCase):
     def test_get_user_unauthenticated(self):
         response = self.client.get(self._user_url("target"))
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class UserCacheTests(APIAuthMixin, APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="cacheuser",
+            email="cache@example.com",
+            password="test1234",
+            display_name="Old Name",
+        )
+        self.other = User.objects.create_user(
+            username="otheruser", email="other@example.com", password="test1234"
+        )
+
+    def _profile_url(self, username):
+        return reverse("get-user", args=[username])
+
+    def test_profile_serves_stale_until_patch_invalidates(self):
+        self._auth(self.user)
+        first = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(first.data["display_name"], "Old Name")
+        User.objects.filter(username="cacheuser").update(display_name="Direct")
+        second = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(second.data["display_name"], "Old Name")
+        self.client.patch(
+            reverse("me"), {"display_name": "New Name"}, format="json"
+        )
+        third = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(third.data["display_name"], "New Name")
+
+    def test_username_change_invalidates_both_keys(self):
+        self._auth(self.user)
+        self.client.get(self._profile_url("cacheuser"))
+        self.client.patch(reverse("me"), {"username": "renamed"}, format="json")
+        renamed = self.client.get(self._profile_url("renamed"))
+        self.assertEqual(renamed.status_code, status.HTTP_200_OK)
+        gone = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(gone.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_privacy_flip_invalidates_marker(self):
+        target = User.objects.create_user(
+            username="flipuser", email="flip@example.com", password="test1234"
+        )
+        target.is_private = True
+        target.save()
+        self._auth(self.user)
+        private = self.client.get(self._profile_url("flipuser"))
+        self.assertEqual(private.status_code, status.HTTP_204_NO_CONTENT)
+        self._auth(target)
+        self.client.patch(reverse("me"), {"is_private": False}, format="json")
+        self._auth(self.user)
+        public = self.client.get(self._profile_url("flipuser"))
+        self.assertEqual(public.status_code, status.HTTP_200_OK)
+
+    def test_toggle_follow_invalidates_both_profiles(self):
+        self._auth(self.user)
+        before_target = self.client.get(self._profile_url("otheruser"))
+        before_self = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(before_target.data["followers_count"], 0)
+        self.assertEqual(before_self.data["following_count"], 0)
+        self.client.post(reverse("toggle-follow", args=[self.other.id]))
+        after_target = self.client.get(self._profile_url("otheruser"))
+        after_self = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(after_target.data["followers_count"], 1)
+        self.assertEqual(after_self.data["following_count"], 1)
+
+    def test_cache_failure_falls_back_to_database(self):
+        self._auth(self.user)
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.side_effect = Exception("redis down")
+            mock_cache.set.side_effect = Exception("redis down")
+            response = self.client.get(self._profile_url("cacheuser"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["username"], "cacheuser")
