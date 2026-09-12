@@ -16,6 +16,17 @@ backend-env:
   REDIS_CACHE_URL: redis://redis-cache:6379/0
 
 services:
+  migrate:
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile
+    image: api
+    command: python manage.py migrate --noinput
+    environment: backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+      
 
   api:
     build:
