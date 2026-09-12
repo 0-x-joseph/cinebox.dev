@@ -37,6 +37,12 @@ ENVIRONMENT = env.str("ENVIRONMENT", "dev")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 
+# Behind the TLS-terminating nginx proxy (see /nginx, docker-compose.yml):
+# nginx overwrites X-Forwarded-Proto/Host on every request, so trusting them
+# here is safe. Required for correct absolute URLs, redirects, and cookies.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+
 
 # Application definition
 
@@ -96,20 +102,36 @@ WSGI_APPLICATION = "core.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {}
-DATABASES = {
+# Postgres when DB_HOST is set (docker/production), SQLite fallback for local dev.
+if env.str("DB_HOST", default=""):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env.str("DB_NAME"),
+            "USER": env.str("DB_USER"),
+            "PASSWORD": env.str("DB_PASSWORD"),
+            "HOST": env.str("DB_HOST"),
+            "PORT": env.str("DB_PORT", default="5432"),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+
+# Cache (django-redis). Separate Redis instance from the Celery broker:
+# the broker needs noeviction, the cache wants LRU — one policy per server.
+CACHES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    },
-    # "default": {
-    #     "ENGINE": "django.db.backends.postgresql",
-    #     "NAME": env("DB_NAME"),
-    #     "USER": env("DB_USER"),
-    #     "PASSWORD": env("DB_PASSWORD"),
-    #     "HOST": env("DB_HOST"),
-    #     "PORT": env("DB_PORT"),
-    # },
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": env.str("REDIS_CACHE_URL", default="redis://localhost:6379/2"),
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "TIMEOUT": 300,
+        "KEY_PREFIX": "api",
+    }
 }
 
 
