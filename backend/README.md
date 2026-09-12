@@ -152,20 +152,49 @@ gunicorn -k uvicorn.workers.UvicornWorker core.asgi:application
 
 ---
 
-# Docker Notes
+# Docker / Docker Compose
 
-The service:
+The full stack is defined in `docker-compose.yml` (run from `backend/`):
 
-* exposes port `8000`
-* requires PostgreSQL connection, falls back to sqlite
-* uses ASGI entrypoint
+| Service | Image | Role |
+|---|---|---|
+| `nginx` | built from `docker/nginx/` | TLS-terminating reverse proxy, ports `80`/`443` — the only entrypoint |
+| `api` | `api` (built from `docker/Dockerfile`) | Django API behind nginx |
+| `worker` / `beat` | `api` | Celery delivery worker + 10 s outbox drain tick |
+| `migrate` | `api` | One-shot `migrate`; `api`/`worker` start only after it exits 0 |
+| `db` | `postgres:16-alpine` | PostgreSQL (used when `DB_HOST` is set) |
+| `redis-celery` | `redis:7-alpine` | Celery broker (`noeviction` + AOF) |
+| `redis-cache` | `redis:7-alpine` | Django cache (`allkeys-lru`, ephemeral) |
 
-Recommended container startup command:
+## Run the stack
 
 ```bash
-poetry run uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+cd backend
+export SECRET_KEY=... TMDB_API_KEY=... AI_SERVICE_SECRET=...
+export DB_NAME=... DB_USER=... DB_PASSWORD=...
+docker compose up -d --build
+docker compose ps
+curl -k https://127.0.0.1/api/v1/health/ready/
 ```
 
+Required env (compose fails fast if unset): `SECRET_KEY`, `TMDB_API_KEY`,
+`AI_SERVICE_SECRET`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Defaults that usually
+need overriding per environment: `AI_SERVICE_URL`, `CELERY_BROKER_URL`,
+`REDIS_CACHE_URL`, `ALLOWED_HOSTS`.
+
+On first boot nginx generates a self-signed cert; mount real certs at
+`/etc/nginx/certs/tls.crt` + `tls.key` (see `nginx/entrypoint.sh`).
+
+## Useful commands
+
+```bash
+docker compose logs -f api          # follow API logs
+docker compose logs worker          # delivery worker logs
+docker compose exec api python manage.py createsuperuser
+docker compose exec api python manage.py shell
+docker compose down                 # stop, keep data
+docker compose down -v              # stop and wipe volumes (fresh DB)
+```
 ---
 
 # Authentication
