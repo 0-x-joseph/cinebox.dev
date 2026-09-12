@@ -1,6 +1,7 @@
 from datetime import date
+from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -252,3 +253,92 @@ class ReviewAPITests(APITestCase):
         self.assertIn("id", serialized["user"])
         self.assertIn("username", serialized["user"])
         self.assertIn("avatar", serialized["user"])
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class ReviewCacheTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="cacheuser", password="test1234", display_name="Cache User"
+        )
+        self.client = APIClient()
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {self._get_token(self.user)}"
+        )
+        self.media = Media.objects.create(
+            tmdb_id=10,
+            media_type="movie",
+            title="Cached Movie",
+            overview="Overview",
+            poster_path="https://example.com/p.jpg",
+            backdrop_path="https://example.com/b.jpg",
+            release_date=date(2024, 1, 1),
+            vote_average=7.0,
+        )
+        self.list_url = reverse("list-reviews", args=[self.media.tmdb_id])
+        self.create_url = reverse("create-review")
+
+    def _get_token(self, user):
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        return str(AccessToken.for_user(user))
+
+    def _create_review(self, rating=5, content="Nice"):
+        return self.client.post(
+            self.create_url,
+            {"media": self.media.pk, "rating": rating, "content": content},
+            format="json",
+        )
+
+    def test_list_serves_stale_until_write_invalidates(self):
+        first = self.client.get(self.list_url)
+        self.assertEqual(len(first.data["results"]), 0)
+        Review.objects.create(
+            user=self.user, media=self.media, rating=4, content="Direct"
+        )
+        second = self.client.get(self.list_url)
+        self.assertEqual(len(second.data["results"]), 0)
+
+    def test_create_invalidates_media_and_user_lists(self):
+        self.client.get(self.list_url)
+        self.client.get(reverse("list-user-reviews", args=["cacheuser"]))
+        self._create_review()
+        self.assertEqual(len(self.client.get(self.list_url).data["results"]), 1)
+        self.assertEqual(
+            len(
+                self.client.get(
+                    reverse("list-user-reviews", args=["cacheuser"])
+                ).data["results"]
+            ),
+            1,
+        )
+
+    def test_update_invalidates_list(self):
+        self._create_review(content="Old")
+        review = Review.objects.get(user=self.user)
+        self.client.patch(
+            reverse("get-review-by-id", args=[review.pk]),
+            {"content": "New"},
+            format="json",
+        )
+        self.assertEqual(
+            self.client.get(self.list_url).data["results"][0]["content"], "New"
+        )
+
+    def test_delete_invalidates_list(self):
+        self._create_review()
+        review = Review.objects.get(user=self.user)
+        self.client.delete(reverse("get-review-by-id", args=[review.pk]))
+        self.assertEqual(len(self.client.get(self.list_url).data["results"]), 0)
+
+    def test_cache_failure_falls_back_to_database(self):
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.side_effect = Exception("redis down")
+            mock_cache.set.side_effect = Exception("redis down")
+            response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 0)

@@ -17,6 +17,7 @@ from apps.reviews.serializers import (
     ReviewSerializer,
     ReviewWriteSerializer,
 )
+from apps.reviews import services
 
 from apps.activity.choices import EventType
 from apps.activity.services import log_with_req
@@ -70,6 +71,7 @@ def create_review(request):
         review = serializer.save(user=request.user)
 
         res_data = ReviewSerializer(review).data
+        services.invalidate_review_caches(review)
         log_with_req(request, EventType.REVIEWED, res_data)
         return Response(res_data, status=status.HTTP_201_CREATED)
     except Exception as e:
@@ -101,17 +103,15 @@ def create_review(request):
 @api_view(["GET"])
 def list_reviews(request, tmdb_id):
     try:
-        reviews = Review.objects.filter(media__tmdb_id=tmdb_id).order_by("-created_at")
+        data = services.get_media_reviews(tmdb_id)
 
         paginator = PageNumberPagination()
         paginator.page_size = 20
-        result_page = paginator.paginate_queryset(reviews, request)
+        result_page = paginator.paginate_queryset(data["results"], request)
 
         if result_page is not None:
-            serializer = ReviewSerializer(result_page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-        serializer = ReviewSerializer(reviews, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+            return paginator.get_paginated_response(result_page)
+        return Response(data["results"], status=status.HTTP_200_OK)
     except Exception:
         return Response(
             {"error": "Could not retrieve reviews"},
@@ -140,17 +140,15 @@ def list_reviews(request, tmdb_id):
 @api_view(["GET"])
 def list_user_reviews(request, username):
     try:
-        reviews = Review.objects.filter(user__username=username).order_by("-created_at")
+        data = services.get_user_reviews(username)
 
         paginator = PageNumberPagination()
         paginator.page_size = 20
-        result_page = paginator.paginate_queryset(reviews, request)
+        result_page = paginator.paginate_queryset(data["results"], request)
 
         if result_page is not None:
-            serializer = ReviewSerializer(result_page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-        serializer = ReviewSerializer(reviews, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+            return paginator.get_paginated_response(result_page)
+        return Response(data["results"], status=status.HTTP_200_OK)
     except Exception:
         return Response(
             {"error": "Could not retrieve reviews"},
@@ -213,6 +211,7 @@ def review_detail(request, pk):
             review = serializer.save()
 
             res_data = ReviewSerializer(review).data
+            services.invalidate_review_caches(review)
             log_with_req(request, EventType.EDIT_REVIEW, res_data)
             return Response(res_data, status=status.HTTP_200_OK)
 
@@ -227,6 +226,7 @@ def review_detail(request, pk):
                 status=status.HTTP_403_FORBIDDEN,
             )
         res_data = ReviewSerializer(review).data
+        services.invalidate_review_caches(review)
         review.delete()
         log_with_req(request, EventType.DELETE_REVIEW, res_data)
         return Response(
