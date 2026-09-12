@@ -1,0 +1,139 @@
+# ---------------------------------------------------------------------------
+# ft_transcendence — backend stack
+#
+#   docker compose up --build -d
+#   docker compose ps
+#   curl -k https://127.0.0.1/api/v1/health/ready/
+#
+# Services:
+#   nginx ....... TLS-terminating reverse proxy, ports 80/443 (only entrypoint)
+#   api ......... Django API (image: api), reachable only via nginx
+#   worker ...... Celery delivery worker (same image)
+#   beat ........ Celery beat, 10 s outbox drain tick (same image)
+#   db .......... PostgreSQL 16 (used when DB_HOST is set, see below)
+#   redis-celery  broker for Celery — noeviction + AOF (a dropped
+#               broker message is a silently lost task)
+#   redis-cache . Django cache — allkeys-lru, ephemeral (flush anytime)
+#
+# Why two Redis instances instead of one with two DB numbers?
+# Eviction policy is per-server, not per-database: the broker must NEVER
+# evict (noeviction) while the cache relies on eviction (allkeys-lru).
+# Sharing one server forces a bad compromise on one side.
+#
+# Required env (fail fast if unset):
+#   SECRET_KEY, TMDB_API_KEY, AI_SERVICE_SECRET,
+#   DB_NAME, DB_USER, DB_PASSWORD
+# The AI service itself is NOT in this file (separate stack) — point
+# AI_SERVICE_URL at wherever it runs.
+# ---------------------------------------------------------------------------
+
+x-backend-env: &backend-env
+  DEBUG: "false"
+  ENVIRONMENT: prod
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api}
+  DB_NAME: ${DB_NAME:?DB_NAME is required}
+  DB_USER: ${DB_USER:?DB_USER is required}
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+  DB_HOST: db
+  DB_PORT: "5432"
+  TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
+  TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
+  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://host.docker.internal:8001}
+  AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
+  CELERY_BROKER_URL: redis://redis-celery:6379/0
+  REDIS_CACHE_URL: redis://redis-cache:6379/0
+
+services:
+  # One-shot migration. api/worker wait for it to COMPLETE before starting.
+  migrate:
+    build: ./docker
+    image: api
+    command: python manage.py migrate --noinput
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./docker
+    image: api
+    command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+    environment: *backend-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-celery:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+
+  nginx:
+    build: ./docker/nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certs:/etc/nginx/certs
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker:
+    image: api
+    command: celery -A core worker -l info
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-celery:
+        condition: service_healthy
+
+  beat:
+    image: api
+    command: celery -A core beat -l info
+    environment: *backend-env
+    depends_on:
+      redis-celery:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-celery:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-celery-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-cache:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redis-celery-data:
+  certs:
