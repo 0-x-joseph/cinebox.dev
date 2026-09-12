@@ -3,18 +3,19 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
 from django.contrib.auth import get_user_model
-from apps.social.serializers import FollowSerializer
 from apps.social.services import (
     follow_user,
-    get_followers,
     get_followers_count,
-    get_following,
+    get_followers_list,
     get_following_count,
+    get_following_list,
+    invalidate_follow_caches,
     is_following,
     unfollow_user,
 )
 from apps.activity.services import log_with_req
 from apps.activity.choices import EventType
+from apps.users.services import invalidate_user_profile
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from django.http import Http404
@@ -42,6 +43,9 @@ def toggle_follow(request, user_id):
             else EventType.UNFOLLOWED_USER
         )
         log_with_req(request, event_type, {"target_user_id": user_id})
+        invalidate_user_profile(request.user.username)
+        invalidate_user_profile(target_user.username)
+        invalidate_follow_caches(request.user, target_user)
 
         return Response({"status": follow_status}, status.HTTP_200_OK)
     except Http404:
@@ -60,17 +64,15 @@ def toggle_follow(request, user_id):
 def following_list(request, username):
     try:
         target_user = get_object_or_404(User, username=username)
-        follows = get_following(target_user)
+        follows = get_following_list(target_user)
 
         paginator = PageNumberPagination()
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(follows, request)
 
         if result_page is not None:
-            serializer = FollowSerializer(result_page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-        serializer = FollowSerializer(follows, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+            return paginator.get_paginated_response(result_page)
+        return Response(follows, status=status.HTTP_200_OK)
     except Http404:
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
@@ -87,17 +89,15 @@ def following_list(request, username):
 def follower_list(request, username):
     try:
         target_user = get_object_or_404(User, username=username)
-        follows = get_followers(target_user)
+        follows = get_followers_list(target_user)
 
         paginator = PageNumberPagination()
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(follows, request)
 
         if result_page is not None:
-            serializer = FollowSerializer(result_page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-        serializer = FollowSerializer(follows, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+            return paginator.get_paginated_response(result_page)
+        return Response(follows, status=status.HTTP_200_OK)
     except Http404:
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND

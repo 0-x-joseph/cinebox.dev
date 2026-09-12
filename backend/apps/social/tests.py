@@ -1,8 +1,10 @@
+from django.test import override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
+from unittest.mock import patch
 from apps.social.models import Follow
 
 User = get_user_model()
@@ -280,3 +282,64 @@ class SocialAPITests(APITestCase):
         )
         self.assertEqual(self.user1.following_count, 0)
         self.assertEqual(self.user2.followers_count, 0)
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class SocialCacheTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client = APIClient()
+        self.user1 = User.objects.create_user(
+            username="cache1", password="test1234", display_name="Cache One"
+        )
+        self.user2 = User.objects.create_user(
+            username="cache2", password="test1234", display_name="Cache Two"
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {str(AccessToken.for_user(self.user1))}"
+        )
+
+    def test_following_list_serves_stale_until_toggle_invalidates(self):
+        url = reverse("following-list", args=["cache1"])
+        first = self.client.get(url)
+        self.assertEqual(len(first.data["results"]), 0)
+        Follow.objects.create(follower=self.user1, following=self.user2)
+        second = self.client.get(url)
+        self.assertEqual(len(second.data["results"]), 0)
+
+    def test_toggle_invalidates_both_parties_lists(self):
+        self.client.get(reverse("following-list", args=["cache1"]))
+        self.client.get(reverse("follower-list", args=["cache2"]))
+        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        following = self.client.get(reverse("following-list", args=["cache1"]))
+        followers = self.client.get(reverse("follower-list", args=["cache2"]))
+        self.assertEqual(len(following.data["results"]), 1)
+        self.assertEqual(
+            following.data["results"][0]["following"]["username"], "cache2"
+        )
+        self.assertEqual(len(followers.data["results"]), 1)
+        self.assertEqual(
+            followers.data["results"][0]["follower"]["username"], "cache1"
+        )
+
+    def test_unfollow_invalidates_lists(self):
+        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        self.client.get(reverse("following-list", args=["cache1"]))
+        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        self.assertEqual(
+            len(self.client.get(reverse("following-list", args=["cache1"])).data["results"]),
+            0,
+        )
+
+    def test_cache_failure_falls_back_to_database(self):
+        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.side_effect = Exception("redis down")
+            mock_cache.set.side_effect = Exception("redis down")
+            response = self.client.get(reverse("following-list", args=["cache1"]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
