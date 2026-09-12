@@ -34,3 +34,15 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Movie details
+
+Discover posters open `/media/movie/{tmdb_id}` (or `/media/tv/{tmdb_id}` for series). Both galleries support opening titles; the circular gallery supports Enter on the centered poster. Details use the existing same-origin backend proxy and `GET /api/v1/media/movies/{tmdb_id}/`. The page displays artwork, synopsis, genres, release date, TMDB rating, director/creator, runtime, cast photos, a YouTube trailer, regional watch providers, languages, studios, and linked recommendations. Loading, retry, missing artwork, missing extras, and no regional availability are handled. Streaming availability defaults to Morocco and can be changed with the country selector; JustWatch attribution is displayed. Rich fields come from the Django backend in `/Users/taharaouf/Desktop/ft_transcendence/backend`, cached there for six hours without a database migration.
+
+With the frontend on port 3000 and backend on port 8000, run the browser smoke check using an external Playwright installation:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/playwright node scripts/movie-details.smoke.mjs
+```
+
+`BROWSER_PATH` overrides the default macOS Chrome executable; `TEST_BASE_URL` overrides the frontend URL. The check uses live Fight Club details and deterministic Discover fixtures, and verifies rich metadata, provider country selection, trailer links, recommendations, responsive widths, error recovery, and gallery navigation. Set `CAPTURE_SCREENSHOTS=1` to save desktop and mobile screenshots in `/private/tmp`.

@@ -1,9 +1,11 @@
 "use client"
 
+import Link from "next/link"
 import { gsap } from "gsap"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 export interface MediaMasonryItem {
+  href: string
   id: string
   image: string
   alt: string
@@ -47,7 +49,7 @@ function useColumns() {
 
 export function MediaMasonry({ items, onSelect }: MediaMasonryProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef(new Map<string, HTMLButtonElement>())
+  const itemRefs = useRef(new Map<string, HTMLAnchorElement>())
   const [width, setWidth] = useState(0)
   const columns = useColumns()
 
@@ -111,17 +113,16 @@ export function MediaMasonry({ items, onSelect }: MediaMasonryProps) {
   }, [grid])
 
   return (
-    <div ref={containerRef} className="media-masonry" style={{ height }} role="list" aria-label="Discover media">
+    <div ref={containerRef} className="media-masonry" style={{ height }} aria-label="Discover media">
       {grid.map((item) => (
-        <button
+        <Link
           key={item.id}
           ref={(element) => {
             if (element) itemRefs.current.set(item.id, element)
             else itemRefs.current.delete(item.id)
           }}
-          type="button"
-          role="listitem"
-          aria-label={item.alt}
+          href={item.href}
+          aria-label={`View ${item.alt.replace(/ poster$/, "")} details`}
           className="media-masonry__item"
           style={{ transform: `translate3d(${item.x}px, ${item.y}px, 0)`, width: item.width, height: item.renderedHeight }}
           onClick={() => onSelect?.(item.index)}
@@ -129,7 +130,7 @@ export function MediaMasonry({ items, onSelect }: MediaMasonryProps) {
           onMouseLeave={(event) => gsap.to(event.currentTarget, { scale: 1, duration: 0.25, ease: "power2.out" })}
         >
           <span className="media-masonry__image" style={{ backgroundImage: `url(${item.image})` }} />
-        </button>
+        </Link>
       ))}
     </div>
   )

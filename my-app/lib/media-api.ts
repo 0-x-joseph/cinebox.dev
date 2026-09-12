@@ -9,7 +9,33 @@ export interface MediaItem {
   poster_path: string | null
 }
 
+export interface CastMember {
+  id: number
+  name: string
+  character: string
+  profile_path: string | null
+}
+
+export interface WatchProvider {
+  id: number
+  name: string
+  logo_path: string | null
+}
+
+export type ProviderOffers = Partial<Record<"flatrate" | "rent" | "buy" | "free" | "ads", WatchProvider[]>>
+
 export interface MediaDetail extends MediaItem {
+  extras_available?: boolean
+  tagline?: string
+  runtime?: number | null
+  directors?: string[]
+  creators?: string[]
+  languages?: string[]
+  studios?: string[]
+  cast?: CastMember[]
+  trailers?: { name: string; key: string; official: boolean }[]
+  watch_providers?: Record<string, ProviderOffers>
+  recommendations?: MediaItem[]
   id: number
   adult: boolean
   overview: string
@@ -77,6 +103,14 @@ const normalizePage = (payload: MediaCollectionPayload): MediaPage => ({
 const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
   ...normalizeItem(detail),
   backdrop_path: tmdbImage(detail.backdrop_path, "w1280"),
+  cast: (detail.cast ?? []).map((person) => ({ ...person, profile_path: tmdbImage(person.profile_path, "w500") })),
+  recommendations: (detail.recommendations ?? []).map(normalizeItem),
+  watch_providers: Object.fromEntries(Object.entries(detail.watch_providers ?? {}).map(([region, offers]) => [
+    region,
+    Object.fromEntries(Object.entries(offers).map(([kind, providers]) => [kind,
+      providers.map((provider) => ({ ...provider, logo_path: tmdbImage(provider.logo_path, "w500") })),
+    ])),
+  ])),
 })
 
 async function get<T>(path: string): Promise<T> {

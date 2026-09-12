@@ -2,6 +2,7 @@
 
 import { ArrowLeft, LoaderCircle, Search } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 
 import { mediaApi, type Genre, type Genres, type MediaDetail, type MediaItem, type MediaPage, type MediaType } from "@/lib/media-api"
@@ -55,6 +56,7 @@ const loadMediaPages = async (
 }
 
 export function DiscoverExperience() {
+  const router = useRouter()
   const [trending, setTrending] = useState<MediaItem[]>([])
   const [movies, setMovies] = useState<MediaItem[]>([])
   const [tv, setTv] = useState<MediaItem[]>([])
@@ -191,11 +193,12 @@ export function DiscoverExperience() {
   }
 
   const posterMedia = useMemo(() => uniqueMedia(currentItems).filter(withPoster), [currentItems])
-  const circularItems = posterMedia.slice(0, 18).map((item) => ({ image: item.poster_path, text: item.title }))
+  const circularItems = posterMedia.slice(0, 18).map((item) => ({ image: item.poster_path, text: item.title, href: `/media/${item.media_type}/${item.tmdb_id}` }))
   const masonryItems = useMemo(() => {
     const heights = [1.3, 1.52, 1.4, 1.68, 1.46, 1.58]
     return posterMedia.slice(0, 40).map((item, index) => ({
       id: mediaKey(item),
+      href: `/media/${item.media_type}/${item.tmdb_id}`,
       image: item.poster_path,
       alt: `${item.title} poster`,
       height: heights[index % heights.length],
@@ -234,7 +237,7 @@ export function DiscoverExperience() {
         </div>
         <div className="h-[500px] md:h-[590px]">
           {loading ? <div className="grid h-full place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div> : circularItems.length > 0 ? (
-            <CircularGallery items={circularItems} bend={2} borderRadius={0.045} textColor="#ffffff" font="700 30px sans-serif" scrollSpeed={2} scrollEase={0.06} />
+            <CircularGallery onSelect={(index) => router.push(circularItems[index].href)} items={circularItems} bend={2} borderRadius={0.045} textColor="#ffffff" font="700 30px sans-serif" scrollSpeed={2} scrollEase={0.06} />
           ) : <div className="grid h-full place-items-center text-white/45">No media is available right now.</div>}
         </div>
       </section>

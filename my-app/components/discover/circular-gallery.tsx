@@ -1,7 +1,8 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Camera, Mesh, Plane, Program, Renderer, Texture, Transform } from 'ogl';
+import { Camera, Mesh, Plane, Program, Raycast, Renderer, Texture, Transform } from 'ogl';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import styles from './circular-gallery.module.css';
@@ -473,7 +474,8 @@ class Media {
 }
 
 interface AppConfig {
-  items?: { image: string; text: string }[];
+  items?: { image: string; text: string; href?: string }[];
+  onSelect?: (index: number) => void;
   bend?: number;
   textColor?: string;
   borderRadius?: number;
@@ -484,6 +486,9 @@ interface AppConfig {
 
 class App {
   container: HTMLElement;
+  onSelect?: (index: number) => void;
+  startY = 0;
+  dragged = false;
   scrollSpeed: number;
   scroll: {
     ease: number;
@@ -508,7 +513,7 @@ class App {
   boundOnWheel!: (e: Event) => void;
   boundOnTouchDown!: (e: MouseEvent | TouchEvent) => void;
   boundOnTouchMove!: (e: MouseEvent | TouchEvent) => void;
-  boundOnTouchUp!: () => void;
+  boundOnTouchUp!: (e: MouseEvent | TouchEvent) => void;
   boundOnKeyDown!: (e: KeyboardEvent) => void;
 
   isDown: boolean = false;
@@ -518,6 +523,7 @@ class App {
     container: HTMLElement,
     {
       items,
+      onSelect,
       bend = 1,
       textColor = '#ffffff',
       borderRadius = 0,
@@ -528,6 +534,7 @@ class App {
   ) {
     document.documentElement.classList.remove('no-js');
     this.container = container;
+    this.onSelect = onSelect;
     this.scrollSpeed = scrollSpeed;
     this.scroll = { ease: scrollEase, current: 0, target: 0, last: 0 };
     this.onCheckDebounce = debounce(this.onCheck.bind(this), 200);
@@ -649,7 +656,10 @@ class App {
   }
 
   onTouchDown(e: MouseEvent | TouchEvent) {
+    if (!this.container.contains(e.target as Node)) return;
     this.isDown = true;
+    this.dragged = false;
+    this.startY = "touches" in e ? e.touches[0].clientY : e.clientY;
     this.scroll.position = this.scroll.current;
     this.start = 'touches' in e ? e.touches[0].clientX : e.clientX;
   }
@@ -657,12 +667,24 @@ class App {
   onTouchMove(e: MouseEvent | TouchEvent) {
     if (!this.isDown) return;
     const x = 'touches' in e ? e.touches[0].clientX : e.clientX;
+    const y = "touches" in e ? e.touches[0].clientY : e.clientY;
+    if (Math.hypot(this.start - x, this.startY - y) > 6) this.dragged = true;
     const distance = (this.start - x) * (this.scrollSpeed * 0.025);
     this.scroll.target = (this.scroll.position ?? 0) + distance;
   }
 
-  onTouchUp() {
+  onTouchUp(e: MouseEvent | TouchEvent) {
+    if (!this.isDown) return;
     this.isDown = false;
+    const point = 'changedTouches' in e ? e.changedTouches[0] : e;
+    if (!this.dragged && point && Math.hypot(point.clientX - this.start, point.clientY - this.startY) <= 6) {
+      const bounds = this.container.getBoundingClientRect();
+      const ray = new Raycast();
+      ray.castMouse(this.camera, [(point.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (point.clientY - bounds.top) / bounds.height * 2]);
+      const [hit] = ray.intersectMeshes(this.medias.map(media => media.plane));
+      const index = this.medias.findIndex(media => media.plane === hit);
+      if (index >= 0) this.onSelect?.(index % (this.mediasImages.length / 2));
+    }
     this.onCheck();
   }
 
@@ -674,7 +696,14 @@ class App {
   }
 
   onKeyDown(e: KeyboardEvent) {
+    if (e.target !== this.container) return;
     switch (e.key) {
+      case 'Enter': {
+        e.preventDefault();
+        const nearest = this.medias.reduce((best, media) => Math.abs(media.plane.position.x) < Math.abs(best.plane.position.x) ? media : best);
+        this.onSelect?.(this.medias.indexOf(nearest) % (this.mediasImages.length / 2));
+        break;
+      }
       case 'ArrowRight':
         e.preventDefault();
         this.scroll.target += this.scrollSpeed * 5;
@@ -771,7 +800,8 @@ class App {
 }
 
 interface CircularGalleryProps {
-  items?: { image: string; text: string }[];
+  items?: { image: string; text: string; href?: string }[];
+  onSelect?: (index: number) => void;
   bend?: number;
   textColor?: string;
   borderRadius?: number;
@@ -783,6 +813,7 @@ interface CircularGalleryProps {
 
 export default function CircularGallery({
   items,
+  onSelect,
   bend = 3,
   textColor = '#ffffff',
   borderRadius = 0.05,
@@ -792,6 +823,8 @@ export default function CircularGallery({
   scrollEase = 0.05
 }: CircularGalleryProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef(onSelect);
+  useEffect(() => { selectRef.current = onSelect; }, [onSelect]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!containerRef.current) return;
@@ -809,6 +842,7 @@ export default function CircularGallery({
       try {
         app = new App(containerRef.current, {
           items,
+          onSelect: (index) => selectRef.current?.(index),
           bend,
           textColor,
           borderRadius,
@@ -828,12 +862,12 @@ export default function CircularGallery({
   }, [items, bend, textColor, borderRadius, font, fontUrl, scrollSpeed, scrollEase]);
   if (failed) {
     return (
-      <div className={styles.fallback} role="list" aria-label="Trending media">
+      <div className={styles.fallback} aria-label="Trending media">
         {items?.map(item => (
-          <div key={`${item.text}-${item.image}`} className={styles.fallbackItem} role="listitem">
+          <Link key={`${item.text}-${item.image}`} href={item.href || "#"} className={styles.fallbackItem}>
             <span className={styles.fallbackImage} style={{ backgroundImage: `url(${item.image})` }} />
             <span>{item.text}</span>
-          </div>
+          </Link>
         ))}
       </div>
     );
@@ -844,7 +878,7 @@ export default function CircularGallery({
       ref={containerRef}
       tabIndex={0}
       role="region"
-      aria-label="Circular image gallery. Use Left and Right Arrow keys to navigate."
+      aria-label="Circular image gallery. Use Left and Right Arrow keys to navigate, Enter to open the centered title."
     />
   );
 }
