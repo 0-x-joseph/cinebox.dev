@@ -1,5 +1,5 @@
 
-backend-env:
+x-backend-env: &backend-env
   DEBUG: "false"
   SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS: -localhost, 127.0.0.1, api}
@@ -18,13 +18,13 @@ backend-env:
 services:
   migrate:
     build:
-      context: .
+      context: ./backend
       dockerfile: ./docker/Dockerfile
     image: api
     command: python manage.py migrate --noinput
-    environment: backend-env
+    environment: *backend-env
     depends_on:
-      db:
+      backend-db:
         condition: service_healthy
       
 
@@ -34,16 +34,42 @@ services:
       dockerfile: ./docker/Dockerfile
     image: api
     command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
-    environment: backend-env
+    environment: *backend-env
     depends_on:
       migrate:
-        condition: service_completes_successfully
+        condition: service_completed_successfully
       redis-celery:
         condition: service_healthy
-      redis_cache:
+      redis-cache:
         condition: service_healthy
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 5
+    #   start_period: 20s
+  
+
       
-      
+    
+  worker:
+      image: api
+      command: celery -A core worker -l info 
+      environment: *backend-env
+      depends_on:
+        migrate:
+          condition: service_completed_successfully
+        redis-celery:
+          condition: service_healthy
+
+    
+  beat:
+      image: api
+      command: celery -A core beat -l info
+      environment: backend-env
+      depends_on:
+        redis-celery:
+          condition: service_healthy
 
 
   backend-db:
