@@ -74,6 +74,7 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
       {profileOpen && (
         <div className="absolute right-0 mt-2 w-48 border border-white/15 bg-[#0b0d10] p-2 shadow-2xl">
           <p className="px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/40">Your profile</p>
+          <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 hover:text-white"><UserRound className="h-4 w-4" /> Manage profile</Link>
           <button type="button" disabled={loggingOut} onClick={() => void logout()} className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-white/75 transition hover:bg-white/5 hover:text-white disabled:opacity-50">
             <LogOut className="h-4 w-4" />
             {loggingOut ? "Signing out..." : "Sign out"}

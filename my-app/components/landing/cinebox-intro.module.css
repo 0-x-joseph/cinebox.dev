@@ -1,0 +1,20 @@
+.overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #09110f; color: #a6ead2; animation: exit 2.3s ease both; }
+.card { width: min(440px,85vw); height: 280px; position: relative; display: grid; place-content: center; border-radius: 10px; overflow: hidden; background: #10251e; animation: unfold 1.7s ease both; }
+.border { position: absolute; inset: 0; border: 1px solid #a6ead2; opacity: 0; transform: rotate(10deg); animation: frame .8s .15s ease forwards; }
+.logo { height: 48px; position: relative; display: flex; align-items: center; gap: 13px; width: 38px; overflow: hidden; white-space: nowrap; animation: reveal 1s .35s ease-in-out forwards; }
+.logo svg { flex-shrink: 0; }
+.logo>span { font-size: 37px; letter-spacing: -2px; font-weight: 600; }
+.dot { color: white; }
+.content>p { text-align: center; font-size: 9px; letter-spacing: 4px; margin-top: 16px; opacity: 0; animation: caption .65s .8s ease forwards; }
+.trail { position: absolute; right: 0; top: 0; height: 100%; width: 100%; opacity: 0; animation: trail 1s .35s ease-in-out; }
+.bottomText { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 0 9px; font-size: 7px; letter-spacing: 3px; background: #10251e; opacity: 0; animation: caption .8s .5s ease forwards; }
+.skip { position: absolute; bottom: 40px; right: max(6vw,24px); padding: 12px 16px; border: 1px solid #a6ead22b; border-radius: 30px; font-size: 12px; color: #c8e5d9; }
+.skip span { margin-left: 14px; }
+.skip:focus-visible { outline: 2px solid #a6ead2; outline-offset: 4px; }
+@keyframes frame { to { inset: 24px; opacity: .6; transform: rotate(0); } }
+@keyframes reveal { 10%,80% { border-right: 1px solid #a6ead2; } to { width: 218px; border-right: 1px solid transparent; } }
+@keyframes caption { to { opacity: 1; } }
+@keyframes trail { 30%,70% { background: linear-gradient(90deg,transparent 70%,#a6ead2); opacity: .6; } 95% { opacity: 0; } }
+@keyframes unfold { from { transform: scale(.93); } to { transform: scale(1); border-radius: 0; } }
+@keyframes exit { 0%,85% { opacity: 1; } 100% { opacity: 0; } }
+@media(prefers-reduced-motion: reduce) { .overlay { display: none; } }

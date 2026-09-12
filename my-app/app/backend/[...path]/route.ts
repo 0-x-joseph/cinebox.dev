@@ -1,32 +1,76 @@
-const BACKEND_ORIGIN = "http://localhost:8000"
+// Allow self-signed certificates in local development
+    if (process.env.NODE_ENV !== "production") {
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+    }
 
-type RouteContext = { params: Promise<{ path: string[] }> }
+    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN || "https://localhost"
 
-async function proxy(request: Request, { params }: RouteContext) {
-  const { path } = await params
-  const query = new URL(request.url).search
-  const backendPath = `/${path.join("/").replace(/^\/+|\/+$/g, "")}/`
-  const headers = new Headers(request.headers)
-  headers.delete("host")
-  headers.delete("content-length")
+    type RouteContext = { params: Promise<{ path?: string[] }> }
 
-  const response = await fetch(`${BACKEND_ORIGIN}${backendPath}${query}`, {
-    method: request.method,
-    headers,
-    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
-    cache: "no-store",
-  })
+    async function proxy(request: Request, { params }: RouteContext) {
+      try {
+        const { path = [] } = await params
+        const query = new URL(request.url).search
 
-  return new Response(response.body, {
-    status: response.status,
-    headers: response.headers,
-  })
-}
+        // Clean and normalize path segments
+        const joinedPath = Array.isArray(path) ? path.join("/") : ""
+        const cleanPath = joinedPath.replace(/^\/+|\/+$/g, "")
 
-export function GET(request: Request, context: RouteContext) {
-  return proxy(request, context)
-}
+        let backendPath = "/"
+        if (cleanPath) {
+          backendPath = cleanPath.startsWith("api/")
+            ? `/${cleanPath}/`
+            : `/api/v1/${cleanPath}/`
+        }
 
-export function POST(request: Request, context: RouteContext) {
-  return proxy(request, context)
-}
+        const targetUrl = `${BACKEND_ORIGIN}${backendPath}${query}`
+
+        // Copy and clean headers
+        const headers = new Headers(request.headers)
+        headers.delete("host")
+        headers.delete("content-length")
+
+        const body =
+          request.method === "GET" || request.method === "HEAD"
+            ? undefined
+            : await request.arrayBuffer()
+
+        const response = await fetch(targetUrl, {
+          method: request.method,
+          headers,
+          body,
+          cache: "no-store",
+        })
+
+        return new Response(response.body, {
+          status: response.status,
+          headers: response.headers,
+        })
+      } catch (error: any) {
+        console.error("Proxy Error:", error)
+        return Response.json(
+          { error: "Proxy connection failed", details: error.message },
+          { status: 502 }
+        )
+      }
+    }
+
+    export function GET(request: Request, context: RouteContext) {
+      return proxy(request, context)
+    }
+
+    export function POST(request: Request, context: RouteContext) {
+      return proxy(request, context)
+    }
+
+    export function PUT(request: Request, context: RouteContext) {
+      return proxy(request, context)
+    }
+
+    export function PATCH(request: Request, context: RouteContext) {
+      return proxy(request, context)
+    }
+
+    export function DELETE(request: Request, context: RouteContext) {
+      return proxy(request, context)
+    }
