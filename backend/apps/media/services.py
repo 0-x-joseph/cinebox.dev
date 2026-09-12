@@ -1,10 +1,17 @@
 from apps.media.clients import TMDBClient
 from apps.media.models import Media
 from apps.media.serializers import MediaSerializer
-from apps.media.mappers import map_movie, map_tv, map_search_item
+from apps.media.mappers import map_movie, map_tv, map_search_item, map_detail_extras
+
+import logging
+from requests import RequestException
+
+# from django.core.cache import cache
+
+logger = logging.getLogger("trans")
 
 
-def get_or_create_movie(tmdb_id: int, client: TMDBClient):
+def get_or_create_movie(tmdb_id: int, client: TMDBClient, data=None):
     """
     Return movie from local DB
     or fetch it from TMDB if missing
@@ -16,7 +23,8 @@ def get_or_create_movie(tmdb_id: int, client: TMDBClient):
     if media:
         return media
 
-    data = client._get(f"movie/{tmdb_id}")
+    if data is None:
+        data = client._get(f"movie/{tmdb_id}")
 
     movie_data = map_movie(data)
 
@@ -29,7 +37,7 @@ def get_or_create_movie(tmdb_id: int, client: TMDBClient):
     return media
 
 
-def get_or_create_tv(tmdb_id: int, client: TMDBClient):
+def get_or_create_tv(tmdb_id: int, client: TMDBClient, data=None):
     """
     Return TV show from local DB
     or fetch it from TMDB api
@@ -41,7 +49,8 @@ def get_or_create_tv(tmdb_id: int, client: TMDBClient):
     if media:
         return media
 
-    data = client._get(f"tv/{tmdb_id}")
+    if data is None:
+        data = client._get(f"tv/{tmdb_id}")
 
     tv_data = map_tv(data)
 
@@ -55,6 +64,32 @@ def get_or_create_tv(tmdb_id: int, client: TMDBClient):
 
 
 MOVIE, TV = Media.MediaTypeChoices.MOVIE, Media.MediaTypeChoices.TV
+
+
+def get_media_detail(tmdb_id: int, media_type: str, client: TMDBClient):
+    # cache_key = f"media-detail:v1:{media_type}:{tmdb_id}:{client.language}"
+    # extras = cache.get(cache_key)
+    extras = None
+    data = None
+    if extras is None:
+        try:
+            data = client._get(
+                f"{media_type}/{tmdb_id}",
+                {
+                    "append_to_response": "credits,videos,recommendations,watch/providers",
+                },
+            )
+            extras = map_detail_extras(data, media_type)
+        except (RequestException, ValueError, KeyError, TypeError):
+            media = Media.objects.filter(tmdb_id=tmdb_id, media_type=media_type).first()
+            if media is None:
+                raise
+            logger.warning("Media enrichment unavailable: %s/%s", media_type, tmdb_id)
+            return {**MediaSerializer(media).data, "extras_available": False}
+        # cache.set(cache_key, extras, timeout=6 * 60 * 60)
+    loader = get_or_create_movie if media_type == MOVIE else get_or_create_tv
+    media = loader(tmdb_id, client, data=data)
+    return {**MediaSerializer(media).data, **extras}
 
 
 def search_movies(query: str, client: TMDBClient, params=None):

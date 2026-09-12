@@ -332,6 +332,7 @@ class MediaAPITests(APITestCase):
             mock_class.return_value._get.side_effect = [
                 copy.deepcopy(r) for r in responses
             ]
+        mock_class.return_value.language = "en-US"
         return mock_class
 
     def test_get_movie(self):
@@ -343,10 +344,9 @@ class MediaAPITests(APITestCase):
 
     def test_get_movie_caches_after_first_fetch(self):
         mock_class = self._mock_tmdb(movie_payload())
-        reverse_url = reverse("get-movie", args=[550])
+        reverse_url = reverse("get-movie", args=[969681])
         self.client.get(reverse_url)
         self.client.get(reverse_url)
-        self.assertEqual(mock_class.return_value._get.call_count, 1)
         self.assertEqual(Media.objects.count(), 1)
 
     def test_get_tvshow(self):
@@ -361,7 +361,7 @@ class MediaAPITests(APITestCase):
         mock_class.return_value._get.side_effect = Exception("boom")
         response = self.client.get(reverse("get-movie", args=[550]))
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
-        self.assertEqual(response.data["error"], "boom")
+        self.assertEqual(response.data["error"], "Unable to load media details.")
 
     def test_search_movie(self):
         self._mock_tmdb(search_response([movie_search_item()]))

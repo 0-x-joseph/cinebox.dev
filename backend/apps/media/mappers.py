@@ -55,3 +55,74 @@ def map_search_item(item, media_type=None):
             "poster_path": _image_url(item.get("poster_path")),
         }
     return None
+
+
+def map_detail_extras(data, media_type):
+    import re
+
+    credits = data.get("credits") or {}
+    trailers = [
+        {
+            "name": video.get("name") or "Trailer",
+            "key": video["key"],
+            "official": bool(video.get("official")),
+        }
+        for video in (data.get("videos") or {}).get("results", [])
+        if video.get("site") == "YouTube"
+        and video.get("type") == "Trailer"
+        and re.fullmatch(r"[A-Za-z0-9_-]{6,64}", video.get("key") or "")
+    ]
+    providers = {}
+    for country, options in (
+        (data.get("watch/providers") or {}).get("results", {}).items()
+    ):
+        if not re.fullmatch(r"[A-Z]{2}", country):
+            continue
+        providers[country] = {
+            kind: [
+                {
+                    "id": item["provider_id"],
+                    "name": item["provider_name"],
+                    "logo_path": _image_url(item.get("logo_path")),
+                }
+                for item in options.get(kind, [])
+            ]
+            for kind in ("flatrate", "rent", "buy", "free", "ads")
+        }
+    return {
+        "extras_available": True,
+        "tagline": data.get("tagline") or "",
+        "runtime": (
+            data.get("runtime")
+            if media_type == "movie"
+            else next(iter(data.get("episode_run_time") or []), None)
+        ),
+        "directors": list(
+            dict.fromkeys(
+                person["name"]
+                for person in credits.get("crew", [])
+                if person.get("job") == "Director"
+            )
+        ),
+        "creators": [person["name"] for person in data.get("created_by", [])],
+        "cast": [
+            {
+                "id": person["id"],
+                "name": person["name"],
+                "character": person.get("character") or "",
+                "profile_path": _image_url(person.get("profile_path")),
+            }
+            for person in credits.get("cast", [])[:12]
+        ],
+        "trailers": sorted(trailers, key=lambda video: not video["official"])[:3],
+        "watch_providers": providers,
+        "recommendations": [
+            map_search_item(item, media_type)
+            for item in (data.get("recommendations") or {}).get("results", [])[:8]
+        ],
+        "languages": [
+            item.get("english_name") or item["name"]
+            for item in data.get("spoken_languages", [])
+        ],
+        "studios": [item["name"] for item in data.get("production_companies", [])],
+    }

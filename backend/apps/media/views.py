@@ -14,6 +14,7 @@ from apps.media.serializers import (
     MediaSearchResponseSerializer,
     MediaSerializer,
     TrendingResponseSerializer,
+    MediaDetailSerializer,
 )
 from apps.media import services
 
@@ -41,6 +42,7 @@ MEDIA_TAG = ["Media"]
     ],
     responses={
         200: MediaSerializer,
+        200: MediaDetailSerializer,
         500: OpenApiResponse(description="Failed to fetch or store the movie"),
     },
 )
@@ -49,13 +51,13 @@ def get_movie(request, tmdb_id):
     try:
         client = TMDBClient()
 
-        movie = services.get_or_create_movie(tmdb_id, client)
+        data = services.get_media_detail(tmdb_id, "movie", client)
 
-        serializer = MediaSerializer(movie)
-        log_with_req(request, EventType.MOVIE_VIEW, serializer.data)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-    except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        log_with_req(request, EventType.MOVIE_VIEW, MediaSerializer(data).data)
+
+        return Response(data, status=status.HTTP_200_OK)
+    except Exception:
+        return Response({"error": "Unable to load media details."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @extend_schema(
@@ -76,6 +78,7 @@ def get_movie(request, tmdb_id):
     ],
     responses={
         200: MediaSerializer,
+        200: MediaDetailSerializer,
         500: OpenApiResponse(description="Failed to fetch or store the TV show"),
     },
 )
@@ -84,13 +87,11 @@ def get_tvshow(request, tmdb_id):
     try:
         client = TMDBClient()
 
-        tv = services.get_or_create_tv(tmdb_id, client)
-
-        serializer = MediaSerializer(tv)
-        log_with_req(request, EventType.TV_VIEW, serializer.data)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-    except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        data = services.get_media_detail(tmdb_id, "tv", client)
+        log_with_req(request, EventType.TV_VIEW, MediaSerializer(data).data)
+        return Response(data, status=status.HTTP_200_OK)
+    except Exception:
+        return Response({"error": "Unable to load media details."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @extend_schema(

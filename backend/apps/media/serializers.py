@@ -3,6 +3,9 @@ from rest_framework.serializers import (
     IntegerField,
     ModelSerializer,
     Serializer,
+    BooleanField,
+    ListField,
+    DictField,
 )
 
 from .models import Media
@@ -44,3 +47,42 @@ class GenreSerializer(Serializer):
 class GenresResponseSerializer(Serializer):
     movies = GenreSerializer(many=True)
     tv = GenreSerializer(many=True)
+
+
+class CastMemberSerializer(Serializer):
+    id = IntegerField()
+    name = CharField()
+    character = CharField(allow_blank=True)
+    profile_path = CharField(allow_null=True)
+
+
+class TrailerSerializer(Serializer):
+    name = CharField()
+    key = CharField(help_text="YouTube video ID")
+    official = BooleanField()
+
+
+class WatchProviderSerializer(Serializer):
+    id = IntegerField()
+    name = CharField()
+    logo_path = CharField(allow_null=True)
+
+
+class MediaDetailSerializer(MediaSerializer):
+    extras_available = BooleanField(read_only=True)
+    tagline = CharField(read_only=True)
+    runtime = IntegerField(
+        read_only=True, allow_null=True, help_text="Minutes; episode runtime for TV"
+    )
+    directors = ListField(child=CharField(), read_only=True)
+    creators = ListField(child=CharField(), read_only=True)
+    cast = CastMemberSerializer(many=True, read_only=True)
+    trailers = TrailerSerializer(many=True, read_only=True)
+    recommendations = MediaSearchItemSerializer(many=True, read_only=True)
+    watch_providers = DictField(
+        child=DictField(child=WatchProviderSerializer(many=True)),
+        read_only=True,
+        help_text="Country code → flatrate/rent/buy/free/ads. JustWatch attribution required.",
+    )
+    languages = ListField(child=CharField(), read_only=True)
+    studios = ListField(child=CharField(), read_only=True)
