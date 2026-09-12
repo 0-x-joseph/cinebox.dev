@@ -22,8 +22,10 @@ Any failure of these tests against the current code points to a bug.
 """
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -232,3 +234,62 @@ class ToggleReadAPITests(AuthMixin, APITestCase):
         notif = self._make()
         res = self.client.post(self.url, {"id": notif.id}, format="json")
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class NotificationCacheTests(AuthMixin, APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="alice", password="pw12345")
+        self.other_user = User.objects.create_user(username="bob", password="pw12345")
+        self._auth(self.user)
+        self.url = reverse("get-notifications", args=["alice"])
+        self.toggle_url = reverse("toggle-read")
+
+    def _make(self, read=False):
+        return Notification.objects.create(
+            recipient=self.user,
+            actor=self.other_user,
+            event_type=EventType.FOLLOWED_USER,
+            target=self.other_user,
+            read=read,
+        )
+
+    def test_list_serves_stale_until_write_invalidates(self):
+        first = self.client.get(self.url)
+        self.assertEqual(len(first.data["results"]), 0)
+        self._make()
+        second = self.client.get(self.url)
+        self.assertEqual(len(second.data["results"]), 0)
+
+    def test_toggle_read_invalidates_list(self):
+        notif = self._make()
+        self.client.get(self.url)
+        self.client.post(self.toggle_url, {"id": notif.id}, format="json")
+        res = self.client.get(self.url)
+        self.assertTrue(res.data["results"][0]["read"])
+
+    def test_notify_invalidates_recipient_list(self):
+        self.client.get(self.url)
+        notify(
+            recipient=self.user,
+            actor=self.other_user,
+            event_type=EventType.FOLLOWED_USER,
+            target=self.other_user,
+        )
+        res = self.client.get(self.url)
+        self.assertEqual(len(res.data["results"]), 1)
+
+    def test_cache_failure_falls_back_to_database(self):
+        self._make()
+        with patch("core.cache.cache") as mock_cache:
+            mock_cache.get.side_effect = Exception("redis down")
+            mock_cache.set.side_effect = Exception("redis down")
+            res = self.client.get(self.url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data["results"]), 1)

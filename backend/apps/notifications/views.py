@@ -9,7 +9,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 
 from apps.notifications.models import Notification
-from apps.notifications.serializers import NotificationSerializer
+from apps.notifications.services import (
+    get_user_notifications,
+    invalidate_notification_list,
+)
 
 User = get_user_model()
 
@@ -25,18 +28,14 @@ def get_notifications(request, username):
                 {"error": "Unauthorized"}, status=status.HTTP_401_UNAUTHORIZED
             )
 
-        notifications = Notification.objects.filter(recipient=user).order_by(
-            "-timestamp"
-        )
+        notifications = get_user_notifications(user.id)
         paginator = PageNumberPagination()
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(notifications, request)
 
         if result_page:
-            serializer = NotificationSerializer(result_page, many=True)
-        else:
-            serializer = NotificationSerializer(notifications, many=True)
-        return paginator.get_paginated_response(serializer.data)
+            return paginator.get_paginated_response(result_page)
+        return paginator.get_paginated_response(notifications)
         # return Response({"results": serializer.data}, status=status.HTTP_200_OK)
 
     except Http404:
@@ -73,6 +72,7 @@ def toggle_read(request):
 
         notification.read = not notification.read
         notification.save()
+        invalidate_notification_list(request.user.id)
         return Response({"read": notification.read}, status=status.HTTP_200_OK)
     except:
         return Response(
