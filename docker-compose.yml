@@ -35,7 +35,13 @@ services:
     image: api
     command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
     environment: backend-env
-    
+    # depends_on:
+    #   migrate:
+    #     condition: service_completes_successfully
+    #   redis-celery:
+    #     condition: service_healthy
+    #   redis_cache:
+    #     condition: service_healthy
       
       
 
@@ -53,4 +59,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  redis-cache:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-celery:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-celery-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  
 
