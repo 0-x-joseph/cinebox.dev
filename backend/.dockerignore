@@ -1,0 +1,13 @@
+# Never bake these into the image
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.env
+db.sqlite3
+logs/
+.pytest_cache/
+.mypy_cache/
+.media-cache/
