@@ -16,7 +16,7 @@ backend-env:
   REDIS_CACHE_URL: redis://redis-cache:6379/0
 
 services:
-  db:
+  backend-db:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
@@ -29,4 +29,4 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-      
+
