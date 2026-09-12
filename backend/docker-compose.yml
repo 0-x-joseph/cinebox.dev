@@ -47,7 +47,9 @@ x-backend-env: &backend-env
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
   migrate:
-    build: ./docker
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile
     image: api
     command: python manage.py migrate --noinput
     environment: *backend-env
@@ -56,7 +58,9 @@ services:
         condition: service_healthy
 
   api:
-    build: ./docker
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile
     image: api
     command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
     environment: *backend-env
@@ -71,7 +75,9 @@ services:
         condition: service_healthy
 
   nginx:
-    build: ./docker/nginx
+    build:
+      context: ./docker/nginx
+      dockerfile: ./Dockerfile
     ports:
       - "80:80"
       - "443:443"
