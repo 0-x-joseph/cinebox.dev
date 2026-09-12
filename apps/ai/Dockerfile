@@ -59,7 +59,7 @@ RUN pip install --no-cache-dir --no-deps -e .
 
 USER appuser
 
-EXPOSE 8000
+EXPOSE 8001
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -f http://localhost:8000/health/live || exit 1
