@@ -1,0 +1,23 @@
+
+backend-env:
+  DEBUG: "false"
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS: -localhost, 127.0.0.1, api}
+  DB_NAME: ${DB_NAME:?DB_NAME is required}
+  DB_USER: ${DB_USER:?DB_USER is required}
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+  DB_HOST: backend-db
+  DB_PORT: "5432"
+  TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
+  TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
+  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://host.docker.internal:8001}
+  AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
+  CELERY_BROKER_URL: redis://redis-celery:6379/0
+  REDIS_CACHE_URL: redis://redis-cache:6379/0
+
+# services:
+#   api:
+#     build:
+#       context: .
+#       dockerfile: ./backend/docker/Dockerfile
+#     image: api
