@@ -3,9 +3,12 @@ from __future__ import annotations
 import psycopg
 
 from app.pipelines.ingest_catalog import NormalizedCatalogItem
+from app.services.embedder import GENRE_MAP
 
 
 class CatalogRepository:
+    SIMILARITY_CUTOFF: float = 0.45
+
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
 
@@ -408,20 +411,77 @@ class CatalogRepository:
         )
         self._connection.commit()
 
-    def recommend_by_description(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
-        """Recommend similar items based on plot/theme text embedding."""
+    def recommend_by_description(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        limit: int = 5,
+        offset: int = 0,
+        fallback_title: str | None = None,
+        fallback_overview: str | None = None,
+        fallback_genre_ids: list[int] | None = None,
+        fallback_poster_path: str | None = None,
+        fallback_release_date: str | None = None,
+        embedder: Any | None = None,
+    ) -> list[dict]:
+        """Recommend similar items based on plot/theme text embedding with JIT fallback and 0.45 cutoff."""
         cursor = self._connection.execute(
             """
-            SELECT text_embedding
+            SELECT text_embedding, title
             FROM catalog_items
             WHERE tmdb_id = %s AND content_type = %s
             """,
             (tmdb_id, content_type),
         )
         seed = cursor.fetchone()
-        if not seed or not seed["text_embedding"]:
-            return []
+        seed_vector = seed["text_embedding"] if seed else None
 
+        # JIT on-demand text embedding for missing titles
+        has_sufficient_overview = bool(fallback_overview and len(fallback_overview.strip()) >= 20)
+        if not seed_vector and has_sufficient_overview and embedder is not None:
+            doc_parts = [f"Title: {fallback_title or 'Unknown'} ({'Movie' if content_type == 'movie' else 'TV Show'})"]
+            if fallback_release_date:
+                doc_parts.append(f"Release Date: {fallback_release_date}")
+            if fallback_genre_ids:
+                gnames = [GENRE_MAP.get(gid) for gid in fallback_genre_ids if gid in GENRE_MAP]
+                if gnames:
+                    doc_parts.append(f"Genres: {', '.join(gnames)}")
+            doc_parts.append(f"Overview: {fallback_overview}")
+            doc = "\n".join(doc_parts)
+
+            generated = embedder.generate_text_embeddings([doc])
+            if generated:
+                seed_vector = generated[0]
+                try:
+                    self.ingest_jit_item(
+                        tmdb_id=tmdb_id,
+                        content_type=content_type,
+                        title=fallback_title or f"TMDB {tmdb_id}",
+                        overview=fallback_overview,
+                        genre_ids=fallback_genre_ids,
+                        text_embedding=seed_vector,
+                        poster_path=fallback_poster_path,
+                        release_date=fallback_release_date,
+                    )
+                except Exception:
+                    pass
+
+        # If still no vector (e.g. unknown title with no overview provided), fall back to genre or general popular
+        if not seed_vector:
+            if fallback_genre_ids:
+                return self.get_genre_popular_items(
+                    genre_ids=fallback_genre_ids,
+                    limit=limit,
+                    offset=offset,
+                    exclude_keys={(tmdb_id, content_type)},
+                )
+            return self.get_popular_items(
+                limit=limit,
+                offset=offset,
+                exclude_keys={(tmdb_id, content_type)},
+            )
+
+        # Vector search in pgvector (excluding items with missing or empty overviews)
         cursor = self._connection.execute(
             """
             SELECT 
@@ -429,24 +489,72 @@ class CatalogRepository:
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
+              AND overview IS NOT NULL AND length(trim(overview)) >= 20
               AND NOT (tmdb_id = %s AND content_type = %s)
             ORDER BY text_embedding <=> %s::vector
             LIMIT %s OFFSET %s
             """,
-            (seed["text_embedding"], tmdb_id, content_type, seed["text_embedding"], limit, offset),
+            (seed_vector, tmdb_id, content_type, seed_vector, limit, offset),
         )
-        return [
+
+        # Apply empirical 0.45 cutoff
+        valid_results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": f"Similarity: {round(row['score'] * 100)}%"
+                "reason": f"Similarity: {round(row['score'] * 100)}%",
+                "match_type": "similarity",
             }
             for row in cursor.fetchall()
+            if row["score"] >= self.SIMILARITY_CUTOFF
         ]
 
-    def recommend_by_cast(self, tmdb_id: int, content_type: str, limit: int = 5, offset: int = 0) -> list[dict]:
+        # Backfill if below limit
+        if len(valid_results) < limit:
+            needed = limit - len(valid_results)
+            exclude_keys = {(tmdb_id, content_type)} | {
+                (r["tmdb_id"], r["content_type"]) for r in valid_results
+            }
+            genre_ids = fallback_genre_ids
+            if not genre_ids and seed:
+                g_cur = self._connection.execute(
+                    "SELECT genre_id FROM catalog_item_genres WHERE catalog_tmdb_id = %s AND content_type = %s",
+                    (tmdb_id, content_type),
+                )
+                genre_ids = [r["genre_id"] for r in g_cur.fetchall()]
+
+            backfills = self.get_genre_popular_items(
+                genre_ids=genre_ids or [],
+                limit=needed,
+                offset=0,
+                exclude_keys=exclude_keys,
+            )
+            valid_results.extend(backfills)
+
+            if len(valid_results) < limit:
+                needed = limit - len(valid_results)
+                exclude_keys = exclude_keys | {
+                    (r["tmdb_id"], r["content_type"]) for r in backfills
+                }
+                general_backfills = self.get_popular_items(
+                    limit=needed,
+                    offset=0,
+                    exclude_keys=exclude_keys,
+                )
+                valid_results.extend(general_backfills)
+
+        return valid_results
+
+    def recommend_by_cast(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        limit: int = 5,
+        offset: int = 0,
+        fallback_genre_ids: list[int] | None = None,
+    ) -> list[dict]:
         """Recommend similar items based on shared cast and crew (director)."""
         cursor = self._connection.execute(
             """
@@ -461,7 +569,7 @@ class CatalogRepository:
             )
             SELECT 
                 c.tmdb_id, 
-                c.content_type,
+                c.content_type, 
                 c.title,
                 (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
                 string_agg(DISTINCT sp.person_name, ', ') AS shared_names
@@ -473,20 +581,49 @@ class CatalogRepository:
             ORDER BY score DESC
             LIMIT %s OFFSET %s
             """,
-            (tmdb_id, content_type, tmdb_id, content_type, limit, offset)
+            (tmdb_id, content_type, tmdb_id, content_type, limit, offset),
         )
+
         results = []
         for row in cursor.fetchall():
             raw_names = row["shared_names"] or ""
-            deduped_names = list(dict.fromkeys([n.strip() for n in raw_names.split(",") if n.strip()]))
+            deduped_names = list(dict.fromkeys([n.strip() for n in raw_names.split(",") if n.strip()]))[:3]
             display_names = ", ".join(deduped_names)
             results.append({
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": f"Shares: {display_names}"
+                "reason": f"Shares: {display_names}",
+                "match_type": "cast",
             })
+
+        # Graceful backfill if title has no recorded cast/crew in DB
+        if not results:
+            genre_ids = fallback_genre_ids
+            if not genre_ids:
+                g_cur = self._connection.execute(
+                    "SELECT genre_id FROM catalog_item_genres WHERE catalog_tmdb_id = %s AND content_type = %s",
+                    (tmdb_id, content_type),
+                )
+                genre_ids = [r["genre_id"] for r in g_cur.fetchall()]
+            results = self.get_genre_popular_items(
+                genre_ids=genre_ids or [],
+                limit=limit,
+                offset=offset,
+                exclude_keys={(tmdb_id, content_type)},
+            )
+            if len(results) < limit:
+                needed = limit - len(results)
+                exclude_keys = {(tmdb_id, content_type)} | {
+                    (r["tmdb_id"], r["content_type"]) for r in results
+                }
+                general = self.get_popular_items(
+                    limit=needed,
+                    offset=0,
+                    exclude_keys=exclude_keys,
+                )
+                results.extend(general)
         return results
 
     def recommend_by_covers(self, seeds: list[tuple[int, str]], limit: int = 5, offset: int = 0) -> list[dict]:
@@ -514,7 +651,8 @@ class CatalogRepository:
         )
         row = cursor.fetchone()
         if not row or not row["avg_embedding"]:
-            return []
+            # None of the seeds have poster embeddings; backfill with popular items
+            return self.get_popular_items(limit=limit, offset=offset, exclude_keys=set(seeds))
             
         avg_embedding_str = row["avg_embedding"]
 
@@ -543,10 +681,12 @@ class CatalogRepository:
                 "content_type": row["content_type"],
                 "title": row["title"],
                 "score": round(row["score"], 4),
-                "reason": "similar cover art style"
+                "reason": "similar cover art style",
+                "match_type": "cover",
             }
             for row in cursor.fetchall()
         ]
+
 
 
     def get_popular_items(
@@ -582,11 +722,120 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
-                "score": round(min(1.0, (row["popularity"] or 50.0) / 100.0), 4),
+                "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
                 "reason": "Popular on CineSphere",
+                "match_type": "popularity",
             }
             for row in cursor.fetchall()
         ]
+
+    def get_genre_popular_items(
+        self,
+        genre_ids: list[int],
+        limit: int = 10,
+        offset: int = 0,
+        exclude_keys: set[tuple[int, str]] | None = None,
+    ) -> list[dict]:
+        """Fetch popular items matching one or more genre IDs for targeted backfill."""
+        if not genre_ids:
+            return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
+
+        params: list[object] = []
+        conditions: list[str] = []
+
+        genre_placeholders = ", ".join(["%s"] * len(genre_ids))
+        conditions.append(f"g.genre_id IN ({genre_placeholders})")
+        params.extend(genre_ids)
+
+        if exclude_keys:
+            clauses = []
+            for tmdb_id, content_type in exclude_keys:
+                clauses.append("(c.tmdb_id = %s AND c.content_type = %s)")
+                params.extend([tmdb_id, content_type])
+            if clauses:
+                conditions.append("NOT (" + " OR ".join(clauses) + ")")
+
+        where_clause = "WHERE " + " AND ".join(conditions)
+        params.extend([limit, offset])
+
+        primary_genre_name = GENRE_MAP.get(genre_ids[0], "Genre")
+        cursor = self._connection.execute(
+            f"""
+            SELECT DISTINCT c.tmdb_id, c.content_type, c.title, c.popularity, c.vote_average
+            FROM catalog_items c
+            JOIN catalog_item_genres g ON g.catalog_tmdb_id = c.tmdb_id AND g.content_type = c.content_type
+            {where_clause}
+            ORDER BY c.popularity DESC NULLS LAST, c.vote_average DESC NULLS LAST
+            LIMIT %s OFFSET %s
+            """,
+            tuple(params),
+        )
+        return [
+            {
+                "tmdb_id": row["tmdb_id"],
+                "content_type": row["content_type"],
+                "title": row["title"],
+                "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
+                "reason": f"Popular in {primary_genre_name}",
+                "match_type": "popularity",
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def ingest_jit_item(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        title: str,
+        overview: str,
+        genre_ids: list[int] | None = None,
+        text_embedding: list[float] | None = None,
+        poster_path: str | None = None,
+        release_date: str | None = None,
+    ) -> None:
+        """Dynamically store an external movie and its text embedding with concurrency protection."""
+        text_document = f"Title: {title} ({'Movie' if content_type == 'movie' else 'TV Show'})"
+        if release_date:
+            text_document += f"\nRelease Date: {release_date}"
+        if genre_ids:
+            genre_names = [GENRE_MAP.get(gid) for gid in genre_ids if gid in GENRE_MAP]
+            if genre_names:
+                text_document += f"\nGenres: {', '.join(genre_names)}"
+        text_document += f"\nOverview: {overview}"
+
+        self._connection.execute(
+            """
+            INSERT INTO catalog_items (
+                tmdb_id, content_type, title, original_title, overview, text_document,
+                text_embedding, embedding_version, poster_path, release_date, adult
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s::vector, 1, %s, %s, 0)
+            ON CONFLICT (tmdb_id, content_type) DO NOTHING;
+            """,
+            (
+                tmdb_id,
+                content_type,
+                title,
+                title,
+                overview,
+                text_document,
+                text_embedding,
+                poster_path,
+                release_date,
+            ),
+        )
+
+        if genre_ids:
+            for gid in genre_ids:
+                self._connection.execute(
+                    """
+                    INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (catalog_tmdb_id, content_type, genre_id) DO NOTHING;
+                    """,
+                    (tmdb_id, content_type, gid),
+                )
+        self._connection.commit()
 
     def recommend_by_profile_embedding(
         self,

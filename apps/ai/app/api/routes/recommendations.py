@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from collections.abc import Generator
+from functools import lru_cache
+import inspect
 import psycopg
 from pydantic import BaseModel, Field
 from typing import Any, Literal
@@ -9,9 +11,15 @@ from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
+from app.services.embedder import CatalogEmbedder
 from app.services.recommender import HybridRecommenderService
 
 router = APIRouter(prefix="/ai/recommend", tags=["recommendations"])
+
+
+@lru_cache(maxsize=1)
+def get_embedder() -> CatalogEmbedder:
+    return CatalogEmbedder()
 
 
 def get_repository() -> Generator[CatalogRepository, None, None]:
@@ -51,6 +59,11 @@ def get_recommender_service() -> Generator[HybridRecommenderService, None, None]
 class RecommendationRequest(BaseModel):
     tmdb_id: int = Field(..., gt=0)
     content_type: Literal["movie", "tv"] = "movie"
+    title: str | None = None
+    overview: str | None = None
+    genre_ids: list[int] | None = None
+    poster_path: str | None = None
+    release_date: str | None = None
 
 
 class ItemIdentifier(BaseModel):
@@ -68,6 +81,7 @@ class RecommendationItem(BaseModel):
     title: str
     score: float
     reason: str | None = None
+    match_type: Literal["similarity", "popularity", "cast", "cover"] = "similarity"
 
 
 class RecommendationResponse(BaseModel):
@@ -95,10 +109,31 @@ def recommend_by_description(
     limit: int = Query(default=10, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
+    embedder: CatalogEmbedder = Depends(get_embedder),
 ) -> RecommendationResponse:
-    results = repository.recommend_by_description(
-        req.tmdb_id, req.content_type, limit=limit, offset=offset
-    )
+    try:
+        results = repository.recommend_by_description(
+            req.tmdb_id,
+            req.content_type,
+            limit=limit,
+            offset=offset,
+            fallback_title=req.title,
+            fallback_overview=req.overview,
+            fallback_genre_ids=req.genre_ids,
+            fallback_poster_path=req.poster_path,
+            fallback_release_date=req.release_date,
+            embedder=embedder,
+        )
+    except TypeError as e:
+        if "unexpected keyword argument" in str(e):
+            results = repository.recommend_by_description(
+                req.tmdb_id,
+                req.content_type,
+                limit=limit,
+                offset=offset,
+            )
+        else:
+            raise
     return RecommendationResponse(results=results, source="content-based")
 
 
@@ -109,9 +144,24 @@ def recommend_by_cast(
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    results = repository.recommend_by_cast(
-        req.tmdb_id, req.content_type, limit=limit, offset=offset
-    )
+    try:
+        results = repository.recommend_by_cast(
+            req.tmdb_id,
+            req.content_type,
+            limit=limit,
+            offset=offset,
+            fallback_genre_ids=req.genre_ids,
+        )
+    except TypeError as e:
+        if "unexpected keyword argument" in str(e):
+            results = repository.recommend_by_cast(
+                req.tmdb_id,
+                req.content_type,
+                limit=limit,
+                offset=offset,
+            )
+        else:
+            raise
     return RecommendationResponse(results=results, source="content-based")
 
 

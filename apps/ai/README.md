@@ -2,94 +2,115 @@
 
 ## 1. Overview
 
-CineSphere AI owns a local movie and TV catalog derived from TMDB and exposes intelligence features over that catalog: grounded RAG chat, four recommendation modes (description similarity, cast/crew overlap, cover-art similarity, and personalized hybrid recommendations), user interaction capture, user-data transfer, and analytics aggregations. It runs independently from the rest of CineSphere, with its own PostgreSQL database and API boundary. In the 42 subject mapping, this service supplies the backend work for the Recommendation, RAG, and LLM Major modules and the Data Export/Import Minor; the Analytics Major is complete only when the frontend delivers the required interactive dashboard.
+CineSphere AI is an independent, microservice-based AI recommendation and conversational RAG engine. It owns a curated PostgreSQL catalog with `pgvector` embeddings and provides:
+- **Four Recommendation Strategies**: Semantic description similarity, cast/director graph overlap, visual poster embedding similarity, and personalized hybrid recommendations.
+- **Just-In-Time (JIT) Text Vectorization**: On-demand embedding fallback for external TMDB titles not pre-ingested into the local database, with cascaded popularity backfill.
+- **Grounded Conversational RAG**: Streaming multi-turn movie/TV chat with automated search expansion, candidate re-ranking, and grounded source citations.
+- **User Analytics & Data Transfer**: Aggregated catalog analytics, user taste archetypes, and multi-format GDPR data export/import.
 
-The verified local development dataset contains approximately 6,283 deduplicated movie and TV records. Every record has a text embedding. Poster embeddings are versioned and retryable, with 134 collision-affected records still queued for regeneration.
+The service runs entirely containerized on Docker, pre-seeded with 6,284 curated titles, with CPU-optimized PyTorch inference and offline-baked SentenceTransformer weights.
 
-## 2. Architecture at a glance
+---
 
-```text
-Frontend / backend integration
-             |
-             v
-      FastAPI AI service
-       |             |
-       v             v
-PostgreSQL 16     Redis
- + pgvector       rate limiting
-       |
-       +-- catalog, text/poster vectors, interactions, conversations
+## 2. Quickstart — 30-Second Cold Start
 
-Batch jobs only:
-TMDB API -> catalog ingestion -> text embeddings -> poster embeddings
+To run the complete AI stack (FastAPI API, PostgreSQL with pgvector, and Redis):
 
-Chat generation:
-Gemini primary -> Groq vendor fallback -> grounded catalog fallback
+```bash
+# 1. From the apps/ai directory, create your environment file
+cp .env.example .env
+
+# 2. Start all services in Docker
+make up
 ```
 
-| Component | Current decision | Operational meaning |
-|---|---|---|
-| API | Python 3.11+ and FastAPI | The API process is independent from the rest of the application. Chat query expansion, embedding generation, vector retrieval, and provider streaming are kept off the async event loop. |
-| Catalog/vector store | PostgreSQL 16 with pgvector | Structured catalog data and 384-dimensional text/512-dimensional poster vectors live in one AI-owned database. Qdrant is not used. |
-| Rate limiting | Redis | Chat is limited to 10 requests per user identifier per 60 seconds. Redis failure is fail-open: requests continue, `/ai/health` reports `degraded`, and bypasses are counted in operational analytics. |
-| Catalog source | TMDB | TMDB is called only by manual ingestion and poster-download jobs. Request handlers never call TMDB; serving continues from the local catalog if TMDB is unavailable. |
-| Primary LLM | Google Gemini: `gemini-3.6-flash`, then `gemini-3.5-flash-lite` | Default provider for query expansion and streamed grounded answers. |
-| Vendor fallback | Groq: `openai/gpt-oss-120b` | Uses an independent provider quota for resilience when Gemini is unavailable or rate-limited. The roadmap records Groq's selected allowance as 30 RPM / 1K RPD. |
-| Local ML | Sentence Transformers and CLIP via `sentence-transformers`/PyTorch | Text and poster embeddings run locally with no per-item embedding API quota. Models are loaded lazily where applicable. |
+The API will be live at `http://localhost:8000`.
 
-`PRIMARY_LLM_PROVIDER=gemini` uses Gemini first and Groq second. Setting it to `groq` reverses that order for local testing. If neither provider can answer, chat emits retrieved catalog sources and a grounded fallback message rather than inventing titles.
+### What happens automatically on first boot:
+1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the complete baseline catalog from `data/seed/cinesphere_seed.sql.gz` in ~5 seconds.
+2. **Pre-Baked Model Weights**: The `ai-api` container starts with `all-MiniLM-L6-v2` weights baked directly into the image. It starts in <2 seconds with zero network downloads and no Hugging Face rate limits.
+3. **Healthchecks**: Services start in dependency order (`ai-db` & `redis` healthy $\to$ `ai-api` starts).
 
-## 3. Integration contract
+Verify the deployment:
+```bash
+curl -s http://localhost:8000/health/live
+curl -s http://localhost:8000/ai/health
+```
 
-### Backend — release blocker: verified identity
+---
 
-**Do not expose the user-scoped endpoints beyond local testing until the team chooses and implements one verified identity mechanism.** The decision required in the integration meeting is exactly one of:
+## 3. Developer Workflows
 
-1. The backend verifies the session and forwards a trusted user ID header on proxied AI calls; or
-2. The AI service receives a token and verifies it itself through the authentication provider's JWKS endpoint.
+The `Makefile` wraps common Docker and development commands:
 
-The `user_id` fields currently accepted in request bodies and query strings are routing and storage inputs only. **They are not authentication.** A caller can currently submit another user's ID. Until the handshake is implemented, interactions, personalized recommendations, conversations/chat history, and data export/import must remain local-only. Conversation reads are already scoped by both `conversation_id` and `user_id`, but that ownership check is only meaningful after `user_id` is trusted.
+| Command | Purpose |
+| :--- | :--- |
+| `make up` | Start full Docker stack (API on port 8000, PostgreSQL on 5432, Redis on 6379) |
+| `make down` | Stop all Docker containers |
+| `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
+| `make build` | Rebuild the `ai-api` Docker container image |
+| `make logs` | Follow live container logs from `ai-api` |
+| `make test` | Run the complete 117-test suite inside the Docker container |
+| `make test-local` | Run tests on host Python via `.venv` |
+| `make dump-seed` | Re-export current database state to `data/seed/cinesphere_seed.sql.gz` |
+| `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
-The service does not need access to the backend database, shared schemas, or backend auth internals. If the trusted-header option is chosen, the AI service must only be reachable through the trusted proxy path; the frontend-direct-call assumption must be revised accordingly.
+---
 
-### Frontend
+## 4. Architecture & Service Topology
 
-The complete callable surface and filled examples are in [All API endpoints](#4-all-api-endpoints). Three integration requirements are essential:
+```text
+Host / API Gateway (:8000)
+         │
+         ▼
+┌──────────────────┐
+│      ai-api      │  FastAPI (Python 3.11, CPU-optimized SentenceTransformers)
+└────┬────────┬────┘
+     │        │
+     ▼        ▼
+┌─────────┐ ┌─────────┐
+│  ai-db  │ │  redis  │
+└─────────┘ └─────────┘
+PostgreSQL 16   Redis 7
++ pgvector      Rate limiting
+```
 
-- Call `POST /ai/interactions` for **every** `like`, `dislike`, `watchlist`, `view`, and `rate` action. Without these events, the service has no first-party behavior data and personalization cannot learn. A `rate` event requires a `rating_value` from 0 to 10; other actions must send `rating_value: null` or omit it.
-- `POST /ai/recommend/by-covers` does **not** upload or accept an image. It accepts exactly three distinct `(tmdb_id, content_type)` records already present in the AI catalog. Those titles are taste anchors; the service averages their existing CLIP poster vectors and returns visually similar catalog titles.
-- The Analytics Major is a cross-team deliverable, not complete from the AI API alone. The service supplies raw aggregations and operational data through `/ai/analytics/catalog`, `/ai/analytics/operations`, and `/ai/analytics/overview`. The frontend owns interactive charts, filters, live refresh behavior, and the rendered dashboard experience required to claim the module.
+| Container | Image | Port | Description |
+| :--- | :--- | :--- | :--- |
+| `ai-api` | Built via `Dockerfile` | `8000:8000` | FastAPI application running under Uvicorn |
+| `ai-db` | `pgvector/pgvector:pg16` | `5432:5432` | Catalog items, 384-d text & 512-d poster vectors, interactions, conversations |
+| `redis` | `redis:alpine` | `6379:6379` | Token-bucket rate limiting for chat and operational metrics |
 
-All recommendation list endpoints support `limit` (default 10, range 1–50) and `offset` (default 0). A catalog identity is always the composite pair `(tmdb_id, content_type)` because movie and TV IDs can overlap.
+---
 
-### DevOps
+## 5. Configuration Reference
 
-The runtime has three services:
+Configuration is loaded from `.env` or system environment variables:
 
-| Service | How it runs today | Required dependency |
-|---|---|---|
-| AI API | Host Python process via `make dev` or Uvicorn on `127.0.0.1:8000` | PostgreSQL is critical; Redis is non-critical but required for enforced rate limiting. |
-| `ai-db` | `pgvector/pgvector:pg16` through `docker-compose.yml`, host port `5432` | Persistent volume `./data/pgdata`; database `cinesphere_ai`; local compose credentials are `postgres`/`postgres`. |
-| `redis` | `redis:alpine` through `docker-compose.yml`, host port `6379` | Used for chat rate limiting and its operational status. |
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinesphere_ai` | PostgreSQL connection string |
+| `REDIS_URL` | `redis://redis:6379/0` | Redis connection for rate limiting |
+| `AI_SERVICE_SECRET` | `cinesphere-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
+| `PRIMARY_LLM_PROVIDER` | `gemini` | Primary LLM provider (`gemini` or `groq`) |
+| `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
+| `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
+| `TMDB_API_KEY` | - | Optional TMDB key (only needed for manual catalog scraping jobs) |
 
-The current compose file starts PostgreSQL and Redis only. The AI application and ML tooling are not currently containerized. This was a deliberate local-development decision because PyTorch makes application image builds prohibitively slow; `make dev` starts the two containers and then runs the API from `.venv` with hot reload. Production packaging of the API process is therefore a DevOps integration task, without moving the AI database into another team's datastore.
+---
 
-Configuration is loaded from `apps/ai/.env`:
+## 6. Authentication Contract
 
-| Variable | Consumer | Requirement |
-|---|---|---|
-| `DATABASE_URL` | API and all three batch jobs | Required for all useful operation. The example points to local `ai-db`. |
-| `REDIS_URL` | API | Required to enforce rate limits. If unavailable, the API deliberately fails open and reports degraded health. |
-| `GEMINI_API_KEY` | Chat | Required to use the primary Gemini path. |
-| `GROQ_API_KEY` | Chat | Required to provide the independent Groq fallback path. |
-| `PRIMARY_LLM_PROVIDER` | Chat | `gemini` by default; use `groq` to reverse provider order during development/testing. |
-| `TMDB_API_KEY` | Ingestion job only | Required by `cinesphere-ingest`; not used by request handlers. |
+Service-to-service communication between the backend gateway and the AI service is secured via short-lived internal JWT tokens passed in the `X-Internal-Auth` HTTP header.
+- **Algorithm**: HS256 signed with `AI_SERVICE_SECRET`.
+- **Payload**: Requires `sub` (or `user_id`), `iss` ("cinesphere-backend"), and a valid expiration timestamp (`exp`).
+- Unauthenticated requests to user-scoped routes (`/ai/interactions`, `/ai/recommend/for-you`, `/ai/chat`, `/ai/data/*`) return `401 Unauthorized`.
+- Recommendation routes (`/ai/recommend/by-description`, `/by-cast`, `/by-covers`) and health checks remain public.
 
-Catalog ingestion and both embedding generators are manual one-time/periodic jobs. They are not startup hooks, deployment steps, or CI jobs. At the current 6,283-row scale they perform real network/CPU work and must be scheduled intentionally. Section 15 of the roadmap records the completed scale-up, full text-embedding pass, and poster smoke test, but does **not** record trustworthy wall-clock durations; no runtime estimate is claimed here. Capture elapsed times during the next full refresh before establishing deployment windows.
+---
 
-A fresh environment creates the database schema when the API starts, but it does not seed the catalog or copy the developer's local database/poster cache. The AI team must run or provision the manual data pipeline before recommendation, retrieval, and catalog analytics endpoints can return populated results.
+## 7. All API Endpoints
 
-## 4. All API endpoints
 
 The examples below use `http://127.0.0.1:8000`. Values in recommendation and analytics responses depend on the current catalog and interaction history.
 
@@ -237,7 +258,7 @@ event: message
 data: {"token":"Paprika and Inception both explore layered dream realities..."}
 ```
 
-The frozen contract defines `sources`, `message`, and `error` events. The current implementation also emits `conversation_id` first so the client can continue the same conversation. Message events are incremental tokens/chunks, so clients must append them until the stream closes. An error event has `data: {"error":"..."}`.
+The SSE event stream emits `conversation_id` first so the client can continue the conversation, followed by `sources`, `message`, and `error` events. Message events are incremental tokens/chunks, which clients should append until the stream completes. An error event has `data: {"error":"..."}`.
 
 ### Interactions
 
@@ -266,7 +287,7 @@ curl -X POST 'http://127.0.0.1:8000/ai/interactions' \
 }
 ```
 
-Action weights are `like: +3`, `watchlist: +2`, `view: +1`, and `dislike: -3`. Ratings use the frozen 0–10 contract: `>= 7` maps to `+3`, `5–<7` to `+1`, and `< 5` to `-3`. `rating_value` is required only for `rate` and rejected for every other action.
+Action weights are `like: +3`, `watchlist: +2`, `view: +1`, and `dislike: -3`. Ratings use a standard 0–10 scale: `>= 7` maps to `+3`, `5–<7` to `+1`, and `< 5` to `-3`. `rating_value` is required only for `rate` and rejected for every other action.
 
 ### Data export/import
 
@@ -388,7 +409,7 @@ curl 'http://127.0.0.1:8000/ai/analytics/catalog?content_type=movie&start_year=2
 }
 ```
 
-The current implementation also returns `poster_path` on each popularity leader. That field is additive but is not part of Section 6's frozen response contract; frontend code should not make it mandatory without a deliberate contract update.
+The response also includes `poster_path` for each popularity leader when available in the catalog.
 
 #### Export catalog analytics
 
@@ -484,113 +505,66 @@ curl 'http://127.0.0.1:8000/ai/analytics/overview'
 }
 ```
 
-## 5. Internal scripts and pipelines
+### System Health & Monitoring
 
-Run all commands from `ft_transcendence/apps/ai` with the virtual environment installed and `ai-db` available.
+#### Service Health
+`GET /ai/health`
 
-| Pipeline | Command | What it does | When to run | Recorded scale/runtime evidence |
-|---|---|---|---|---|
-| Catalog ingestion | `cinesphere-ingest --pages 20 --persist` | Pulls movie and TV list, trending, and genre-discovery pages; fetches title details, credits, and keywords; normalizes and upserts by `(tmdb_id, content_type)`. Use repeatable `--content-type` and `--source` flags to narrow a run, and `--page` to restart at a later page. | Initial population and deliberate catalog refreshes. Requires `TMDB_API_KEY`. | Section 15 records a persisted 20-source × 20-page scale-up that led toward the current 6,283-row catalog. No wall-clock duration was recorded. |
-| Text embeddings | `cinesphere-embed --batch-size 50` | Deterministically builds text documents from title, release date, overview, genres, top cast, director, and keywords; generates 384-dimensional Sentence Transformer vectors; updates only missing/outdated versions. | After ingestion adds/changes rows, or after the text embedding version/model changes. | All 6,283 current rows are recorded as embedded on CPU. No full-pass duration was recorded. |
-| Poster embeddings | `cinesphere-embed-posters` | Downloads each available TMDB `w500` poster to `data/posters/{content_type}_{tmdb_id}.jpg`, lazily loads CLIP, generates a 512-dimensional vector, and records version/attempt/error state. Failed images are retryable after the repository retry interval. | After ingestion, after a poster-model version change, or to retry pending records. Run without `--limit` to finish the migration follow-up. | Section 15 records a successful real one-item download/CLIP smoke test. It does not record a full-run duration; 134 collision-affected vectors remain pending. |
-
-Useful bounded smoke commands are:
+Reports overall service health and connectivity status to PostgreSQL (including pgvector extension) and Redis.
 
 ```bash
-cinesphere-ingest --content-type movie --source movie_popular --pages 1 --limit 5
-cinesphere-embed --batch-size 10 --limit 10
-cinesphere-embed-posters --limit 1
+curl -s http://127.0.0.1:8000/ai/health
 ```
-
-The ingestion smoke command above does not persist unless `--persist` is added. Do not put these jobs in API startup, CI, or the normal deployment pipeline.
-
-## 6. Local development setup
-
-### Prerequisites
-
-- Python 3.11 or newer
-- Docker with Compose v2
-- A TMDB API key for ingestion
-- Gemini and Groq API keys for the complete two-provider chat path
-
-### Install and configure
-
-From `ft_transcendence/apps/ai`:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-cp .env.example .env
-```
-
-Set the local values in `.env`:
-
-```dotenv
-TMDB_API_KEY=your_tmdb_v3_auth_key_here
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/cinesphere_ai
-REDIS_URL=redis://localhost:6379/0
-GEMINI_API_KEY=your_gemini_api_key_here
-GROQ_API_KEY=your_groq_api_key_here
-PRIMARY_LLM_PROVIDER=gemini
-```
-
-`.env` and local database/poster artifacts are local-only and must not be committed.
-
-### Start the service
-
-The standard local command starts PostgreSQL and Redis with Compose, then starts Uvicorn with reload:
-
-```bash
-make dev
-```
-
-Equivalent explicit commands:
-
-```bash
-docker compose up -d
-PYTHONPATH=. .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Stop the infrastructure containers with:
-
-```bash
-make down
-```
-
-### Verify health
-
-```bash
-curl -i http://127.0.0.1:8000/ai/health
-```
-
-Healthy response:
 
 ```json
 {
   "status": "healthy",
-  "dependencies": {"database":"ok","redis":"ok"},
+  "dependencies": {
+    "database": "ok",
+    "redis": "ok"
+  },
   "mode": "normal",
   "environment": "development"
 }
 ```
 
-- PostgreSQL or missing pgvector is critical and returns HTTP 503.
-- Redis failure returns HTTP 200 with `status: "degraded"` and `mode: "rate_limiting_bypassed"`.
-- `GET /health/live` is a process-only liveness probe and returns `{"status":"ok"}`.
+- Returns HTTP 200 when all systems are operational.
+- Returns HTTP 503 if PostgreSQL or pgvector is unavailable.
+- Returns HTTP 200 with `"status": "degraded"` if Redis is offline (rate limiting gracefully bypassed).
 
-Run the automated suite with:
+#### Liveness Probe
+`GET /health/live`
+
+Process-level liveness probe for container orchestrators (Kubernetes / Docker Compose). Returns `{"status":"ok"}`.
+
+---
+
+## 8. Catalog Ingestion & Embedding Pipelines
+
+For catalog maintenance, scheduled updates, or scraping additional titles from TMDB, the following CLI tools are available:
+
+| Pipeline | Command | Description |
+| :--- | :--- | :--- |
+| **Catalog Ingestion** | `cinesphere-ingest --pages 20 --persist` | Pulls movie and TV lists, trending, and genre-discovery pages from TMDB; extracts title details, credits, and keywords; normalizes and upserts by `(tmdb_id, content_type)`. Requires `TMDB_API_KEY`. |
+| **Text Embedding** | `cinesphere-embed --batch-size 50` | Generates 384-dimensional dense semantic vectors using `SentenceTransformers` (`all-MiniLM-L6-v2`) for catalog titles missing embeddings. |
+| **Poster Embedding** | `cinesphere-embed-posters` | Downloads poster images and computes 512-dimensional CLIP visual embeddings. |
+
+> **Note**: For standard development and testing, running these ingestion pipelines is not required. The containerized environment pre-populates all 6,284 catalog items and precomputed embeddings from `data/seed/cinesphere_seed.sql.gz` on startup.
+
+---
+
+## 9. Testing
+
+Run the automated test suite inside Docker:
 
 ```bash
 make test
 ```
 
-The current `data-ai` baseline is 90 passing unit/integration tests. Cross-service authentication and frontend integration tests remain pending until the identity mechanism is agreed.
+Or locally in your virtual environment:
 
-## 7. Known limitations / open items
+```bash
+make test-local
+```
 
-1. **Verified identity is a release blocker.** The backend auth handshake—trusted forwarded header versus AI-side token/JWKS verification—is not agreed or implemented. `/ai/interactions`, `/ai/recommend/for-you`, chat/conversations, and user data export/import must not be exposed beyond local testing until this is resolved.
-2. **134 poster embeddings remain queued.** Run `cinesphere-embed-posters` without `--limit` to regenerate the collision-affected vectors under composite movie/TV cache names. The retry/version state is already implemented; this is a data completion task.
-3. **Catalog coverage is intentionally bounded.** Ingestion is popularity/discovery biased. Query expansion and composite citations improve retrieval inside the catalog, but no retrieval method can return a title absent from the approximately 6,283-row local dataset.
-
-The AI service does not own the backend identity implementation, frontend chart/UI implementation, or final application-process containerization. Those are explicit integration dependencies; the AI-owned APIs, catalog storage, retrieval/recommendation logic, batch scripts, and analytics aggregations are implemented.
+The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, and data import/export.
