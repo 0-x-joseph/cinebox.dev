@@ -9,6 +9,12 @@ from drf_spectacular.utils import (
 )
 
 from apps.media.clients import TMDBClient
+from apps.media.exceptions import (
+    MediaNotFoundError,
+    MediaValidationError,
+    TMDBConnectionError,
+)
+from apps.media.services import MediaServiceError
 from apps.media.serializers import (
     GenresResponseSerializer,
     MediaSearchResponseSerializer,
@@ -43,21 +49,29 @@ MEDIA_TAG = ["Media"]
     responses={
         200: MediaSerializer,
         200: MediaDetailSerializer,
-        500: OpenApiResponse(description="Failed to fetch or store the movie"),
+        404: OpenApiResponse(description="Movie not found on TMDB"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def get_movie(request, tmdb_id):
     try:
         client = TMDBClient()
-
         data = services.get_media_detail(tmdb_id, "movie", client)
-
         log_with_req(request, EventType.MOVIE_VIEW, MediaSerializer(data).data)
-
         return Response(data, status=status.HTTP_200_OK)
+    except MediaNotFoundError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
     except Exception:
-        return Response({"error": "Unable to load media details."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(
+            {"error": "An unexpected error occurred while loading movie details"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -79,19 +93,29 @@ def get_movie(request, tmdb_id):
     responses={
         200: MediaSerializer,
         200: MediaDetailSerializer,
-        500: OpenApiResponse(description="Failed to fetch or store the TV show"),
+        404: OpenApiResponse(description="TV show not found on TMDB"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def get_tvshow(request, tmdb_id):
     try:
         client = TMDBClient()
-
         data = services.get_media_detail(tmdb_id, "tv", client)
         log_with_req(request, EventType.TV_VIEW, MediaSerializer(data).data)
         return Response(data, status=status.HTTP_200_OK)
+    except MediaNotFoundError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
     except Exception:
-        return Response({"error": "Unable to load media details."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(
+            {"error": "An unexpected error occurred while loading TV show details"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -108,20 +132,29 @@ def get_tvshow(request, tmdb_id):
     ],
     responses={
         200: MediaSearchResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        400: OpenApiResponse(description="Invalid or empty search query"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def search_movie(request, query):
     try:
         client = TMDBClient()
-
         movies = services.search_movies(query, client, request.GET.dict())
-
         log_with_req(request, EventType.SEARCH_QUERY, {"type": "movie", "query": query})
         return Response(movies, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while searching for movies"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -138,24 +171,33 @@ def search_movie(request, query):
     ],
     responses={
         200: MediaSearchResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        400: OpenApiResponse(description="Invalid or empty search query"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def search_tv(request, query):
     try:
         client = TMDBClient()
-
         tv = services.search_tv(query, client, request.GET.dict())
-
         log_with_req(
             request,
             EventType.SEARCH_QUERY,
             {"type": "tv", "query": query}.update(request.GET.dict()),
         )
         return Response(tv, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while searching for TV shows"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -172,22 +214,31 @@ def search_tv(request, query):
     ],
     responses={
         200: MediaSearchResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        400: OpenApiResponse(description="Invalid or empty search query"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def search(request, query):
     try:
         client = TMDBClient()
-
         data = services.search_multi(query, client, request.GET.dict())
-
         log_with_req(
             request, EventType.SEARCH_QUERY, {"query": query}.update(request.GET.dict())
         )
         return Response(data, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while searching"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -196,19 +247,25 @@ def search(request, query):
     description="Returns movies discovered from TMDB (optionally filtered by query parameters passed through to TMDB).",
     responses={
         200: MediaSearchResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def discover_movies(request):
     try:
         client = TMDBClient()
-
         data = services.discover_movies(client, request.GET.dict())
-
         return Response(data, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while discovering movies"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -217,19 +274,25 @@ def discover_movies(request):
     description="Returns TV shows discovered from TMDB (optionally filtered by query parameters passed through to TMDB).",
     responses={
         200: MediaSearchResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def discover_tv(request):
     try:
         client = TMDBClient()
-
         data = services.discover_tv(client, request.GET.dict())
-
         return Response(data, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while discovering TV shows"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -238,21 +301,28 @@ def discover_tv(request):
     description="Returns the media items currently trending on TMDB.",
     responses={
         200: TrendingResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        400: OpenApiResponse(description="Invalid media_type or time_window parameter"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def trending(request):
     try:
         client = TMDBClient()
-
         data = services.trending(client, request.GET.dict())
-
         return Response(data, status=status.HTTP_200_OK)
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except MediaValidationError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while fetching trending media"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 @extend_schema(
@@ -261,16 +331,22 @@ def trending(request):
     description="Returns the available genres for movies and TV shows.",
     responses={
         200: GenresResponseSerializer,
-        500: OpenApiResponse(description="Upstream TMDB request failed"),
+        503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
+        500: OpenApiResponse(description="An unexpected error occurred"),
     },
 )
 @api_view(["GET"])
 def genres(request):
     try:
         client = TMDBClient()
-
         data = services.get_genres(client, request.GET.dict())
-
         return Response(data, status=status.HTTP_200_OK)
-    except:
-        return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except TMDBConnectionError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except MediaServiceError as e:
+        return Response({"error": e.message}, status=e.status_code)
+    except Exception:
+        return Response(
+            {"error": "An unexpected error occurred while loading genres"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

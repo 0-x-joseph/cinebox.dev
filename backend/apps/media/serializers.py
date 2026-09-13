@@ -1,5 +1,7 @@
 from rest_framework.serializers import (
     CharField,
+    DateField,
+    FloatField,
     IntegerField,
     ModelSerializer,
     Serializer,
@@ -12,10 +14,21 @@ from .models import Media
 
 
 class MediaSerializer(ModelSerializer):
+    overview = CharField(allow_null=True, required=False)
+    poster_path = CharField(allow_null=True, required=False)
+    backdrop_path = CharField(allow_null=True, required=False)
+    release_date = DateField(allow_null=True, required=False)
+    vote_average = FloatField(allow_null=True, required=False)
 
     class Meta:
         model = Media
         fields = "__all__"
+
+    def to_internal_value(self, data):
+        for field in ["overview", "poster_path", "backdrop_path", "release_date", "vote_average"]:
+            if data.get(field) == "":
+                data[field] = None
+        return super().to_internal_value(data)
 
 
 class MediaSearchItemSerializer(Serializer):

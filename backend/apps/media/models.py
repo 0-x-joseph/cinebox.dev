@@ -15,17 +15,17 @@ class Media(models.Model):
 
     title = models.CharField(max_length=255)
 
-    overview = models.TextField()
+    overview = models.TextField(blank=True, null=True)
 
-    poster_path = models.URLField()
+    poster_path = models.URLField(blank=True, null=True)
 
-    backdrop_path = models.URLField()
+    backdrop_path = models.URLField(blank=True, null=True)
 
-    release_date = models.DateField()
+    release_date = models.DateField(blank=True, null=True)
 
     genres = models.JSONField(default=list)
 
-    vote_average = models.FloatField()
+    vote_average = models.FloatField(blank=True, null=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -11,8 +11,8 @@ def map_movie(data):
     return {
         "tmdb_id": data["id"],
         "media_type": Media.MediaTypeChoices.MOVIE,
-        "title": data["title"],
-        "overview": data.get("overview"),
+        "title": data["title"] or "Unknown",
+        "overview": data.get("overview") or "",
         "poster_path": _image_url(data.get("poster_path")),
         "backdrop_path": _image_url(data.get("backdrop_path")),
         "release_date": data.get("release_date"),
@@ -25,8 +25,8 @@ def map_tv(data):
     return {
         "tmdb_id": data["id"],
         "media_type": Media.MediaTypeChoices.TV,
-        "title": data["name"],
-        "overview": data.get("overview"),
+        "title": data["name"] or "Unknown",
+        "overview": data.get("overview") or "",
         "poster_path": _image_url(data.get("poster_path")),
         "backdrop_path": _image_url(data.get("backdrop_path")),
         "release_date": data.get("first_air_date"),

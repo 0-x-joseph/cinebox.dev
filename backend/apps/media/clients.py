@@ -1,6 +1,8 @@
 import requests as re
 from django.conf import settings
 
+from apps.media.exceptions import TMDBAPIError, TMDBConnectionError
+
 BASE_URL = settings.TMDB_BASE_URL
 API_KEY = settings.TMDB_API_KEY
 
@@ -25,7 +27,22 @@ class TMDBClient:
 
         headers = {"accept": "application/json"}
 
-        res = re.get(url, params=default_params, headers=headers)
-        res.raise_for_status()
-
-        return res.json()
+        try:
+            res = re.get(url, params=default_params, headers=headers, timeout=10)
+            res.raise_for_status()
+            return res.json()
+        except re.Timeout:
+            raise TMDBConnectionError("Request to TMDB timed out")
+        except re.ConnectionError:
+            raise TMDBConnectionError("Unable to connect to TMDB API")
+        except re.HTTPError as e:
+            try:
+                error_data = res.json()
+                message = error_data.get("status_message", str(e))
+            except Exception:
+                message = str(e)
+            if res.status_code == 404:
+                raise TMDBAPIError(message, status_code=404)
+            raise TMDBAPIError(message, status_code=res.status_code)
+        except Exception:
+            raise TMDBConnectionError("Unexpected error communicating with TMDB API")
