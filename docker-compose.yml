@@ -181,7 +181,7 @@ services:
       ai-db:
         condition: service_healthy
       ai-redis:
-        condition: service-healthy
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
