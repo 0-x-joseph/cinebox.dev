@@ -1,5 +1,6 @@
 x-backend-env: &backend-env
   DEBUG: "false"
+  ENVIRONMENT: ${ENVIRONMENT:-prod}
   SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api}
   DB_NAME: ${DB_NAME:?DB_NAME is required}
@@ -9,7 +10,7 @@ x-backend-env: &backend-env
   DB_PORT: "5432"
   TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
   TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
-  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-api:8001}
+  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-api:8000}
   AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
@@ -25,6 +26,7 @@ x-ai-env: &ai-env
   PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   GROQ_API_KEY: ${GROQ_API_KEY:-}
+  TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
 
 
 services:
