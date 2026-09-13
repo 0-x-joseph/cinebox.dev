@@ -174,7 +174,7 @@ services:
 
   ai-api:
     build:
-      context: ./app/ai
+      context: ./apps/ai
       dockerfile: ./Dockerfile
     environment: *ai-env
     depends_on:
@@ -183,8 +183,6 @@ services:
       ai-redis:
         condition: service-healthy
     restart: unless-stopped
-
-
 
 volumes:
   pgdata:
