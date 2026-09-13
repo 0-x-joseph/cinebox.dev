@@ -70,9 +70,10 @@ def following_list(request, username):
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(follows, request)
 
+        result = follows
         if result_page is not None:
-            return paginator.get_paginated_response(result_page)
-        return Response(follows, status=status.HTTP_200_OK)
+            result = result_page
+        return paginator.get_paginated_response(result)
     except Http404:
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
@@ -95,9 +96,10 @@ def follower_list(request, username):
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(follows, request)
 
+        result = follows
         if result_page is not None:
-            return paginator.get_paginated_response(result_page)
-        return Response(follows, status=status.HTTP_200_OK)
+            result = result_page
+        return paginator.get_paginated_response(result_page)
     except Http404:
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND

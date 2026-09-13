@@ -33,10 +33,10 @@ def get_notifications(request, username):
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(notifications, request)
 
+        result = notifications
         if result_page:
-            return paginator.get_paginated_response(result_page)
-        return paginator.get_paginated_response(notifications)
-        # return Response({"results": serializer.data}, status=status.HTTP_200_OK)
+            result = result_page
+        return paginator.get_paginated_response(result)
 
     except Http404:
         return Response(

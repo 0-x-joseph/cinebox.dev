@@ -109,9 +109,10 @@ def list_reviews(request, tmdb_id):
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(data["results"], request)
 
+        result = data["results"]
         if result_page is not None:
-            return paginator.get_paginated_response(result_page)
-        return Response(data["results"], status=status.HTTP_200_OK)
+            result = result_page
+        return paginator.get_paginated_response(result)
     except Exception:
         return Response(
             {"error": "Could not retrieve reviews"},
@@ -143,12 +144,13 @@ def list_user_reviews(request, username):
         data = services.get_user_reviews(username)
 
         paginator = PageNumberPagination()
-        paginator.page_size = 20
+        paginator.page_size = 5
         result_page = paginator.paginate_queryset(data["results"], request)
 
+        result = data["results"]
         if result_page is not None:
-            return paginator.get_paginated_response(result_page)
-        return Response(data["results"], status=status.HTTP_200_OK)
+            result = result_page
+        return paginator.get_paginated_response(result)
     except Exception:
         return Response(
             {"error": "Could not retrieve reviews"},
