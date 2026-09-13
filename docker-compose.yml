@@ -62,11 +62,12 @@ services:
     #   timeout: 5s
     #   retries: 5
     #   start_period: 20s
+    restart: unless-stopped
   
 
   nginx:
     build:
-      context: ./docker/nginx
+      context: ./backend/docker/nginx
       dockerfile: ./Dockerfile
     ports:
       - "80:80"
@@ -74,8 +75,9 @@ services:
     volumes:
       - certs:/etc/nginx/certs
     depends_on:
-      - api
-        # condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
       
     
   worker:
