@@ -5,6 +5,7 @@ from typing import Any, Literal
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.core.auth import get_current_user_id
 from app.core.config import Settings, get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
 from app.repositories.catalog import CatalogRepository
@@ -96,3 +97,15 @@ def get_analytics_overview(
     High-level dashboard overview combining catalog statistics and live operational metrics.
     """
     return service.get_overview()
+
+
+@router.get("/users/me")
+def get_my_profile_analytics(
+    user_id: str = Depends(get_current_user_id),
+    service: AnalyticsService = Depends(get_analytics_service),
+) -> dict[str, Any]:
+    """
+    Personal taste profile metrics for the authenticated user (genres, ratings, decades, persona).
+    Requires internal JWT authentication via X-Internal-Auth.
+    """
+    return service.get_user_profile_analytics(user_id=user_id)

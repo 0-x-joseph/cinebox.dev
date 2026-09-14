@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 import psycopg
 
 
@@ -225,3 +226,150 @@ class InteractionRepository:
                 }
             )
         return results
+
+    def get_user_genre_affinity(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Return aggregated genre affinity scores for a user ordered by highest affinity."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                g.genre_id,
+                SUM(CASE 
+                    WHEN i.action = 'like' THEN 2.0
+                    WHEN i.action = 'rate' AND i.rating_value >= 7.0 THEN i.rating_value / 4.0
+                    WHEN i.action = 'watchlist' THEN 1.0
+                    ELSE 0.5 END) AS affinity_score
+            FROM interactions i
+            JOIN catalog_item_genres g 
+                ON g.catalog_tmdb_id = i.tmdb_id AND g.content_type = i.content_type
+            WHERE i.user_id = %s 
+              AND (i.action IN ('like', 'watchlist') OR (i.action = 'rate' AND i.rating_value >= 6.0))
+            GROUP BY g.genre_id
+            ORDER BY affinity_score DESC
+            LIMIT %s;
+            """,
+            (user_id, limit),
+        )
+        rows = cursor.fetchall()
+        total_affinity = sum(float(r["affinity_score"]) for r in rows) if rows else 0.0
+        results = []
+        for r in rows:
+            score = round(float(r["affinity_score"]), 2)
+            share = round((score / total_affinity * 100.0), 1) if total_affinity > 0 else 0.0
+            results.append(
+                {
+                    "genre_id": int(r["genre_id"]),
+                    "affinity_score": score,
+                    "share_percentage": share,
+                }
+            )
+        return results
+
+    def get_user_rating_distribution(self, user_id: str) -> list[dict[str, Any]]:
+        """Return histogram of ratings given by user on 0-10 scale."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                ROUND(rating_value)::INTEGER AS rating_bucket,
+                COUNT(*) AS count
+            FROM interactions
+            WHERE user_id = %s AND action = 'rate' AND rating_value IS NOT NULL
+            GROUP BY rating_bucket
+            ORDER BY rating_bucket DESC;
+            """,
+            (user_id,),
+        )
+        rows = cursor.fetchall()
+        total_rated = sum(int(r["count"]) for r in rows) if rows else 0
+        results = []
+        for r in rows:
+            cnt = int(r["count"])
+            pct = round((cnt / total_rated * 100.0), 1) if total_rated > 0 else 0.0
+            results.append(
+                {
+                    "rating_bucket": int(r["rating_bucket"]),
+                    "count": cnt,
+                    "percentage": pct,
+                }
+            )
+        return results
+
+    def get_user_decade_breakdown(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Return release decades distribution of movies/shows consumed by the user."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                (FLOOR(EXTRACT(YEAR FROM c.release_date) / 10) * 10)::INTEGER AS decade,
+                COUNT(*) AS count
+            FROM interactions i
+            JOIN catalog_items c ON c.tmdb_id = i.tmdb_id AND c.content_type = i.content_type
+            WHERE i.user_id = %s 
+              AND i.action IN ('view', 'like', 'watchlist', 'rate')
+              AND c.release_date IS NOT NULL
+            GROUP BY decade
+            ORDER BY decade ASC
+            LIMIT %s;
+            """,
+            (user_id, limit),
+        )
+        rows = cursor.fetchall()
+        total_items = sum(int(r["count"]) for r in rows) if rows else 0
+        results = []
+        for r in rows:
+            cnt = int(r["count"])
+            pct = round((cnt / total_items * 100.0), 1) if total_items > 0 else 0.0
+            results.append(
+                {
+                    "decade": f"{int(r['decade'])}s",
+                    "count": cnt,
+                    "percentage": pct,
+                }
+            )
+        return results
+
+    def get_user_activity_summary(self, user_id: str) -> dict[str, Any]:
+        """Return activity counters and full action breakdown for a user."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                COUNT(*) AS total_events,
+                COUNT(DISTINCT (tmdb_id, content_type)) AS unique_titles,
+                COUNT(*) FILTER (WHERE action = 'view') AS total_views,
+                COUNT(*) FILTER (WHERE action = 'like') AS total_likes,
+                COUNT(*) FILTER (WHERE action = 'dislike') AS total_dislikes,
+                COUNT(*) FILTER (WHERE action = 'rate') AS total_ratings,
+                COUNT(*) FILTER (WHERE action = 'watchlist') AS total_watchlist,
+                COUNT(*) FILTER (WHERE action = 'search_query') AS total_searches,
+                COUNT(*) FILTER (WHERE action = 'removed_watchlist') AS total_watchlist_removed,
+                AVG(rating_value) FILTER (WHERE action = 'rate') AS average_rating
+            FROM interactions
+            WHERE user_id = %s;
+            """,
+            (user_id,),
+        )
+        row = cursor.fetchone()
+        
+        cur2 = self._connection.execute(
+            """
+            SELECT action, COUNT(*) AS count
+            FROM interactions
+            WHERE user_id = %s
+            GROUP BY action
+            ORDER BY count DESC;
+            """,
+            (user_id,),
+        )
+        breakdown = {r["action"]: int(r["count"]) for r in cur2.fetchall()}
+
+        return {
+            "total_events": int(row["total_events"] or 0),
+            "unique_titles": int(row["unique_titles"] or 0),
+            "total_views": int(row["total_views"] or 0),
+            "total_likes": int(row["total_likes"] or 0),
+            "total_dislikes": int(row["total_dislikes"] or 0),
+            "total_ratings": int(row["total_ratings"] or 0),
+            "total_watchlist": int(row["total_watchlist"] or 0),
+            "total_searches": int(row["total_searches"] or 0),
+            "total_watchlist_removed": int(row["total_watchlist_removed"] or 0),
+            "average_rating": round(float(row["average_rating"]), 2) if row["average_rating"] is not None else None,
+            "action_breakdown": breakdown,
+        }

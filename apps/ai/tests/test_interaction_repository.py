@@ -134,6 +134,57 @@ class InteractionRepositoryTests(unittest.TestCase):
         actions = {i["action"] for i in interactions}
         self.assertEqual(actions, {"like", "rate", "dislike"})
 
+    def test_user_profile_analytics_queries(self):
+        # Insert genres for item 100 (Sci-Fi: 878, Action: 28) and item 101 (Sci-Fi: 878)
+        self.connection.execute(
+            """
+            INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
+            VALUES (100, 'movie', 878), (100, 'movie', 28), (101, 'movie', 878)
+            ON CONFLICT DO NOTHING;
+            """
+        )
+        self.connection.execute(
+            """
+            UPDATE catalog_items SET release_date = '2010-07-16' WHERE tmdb_id = 100;
+            UPDATE catalog_items SET release_date = '2014-11-07' WHERE tmdb_id = 101;
+            """
+        )
+        self.connection.commit()
+
+        # Seed rich user interactions
+        self.repository.record_interaction("u_analytics", 100, "movie", "like")
+        self.repository.record_interaction("u_analytics", 101, "movie", "rate", rating_value=9.0)
+        self.repository.record_interaction("u_analytics", 102, "movie", "view")
+        self.repository.record_interaction("u_analytics", 100, "movie", "search_query")
+
+        # Test genre affinity
+        genres = self.repository.get_user_genre_affinity("u_analytics")
+        self.assertTrue(len(genres) >= 1)
+        top_genre_id = genres[0]["genre_id"]
+        self.assertEqual(top_genre_id, 878)  # Sci-Fi appears in both 100 and 101
+        self.assertTrue(genres[0]["share_percentage"] > 0)
+
+        # Test rating distribution
+        ratings = self.repository.get_user_rating_distribution("u_analytics")
+        self.assertEqual(len(ratings), 1)
+        self.assertEqual(ratings[0]["rating_bucket"], 9)
+        self.assertEqual(ratings[0]["count"], 1)
+
+        # Test decade breakdown
+        decades = self.repository.get_user_decade_breakdown("u_analytics")
+        self.assertTrue(len(decades) >= 1)
+        self.assertEqual(decades[0]["decade"], "2010s")
+
+        # Test activity summary
+        activity = self.repository.get_user_activity_summary("u_analytics")
+        self.assertEqual(activity["total_events"], 4)
+        self.assertEqual(activity["total_likes"], 1)
+        self.assertEqual(activity["total_ratings"], 1)
+        self.assertEqual(activity["total_views"], 1)
+        self.assertEqual(activity["total_searches"], 1)
+        self.assertEqual(activity["average_rating"], 9.0)
+        self.assertIn("search_query", activity["action_breakdown"])
+
 
 if __name__ == "__main__":
     unittest.main()
