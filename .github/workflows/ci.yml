@@ -43,7 +43,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install Ruff
-        run: pip install riff
+        run: pip install ruff
 
       - name: Lint AI
         working-directory: apps/ai
@@ -105,21 +105,57 @@ jobs:
   backend-security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v3
+
       - name: Set up python
         uses: actions/setup-python@v4
         with:
           python-version: "3.14"
+
       - name: Bandit
         run: |
           pip install bandit
-          bandit -r . -ll -x tests/
+          bandit -r backend/ -ll -x backend/tests/
+
       - name: Semgrep
         uses: returntocorp/semgrep-action@v1
         with:
           config: p/python
+
+      - name: Install backend dependencies
+        run: |
+          pip install -r backend/requirements.txt
+      
       - name: pip-audit
         run: |
           pip install pip-audit
           pip-audit
       
+
+
+  ai-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Set up python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Bandit
+        run: |
+          pip install bandit
+          bandit -r apps/ai/ -ll -x apps/ai/tests/
+
+      - name: Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/python
+      
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit
