@@ -185,6 +185,32 @@ class InteractionRepositoryTests(unittest.TestCase):
         self.assertEqual(activity["average_rating"], 9.0)
         self.assertIn("search_query", activity["action_breakdown"])
 
+        # Test content-type breakdown
+        content_types = self.repository.get_user_content_type_breakdown("u_analytics")
+        self.assertEqual(content_types["total_items"], 4)
+        self.assertEqual(content_types["movie"]["count"], 4)
+        self.assertEqual(content_types["movie"]["percentage"], 100.0)
+        self.assertEqual(content_types["tv"]["count"], 0)
+        self.assertEqual(content_types["preferred_type"], "movie")
+
+        # Test content-type breakdown cold start
+        empty_types = self.repository.get_user_content_type_breakdown("u_ghost")
+        self.assertEqual(empty_types["total_items"], 0)
+        self.assertIsNone(empty_types["preferred_type"])
+
+        # Test critic divergence
+        critic = self.repository.get_user_critic_divergence("u_analytics")
+        self.assertEqual(critic["rated_titles_count"], 1)
+        self.assertEqual(critic["user_average"], 9.0)
+        self.assertIsNotNone(critic["catalog_average"])
+        self.assertIn(critic["critic_persona"], ["Generous Enthusiast", "Optimistic Viewer", "Consensus Aligned", "Selective Critic", "Tough Critic"])
+
+        # Test critic divergence cold start
+        empty_critic = self.repository.get_user_critic_divergence("u_ghost")
+        self.assertEqual(empty_critic["rated_titles_count"], 0)
+        self.assertIsNone(empty_critic["user_average"])
+        self.assertEqual(empty_critic["critic_persona"], "Unrated Explorer")
+
 
 if __name__ == "__main__":
     unittest.main()

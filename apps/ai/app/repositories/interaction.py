@@ -374,3 +374,93 @@ class InteractionRepository:
             "average_rating": round(float(row["average_rating"]), 2) if row["average_rating"] is not None else None,
             "action_breakdown": breakdown,
         }
+
+    def get_user_content_type_breakdown(self, user_id: str) -> dict[str, Any]:
+        """Return distribution of interactions between movies and TV shows."""
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                content_type,
+                COUNT(*) AS count
+            FROM interactions
+            WHERE user_id = %s
+            GROUP BY content_type;
+            """,
+            (user_id,),
+        )
+        counts = {r["content_type"]: int(r["count"]) for r in cursor.fetchall()}
+        total = sum(counts.values())
+        movie_count = counts.get("movie", 0)
+        tv_count = counts.get("tv", 0)
+        movie_pct = round((movie_count / total * 100.0), 1) if total > 0 else 0.0
+        tv_pct = round((tv_count / total * 100.0), 1) if total > 0 else 0.0
+
+        if total == 0:
+            preferred = None
+        elif movie_pct >= 60.0:
+            preferred = "movie"
+        elif tv_pct >= 60.0:
+            preferred = "tv"
+        else:
+            preferred = "balanced"
+
+        return {
+            "total_items": total,
+            "movie": {"count": movie_count, "percentage": movie_pct},
+            "tv": {"count": tv_count, "percentage": tv_pct},
+            "preferred_type": preferred,
+        }
+
+    def get_user_critic_divergence(self, user_id: str) -> dict[str, Any]:
+        """
+        Compare user's rating tendencies against catalog consensus (TMDB vote_average).
+        Returns divergence delta (user_avg - catalog_avg) and critic persona label.
+        """
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                COUNT(*) AS rated_count,
+                AVG(i.rating_value) AS user_avg,
+                AVG(c.vote_average) AS catalog_avg
+            FROM interactions i
+            JOIN catalog_items c ON i.tmdb_id = c.tmdb_id AND i.content_type = c.content_type
+            WHERE i.user_id = %s 
+              AND i.action = 'rate' 
+              AND i.rating_value IS NOT NULL
+              AND c.vote_average > 0;
+            """,
+            (user_id,),
+        )
+        row = cursor.fetchone()
+        count = int(row["rated_count"] or 0)
+        if count == 0:
+            return {
+                "rated_titles_count": 0,
+                "user_average": None,
+                "catalog_average": None,
+                "divergence_delta": 0.0,
+                "critic_persona": "Unrated Explorer",
+            }
+
+        user_avg = round(float(row["user_avg"]), 2)
+        catalog_avg = round(float(row["catalog_avg"]), 2)
+        delta = round(user_avg - catalog_avg, 2)
+
+        if delta > 1.0:
+            persona = "Generous Enthusiast"
+        elif delta >= 0.3:
+            persona = "Optimistic Viewer"
+        elif delta > -0.3:
+            persona = "Consensus Aligned"
+        elif delta >= -1.0:
+            persona = "Selective Critic"
+        else:
+            persona = "Tough Critic"
+
+        return {
+            "rated_titles_count": count,
+            "user_average": user_avg,
+            "catalog_average": catalog_avg,
+            "divergence_delta": delta,
+            "critic_persona": persona,
+        }
