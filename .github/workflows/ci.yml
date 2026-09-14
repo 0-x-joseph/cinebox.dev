@@ -19,6 +19,17 @@ jobs:
         with:
           args: "check --output-format=github ."
   
-  # backend-test:
+  backend-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.14"
+      - name: Run backend test
+        run: python manage.py test
+  
+
 
   # backend-security:
