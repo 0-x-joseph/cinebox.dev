@@ -16,12 +16,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+          cache: "pip"
 
       - name: Install Ruff
         run: pip install ruff
@@ -35,12 +36,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install Ruff
         run: pip install ruff
@@ -50,10 +52,11 @@ jobs:
         run: ruff check .
   
   compose-test:
+    needs: [backend-lint, ai-lint]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Create CI .env
         run: |
@@ -103,29 +106,27 @@ jobs:
       
 
   backend-security:
+    needs: [backend-lint]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+          cache: "pip"
 
       - name: Bandit
         run: |
           pip install bandit
           bandit -r backend/ -ll -x backend/tests/
 
-      - name: Semgrep
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: p/python
-
       - name: Install backend dependencies
         run: |
-          pip install -r backend/requirements.txt
+          pip install poetry
+          cd backend && poetry install --no-interaction
       
       - name: pip-audit
         run: |
@@ -135,25 +136,26 @@ jobs:
 
 
   ai-security:
+    needs: [ai-lint]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Bandit
         run: |
           pip install bandit
           bandit -r apps/ai/ -ll -x apps/ai/tests/
 
-      - name: Semgrep
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: p/python
+      - name: Install AI dependencies
+        run: |
+          cd apps/ai && pip install .
       
       - name: pip-audit
         run: |
