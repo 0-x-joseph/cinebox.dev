@@ -298,13 +298,14 @@ class InteractionRepository:
         cursor = self._connection.execute(
             """
             SELECT 
-                (FLOOR(EXTRACT(YEAR FROM c.release_date) / 10) * 10)::INTEGER AS decade,
+                (FLOOR(SUBSTRING(c.release_date, 1, 4)::INTEGER / 10) * 10)::INTEGER AS decade,
                 COUNT(*) AS count
             FROM interactions i
             JOIN catalog_items c ON c.tmdb_id = i.tmdb_id AND c.content_type = i.content_type
             WHERE i.user_id = %s 
               AND i.action IN ('view', 'like', 'watchlist', 'rate')
               AND c.release_date IS NOT NULL
+              AND c.release_date ~ '^[0-9]{4}'
             GROUP BY decade
             ORDER BY decade ASC
             LIMIT %s;

@@ -56,9 +56,8 @@ class InteractionWeightTests(unittest.TestCase):
 class InteractionRepositoryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
-        self.connection.execute("DROP TABLE IF EXISTS interactions CASCADE")
-        self.connection.execute("DROP TABLE IF EXISTS catalog_items CASCADE")
         CatalogRepository(self.connection).init_schema()
+        self.connection.execute("DELETE FROM interactions WHERE user_id LIKE 'u%' OR user_id LIKE 'user%';")
         self.repository = InteractionRepository(self.connection)
 
         # Insert dummy catalog items for co-occurrence test
@@ -69,6 +68,7 @@ class InteractionRepositoryTests(unittest.TestCase):
                 (100, 'movie', 'Inception', 'Inception', 'A thief steals corporate secrets...', 0),
                 (101, 'movie', 'Interstellar', 'Interstellar', 'Explorers travel through a wormhole...', 0),
                 (102, 'movie', 'The Prestige', 'The Prestige', 'Two stage magicians engage in rivalry...', 0)
+            ON CONFLICT (tmdb_id, content_type) DO NOTHING;
             """
         )
         self.connection.commit()
