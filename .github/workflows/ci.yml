@@ -29,7 +29,7 @@ jobs:
       - name: Lint backend
         working-directory: backend
         run: ruff check .
-  
+
   ai-lint:
     runs-on: ubuntu-latest
 
@@ -49,16 +49,40 @@ jobs:
         working-directory: apps/ai
         run: ruff check .
   
-  backend-test:
+  compose-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - name: Set up python
-        uses: actions/setup-python@v4
-        with:
-          python-version: "3.14"
-      - name: Run backend test
-        run: python manage.py test
+      - name: Checkout
+        uses: actions/checkout@v3
+      
+      - name: Validate compose
+        run: docker compose config
+
+      - name: Build images
+        run: docker compose Build
+
+      - name: Start services
+        run: docker compose up -d --wait
+      
+      - name: Show backend tests
+        run: docker compose ps 
+      
+      - name: Run backend tests
+        run: docker compose exec -T api python manage.py test
+
+      - name: Run AI tests
+        run: docker compose exec -T ai-api python -m unittest discover -s tests
+      
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
+
+
+      
 
   backend-security:
     runs-on: ubuntu-latest
