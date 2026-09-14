@@ -29,7 +29,25 @@ jobs:
           python-version: "3.14"
       - name: Run backend test
         run: python manage.py test
-  
 
-
-  # backend-security:
+  backend-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.14"
+      - name: Bandit
+        run: |
+          pip install pip-audit 
+          pip-audit
+      - name: Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/python
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit
+      
