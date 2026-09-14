@@ -73,6 +73,19 @@ services:
         condition: service_healthy
       redis-cache:
         condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./apps
+          target: /app/apps
+        - action: sync
+          path: ./core
+          target: /app/core
+        - action: sync
+          path: ./manage.py
+          target: /app/manage.py
+        - action: rebuild
+          path: ./pyproject.toml
 
   nginx:
     build:
