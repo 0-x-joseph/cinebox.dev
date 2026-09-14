@@ -57,6 +57,7 @@ class ApiInteractionsTests(unittest.TestCase):
             tmdb_id=1399,
             content_type="tv",
             action="rate",
+            rating_value=9.5,
         )
     def test_record_analytics_actions_success(self):
         self.mock_repo.record_interaction.return_value = 44
