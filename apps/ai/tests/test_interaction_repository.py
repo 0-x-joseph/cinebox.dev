@@ -31,6 +31,18 @@ class InteractionWeightTests(unittest.TestCase):
         self.assertEqual(calculate_interaction_weight("rate", 0.0), -3.0)
         self.assertEqual(calculate_interaction_weight("rate", 4.9), -3.0)
 
+    def test_analytics_actions_return_neutral_weight(self):
+        for action in [
+            "search_query",
+            "removed_watchlist",
+            "liked_review",
+            "downvote_comment",
+            "edit_review",
+            "delete_review",
+            "comment",
+        ]:
+            self.assertEqual(calculate_interaction_weight(action), 0.0)
+
     def test_invalid_weights_are_rejected(self):
         with self.assertRaises(ValueError):
             calculate_interaction_weight("rate")

@@ -3,6 +3,19 @@ from __future__ import annotations
 import psycopg
 
 
+CORE_RECOMMENDATION_ACTIONS = {"view", "like", "dislike", "watchlist", "rate"}
+ANALYTICS_ACTIONS = {
+    "search_query",
+    "removed_watchlist",
+    "liked_review",
+    "downvote_comment",
+    "edit_review",
+    "delete_review",
+    "comment",
+}
+ALL_VALID_ACTIONS = CORE_RECOMMENDATION_ACTIONS | ANALYTICS_ACTIONS
+
+
 def calculate_interaction_weight(action: str, rating_value: float | None = None) -> float:
     """Compute numerical affinity weight based on action type and optional rating."""
     action_lower = action.lower()
@@ -24,6 +37,8 @@ def calculate_interaction_weight(action: str, rating_value: float | None = None)
         if rating_value >= 5.0:
             return 1.0
         return -3.0
+    if action_lower in ANALYTICS_ACTIONS:
+        return 0.0
     raise ValueError(f"Unsupported interaction action: {action}")
 
 
@@ -97,12 +112,13 @@ class InteractionRepository:
         return results
 
     def get_user_interacted_keys(self, user_id: str) -> set[tuple[int, str]]:
-        """Return set of (tmdb_id, content_type) that user has interacted with."""
+        """Return set of (tmdb_id, content_type) that user has consumed (view, like, dislike, watchlist, rate)."""
         cursor = self._connection.execute(
             """
             SELECT DISTINCT tmdb_id, content_type
             FROM interactions
             WHERE user_id = %s
+              AND action IN ('view', 'like', 'dislike', 'watchlist', 'rate')
             """,
             (user_id,),
         )

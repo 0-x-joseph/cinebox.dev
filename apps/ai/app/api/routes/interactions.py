@@ -30,6 +30,22 @@ def get_interaction_repository() -> Generator[InteractionRepository, None, None]
             connection.close()
 
 
+ActionType = Literal[
+    "view",
+    "like",
+    "dislike",
+    "watchlist",
+    "rate",
+    "search_query",
+    "removed_watchlist",
+    "liked_review",
+    "downvote_comment",
+    "edit_review",
+    "delete_review",
+    "comment",
+]
+
+
 class InteractionCreateRequest(BaseModel):
     user_id: str | None = Field(
         default=None, description="Optional user identifier in body (ignored; verified token identity takes precedence)"
@@ -38,7 +54,7 @@ class InteractionCreateRequest(BaseModel):
     content_type: Literal["movie", "tv"] = Field(
         default="movie", description="Item content type"
     )
-    action: Literal["view", "like", "dislike", "watchlist", "rate"] = Field(
+    action: ActionType = Field(
         ..., description="Type of interaction"
     )
     rating_value: float | None = Field(
