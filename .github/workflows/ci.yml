@@ -1,0 +1,24 @@
+name: ft_devops CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+
+jobs:
+  backend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: astral-sh/ruff-actions@v3
+        with:
+          args: "check --output-format=github ."
+  
+  # backend-test:
+
+  # backend-security:
