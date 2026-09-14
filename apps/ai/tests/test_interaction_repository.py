@@ -211,6 +211,21 @@ class InteractionRepositoryTests(unittest.TestCase):
         self.assertIsNone(empty_critic["user_average"])
         self.assertEqual(empty_critic["critic_persona"], "Unrated Explorer")
 
+        # Test temporal patterns
+        temporal = self.repository.get_user_temporal_patterns("u_analytics")
+        self.assertEqual(temporal["total_events"], 4)
+        self.assertIsNotNone(temporal["peak_time_of_day"])
+        self.assertIsNotNone(temporal["peak_day_of_week"])
+        self.assertIn("morning", temporal["time_of_day_breakdown"])
+        self.assertIn("evening", temporal["time_of_day_breakdown"])
+
+        # Test temporal patterns cold start
+        empty_temporal = self.repository.get_user_temporal_patterns("u_ghost")
+        self.assertEqual(empty_temporal["total_events"], 0)
+        self.assertIsNone(empty_temporal["peak_time_of_day"])
+        self.assertIsNone(empty_temporal["peak_day_of_week"])
+        self.assertEqual(empty_temporal["time_of_day_breakdown"]["morning"]["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

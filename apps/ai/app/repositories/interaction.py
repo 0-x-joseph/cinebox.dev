@@ -464,3 +464,80 @@ class InteractionRepository:
             "divergence_delta": delta,
             "critic_persona": persona,
         }
+
+    def get_user_temporal_patterns(self, user_id: str) -> dict[str, Any]:
+        """
+        Analyze when the user is most active across day-periods and days of the week.
+        """
+        cursor = self._connection.execute(
+            """
+            SELECT 
+                EXTRACT(HOUR FROM created_at)::INTEGER AS hour,
+                TRIM(TO_CHAR(created_at, 'Day')) AS day_of_week,
+                COUNT(*) AS count
+            FROM interactions
+            WHERE user_id = %s
+            GROUP BY hour, day_of_week;
+            """,
+            (user_id,),
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return {
+                "total_events": 0,
+                "peak_time_of_day": None,
+                "peak_day_of_week": None,
+                "time_of_day_breakdown": {
+                    "morning": {"count": 0, "percentage": 0.0},
+                    "afternoon": {"count": 0, "percentage": 0.0},
+                    "evening": {"count": 0, "percentage": 0.0},
+                    "night": {"count": 0, "percentage": 0.0},
+                },
+                "day_of_week_breakdown": {},
+            }
+
+        total_events = sum(int(r["count"]) for r in rows)
+        periods = {"morning": 0, "afternoon": 0, "evening": 0, "night": 0}
+        day_counts: dict[str, int] = {}
+
+        for r in rows:
+            hr = int(r["hour"])
+            cnt = int(r["count"])
+            day = str(r["day_of_week"])
+            day_counts[day] = day_counts.get(day, 0) + cnt
+
+            if 5 <= hr < 12:
+                periods["morning"] += cnt
+            elif 12 <= hr < 18:
+                periods["afternoon"] += cnt
+            elif 18 <= hr < 23:
+                periods["evening"] += cnt
+            else:
+                periods["night"] += cnt
+
+        period_breakdown = {
+            p: {
+                "count": c,
+                "percentage": round(c / total_events * 100.0, 1) if total_events > 0 else 0.0,
+            }
+            for p, c in periods.items()
+        }
+
+        peak_period = max(periods.items(), key=lambda x: x[1])[0]
+        period_labels = {
+            "morning": "Morning Explorer",
+            "afternoon": "Afternoon Streamer",
+            "evening": "Prime-Time Viewer",
+            "night": "Night Owl",
+        }
+        peak_label = period_labels.get(peak_period, "Prime-Time Viewer")
+        peak_day = max(day_counts.items(), key=lambda x: x[1])[0] if day_counts else None
+
+        return {
+            "total_events": total_events,
+            "peak_time_of_day": peak_label,
+            "peak_day_of_week": peak_day,
+            "time_of_day_breakdown": period_breakdown,
+            "day_of_week_breakdown": day_counts,
+        }
+
