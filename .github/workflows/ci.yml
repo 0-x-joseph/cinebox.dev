@@ -13,11 +13,41 @@ on:
 jobs:
   backend-lint:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v3
-      - uses: astral-sh/ruff-actions@v3
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
         with:
-          args: "check --output-format=github ."
+          python-version: "3.14"
+
+      - name: Install Ruff
+        run: pip install riff
+
+      - name: Lint backend
+        working-directory: backend
+        run: ruff check .
+  
+  ai-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Install Ruff
+        run: pip install riff
+
+      - name: Lint AI
+        working-directory: apps/ai
+        run: ruff check .
   
   backend-test:
     runs-on: ubuntu-latest
@@ -40,8 +70,8 @@ jobs:
           python-version: "3.14"
       - name: Bandit
         run: |
-          pip install pip-audit 
-          pip-audit
+          pip install bandit
+          bandit -r . -ll -x tests/
       - name: Semgrep
         uses: returntocorp/semgrep-action@v1
         with:
