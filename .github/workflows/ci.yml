@@ -24,7 +24,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install Ruff
-        run: pip install riff
+        run: pip install ruff
 
       - name: Lint backend
         working-directory: backend
@@ -54,12 +54,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v3
+
+      - name: Create CI .env
+        run: |
+          cat > .env <<'EOF'
+          SECRET_KEY=ci-secret-key-only-for-tests
+          DB_NAME=cinebox
+          DB_USER=cinebox
+          DB_PASSWORD=ci-backend-db-password
+          TMDB_API_KEY=ci-dummy-tmdb-key
+          AI_SERVICE_SECRET=ci-ai-shared-secret-only-for-tests
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=ci-ai-db-password
+          POSTGRES_DB=cinesphere_ai
+          GEMINI_API_KEY=ci-dummy-gemini-key
+          GROQ_API_KEY=ci-dummy-groq-key
+          PRIMARY_LLM_PROVIDER=gemini
+          ENVIRONMENT=test
+          EOF
       
       - name: Validate compose
         run: docker compose config
 
       - name: Build images
-        run: docker compose Build
+        run: docker compose build
 
       - name: Start services
         run: docker compose up -d --wait
