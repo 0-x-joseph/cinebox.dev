@@ -118,18 +118,32 @@ const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
   ])),
 })
 
+const inFlightRequests = new Map<string, Promise<unknown>>()
+
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      accept: "application/json",
-    },
-    cache: "no-store",
-  })
-  const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null
-  if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || "The media service is unavailable.")
-  }
-  return payload.data
+  const existing = inFlightRequests.get(path)
+  if (existing) return existing as Promise<T>
+
+  const promise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}${path}`, {
+        headers: {
+          accept: "application/json",
+        },
+        cache: "no-store",
+      })
+      const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null
+      if (!response.ok || !payload?.success) {
+        throw new Error(payload?.message || "The media service is unavailable.")
+      }
+      return payload.data
+    } finally {
+      inFlightRequests.delete(path)
+    }
+  })()
+
+  inFlightRequests.set(path, promise)
+  return promise
 }
 
 const queryString = (params?: QueryParams) => {
@@ -139,13 +153,13 @@ const queryString = (params?: QueryParams) => {
 }
 
 export const mediaApi = {
-  trending: () => get<MediaCollectionPayload>("/trending/").then(normalizeItems),
-  genres: () => get<Genres>("/genres/"),
-  discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies/${queryString(params)}`).then(normalizePage),
-  discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv/${queryString(params)}`).then(normalizePage),
-  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
-  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
-  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}/${queryString(params)}`).then(normalizePage),
-  movie: (tmdbId: number) => get<MediaDetail>(`/movies/${tmdbId}/`).then(normalizeDetail),
-  tv: (tmdbId: number) => get<MediaDetail>(`/tv/${tmdbId}/`).then(normalizeDetail),
+  trending: () => get<MediaCollectionPayload>("/trending").then(normalizeItems),
+  genres: () => get<Genres>("/genres"),
+  discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies${queryString(params)}`).then(normalizePage),
+  discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv${queryString(params)}`).then(normalizePage),
+  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
+  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
+  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
+  movie: (tmdbId: number) => get<MediaDetail>(`/movies/${tmdbId}`).then(normalizeDetail),
+  tv: (tmdbId: number) => get<MediaDetail>(`/tv/${tmdbId}`).then(normalizeDetail),
 }

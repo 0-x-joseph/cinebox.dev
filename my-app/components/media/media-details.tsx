@@ -16,13 +16,23 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
 
   useEffect(() => {
     let cancelled = false
+    setError("")
     const request = mediaType === "movie" ? mediaApi.movie(tmdbId) : mediaApi.tv(tmdbId)
-    request.then((data) => {
-      if (!cancelled) setDetail(data)
-    }).catch((caught: unknown) => {
-      if (!cancelled) setError(caught instanceof Error ? caught.message : "Unable to load this title.")
-    })
-    return () => { cancelled = true }
+    request
+      .then((data) => {
+        if (!cancelled) {
+          setDetail(data)
+          setError("")
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : "Unable to load this title.")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [mediaType, tmdbId, attempt])
 
   const label = mediaType === "movie" ? "Film" : "Series"

@@ -3,7 +3,7 @@
       process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
     }
 
-    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN 
+    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN
 
     type RouteContext = { params: Promise<{ path?: string[] }> }
 
@@ -42,9 +42,15 @@
           cache: "no-store",
         })
 
+        const responseHeaders = new Headers(response.headers)
+        responseHeaders.delete("content-length")
+        responseHeaders.delete("content-encoding")
+        responseHeaders.delete("transfer-encoding")
+        responseHeaders.delete("connection")
+
         return new Response(response.body, {
           status: response.status,
-          headers: response.headers,
+          headers: responseHeaders,
         })
       } catch (error: any) {
         console.error("Proxy Error:", error)

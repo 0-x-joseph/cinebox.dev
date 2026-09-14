@@ -30,7 +30,7 @@ let refreshing: Promise<string> | null = null
 async function refreshAccess() {
   const refresh = localStorage.getItem("refresh_token")
   if (!refresh) throw new ProfileError(401, "Please sign in to continue.")
-  const response = await fetch("/backend/api/v1/auth/token/refresh/", {
+  const response = await fetch("/backend/api/v1/auth/token/refresh", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
   })
   const payload = await response.json().catch(() => null)
@@ -52,7 +52,7 @@ async function refreshAccess() {
 async function request<T>(path: string, body?: FormData): Promise<T | null> {
   let access = localStorage.getItem("access_token")
   if (!access && !localStorage.getItem("refresh_token")) throw new ProfileError(401, "Please sign in to view this profile.")
-  const send = () => fetch(`/backend/api/v1/users/${path}/`, {
+  const send = () => fetch(`/backend/api/v1/users/${path}`, {
     method: body ? "PATCH" : "GET", body, cache: "no-store",
     headers: { Accept: "application/json", Authorization: `Bearer ${access}` },
   })

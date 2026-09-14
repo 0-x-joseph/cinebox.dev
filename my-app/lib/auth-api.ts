@@ -18,9 +18,9 @@ async function request<T>(path: string, body: Record<string, string>, accessToke
 }
 
 export const authApi = {
-  login: (username: string, password: string) => request<{ access: string; refresh: string }>("/auth/token/", { username, password }),
-  register: (username: string, email: string, password: string) => request<void>("/auth/register/", { username, email, password }),
-  forgotPassword: (email: string) => request<{ reset_token?: string; detail?: string }>("/auth/forgot-password/", { email }),
-  resetPassword: (reset_token: string, password: string, confirm_password: string) => request<void>("/auth/reset-password/", { reset_token, password, confirm_password }),
-  logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout/", { refresh }, accessToken),
+  login: (username: string, password: string) => request<{ access: string; refresh: string }>("/auth/token", { username, password }),
+  register: (username: string, email: string, password: string) => request<void>("/auth/register", { username, email, password }),
+  forgotPassword: (email: string) => request<{ reset_token?: string; detail?: string }>("/auth/forgot-password", { email }),
+  resetPassword: (reset_token: string, password: string, confirm_password: string) => request<void>("/auth/reset-password", { reset_token, password, confirm_password }),
+  logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout", { refresh }, accessToken),
 }
