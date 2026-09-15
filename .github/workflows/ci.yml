@@ -2,11 +2,11 @@ name: ft_transcendence CI
 
 on:
   push:
-    branches:
+    branches: 
       - main
 
   pull_request:
-    branches:
+    branches: 
       - main
 
 
@@ -16,13 +16,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: "3.14"
           cache: "pip"
+          
 
       - name: Install Ruff
         run: pip install ruff
@@ -36,10 +37,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
@@ -56,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Create CI .env
         run: |
@@ -96,7 +97,7 @@ jobs:
       - name: Start services
         run: docker compose up -d --wait
       
-      - name: Show backend tests
+      - name: Show container status
         run: docker compose ps 
       
       - name: Run backend tests
@@ -123,56 +124,60 @@ jobs:
   backend-security:
     needs: [backend-lint]
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: "3.14"
           cache: "pip"
 
-      - name: Bandit
-        run: |
-          pip install bandit
-          bandit -r backend/ -ll -x backend/tests/
+      - name: Install Bandit & Pip-Audit
+        run: pip install bandit pip-audit poetry
 
       - name: Install backend dependencies
+        working-directory: backend
+        run: poetry install --no-interaction --no-root
+
+      - name: Bandit
         run: |
-          pip install poetry
-          cd backend && poetry install --no-interaction
+          bandit -r backend/ -ll -x "backend/apps/*/tests.py,backend/core/tests.py"
       
       - name: pip-audit
+        working-directory: backend
         run: |
-          pip install pip-audit
-          pip-audit
-      
+          poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashe  s
+          pip-audit -r /tmp/backend-reqs.txt
 
+  
 
   ai-security:
     needs: [ai-lint]
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Bandit
-        run: |
-          pip install bandit
-          bandit -r apps/ai/ -ll -x apps/ai/tests/
+      - name: Install Bandit & Pip-Audit
+        run: pip install bandit pip-audit poetry
 
-      - name: Install AI dependencies
-        run: |
-          cd apps/ai && pip install .
-      
+
+      - name: Bandit
+        run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
+
       - name: pip-audit
+        working-directory : apps/ai
         run: |
-          pip install pip-audit
+          pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir .
           pip-audit
