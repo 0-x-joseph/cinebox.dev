@@ -162,7 +162,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
   }
 
   if (authState === "checking") {
-    return <main className="min-h-screen bg-[#05070b]" aria-label="Loading CineBox" />
+    return <main className="min-h-screen bg-[#0507Loading CineBox0b]" aria-label="Loading CineBox" />
   }
 
   if (variant === "landing") {

@@ -84,7 +84,7 @@ export function DriftWall({
   fade = 0.62,
   dim = 0.58,
   grayscale = false,
-  overlayColor = "#05070b",
+  overlayColor = "#aaafb9",
   className,
   style,
 }: DriftWallProps) {
