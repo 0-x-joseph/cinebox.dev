@@ -51,75 +51,7 @@ jobs:
       - name: Lint AI
         working-directory: apps/ai
         run: ruff check .
-  
-  compose-test:
-    needs: [backend-lint, ai-lint]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
 
-      - name: Create CI .env
-        run: |
-          cat > .env <<'EOF'
-          SECRET_KEY=ci-secret-key-only-for-tests
-          DB_NAME=cinebox
-          DB_USER=cinebox
-          DB_PASSWORD=ci-backend-db-password
-          TMDB_API_KEY=ci-dummy-tmdb-key
-          AI_SERVICE_SECRET=ci-ai-shared-secret-only-for-tests
-          POSTGRES_USER=postgres
-          POSTGRES_PASSWORD=ci-ai-db-password
-          POSTGRES_DB=cinesphere_ai
-          GEMINI_API_KEY=ci-dummy-gemini-key
-          GROQ_API_KEY=ci-dummy-groq-key
-          PRIMARY_LLM_PROVIDER=gemini
-          ENVIRONMENT=test
-          EOF
-      
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      
-      - name: Cache Docker layers
-        uses: actions/cache@v4
-        with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ hashFiles('**/Dockerfile') }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-
-      
-      - name: Validate compose
-        run: docker compose config
-
-      - name: Build images
-        run: docker compose build
-
-      - name: Start services
-        run: docker compose up -d --wait
-      
-      - name: Show container status
-        run: docker compose ps 
-      
-      - name: Run backend tests
-        run: docker compose exec -T api python manage.py test
-
-      - name: Run AI tests
-        run: docker compose exec -T ai-api python -m unittest discover -s tests
-      
-      - name: Show logs on failure
-        if: failure()
-        run: docker compose logs --tail=200
-
-      - name: Cleanup
-        if: always()
-        run: docker compose down -v
-      
-      
-
-      
-
-
-      
 
   backend-security:
     needs: [backend-lint]
@@ -149,7 +81,7 @@ jobs:
       - name: pip-audit
         working-directory: backend
         run: |
-          poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashe  s
+          poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashes
           pip-audit -r /tmp/backend-reqs.txt
 
   
@@ -181,3 +113,55 @@ jobs:
           pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
           pip install --no-cache-dir .
           pip-audit
+
+   
+  compose-test:
+    needs: [backend-lint, ai-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create CI .env
+        run: |
+          cat > .env <<'EOF'
+          SECRET_KEY=ci-secret-key-only-for-tests
+          DB_NAME=cinebox
+          DB_USER=cinebox
+          DB_PASSWORD=ci-backend-db-password
+          TMDB_API_KEY=ci-dummy-tmdb-key
+          AI_SERVICE_SECRET=ci-ai-shared-secret-only-for-tests
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=ci-ai-db-password
+          POSTGRES_DB=cinesphere_ai
+          GEMINI_API_KEY=ci-dummy-gemini-key
+          GROQ_API_KEY=ci-dummy-groq-key
+          PRIMARY_LLM_PROVIDER=gemini
+          ENVIRONMENT=test
+          EOF
+      
+      - name: Validate compose
+        run: docker compose config
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start services
+        run: docker compose up -d --wait
+      
+      - name: Show container status
+        run: docker compose ps 
+      
+      - name: Run backend tests
+        run: docker compose exec -T api python manage.py test
+
+      - name: Run AI tests
+        run: docker compose exec -T ai-api python -m unittest discover -s tests
+      
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
