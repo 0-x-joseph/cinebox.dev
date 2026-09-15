@@ -135,6 +135,7 @@ class InteractionRepositoryTests(unittest.TestCase):
         self.assertEqual(actions, {"like", "rate", "dislike"})
 
     def test_user_profile_analytics_queries(self):
+        self.connection.execute("DELETE FROM catalog_item_genres WHERE catalog_tmdb_id IN (100, 101, 102);")
         # Insert genres for item 100 (Sci-Fi: 878, Action: 28) and item 101 (Sci-Fi: 878)
         self.connection.execute(
             """
@@ -145,8 +146,8 @@ class InteractionRepositoryTests(unittest.TestCase):
         )
         self.connection.execute(
             """
-            UPDATE catalog_items SET release_date = '2010-07-16' WHERE tmdb_id = 100;
-            UPDATE catalog_items SET release_date = '2014-11-07' WHERE tmdb_id = 101;
+            UPDATE catalog_items SET release_date = '2010-07-16', vote_average = 8.4 WHERE tmdb_id = 100;
+            UPDATE catalog_items SET release_date = '2014-11-07', vote_average = 8.6 WHERE tmdb_id = 101;
             """
         )
         self.connection.commit()
