@@ -1,4 +1,5 @@
 export interface PublicProfile {
+  id: number
   username: string
   display_name: string
   avatar: string | null
@@ -49,11 +50,11 @@ async function refreshAccess() {
   return tokens.access as string
 }
 
-async function request<T>(path: string, body?: FormData): Promise<T | null> {
+export async function authenticatedRequest<T>(path: string, options: { method?: "GET" | "POST" | "PATCH"; body?: FormData } = {}): Promise<T | null> {
   let access = localStorage.getItem("access_token")
   if (!access && !localStorage.getItem("refresh_token")) throw new ProfileError(401, "Please sign in to view this profile.")
-  const send = () => fetch(`/backend/api/v1/users/${path}`, {
-    method: body ? "PATCH" : "GET", body, cache: "no-store",
+  const send = () => fetch(`/backend/api/v1/${path}`, {
+    method: options.method ?? "GET", body: options.body, cache: "no-store",
     headers: { Accept: "application/json", Authorization: `Bearer ${access}` },
   })
   let response = await send()
@@ -74,6 +75,10 @@ async function request<T>(path: string, body?: FormData): Promise<T | null> {
     }
     throw new ProfileError(response.status, response.status === 404 ? "This profile couldn’t be found." : response.status === 401 ? "Your session expired. Please sign in again." : Object.keys(fields).length ? "Please check the highlighted fields." : "We couldn’t load or save this profile. Please try again.", fields)
   }
+  // Django's renderer moves list pagination into meta and leaves data as an array.
+  if (Array.isArray(payload?.data) && payload?.meta?.pagination) {
+    return { ...payload.meta.pagination, results: payload.data } as T
+  }
   return (payload?.data ?? payload) as T
 }
 
@@ -88,7 +93,7 @@ export function avatarUrl(value: string | null) {
 }
 
 export const usersApi = {
-  me: () => request<UserProfile>("me"),
-  public: (username: string) => request<PublicProfile>(encodeURIComponent(username)),
-  update: (body: FormData) => request<{ message: string }>("me", body),
+  me: () => authenticatedRequest<UserProfile>("users/me"),
+  public: (username: string) => authenticatedRequest<PublicProfile>(`users/${encodeURIComponent(username)}`),
+  update: (body: FormData) => authenticatedRequest<{ message: string }>("users/me", { method: "PATCH", body }),
 }

@@ -1,5 +1,49 @@
 # CineBox profiles
 
+## Social profiles
+
+`/users/{username}` is the community profile, with a follow/unfollow action,
+live counts, paginated follower/following dialogs, profile sharing and exact
+username lookup. `/profile` remains the account editor; its Public profile link
+opens the community view. Owners see Edit profile instead of a self-follow button.
+Private profiles stay hidden from other viewers. All social endpoints require
+authentication; a username lookup is navigation, not a user-search API.
+
+The client calls all five existing social endpoints through `/backend/api/v1`:
+`followers/{username}`, `followers/{username}/count`,
+`following/{username}/count`, `followings/{username}`, and
+`toggle-follow/{user_id}` under `social/`. Django wraps list records in `data`
+and pagination in `meta.pagination`. Follower rows use `record.follower`;
+following rows use `record.following`. Pagination stays on the same-origin proxy.
+The existing authenticated request helper shares one token refresh across callers.
+
+The toggle endpoint requires a numeric user ID. The backend's
+`UserPublicSerializer` must include a read-only `id`, including nested social
+records. This change has been applied to the local backend source and running
+API container. Other deployments must include that serializer change and
+rebuild/restart their API. Existing cached public profiles expire after five
+minutes. No database migration is needed.
+
+Follow state is read from the viewer's paginated following list, including later
+pages. For very large accounts, a dedicated relationship field on the profile
+response would avoid that scan. Buttons are locked during writes, use the server's
+confirmed status, and refresh counts. After an uncertain failed toggle, Refresh
+connection reads the state before allowing another write, avoiding accidental
+double toggles. Lists include loading, empty, retry and Load more states; native
+modal dialogs trap focus, close with Escape and restore focus to the trigger.
+
+Run `PLAYWRIGHT_MODULE=/path/to/playwright node scripts/social.smoke.mjs` against
+the running frontend. It tests the actual response envelope with mocked endpoints,
+token refresh, pagination, follow state persistence, duplicate clicks, a lost
+toggle response, count updates, list failures, focus restoration, profile states,
+account-editor navigation and widths from 320 to 1440 pixels. It saves screenshots
+to `/private/tmp/cinebox-social-desktop.png` and `cinebox-social-mobile.png`.
+The feature was also checked through the real local Django API with two temporary
+accounts; follow, reload, counts, lists and unfollow passed, then the accounts were
+removed. These checks do not establish whole-platform release readiness.
+
+## Account editor
+
 `/profile` loads the signed-in user through `GET /api/v1/users/me/`, and saves
 changed fields using multipart `PATCH` to the same endpoint. The response only
 contains a confirmation message, so the editor refetches the profile after save.
