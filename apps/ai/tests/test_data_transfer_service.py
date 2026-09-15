@@ -97,6 +97,16 @@ class DataTransferServiceTests(unittest.TestCase):
         </user_data>
         """
         result = self.service.import_data(xml_content, format="xml")
+    def test_import_analytics_actions_success(self):
+        self.mock_interaction_repo.bulk_insert_interactions.return_value = 1
+        self.mock_conversation_repo.bulk_insert_conversations.return_value = 0
+        payload = json.dumps({
+            "user_id": "u1",
+            "interactions": [
+                {"tmdb_id": 550, "content_type": "movie", "action": "search_query"}
+            ]
+        })
+        result = self.service.import_data(payload, format="json")
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["imported_interactions"], 1)
 

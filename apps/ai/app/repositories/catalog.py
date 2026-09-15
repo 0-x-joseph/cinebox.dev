@@ -436,22 +436,27 @@ class CatalogRepository:
         seed = cursor.fetchone()
         seed_vector = seed["text_embedding"] if seed else None
 
-        # JIT on-demand text embedding for missing titles
+        # Overview-first query formulation & JIT on-demand text embedding:
+        # When an overview is provided with sufficient length (>= 20 chars), formulate the query
+        # vector from Genres and Overview (omitting Title prefix) to eliminate lexical title bias.
         has_sufficient_overview = bool(fallback_overview and len(fallback_overview.strip()) >= 20)
-        if not seed_vector and has_sufficient_overview and embedder is not None:
-            doc_parts = [f"Title: {fallback_title or 'Unknown'} ({'Movie' if content_type == 'movie' else 'TV Show'})"]
-            if fallback_release_date:
-                doc_parts.append(f"Release Date: {fallback_release_date}")
+
+        query_vector = None
+        if has_sufficient_overview and embedder is not None:
+            doc_parts = []
             if fallback_genre_ids:
                 gnames = [GENRE_MAP.get(gid) for gid in fallback_genre_ids if gid in GENRE_MAP]
                 if gnames:
                     doc_parts.append(f"Genres: {', '.join(gnames)}")
-            doc_parts.append(f"Overview: {fallback_overview}")
-            doc = "\n".join(doc_parts)
+            doc_parts.append(f"Overview: {fallback_overview.strip()}")
+            query_doc = "\n".join(doc_parts)
 
-            generated = embedder.generate_text_embeddings([doc])
+            generated = embedder.generate_text_embeddings([query_doc])
             if generated:
-                seed_vector = generated[0]
+                query_vector = generated[0]
+
+            # JIT on-demand persistence for un-ingested titles
+            if not seed and query_vector:
                 try:
                     self.ingest_jit_item(
                         tmdb_id=tmdb_id,
@@ -459,15 +464,17 @@ class CatalogRepository:
                         title=fallback_title or f"TMDB {tmdb_id}",
                         overview=fallback_overview,
                         genre_ids=fallback_genre_ids,
-                        text_embedding=seed_vector,
+                        text_embedding=query_vector,
                         poster_path=fallback_poster_path,
                         release_date=fallback_release_date,
                     )
                 except Exception:
                     pass
+        elif seed_vector:
+            query_vector = seed_vector
 
         # If still no vector (e.g. unknown title with no overview provided), fall back to genre or general popular
-        if not seed_vector:
+        if not query_vector:
             if fallback_genre_ids:
                 return self.get_genre_popular_items(
                     genre_ids=fallback_genre_ids,
@@ -494,7 +501,7 @@ class CatalogRepository:
             ORDER BY text_embedding <=> %s::vector
             LIMIT %s OFFSET %s
             """,
-            (seed_vector, tmdb_id, content_type, seed_vector, limit, offset),
+            (query_vector, tmdb_id, content_type, query_vector, limit, offset),
         )
 
         # Apply empirical 0.45 cutoff
