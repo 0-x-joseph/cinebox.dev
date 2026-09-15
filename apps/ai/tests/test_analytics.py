@@ -119,6 +119,31 @@ class AnalyticsServiceTests(unittest.TestCase):
             {"decade": "2020s", "count": 6, "percentage": 75.0},
             {"decade": "2010s", "count": 2, "percentage": 25.0},
         ]
+        self.mock_interaction_repo.get_user_content_type_breakdown.return_value = {
+            "total_items": 12,
+            "movie": {"count": 9, "percentage": 75.0},
+            "tv": {"count": 3, "percentage": 25.0},
+            "preferred_type": "movie",
+        }
+        self.mock_interaction_repo.get_user_critic_divergence.return_value = {
+            "rated_titles_count": 3,
+            "user_average": 8.5,
+            "catalog_average": 7.3,
+            "divergence_delta": 1.2,
+            "critic_persona": "Generous Enthusiast",
+        }
+        self.mock_interaction_repo.get_user_temporal_patterns.return_value = {
+            "total_events": 12,
+            "peak_time_of_day": "Prime-Time Viewer",
+            "peak_day_of_week": "Friday",
+            "time_of_day_breakdown": {
+                "morning": {"count": 1, "percentage": 8.3},
+                "afternoon": {"count": 3, "percentage": 25.0},
+                "evening": {"count": 7, "percentage": 58.3},
+                "night": {"count": 1, "percentage": 8.3},
+            },
+            "day_of_week_breakdown": {"Friday": 7, "Saturday": 5},
+        }
 
         profile = self.service.get_user_profile_analytics("user-42")
         self.assertEqual(profile["user_id"], "user-42")
@@ -130,6 +155,13 @@ class AnalyticsServiceTests(unittest.TestCase):
         self.assertEqual(profile["activity_summary"]["average_rating"], 8.5)
         self.assertEqual(len(profile["rating_distribution"]), 2)
         self.assertEqual(len(profile["decade_breakdown"]), 2)
+        self.assertEqual(profile["critic_profile"]["divergence_delta"], 1.2)
+        self.assertEqual(profile["critic_profile"]["critic_persona"], "Generous Enthusiast")
+        self.assertEqual(profile["content_type_breakdown"]["preferred_type"], "movie")
+        self.assertEqual(profile["temporal_patterns"]["peak_time_of_day"], "Prime-Time Viewer")
+        self.assertEqual(profile["engagement_metrics"]["discovery_ratio"], 2.5)
+        self.assertEqual(profile["engagement_metrics"]["sentiment_approval_rate"], 100.0)
+        self.assertEqual(profile["engagement_metrics"]["rating_completion_rate"], 60.0)
 
     def test_user_profile_cold_start(self):
         self.mock_interaction_repo.get_user_activity_summary.return_value = {
@@ -148,6 +180,31 @@ class AnalyticsServiceTests(unittest.TestCase):
         self.mock_interaction_repo.get_user_genre_affinity.return_value = []
         self.mock_interaction_repo.get_user_rating_distribution.return_value = []
         self.mock_interaction_repo.get_user_decade_breakdown.return_value = []
+        self.mock_interaction_repo.get_user_content_type_breakdown.return_value = {
+            "total_items": 0,
+            "movie": {"count": 0, "percentage": 0.0},
+            "tv": {"count": 0, "percentage": 0.0},
+            "preferred_type": None,
+        }
+        self.mock_interaction_repo.get_user_critic_divergence.return_value = {
+            "rated_titles_count": 0,
+            "user_average": None,
+            "catalog_average": None,
+            "divergence_delta": 0.0,
+            "critic_persona": "Unrated Explorer",
+        }
+        self.mock_interaction_repo.get_user_temporal_patterns.return_value = {
+            "total_events": 0,
+            "peak_time_of_day": None,
+            "peak_day_of_week": None,
+            "time_of_day_breakdown": {
+                "morning": {"count": 0, "percentage": 0.0},
+                "afternoon": {"count": 0, "percentage": 0.0},
+                "evening": {"count": 0, "percentage": 0.0},
+                "night": {"count": 0, "percentage": 0.0},
+            },
+            "day_of_week_breakdown": {},
+        }
 
         profile = self.service.get_user_profile_analytics("newbie")
         self.assertEqual(profile["user_id"], "newbie")
@@ -155,6 +212,11 @@ class AnalyticsServiceTests(unittest.TestCase):
         self.assertIsNone(profile["top_genre"])
         self.assertEqual(profile["genre_affinity"], [])
         self.assertEqual(profile["activity_summary"]["total_events"], 0)
+        self.assertIsNone(profile["critic_profile"]["user_average"])
+        self.assertEqual(profile["critic_profile"]["critic_persona"], "Unrated Explorer")
+        self.assertIsNone(profile["content_type_breakdown"]["preferred_type"])
+        self.assertIsNone(profile["temporal_patterns"]["peak_time_of_day"])
+        self.assertIsNone(profile["engagement_metrics"]["discovery_ratio"])
 
 
 class ApiAnalyticsTests(unittest.TestCase):
@@ -209,6 +271,10 @@ class ApiAnalyticsTests(unittest.TestCase):
             "user_id": "user-verified-777",
             "taste_persona": "Noir Investigator",
             "top_genre": "Crime",
+            "critic_profile": {"divergence_delta": -0.5, "critic_persona": "Selective Critic"},
+            "content_type_breakdown": {"preferred_type": "movie"},
+            "temporal_patterns": {"peak_time_of_day": "Night Owl"},
+            "engagement_metrics": {"discovery_ratio": 3.0},
             "activity_summary": {"total_events": 10},
             "genre_affinity": [{"genre_id": 80, "genre_name": "Crime", "share_percentage": 50.0}],
             "rating_distribution": [],
@@ -224,6 +290,10 @@ class ApiAnalyticsTests(unittest.TestCase):
         data = res.json()
         self.assertEqual(data["user_id"], "user-verified-777")
         self.assertEqual(data["taste_persona"], "Noir Investigator")
+        self.assertEqual(data["critic_profile"]["critic_persona"], "Selective Critic")
+        self.assertEqual(data["content_type_breakdown"]["preferred_type"], "movie")
+        self.assertEqual(data["temporal_patterns"]["peak_time_of_day"], "Night Owl")
+        self.assertEqual(data["engagement_metrics"]["discovery_ratio"], 3.0)
         self.mock_service.get_user_profile_analytics.assert_called_once_with(user_id="user-verified-777")
 
     def test_get_my_profile_analytics_unauthorized(self):
