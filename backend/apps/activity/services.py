@@ -24,3 +24,17 @@ def log_with_req(request, event_type, properties=None):
         properties=properties,
         context=context,
     )
+
+
+def log(user, event_type, properties=None):
+    if properties is None:
+        properties = {}
+
+    context = {}
+
+    return Activity.objects.create(
+        user=user,
+        event_type=event_type,
+        properties=properties,
+        context=context,
+    )

@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "apps.ai_gateway",
     "apps.notifications",
     "apps.health",
+    "apps.watchlists",
 ]
 
 MIDDLEWARE = [

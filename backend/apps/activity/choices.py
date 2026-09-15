@@ -26,3 +26,12 @@ class EventType(models.TextChoices):
     LOGOUT = "logout", "User Logged Out"
     RESET_PASSWD = "reset_passwd", "Reset Password"
     FORGOT_PASSWD = "forgot_passwd", "Forgot Password"
+
+    # Watchlist
+    WATCHLIST_CREATED = "watchlist_created", "Watchlist Created"
+    WATCHLIST_UPDATED = "watchlist_updated", "Watchlist Updated"
+    WATCHLIST_DELETED = "watchlist_deleted", "Watchlist Deleted"
+    WATCHLIST_ITEM_ADDED = "watchlist_item_added", "Added to Watchlist"
+    WATCHLIST_ITEM_REMOVED = "watchlist_item_removed", "Removed from Watchlist"
+    WATCHLIST_STATUS_CHANGED = "watchlist_status_changed", "Watchlist Status Changed"
+    WATCHLIST_ITEM_MOVED = "watchlist_item_moved", "Watchlist Item Moved"
