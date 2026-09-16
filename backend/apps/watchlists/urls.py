@@ -7,7 +7,7 @@ urlpatterns = [
     path("public/", views.public_watchlists, name="public-watchlists"),
     path("trending/", views.trending_watchlists, name="trending-watchlists"),
     path(
-        "by-media/<int:media_id>/",
+        "by-media/<str:media_id>/",
         views.watchlists_containing_media,
         name="watchlist-by-media",
     ),
@@ -43,17 +43,17 @@ urlpatterns = [
         name="watchlist-add-item",
     ),
     path(
-        "<int:watchlist_id>/items/<int:media_id>/",
+        "<int:watchlist_id>/items/<str:media_id>/",
         views.remove_item,
         name="watchlist-remove-item",
     ),
     path(
-        "<int:watchlist_id>/items/<int:media_id>/status/",
+        "<int:watchlist_id>/items/<str:media_id>/status/",
         views.update_item_status,
         name="watchlist-update-status",
     ),
     path(
-        "move/<int:media_id>/",
+        "move/<str:media_id>/",
         views.move_item,
         name="watchlist-move-item",
     ),
@@ -68,7 +68,7 @@ urlpatterns = [
         name="watchlist-search-in-watchlist",
     ),
     path(
-        "toggle/<int:media_id>/",
+        "toggle/<str:media_id>/",
         views.toggle_watchlist_item,
         name="watchlist-toggle-item",
     ),
