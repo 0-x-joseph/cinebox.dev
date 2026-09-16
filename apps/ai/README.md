@@ -492,7 +492,7 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-cast?limit=5' \
 
 #### 8.3.4 Visual Cover Art Style Similarity
 
-Takes exactly **three** distinct catalog anchor titles, computes their centroid 512-d CLIP poster vector, and finds closest visually styled catalog covers. Excludes the three seeds.
+Takes **1 to 3** distinct catalog anchor titles (for single-item visual lookalikes or 2–3 item aesthetic mood boards), computes their centroid 512-d CLIP poster vector in pgvector, and finds closest visually styled catalog covers. Excludes the seed items.
 - **Current Gateway Route**: `POST /api/v1/ai/recommend/by-covers/` (Public)
 - **Direct Microservice Route**: `POST /ai/recommend/by-covers` (Public)
 
