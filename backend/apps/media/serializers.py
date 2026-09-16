@@ -14,6 +14,7 @@ from .models import Media
 
 
 class MediaSerializer(ModelSerializer):
+    id = CharField(required=False)
     overview = CharField(allow_null=True, required=False)
     poster_path = CharField(allow_null=True, required=False)
     backdrop_path = CharField(allow_null=True, required=False)
