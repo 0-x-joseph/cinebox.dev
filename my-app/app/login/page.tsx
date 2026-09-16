@@ -16,7 +16,7 @@ type Mode = "login" | "register" | "forgot" | "reset"
 
 function returnPath() {
   const next = new URLSearchParams(window.location.search).get("next")
-  return next === "/profile" || (next && /^\/users\/[^/?#\\]+$/.test(next)) ? next : "/home"
+  return next && /^(?:\/profile|\/watchlists(?:\/\d+)?|\/media\/(?:movie|tv)\/\d+|\/users\/[^/?#\\]+(?:\/watchlists)?)$/.test(next) ? next : "/home"
 }
 
 const inputClass = "h-11 w-full border border-white/10 bg-white/[0.04] px-3 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-[#45f0d0] focus:bg-white/[0.07]"

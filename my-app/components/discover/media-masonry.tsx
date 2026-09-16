@@ -49,7 +49,7 @@ function useColumns() {
 
 export function MediaMasonry({ items, onSelect }: MediaMasonryProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef(new Map<string, HTMLAnchorElement>())
+  const itemRefs = useRef(new Map<string, HTMLDivElement>())
   const [width, setWidth] = useState(0)
   const columns = useColumns()
 
@@ -115,22 +115,19 @@ export function MediaMasonry({ items, onSelect }: MediaMasonryProps) {
   return (
     <div ref={containerRef} className="media-masonry" style={{ height }} aria-label="Discover media">
       {grid.map((item) => (
-        <Link
+        <div
           key={item.id}
           ref={(element) => {
             if (element) itemRefs.current.set(item.id, element)
             else itemRefs.current.delete(item.id)
           }}
-          href={item.href}
-          aria-label={`View ${item.alt.replace(/ poster$/, "")} details`}
           className="media-masonry__item"
           style={{ transform: `translate3d(${item.x}px, ${item.y}px, 0)`, width: item.width, height: item.renderedHeight }}
-          onClick={() => onSelect?.(item.index)}
           onMouseEnter={(event) => gsap.to(event.currentTarget, { scale: 0.97, duration: 0.25, ease: "power2.out" })}
           onMouseLeave={(event) => gsap.to(event.currentTarget, { scale: 1, duration: 0.25, ease: "power2.out" })}
         >
-          <span className="media-masonry__image" style={{ backgroundImage: `url(${item.image})` }} />
-        </Link>
+          <Link href={item.href} aria-label={`View ${item.alt.replace(/ poster$/, "")} details`} onClick={() => onSelect?.(item.index)} className="media-masonry__poster"><span className="media-masonry__image" style={{ backgroundImage: `url(${item.image})` }} /></Link>
+        </div>
       ))}
     </div>
   )

@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 
+import { MediaActions } from "@/components/watchlist/media-actions"
 import { MediaExtras, WatchAvailability } from "./media-extras"
 
 import { mediaApi, type MediaDetail, type MediaType } from "@/lib/media-api"
@@ -87,6 +88,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
                 {!!detail.creators?.length && <p className="mt-3 text-sm text-white/60">Created by <span className="text-white/90">{detail.creators.join(", ")}</span></p>}
               </div>
             </div>
+            <MediaActions key={`${mediaType}:${tmdbId}`} media={detail} />
             {detail.extras_available === false && <p role="status" className="mt-6 text-sm text-white/65">Additional details are temporarily unavailable. <button className="min-h-11 text-[#45f0d0] underline" onClick={() => setAttempt((value) => value + 1)}>Retry extra details</button></p>}
 
             <div className="mt-10 grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
