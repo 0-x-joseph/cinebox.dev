@@ -60,6 +60,7 @@ function AccountProfile() {
         <Link href="#personal-info" className={styles.active}><UserRound size={18} /> Personal information</Link>
         <Link href="#privacy"><ShieldCheck size={18} /> Privacy & preferences</Link>
         {profile && <Link href={publicPath}><Globe2 size={18} /> Public profile <ArrowUpRight size={14} /></Link>}
+        <Link href="/watchlists"><Globe2 size={18} /> My watchlists</Link>
         <Link href="/discover"><Compass size={18} /> Explore CineBox</Link>
       </nav><div className={styles.sidebarNote}><span className={styles.noteIcon}>C.</span><p>Good films.<br />Better connections.</p><span>Make this little corner of cinema yours.</span></div></aside>
       <div className={styles.main}>

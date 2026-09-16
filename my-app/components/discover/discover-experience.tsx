@@ -220,6 +220,7 @@ export function DiscoverExperience() {
               {updating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             </button>
           </form>
+          <Link href="/watchlists" className="text-xs font-medium text-[#45f0d0]">Watchlists</Link>
           <Link href="/profile" aria-label="Your profile" className="grid h-10 w-10 shrink-0 place-items-center border border-white/15 text-[#45f0d0]"><UserRound size={18} /></Link>
         </div>
       </header>

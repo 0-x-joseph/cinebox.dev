@@ -72,6 +72,7 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
       {profileOpen && (
         <div className="absolute right-0 mt-2 w-48 border border-white/15 bg-[#0b0d10] p-2 shadow-2xl">
           <p className="px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/40">Your profile</p>
+          <Link href="/watchlists" className="flex min-h-11 items-center px-3 text-sm text-white/75">My watchlists</Link>
           <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 hover:text-white"><UserRound className="h-4 w-4" /> Manage profile</Link>
           <button type="button" disabled={loggingOut} onClick={() => void logout()} className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-white/75 transition hover:bg-white/5 hover:text-white disabled:opacity-50">
             <LogOut className="h-4 w-4" />
@@ -252,6 +253,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
         <div className="mx-auto flex h-20 w-full max-w-[1280px] items-center justify-between px-5 md:px-8">
           <Link href="/" className="text-2xl font-black text-[#45f0d0] md:text-3xl">CineBox</Link>
           <nav className="flex items-center gap-2 md:gap-4">
+            <Link href="/watchlists" className="text-sm text-white/70">Watchlists</Link>
             <Link href="/discover" className="hidden text-sm text-white/70 transition hover:text-white sm:block">Discover</Link>
             <button type="button" title="Search movies" aria-label="Search movies" className="grid h-10 w-10 place-items-center border border-white/15 bg-black/30 text-white/75 transition hover:border-[#45f0d0]/60 hover:text-[#45f0d0]">
               <Search className="h-4 w-4" />
@@ -328,8 +330,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
           {!homeMoviesLoading && !homeMoviesError && homeMovies.length > 0 && (
             <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {homeMovies.map((movie) => (
-                <Link
-                  key={movie.tmdb_id}
+                <div key={movie.tmdb_id} className="min-w-0"><Link
                   href={`/media/${movie.media_type || "movie"}/${movie.tmdb_id}`}
                   className="group min-w-0 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#45f0d0]"
                 >
@@ -348,7 +349,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
                       {movie.title}
                     </h3>
                   </article>
-                </Link>
+                </Link></div>
               ))}
             </div>
           )}
