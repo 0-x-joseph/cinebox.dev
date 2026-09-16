@@ -1,4 +1,9 @@
-from rest_framework.serializers import CharField, EmailField, ModelSerializer, Serializer
+from rest_framework.serializers import (
+    CharField,
+    EmailField,
+    ModelSerializer,
+    Serializer,
+)
 from .models import User
 
 
@@ -28,9 +33,7 @@ class ForgotPasswordSerializer(Serializer):
 
 
 class ResetPasswordSerializer(Serializer):
-    reset_token = CharField(
-        help_text="Token returned by the forgot-password endpoint"
-    )
+    reset_token = CharField(help_text="Token returned by the forgot-password endpoint")
     password = CharField(write_only=True, help_text="New password")
     confirm_password = CharField(write_only=True, help_text="New password, repeated")
 
@@ -39,6 +42,7 @@ class UserPublicSerializer(ModelSerializer):
     class Meta:
         model = User
         fields = [
+            "id",
             "username",
             "display_name",
             "avatar",
@@ -47,6 +51,7 @@ class UserPublicSerializer(ModelSerializer):
             "following_count",
             "timezone",
         ]
+        read_only_fields = ["id"]
 
 
 class UserMeSerializer(ModelSerializer):
