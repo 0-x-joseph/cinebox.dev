@@ -10,7 +10,9 @@ from apps.ai_gateway.mappers import activity_to_interaction
 from apps.ai_gateway.models import Interaction
 from apps.ai_gateway.serializers import InteractionSerializer
 from apps.ai_gateway.tasks import deliver_user_batch, drain_outbox
+from apps.ai_gateway.views import ai_proxy_view
 from apps.media.models import Media
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 User = get_user_model()
 _NO_USER = object()
@@ -51,6 +53,25 @@ class InteractionModelTests(TestCase):
         )
         self.assertIn("view", str(interaction))
         self.assertIn("550", str(interaction))
+ 
+    def test_analytics_actions_support(self):
+        actions = [
+            Interaction.Action.SEARCH_QUERY,
+            Interaction.Action.REMOVED_WATCHLIST,
+            Interaction.Action.LIKED_REVIEW,
+            Interaction.Action.DOWNVOTE_COMMENT,
+            Interaction.Action.EDIT_REVIEW,
+            Interaction.Action.DELETE_REVIEW,
+            Interaction.Action.COMMENT,
+        ]
+        for action in actions:
+            item = Interaction.objects.create(
+                user_id="1",
+                tmdb_id=550,
+                content_type=Interaction.ContentType.MOVIE,
+                action=action,
+            )
+            self.assertEqual(item.action, action)
 
 
 class MapperTests(TestCase):
@@ -101,8 +122,58 @@ class MapperTests(TestCase):
         self.assertEqual(event["content_type"], "movie")
         self.assertEqual(event["rating_value"], 8.0)
 
+    def test_edit_review_maps_to_edit_review_action(self):
+        activity = self._activity(
+            EventType.EDIT_REVIEW,
+            {"media": self.media.pk, "content": "Updated review content"},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "edit_review")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
+
+    def test_delete_review_maps_to_delete_review_action(self):
+        activity = self._activity(
+            EventType.DELETE_REVIEW,
+            {"media": self.media.pk},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "delete_review")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
+
+    def test_removed_watchlist_maps_to_action(self):
+        activity = self._activity(
+            EventType.REMOVED_WATCHLIST,
+            {"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "removed_watchlist")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+
+    def test_social_actions_map_to_interaction_actions(self):
+        for event_type, expected_action in [
+            (EventType.UPVOTE_COMMENT, "liked_review"),
+            (EventType.DOWNVOTE_COMMENT, "downvote_comment"),
+            (EventType.COMMENTED, "comment"),
+        ]:
+            activity = self._activity(
+                event_type,
+                {"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
+            )
+            event = activity_to_interaction(activity)
+            self.assertIsNotNone(event)
+            self.assertEqual(event["action"], expected_action)
+            self.assertIsNone(event["rating_value"])
+
     def test_unmapped_event_returns_none(self):
-        activity = self._activity(EventType.SEARCH_QUERY, {"query": "matrix"})
+        activity = self._activity(EventType.PAGE_VIEW, {"url": "/movies"})
         self.assertIsNone(activity_to_interaction(activity))
 
     def test_anonymous_user_returns_none(self):
@@ -177,6 +248,27 @@ class InteractionSerializerTests(TestCase):
             }
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_analytics_actions_without_rating(self):
+        actions = [
+            "search_query",
+            "removed_watchlist",
+            "liked_review",
+            "downvote_comment",
+            "edit_review",
+            "delete_review",
+            "comment",
+        ]
+        for action in actions:
+            serializer = InteractionSerializer(
+                data={
+                    "user_id": "1",
+                    "tmdb_id": 550,
+                    "content_type": "movie",
+                    "action": action,
+                }
+            )
+            self.assertTrue(serializer.is_valid(), serializer.errors)
 
 
 class EnqueueSignalTests(TestCase):
@@ -288,3 +380,34 @@ class TaskTests(TestCase):
 
         self.assertEqual(result["dispatched"], 0)
         mock_delay.assert_not_called()
+
+
+class ProxyViewTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = User.objects.create_user(username="alice", password="pw12345")
+
+    def test_analytics_endpoint_requires_authentication(self):
+        request = self.factory.get("/api/ai/analytics/users/me/")
+        response = ai_proxy_view(request, path="analytics/users/me/")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Authentication required", response.content.decode("utf-8"))
+
+    @mock.patch("httpx.Client.request")
+    def test_analytics_endpoint_authenticated_injects_token(self, mock_request):
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"taste_persona": "Sci-Fi Visionary"}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.get("/api/ai/analytics/users/me/")
+        force_authenticate(request, user=self.user)
+        response = ai_proxy_view(request, path="analytics/users/me/")
+
+        self.assertEqual(response.status_code, 200)
+        mock_request.assert_called_once()
+        headers = mock_request.call_args.kwargs["headers"]
+        self.assertIn("X-Internal-Auth", headers)
+        self.assertTrue(len(headers["X-Internal-Auth"]) > 20)
+

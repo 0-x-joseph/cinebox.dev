@@ -55,7 +55,13 @@ def ai_proxy_view(request, path: str):
 
     identity_required = any(
         clean_path.startswith(prefix)
-        for prefix in ["interactions", "recommend/for-you", "data/export", "data/import"]
+        for prefix in [
+            "interactions",
+            "recommend/for-you",
+            "analytics",
+            "data/export",
+            "data/import",
+        ]
     )
     if identity_required and (not request.user or not request.user.is_authenticated):
         return HttpResponse(

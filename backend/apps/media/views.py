@@ -181,11 +181,9 @@ def search_tv(request, query):
     try:
         client = TMDBClient()
         tv = services.search_tv(query, client, request.GET.dict())
-        log_with_req(
-            request,
-            EventType.SEARCH_QUERY,
-            {"type": "tv", "query": query}.update(request.GET.dict()),
-        )
+        props = {"type": "tv", "query": query}
+        props.update(request.GET.dict())
+        log_with_req(request, EventType.SEARCH_QUERY, props)
         return Response(tv, status=status.HTTP_200_OK)
     except MediaValidationError as e:
         return Response({"error": e.message}, status=e.status_code)
@@ -224,9 +222,9 @@ def search(request, query):
     try:
         client = TMDBClient()
         data = services.search_multi(query, client, request.GET.dict())
-        log_with_req(
-            request, EventType.SEARCH_QUERY, {"query": query}.update(request.GET.dict())
-        )
+        props = {"query": query}
+        props.update(request.GET.dict())
+        log_with_req(request, EventType.SEARCH_QUERY, props)
         return Response(data, status=status.HTTP_200_OK)
     except MediaValidationError as e:
         return Response({"error": e.message}, status=e.status_code)
