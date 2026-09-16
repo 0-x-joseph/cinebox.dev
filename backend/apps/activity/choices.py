@@ -35,3 +35,8 @@ class EventType(models.TextChoices):
     WATCHLIST_ITEM_REMOVED = "watchlist_item_removed", "Removed from Watchlist"
     WATCHLIST_STATUS_CHANGED = "watchlist_status_changed", "Watchlist Status Changed"
     WATCHLIST_ITEM_MOVED = "watchlist_item_moved", "Watchlist Item Moved"
+
+    # Reactions
+    LIKE = "like", "Liked Media"
+    DISLIKE = "dislike", "Disliked Media"
+    REACTION_REMOVED = "reaction_removed", "Reaction Removed"
