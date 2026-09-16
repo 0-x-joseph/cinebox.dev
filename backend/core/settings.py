@@ -14,6 +14,8 @@ import environ
 from pathlib import Path
 from datetime import timedelta
 import os
+import sys
+import logging
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -123,21 +125,35 @@ else:
         }
     }
 
-# Cache (django-redis). Separate Redis instance from the Celery broker:
-# the broker needs noeviction, the cache wants LRU — one policy per server.
-CACHES = {
-    "default": {
-        "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": env.str("REDIS_CACHE_URL", default="redis://localhost:6379/2"),
-        "OPTIONS": {
-            "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "SOCKET_CONNECT_TIMEOUT": 5,
-            "SOCKET_TIMEOUT": 5,
-        },
-        "TIMEOUT": 300,
-        "KEY_PREFIX": "api",
+import sys
+
+# Use in-memory cache during tests to ensure isolation and speed
+if "test" in sys.argv or any("test" in arg for arg in sys.argv):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "test-cache",
+        }
     }
-}
+
+    LOGGING_CONFIG = None
+    logging.disable(logging.CRITICAL)
+else:
+    # Cache (django-redis). Separate Redis instance from the Celery broker:
+    # the broker needs noeviction, the cache wants LRU — one policy per server.
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": env.str("REDIS_CACHE_URL", default="redis://localhost:6379/0"),
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 5,
+                "SOCKET_TIMEOUT": 5,
+            },
+            "TIMEOUT": 300,
+            "KEY_PREFIX": "api",
+        }
+    }
 
 
 # Password validation
