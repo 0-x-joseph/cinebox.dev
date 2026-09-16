@@ -52,7 +52,7 @@ def watchlist_detail_payload(**overrides):
 def item_payload(**overrides):
     data = {
         "id": 1,
-        "media": 550,
+        "media": "550_movie",
         "media_title": "Fight Club",
         "media_poster": None,
         "status": "plan_to_watch",
