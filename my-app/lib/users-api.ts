@@ -50,12 +50,12 @@ async function refreshAccess() {
   return tokens.access as string
 }
 
-export async function authenticatedRequest<T>(path: string, options: { method?: "GET" | "POST" | "PATCH"; body?: FormData } = {}): Promise<T | null> {
+export async function authenticatedRequest<T>(path: string, options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: FormData; json?: Record<string, unknown>; optionalAuth?: boolean } = {}): Promise<T | null> {
   let access = localStorage.getItem("access_token")
-  if (!access && !localStorage.getItem("refresh_token")) throw new ProfileError(401, "Please sign in to view this profile.")
+  if (!access && !localStorage.getItem("refresh_token") && !options.optionalAuth) throw new ProfileError(401, "Please sign in to continue.")
   const send = () => fetch(`/backend/api/v1/${path}`, {
-    method: options.method ?? "GET", body: options.body, cache: "no-store",
-    headers: { Accept: "application/json", Authorization: `Bearer ${access}` },
+    method: options.method ?? "GET", body: options.json ? JSON.stringify(options.json) : options.body, cache: "no-store",
+    headers: { Accept: "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(options.json ? { "Content-Type": "application/json" } : {}) },
   })
   let response = await send()
   if (response.status === 401) {
@@ -68,6 +68,7 @@ export async function authenticatedRequest<T>(path: string, options: { method?: 
   if (!response.ok || payload?.success === false) {
     const errors = payload?.errors ?? payload?.data ?? payload
     const fields: Record<string, string> = {}
+    if (typeof errors?.error === "string") fields.form = errors.error
     if (errors && typeof errors === "object") {
       for (const [key, value] of Object.entries(errors)) {
         if (Array.isArray(value)) fields[key] = value.join(" ")

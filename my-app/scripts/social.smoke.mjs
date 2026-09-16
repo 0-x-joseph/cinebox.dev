@@ -15,6 +15,7 @@ try {
     const reply = (data, status = 200) => route.fulfill({ status, json: data.results ? { success: status < 400, data: data.results, meta: { pagination: { count: data.count, next: data.next } } } : { success: status < 400, data } })
     if (path.endsWith("/auth/token/refresh")) { refreshes++; return reply({ access: "test-valid" }) }
     if (request.headers().authorization !== "Bearer test-valid") return reply({}, 401)
+    if (path.endsWith("/media/library")) return reply({ saved: [], reactions: [] })
     if (path.endsWith("/users/me")) return reply(me)
     if (path.endsWith("/users/hidden")) return route.fulfill({ status: 204 })
     if (path.endsWith("/users/missing")) return reply({}, 404)

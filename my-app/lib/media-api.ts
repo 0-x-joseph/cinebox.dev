@@ -3,6 +3,7 @@ const API_BASE = "/backend/api/v1/media"
 export type MediaType = "movie" | "tv"
 
 export interface MediaItem {
+  id?: number
   tmdb_id: number
   media_type: MediaType
   title: string
@@ -75,8 +76,9 @@ export interface MediaPage {
 type QueryParams = Record<string, string | number>
 type MediaCollectionPayload = MediaItem[] | Partial<MediaPage> | null | undefined
 
-const tmdbImage = (value: string | null, size: "w300" | "w500" | "w780" | "w1280" | "original") => {
+export const tmdbImage = (value: string | null, size: "w300" | "w500" | "w780" | "w1280" | "original") => {
   if (!value) return null
+  if (value.startsWith("/media-image/")) return value
 
   const marker = "/t/p/"
   const markerIndex = value.indexOf(marker)
