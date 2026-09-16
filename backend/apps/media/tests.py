@@ -6,6 +6,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from unittest.mock import Mock, patch
+from django.core.cache import cache
 
 from apps.media.exceptions import (
     MediaNotFoundError,
@@ -171,6 +172,7 @@ class MediaMapperTests(TestCase):
 class TMDBClientTests(TestCase):
     def setUp(self):
         self.client = TMDBClient()
+        cache.clear()
 
     def _mock_response(self, payload=None):
         mock_res = Mock()
@@ -214,6 +216,7 @@ class MediaServiceTests(TestCase):
     def setUp(self):
         self.movie = movie_payload()
         self.tv = tv_payload()
+        cache.clear()
 
     def test_get_or_create_movie_creates_record(self):
         media = services.get_or_create_movie(550, FakeClient(self.movie))
@@ -332,6 +335,7 @@ class MediaModelSerializerTests(TestCase):
 class MediaAPITests(APITestCase):
     def setUp(self):
         self.client = APIClient()
+        cache.clear()
 
     def _mock_tmdb(self, payload, responses=None):
         patcher = patch.object(views, "TMDBClient")
@@ -531,8 +535,6 @@ class MediaAPITests(APITestCase):
 )
 class MediaCacheTests(TestCase):
     def setUp(self):
-        from django.core.cache import cache
-
         cache.clear()
         self.movie = movie_payload()
         self.tv = tv_payload()

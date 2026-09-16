@@ -1,6 +1,7 @@
 from django.test import override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
@@ -26,6 +27,7 @@ class SocialAPITests(APITestCase):
             HTTP_AUTHORIZATION=f"Bearer {self._get_token(self.user1)}"
         )
         self._auth_header = f"Bearer {self._get_token(self.user1)}"
+        cache.clear()
 
     def _get_token(self, user):
         return str(AccessToken.for_user(user))
@@ -289,9 +291,7 @@ class SocialAPITests(APITestCase):
 )
 class SocialCacheTests(APITestCase):
     def setUp(self):
-        from django.core.cache import cache
 
-        cache.clear()
         self.client = APIClient()
         self.user1 = User.objects.create_user(
             username="cache1", password="test1234", display_name="Cache One"
@@ -302,6 +302,7 @@ class SocialCacheTests(APITestCase):
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Bearer {str(AccessToken.for_user(self.user1))}"
         )
+        cache.clear()
 
     def test_following_list_serves_stale_until_toggle_invalidates(self):
         url = reverse("following-list", args=["cache1"])

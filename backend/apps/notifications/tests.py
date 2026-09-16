@@ -28,6 +28,7 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
@@ -51,6 +52,7 @@ class NotifyServiceTests(AuthMixin, APITestCase):
         self.client = APIClient()
         self.recipient = User.objects.create_user(username="alice", password="pw12345")
         self.actor = User.objects.create_user(username="bob", password="pw12345")
+        cache.clear()
 
     def test_notify_creates_a_notification(self):
         notif = notify(
@@ -91,6 +93,7 @@ class NotificationModelTests(AuthMixin, APITestCase):
         self.client = APIClient()
         self.recipient = User.objects.create_user(username="alice", password="pw12345")
         self.actor = User.objects.create_user(username="bob", password="pw12345")
+        cache.clear()
 
     def _make(self):
         return Notification.objects.create(
@@ -114,6 +117,7 @@ class GetNotificationsAPITests(AuthMixin, APITestCase):
         self.other_user = User.objects.create_user(username="bob", password="pw12345")
         self._auth(self.user)
         self.url = reverse("get-notifications", args=["alice"])
+        cache.clear()
 
     def _make(
         self, recipient=None, actor=None, event_type=EventType.FOLLOWED_USER, read=False
@@ -192,6 +196,7 @@ class ToggleReadAPITests(AuthMixin, APITestCase):
         self.other_user = User.objects.create_user(username="bob", password="pw12345")
         self._auth(self.user)
         self.url = reverse("toggle-read")
+        cache.clear()
 
     def _make(self, recipient=None, read=False):
         return Notification.objects.create(
@@ -241,8 +246,6 @@ class ToggleReadAPITests(AuthMixin, APITestCase):
 )
 class NotificationCacheTests(AuthMixin, APITestCase):
     def setUp(self):
-        from django.core.cache import cache
-
         cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user(username="alice", password="pw12345")
