@@ -7,6 +7,8 @@ class Media(models.Model):
         MOVIE = "movie", "Movie"
         TV = "tv", "TV show"
 
+    id = models.CharField(max_length=32, primary_key=True, db_index=True)
+
     tmdb_id = models.IntegerField(blank=False, null=False)
 
     adult = models.BooleanField(default=False)
@@ -41,3 +43,8 @@ class Media(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title}"
+
+    def save(self, *args, **kwargs):
+        if self.id is None or self.id == "":
+            self.id = f"{self.tmdb_id}_{self.media_type}"
+        super().save(*args, **kwargs)
