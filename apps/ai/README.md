@@ -51,7 +51,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run the complete 126-test suite inside the Docker container |
+| `make test` | Run the complete 132-test suite inside the Docker container |
 | `make test-local` | Run tests on host Python via `.venv` |
 | `make dump-seed` | Re-export current database state to `data/seed/cinesphere_seed.sql.gz` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
@@ -744,3 +744,46 @@ make test-local
 ```
 
 The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, and data import/export.
+
+---
+
+## 11. Production Structured Logging & Observability
+
+CineSphere AI implements production-grade structured JSON logging with dual-stream output:
+1. **Console Stream (`stdout`)**: Human-readable formatted logs with timestamps, levels, and logger namespaces for real-time container log monitoring (`docker compose logs -f ai-api` / `make logs`).
+2. **Rotating File Handler (`data/logs/ai.log`)**: Machine-parseable JSON lines formatted via `python-json-logger`, designed for log shippers (Fluentbit, Logstash, Datadog) with automatic log rotation (10 MB max file size, 5 backup archives).
+
+### Configuration
+
+Structured logging is initialized on FastAPI application startup via `setup_logging()` and can be configured through environment variables:
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `LOG_LEVEL` | `INFO` | Global log severity threshold (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+| `AI_LOG_FILE` | `data/logs/ai.log` | Destination path for the rotating JSON log file. |
+
+### Telemetry Middleware & Probe Suppression
+
+Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, user attribution, and correlation request IDs.
+
+- **Probe Noise Suppression**: High-frequency container health probes (`/health/live`, `/ai/health`, `/health`) are automatically suppressed from disk and console logs to prevent log volume bloat and disk thrashing, while remaining accurately recorded in internal in-memory telemetry metrics.
+- **Slow Request Detection**: Any request taking longer than `1000.0 ms` (`SLOW_REQUEST_THRESHOLD_MS`) is automatically flagged and logged at `WARNING` severity.
+- **Error Response Tracking**: Client errors (HTTP 4xx) and server exceptions (HTTP 5xx) are automatically logged at `WARNING` or `ERROR` severity with error payloads.
+
+### Sample Structured JSON Log Entry
+
+```json
+{
+  "asctime": "2026-09-17T21:14:40Z",
+  "name": "cinesphere.telemetry",
+  "levelname": "INFO",
+  "message": "AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=42.5 user_id=u_123 req_id=9d28bc94-2795-46ae-9541-b841793782b5",
+  "method": "POST",
+  "path": "/ai/recommend/by-description",
+  "status_code": 200,
+  "duration_ms": 42.5,
+  "user_id": "u_123",
+  "request_id": "9d28bc94-2795-46ae-9541-b841793782b5"
+}
+```
+

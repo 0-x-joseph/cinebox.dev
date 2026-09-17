@@ -11,10 +11,12 @@ from app.api.routes.data_transfer import router as data_transfer_router
 from app.api.routes.analytics import router as analytics_router
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection
+from app.core.logging import setup_logging
 from app.core.prometheus import PrometheusMetricsMiddleware, metrics_response
 from app.core.telemetry import TelemetryMiddleware
 from app.repositories.catalog import CatalogRepository
 
+setup_logging()
 logger = logging.getLogger("cinesphere.api")
 settings = get_settings()
 
