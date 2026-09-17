@@ -56,6 +56,14 @@ class TelemetryTests(unittest.TestCase):
         last_event = events[-1]
         self.assertEqual(last_event["user_id"], "jwt-telemetry-user")
 
+    def test_metrics_are_exposed_without_telemetry_noise(self):
+        response = self.client.get("/metrics")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/plain", response.headers["content-type"])
+        self.assertIn("ai_http_requests_total", response.text)
+        self.assertEqual(self.collector.get_summary()["total_requests"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
