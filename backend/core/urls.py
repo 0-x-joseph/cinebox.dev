@@ -26,7 +26,8 @@ from drf_spectacular.views import (
 
 api_version = getattr(settings, "API_VERSION", "v1")
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path("admin/", admin.site.urls), 
+    path("", include("django_prometheus.urls")),
     path(f"api/{api_version}/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         f"api/{api_version}/docs/",
