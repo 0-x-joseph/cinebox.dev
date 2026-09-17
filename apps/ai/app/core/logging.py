@@ -21,34 +21,10 @@ def setup_logging(
     level = getattr(logging, (log_level or env_level).upper(), logging.INFO)
 
     file_path = log_file or os.getenv("AI_LOG_FILE", "data/logs/ai.log")
-    log_dir = Path(file_path).parent
-    log_dir.mkdir(parents=True, exist_ok=True)
-
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
 
-    if force:
-        for h in list(root_logger.handlers):
-            if isinstance(h, RotatingFileHandler):
-                h.close()
-                root_logger.removeHandler(h)
-
-    # Avoid duplicate handlers if setup_logging is invoked multiple times
-    if not any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
-        file_handler = RotatingFileHandler(
-            filename=str(file_path),
-            maxBytes=10 * 1024 * 1024,  # 10 MB
-            backupCount=5,
-            encoding="utf-8",
-        )
-        file_handler.setLevel(level)
-        json_formatter = jsonlogger.JsonFormatter(
-            "%(asctime)s %(name)s %(levelname)s %(message)s",
-            datefmt="%Y-%m-%dT%H:%M:%SZ",
-        )
-        file_handler.setFormatter(json_formatter)
-        root_logger.addHandler(file_handler)
-
+    # 1. Configure console stream handler first to guarantee log output
     if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
         console_handler = logging.StreamHandler()
         console_handler.setLevel(level)
@@ -58,6 +34,38 @@ def setup_logging(
         )
         console_handler.setFormatter(console_formatter)
         root_logger.addHandler(console_handler)
+
+    if force:
+        for h in list(root_logger.handlers):
+            if isinstance(h, RotatingFileHandler):
+                h.close()
+                root_logger.removeHandler(h)
+
+    # 2. Configure rotating JSON file handler
+    if not any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
+        try:
+            log_dir = Path(file_path).parent
+            log_dir.mkdir(parents=True, exist_ok=True)
+            file_handler = RotatingFileHandler(
+                filename=str(file_path),
+                maxBytes=10 * 1024 * 1024,  # 10 MB
+                backupCount=5,
+                encoding="utf-8",
+            )
+            file_handler.setLevel(level)
+            json_formatter = jsonlogger.JsonFormatter(
+                "%(asctime)s %(name)s %(levelname)s %(message)s",
+                datefmt="%Y-%m-%dT%H:%M:%SZ",
+            )
+            file_handler.setFormatter(json_formatter)
+            root_logger.addHandler(file_handler)
+        except Exception as exc:
+            root_logger.warning(
+                f"Failed to initialize rotating JSON file handler at {file_path}: {exc}. "
+                "Continuing with console logging only."
+            )
+
+
 
     # Configure cinesphere namespace
     cinesphere_logger = logging.getLogger("cinesphere")
