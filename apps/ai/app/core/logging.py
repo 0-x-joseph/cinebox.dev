@@ -10,6 +10,7 @@ from pythonjsonlogger import jsonlogger
 def setup_logging(
     log_level: str | None = None,
     log_file: str | None = None,
+    force: bool = False,
 ) -> None:
     """
     Configures structured JSON logging with dual output:
@@ -25,6 +26,12 @@ def setup_logging(
 
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
+
+    if force:
+        for h in list(root_logger.handlers):
+            if isinstance(h, RotatingFileHandler):
+                h.close()
+                root_logger.removeHandler(h)
 
     # Avoid duplicate handlers if setup_logging is invoked multiple times
     if not any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
