@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
@@ -12,6 +12,7 @@ from app.api.routes.analytics import router as analytics_router
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection
 from app.core.logging import setup_logging
+from app.core.prometheus import PrometheusMetricsMiddleware, metrics_response
 from app.core.telemetry import TelemetryMiddleware
 from app.repositories.catalog import CatalogRepository
 
@@ -32,8 +33,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
+app.add_middleware(PrometheusMetricsMiddleware)
 app.add_middleware(TelemetryMiddleware)
 
+
+@app.get("/metrics", include_in_schema=False)
+def metrics() -> Response:
+    return metrics_response()
+    
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

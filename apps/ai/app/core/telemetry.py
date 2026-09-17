@@ -101,6 +101,9 @@ class TelemetryCollector:
 
 class TelemetryMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        if request.url.path == "/metrics":
+            return await call_next(request)
+
         start_time = time.perf_counter()
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         
