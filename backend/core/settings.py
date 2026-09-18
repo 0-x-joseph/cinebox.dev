@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.health",
     "apps.watchlists",
     "apps.reactions",
+    "apps.preferences",
 ]
 
 MIDDLEWARE = [
