@@ -6,12 +6,9 @@ _EVENT_ACTION = {
     EventType.TV_VIEW: ("view", "tv"),
     EventType.ADDED_WATCHLIST: ("watchlist", None),
     EventType.REMOVED_WATCHLIST: ("removed_watchlist", None),
-    EventType.REVIEWED: ("rate", None),
-    EventType.EDIT_REVIEW: ("edit_review", None),
-    EventType.DELETE_REVIEW: ("delete_review", None),
-    EventType.UPVOTE_COMMENT: ("liked_review", None),
-    EventType.DOWNVOTE_COMMENT: ("downvote_comment", None),
-    EventType.COMMENTED: ("comment", None),
+    EventType.LIKE: ("like", None),
+    EventType.DISLIKE: ("dislike", None),
+    EventType.MEDIA_RATED: ("rate", None),
 }
 
 
@@ -29,8 +26,9 @@ def activity_to_interaction(activity):
     tmdb_id = props.get("tmdb_id")
     content_type = forced_type or props.get("media_type")
 
-    if (tmdb_id is None or content_type is None) and props.get("media") is not None:
-        media = Media.objects.filter(pk=props.get("media")).first()
+    media_key = props.get("media_id") or props.get("media")
+    if (tmdb_id is None or content_type is None) and media_key is not None:
+        media = Media.objects.filter(pk=media_key).first()
         if media:
             tmdb_id = media.tmdb_id
             content_type = forced_type or media.media_type
@@ -39,7 +37,7 @@ def activity_to_interaction(activity):
         return None
 
     rating_value = None
-    if activity.event_type == EventType.REVIEWED:
+    if activity.event_type == EventType.MEDIA_RATED:
         if props.get("rating") is None:
             return None
         rating_value = float(props["rating"]) * 2.0
