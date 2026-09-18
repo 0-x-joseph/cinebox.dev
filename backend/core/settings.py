@@ -62,7 +62,6 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "apps.users",
     "apps.media",
-    "apps.reviews",
     "apps.activity",
     "apps.social",
     "apps.ai_gateway",

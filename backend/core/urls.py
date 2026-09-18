@@ -26,7 +26,7 @@ from drf_spectacular.views import (
 
 api_version = getattr(settings, "API_VERSION", "v1")
 urlpatterns = [
-    path("admin/", admin.site.urls), 
+    path("admin/", admin.site.urls),
     path("", include("django_prometheus.urls")),
     path(f"api/{api_version}/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
@@ -41,7 +41,6 @@ urlpatterns = [
     ),
     path(f"api/{api_version}/", include("apps.users.urls")),
     path(f"api/{api_version}/media/", include("apps.media.urls")),
-    path(f"api/{api_version}/reviews/", include("apps.reviews.urls")),
     path(f"api/{api_version}/social/", include("apps.social.urls")),
     path(f"api/{api_version}/ai/", include("apps.ai_gateway.urls")),
     path(f"api/{api_version}/notifications/", include("apps.notifications.urls")),
