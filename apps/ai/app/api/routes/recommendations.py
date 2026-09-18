@@ -72,7 +72,12 @@ class ItemIdentifier(BaseModel):
 
 
 class ByCoversRequest(BaseModel):
-    items: list[ItemIdentifier]
+    items: list[ItemIdentifier] = Field(
+        ...,
+        min_length=1,
+        max_length=3,
+        description="List of 1 to 3 distinct seed items for visual aesthetic matching",
+    )
 
 
 class RecommendationItem(BaseModel):
@@ -172,16 +177,16 @@ def recommend_by_covers(
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
 ) -> RecommendationResponse:
-    if len(req.items) != 3:
+    if not (1 <= len(req.items) <= 3):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Exactly 3 items must be provided",
+            detail="Between 1 and 3 items must be provided",
         )
     seed_tuples = [(item.tmdb_id, item.content_type) for item in req.items]
-    if len(set(seed_tuples)) != 3:
+    if len(set(seed_tuples)) != len(req.items):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="The 3 items must be distinct",
+            detail="Seed items must be distinct",
         )
     results = repository.recommend_by_covers(seed_tuples, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")

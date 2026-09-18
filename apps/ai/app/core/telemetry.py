@@ -14,6 +14,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 logger = logging.getLogger("cinesphere.telemetry")
+HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
+SLOW_REQUEST_THRESHOLD_MS = 1000.0
 
 
 @dataclass
@@ -99,6 +101,9 @@ class TelemetryCollector:
 
 class TelemetryMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        if request.url.path == "/metrics":
+            return await call_next(request)
+
         start_time = time.perf_counter()
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         
@@ -153,7 +158,28 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                 error=error_msg,
             )
             TelemetryCollector.get_instance().record(event)
-            logger.info(
-                f"method={event.method} path={event.path} status={event.status_code} "
-                f"duration_ms={event.duration_ms} user_id={event.user_id or '-'} req_id={event.request_id}"
-            )
+
+            # Suppress noisy health check probes from disk/console logging
+            if request.url.path not in HEALTH_CHECK_PATHS:
+                log_extra = {
+                    "method": event.method,
+                    "path": event.path,
+                    "status_code": event.status_code,
+                    "duration_ms": event.duration_ms,
+                    "user_id": event.user_id or "Anonymous",
+                    "request_id": event.request_id,
+                }
+                if event.error:
+                    log_extra["error"] = event.error
+
+                msg = (
+                    f"method={event.method} path={event.path} status={event.status_code} "
+                    f"duration_ms={event.duration_ms} user_id={event.user_id or '-'} req_id={event.request_id}"
+                )
+
+                if event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
+                    logger.warning(f"Slow AI Request: {msg}", extra=log_extra)
+                elif event.status_code >= 400 or event.error:
+                    logger.warning(f"AI Error Response: {msg}", extra=log_extra)
+                else:
+                    logger.info(f"AI Request: {msg}", extra=log_extra)
