@@ -19,3 +19,19 @@ groups:
             summary: AI service is down
             description: Prometheus cannot scrape the AI API for more than 2 minutes.
 
+      - alert: PostgresSQLDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          serverity: critical
+        annotations:
+          summary: PostgresSQL database is unavailable
+          description: "{{ $labels.job }} cannot be reached by its exporter."
+
+      - alert: RedisisDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          serverity: warning
+          annotations: Redis is unavailable
+          description: "{{ $labels.job }} cannot be reached by its exporter."
