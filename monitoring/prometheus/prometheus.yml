@@ -38,3 +38,8 @@ scrape_configs:
   - job_name: "redis-celery"
     static_configs:
       - targets: "redis-celery-exporter:9121"
+
+  
+  - job_name: "ai-redis"
+    static_configs:
+      - targets: "ai-redis-exporter:9121"
