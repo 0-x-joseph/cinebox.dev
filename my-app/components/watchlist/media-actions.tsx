@@ -3,10 +3,10 @@
 import { Bookmark, ThumbsDown, ThumbsUp } from "lucide-react"
 import { useRef, useState } from "react"
 import Link from "next/link"
-import type { MediaItem } from "@/lib/media-api"
-import { authenticatedRequest } from "@/lib/users-api"
+import type { MediaItem, MediaId } from "@/lib/media-api"
+import { toggleReaction } from "@/lib/library-api"
 import { resolveMediaId } from "@/lib/watchlist-api"
-import { libraryEntry, mediaKey, useLibrary, type Reaction } from "./library-provider"
+import { libraryEntry, mediaKey, useLibrary } from "./library-provider"
 import { SaveDialog } from "./save-dialog"
 import { Dialog } from "./dialog"
 import styles from "./watchlist.module.css"
@@ -17,7 +17,7 @@ export function MediaActions({ media }: { media: MediaItem }) {
   const lock = useRef(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
-  const [dialog, setDialog] = useState<number | null>(null)
+  const [dialog, setDialog] = useState<MediaId | null>(null)
   const [guest, setGuest] = useState(false)
   const saved = libraryEntry(library.data?.saved, media)
   const reaction = libraryEntry(library.data?.reactions, media)?.value ?? null
@@ -31,8 +31,7 @@ export function MediaActions({ media }: { media: MediaItem }) {
       const id = saved?.media_id ?? await resolveMediaId(media)
       if (kind === "save") { setDialog(id); return }
       await library.run(mediaKey(media), async () => {
-        const value: Reaction = reaction === kind ? null : kind
-        await authenticatedRequest("media/reactions", { method: "PUT", json: { media_id: id, reaction: value } })
+        await toggleReaction(id, kind)
       })
       setMessage("Your preference was updated.")
     } catch { setError("We couldn’t confirm that change. Refresh your library before trying again.") }
