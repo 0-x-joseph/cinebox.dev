@@ -212,6 +212,20 @@ services:
     depends_on:
       - prometheus
 
+  backend-postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    environment:
+      DATA_SOURCE_URI: backend-db:5432/${DB_NAME}?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      backend-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  
+
+
 volumes:
   pgdata:
   redis-celery-data:
