@@ -1,12 +1,12 @@
 import { authenticatedRequest, ProfileError } from "./users-api"
-import { mediaApi, type MediaItem } from "./media-api"
+import { mediaApi, type MediaItem, type MediaId } from "./media-api"
 
 export const visibilityLabels = { private: "Private", followers_only: "Followers only", public: "Public" } as const
 export const statusLabels = { plan_to_watch: "Want to watch", watching: "Watching", completed: "Watched", dropped: "Dropped" } as const
 export type Visibility = keyof typeof visibilityLabels
 export type WatchStatus = keyof typeof statusLabels
 export interface Watchlist { id: number; name: string; description: string | null; visibility: Visibility; owner_username: string; item_count?: number; is_default: boolean }
-export interface WatchItem { id: number; media: number; media_title: string; media_poster: string | null; media_tmdb_id: number; media_type: "movie" | "tv"; status: WatchStatus }
+export interface WatchItem { id: number; media: MediaId; media_title: string; media_poster: string | null; media_tmdb_id: number; media_type: "movie" | "tv"; status: WatchStatus }
 export interface WatchStats { total: number; plan_to_watch: number; watching: number; completed: number; dropped: number }
 export interface SavedState { in_watchlist: boolean; watchlist_id: number | null; status: WatchStatus | null }
 export interface Page<T> { results: T[]; next: string | null; count: number }
@@ -41,9 +41,10 @@ export async function allMyLists() {
   }
 }
 export async function resolveMediaId(media: MediaItem) {
-  if (media.id && Number.isSafeInteger(media.id) && media.id > 0) return media.id
+  const valid = (id: unknown): id is MediaId => typeof id === "string" ? /^[a-zA-Z0-9_-]+$/.test(id) : typeof id === "number" && Number.isSafeInteger(id) && id > 0
+  if (valid(media.id)) return media.id
   const detail = await (media.media_type === "tv" ? mediaApi.tv(media.tmdb_id) : mediaApi.movie(media.tmdb_id))
-  if (!Number.isSafeInteger(detail.id) || detail.id <= 0) throw new Error("This title isn’t available to save yet.")
+  if (!valid(detail.id)) throw new Error("This title isn’t available to save yet.")
   return detail.id
 }
 export const watchlistApi = {
@@ -57,10 +58,10 @@ export const watchlistApi = {
   edit: (id: number, fields: { name: string; description: string; visibility: Visibility }) => watchRequest<Watchlist>(String(id), { method: "PATCH", json: fields }),
   remove: (id: number) => watchRequest<void>(String(id), { method: "DELETE" }),
   setDefault: (id: number) => watchRequest<Watchlist>(`${id}/set-default`, { method: "POST" }),
-  saved: (id: number) => watchRequest<SavedState>(`toggle/${id}`),
-  toggle: (id: number) => watchRequest<SavedState>(`toggle/${id}`, { method: "POST" }),
-  add: (list: number, media: number) => watchRequest(`${list}/items/add`, { method: "POST", json: { media_id: media } }),
-  removeItem: (list: number, media: number) => watchRequest(`${list}/items/${media}`, { method: "DELETE" }),
-  status: (list: number, media: number, status: WatchStatus) => watchRequest(`${list}/items/${media}/status`, { method: "PATCH", json: { status } }),
-  move: (media: number, from: number, to: number) => watchRequest(`move/${media}`, { method: "POST", json: { from_watchlist_id: from, to_watchlist_id: to } }),
+  saved: (id: MediaId) => watchRequest<SavedState>(`toggle/${encodeURIComponent(id)}`),
+  toggle: (id: MediaId) => watchRequest<SavedState>(`toggle/${encodeURIComponent(id)}`, { method: "POST" }),
+  add: (list: number, media: MediaId) => watchRequest(`${list}/items/add`, { method: "POST", json: { media_id: media } }),
+  removeItem: (list: number, media: MediaId) => watchRequest(`${list}/items/${encodeURIComponent(media)}`, { method: "DELETE" }),
+  status: (list: number, media: MediaId, status: WatchStatus) => watchRequest(`${list}/items/${encodeURIComponent(media)}/status`, { method: "PATCH", json: { status } }),
+  move: (media: MediaId, from: number, to: number) => watchRequest(`move/${encodeURIComponent(media)}`, { method: "POST", json: { from_watchlist_id: from, to_watchlist_id: to } }),
 }
