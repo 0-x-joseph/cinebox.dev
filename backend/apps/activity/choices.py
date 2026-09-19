@@ -40,3 +40,7 @@ class EventType(models.TextChoices):
     LIKE = "like", "Liked Media"
     DISLIKE = "dislike", "Disliked Media"
     REACTION_REMOVED = "reaction_removed", "Reaction Removed"
+
+    # Preferences / Ratings
+    MEDIA_RATED = "media_rated", "Media Rated"
+    RATE_REMOVED = "rate_removed", "Rate Removed"

@@ -58,11 +58,6 @@ class InteractionModelTests(TestCase):
         actions = [
             Interaction.Action.SEARCH_QUERY,
             Interaction.Action.REMOVED_WATCHLIST,
-            Interaction.Action.LIKED_REVIEW,
-            Interaction.Action.DOWNVOTE_COMMENT,
-            Interaction.Action.EDIT_REVIEW,
-            Interaction.Action.DELETE_REVIEW,
-            Interaction.Action.COMMENT,
         ]
         for action in actions:
             item = Interaction.objects.create(
@@ -111,10 +106,10 @@ class MapperTests(TestCase):
         self.assertEqual(event["action"], "view")
         self.assertEqual(event["content_type"], "tv")
 
-    def test_review_maps_to_rate_with_scaled_rating(self):
+    def test_media_rated_maps_to_rate_with_scaled_rating(self):
         activity = self._activity(
-            EventType.REVIEWED,
-            {"media": self.media.pk, "rating": 4, "content": "Great"},
+            EventType.MEDIA_RATED,
+            {"media_id": self.media.pk, "rating": 4.0},
         )
         event = activity_to_interaction(activity)
         self.assertEqual(event["action"], "rate")
@@ -122,28 +117,28 @@ class MapperTests(TestCase):
         self.assertEqual(event["content_type"], "movie")
         self.assertEqual(event["rating_value"], 8.0)
 
-    def test_edit_review_maps_to_edit_review_action(self):
+    def test_like_reaction_maps_to_like_action(self):
         activity = self._activity(
-            EventType.EDIT_REVIEW,
-            {"media": self.media.pk, "content": "Updated review content"},
+            EventType.LIKE,
+            {"media_id": self.media.pk},
         )
         event = activity_to_interaction(activity)
         self.assertIsNotNone(event)
-        self.assertEqual(event["action"], "edit_review")
+        self.assertEqual(event["action"], "like")
         self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
         self.assertEqual(event["content_type"], "movie")
         self.assertIsNone(event["rating_value"])
 
-    def test_delete_review_maps_to_delete_review_action(self):
+    def test_dislike_reaction_maps_to_dislike_action(self):
         activity = self._activity(
-            EventType.DELETE_REVIEW,
-            {"media": self.media.pk},
+            EventType.DISLIKE,
+            {"media_id": self.tv.pk},
         )
         event = activity_to_interaction(activity)
         self.assertIsNotNone(event)
-        self.assertEqual(event["action"], "delete_review")
-        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
-        self.assertEqual(event["content_type"], "movie")
+        self.assertEqual(event["action"], "dislike")
+        self.assertEqual(event["tmdb_id"], self.tv.tmdb_id)
+        self.assertEqual(event["content_type"], "tv")
         self.assertIsNone(event["rating_value"])
 
     def test_removed_watchlist_maps_to_action(self):
@@ -156,21 +151,6 @@ class MapperTests(TestCase):
         self.assertEqual(event["action"], "removed_watchlist")
         self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
         self.assertEqual(event["content_type"], "movie")
-
-    def test_social_actions_map_to_interaction_actions(self):
-        for event_type, expected_action in [
-            (EventType.UPVOTE_COMMENT, "liked_review"),
-            (EventType.DOWNVOTE_COMMENT, "downvote_comment"),
-            (EventType.COMMENTED, "comment"),
-        ]:
-            activity = self._activity(
-                event_type,
-                {"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
-            )
-            event = activity_to_interaction(activity)
-            self.assertIsNotNone(event)
-            self.assertEqual(event["action"], expected_action)
-            self.assertIsNone(event["rating_value"])
 
     def test_unmapped_event_returns_none(self):
         activity = self._activity(EventType.PAGE_VIEW, {"url": "/movies"})
@@ -253,11 +233,6 @@ class InteractionSerializerTests(TestCase):
         actions = [
             "search_query",
             "removed_watchlist",
-            "liked_review",
-            "downvote_comment",
-            "edit_review",
-            "delete_review",
-            "comment",
         ]
         for action in actions:
             serializer = InteractionSerializer(

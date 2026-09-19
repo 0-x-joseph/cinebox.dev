@@ -6,6 +6,8 @@ from django.db.models import Avg, Count, Q
 
 from core.cache import cache_delete, cached, params_hash
 
+from apps.activity.choices import EventType
+from apps.activity.services import log
 from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
 from apps.preferences.models import Media, MediaPreference
 
@@ -81,6 +83,16 @@ class MediaPreferenceService:
         )
         cls._invalidate_media(media.id)
         cls._invalidate_user(user.id)
+        log(
+            user,
+            EventType.MEDIA_RATED,
+            {
+                "media_id": media.id,
+                "tmdb_id": media.tmdb_id,
+                "media_type": media.media_type,
+                "rating": rate,
+            },
+        )
         return pref
 
     @classmethod
@@ -90,6 +102,15 @@ class MediaPreferenceService:
         if deleted:
             cls._invalidate_media(media.id)
             cls._invalidate_user(user.id)
+            log(
+                user,
+                EventType.RATE_REMOVED,
+                {
+                    "media_id": media.id,
+                    "tmdb_id": media.tmdb_id,
+                    "media_type": media.media_type,
+                },
+            )
         return deleted > 0
 
     @classmethod
@@ -108,6 +129,16 @@ class MediaPreferenceService:
             )
             results.append(pref)
             touched_media_ids.append(media.id)
+            log(
+                user,
+                EventType.MEDIA_RATED,
+                {
+                    "media_id": media.id,
+                    "tmdb_id": media.tmdb_id,
+                    "media_type": media.media_type,
+                    "rating": rate,
+                },
+            )
 
         for mid in touched_media_ids:
             cls._invalidate_media(mid)

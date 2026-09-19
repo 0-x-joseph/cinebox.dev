@@ -15,11 +15,6 @@ class Interaction(models.Model):
         RATE = "rate", "Rate"
         SEARCH_QUERY = "search_query", "Search Query"
         REMOVED_WATCHLIST = "removed_watchlist", "Removed Watchlist"
-        LIKED_REVIEW = "liked_review", "Liked Review"
-        DOWNVOTE_COMMENT = "downvote_comment", "Downvote Comment"
-        EDIT_REVIEW = "edit_review", "Edit Review"
-        DELETE_REVIEW = "delete_review", "Delete Review"
-        COMMENT = "comment", "Comment"
 
 
     user_id = models.CharField(max_length=20)
