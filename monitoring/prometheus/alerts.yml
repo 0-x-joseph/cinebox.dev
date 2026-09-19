@@ -35,3 +35,30 @@ groups:
           serverity: warning
           annotations: Redis is unavailable
           description: "{{ $labels.job }} cannot be reached by its exporter."
+
+  - name: application-errors
+    rules:
+      - alert: BackendHigh5xxRate
+        expr: |
+          sum(rate(django_http_responses_total_by_status_view_method_total{status=~"5.."}[5m]))
+          /
+          sum(rate(django_http_responses_total_by_status_view_method_total[5m])) > 0.05
+        for: 5m
+        labels:
+          serverity: warning
+        annotations:
+          summary: Backend 5xx eror rate is above 5%
+          description: Backend server errors exceeded 5% for 5 minutes.
+      
+      - alert: AIHigh5xxRate
+        expr: |
+          sum(rate(ai_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          sum(rate(ai_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          serverity: warning
+        annotations:
+          summary: AI 5xx error rate is above 5%
+          description: AI server errors exceeded 5% for 5 minutes.
+
