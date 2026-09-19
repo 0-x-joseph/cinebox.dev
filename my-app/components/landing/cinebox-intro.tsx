@@ -4,12 +4,17 @@ import { useEffect, useState, type ReactNode } from "react"
 import ParticleText from "./ParticleText"
 import styles from "./cinebox-intro.module.css"
 
+const INTRO_SEEN_KEY = "cinebox:intro-seen"
+
 export function CineboxIntro({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
+    if (sessionStorage.getItem(INTRO_SEEN_KEY)) return
+    sessionStorage.setItem(INTRO_SEEN_KEY, "1")
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
     const frame = requestAnimationFrame(() => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
       setVisible(true)
     })
     const timer = window.setTimeout(() => setVisible(false), 4200)
