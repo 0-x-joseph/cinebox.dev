@@ -6,9 +6,10 @@ import { allMyLists, watchlistApi, visibilityLabels, type Watchlist } from "@/li
 import { Dialog } from "./dialog"
 import { ListForm } from "./list-form"
 import { useLibrary } from "./library-provider"
+import type { MediaId } from "@/lib/media-api"
 import styles from "./watchlist.module.css"
 
-export function SaveDialog({ mediaId, title, onClose }: { mediaId: number; title: string; onClose: () => void }) {
+export function SaveDialog({ mediaId, title, onClose }: { mediaId: MediaId; title: string; onClose: () => void }) {
   const library = useLibrary()
   const [lists, setLists] = useState<Watchlist[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
