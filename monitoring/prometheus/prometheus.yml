@@ -1,48 +1,64 @@
-global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+groups:
+  - name: service-availability
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Backend API is down 
+          description: Prometheus cannot scrape the Django backend for more than 2 minutes.
 
+      - alert: AIServiceDown
+        expr: up{job="ai"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: AI service is down
+          description: Prometheus cannot scrape the AI API for more than 2 minutes.
 
-rule_files:
-  - /etc/prometheus/alerts.yml
+      - alert: PostgreSQLDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL database is unavailable
+          description: "{{ $labels.job }} cannot be reached by its exporter."
 
-scrape_configs:
-  - job_name: "backend"
-    metrics_path: "/metrics"
-    static_configs:
-      - targets:
-        - "api:8000"
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Redis is unavailable
+          description: "{{ $labels.job }} cannot be reached by its exporter."
 
-  
-  - job_name: "ai"
-    metrics_path: "/metrics"
-    static_configs:
-      - targets:
-        - "ai-api:8000"
-    
-  
-  - job_name: "backend-postgres"
-    static_configs:
-      - targets:
-        - "backend-postgres-exporter:9187"
-
-  
-  - job_name: "ai-postgres"
-    static_configs:
-      - targets:
-        - "ai-postgres-exporter:9187"
-
-  
-  - job_name: "redis-cache"
-    static_configs:
-      - targets: "redis-cache-exporter:9121"
-
-
-  - job_name: "redis-celery"
-    static_configs:
-      - targets: "redis-celery-exporter:9121"
-
-  
-  - job_name: "ai-redis"
-    static_configs:
-      - targets: "ai-redis-exporter:9121"
+  - name: application-errors
+    rules:
+      - alert: BackendHigh5xxRate
+        expr: |
+          sum(rate(django_http_responses_total_by_status_view_method_total{status=~"5.."}[5m]))
+          /
+          sum(rate(django_http_responses_total_by_status_view_method_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend 5xx error rate is above 5%
+          description: Backend server errors exceeded 5% for 5 minutes.
+      
+      - alert: AIHigh5xxRate
+        expr: |
+          sum(rate(ai_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          sum(rate(ai_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: AI 5xx error rate is above 5%
+          description: AI server errors exceeded 5% for 5 minutes.
