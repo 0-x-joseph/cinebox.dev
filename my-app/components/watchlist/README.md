@@ -15,24 +15,19 @@ Validation: `npm run build`, targeted ESLint, and the watchlist browser smoke sc
 
 ## Backend integration
 
-The active backend checkout is `/Users/taharaouf/backend/ft_transcendence/backend`
-(served by `backend-api-1`). The integration adds:
+The frontend uses the existing backend endpoints:
 
-- `GET /api/v1/media/library/`: the current user's saved media keys and reactions
-  in one request, so a grid does not make a status request for every poster.
-- `GET/PUT /api/v1/media/reactions/`: authenticated reactions. PUT accepts
-  `{ "media_id": 123, "reaction": "like" | "dislike" | null }`. Setting an
-  explicit value is idempotent; null clears it. The database permits one reaction
-  per user/title. It never modifies a written review or star rating.
-- Migration `apps/media/migrations/0004_media_reactions.py` creates the reaction
-  table. Run `python manage.py migrate` when deploying that backend source.
-- Watchlist items now include read-only `media_tmdb_id` and `media_type` for links.
-- Permission-filtered user and containing-list summaries query current visibility
-  rather than retaining access decisions in cached viewer-specific results.
+- `GET /api/v1/reactions/media/{media_id}/state/` reads the current reaction.
+- `POST /api/v1/reactions/media/{media_id}/` accepts `{ "kind": "like" | "dislike" }`.
+  Posting the same kind clears it; posting the other kind switches it. This is a
+  toggle, so failures must be reconciled by reading state, not blindly retried.
+- `GET /api/v1/watchlist/toggle/{media_id}/` reads saved status without changing it.
+- Media detail responses supply the backend media ID (e.g. `42_tv`), distinct from
+  the numeric TMDB ID used in page URLs.
 
-These backend changes live in that separate repository and must ship with the
-frontend. They were applied to the local API container for verification; rebuilding
-its image from the updated source is required for a durable deployment.
+The shared provider loads state only for the current media detail route. Other
+pages do not request a global library endpoint. Watchlist mutations refresh the
+current media state. Neither `/media/library/` nor `/media/reactions/` is required.
 
 Save always opens the watchlist chooser, including for already-saved titles. The
 chooser uses targeted add/remove endpoints. Private is the default for new custom
@@ -52,4 +47,4 @@ reaction and permission operations use the real API. It changes these accounts'
 lists and preferences, so never run it with a personal account. Remove the fixtures
 and their credentials after testing. Do not commit the fixture JSON.
 
-Backend regression checks: `python manage.py test apps.media.tests_library --settings=core.test_settings`.
+Frontend contract check: `node scripts/library-api.smoke.mjs` (no backend writes).
