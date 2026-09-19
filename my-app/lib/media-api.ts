@@ -1,9 +1,10 @@
 const API_BASE = "/backend/api/v1/media"
 
 export type MediaType = "movie" | "tv"
+export type MediaId = string | number
 
 export interface MediaItem {
-  id?: number
+  id?: MediaId
   tmdb_id: number
   media_type: MediaType
   title: string
@@ -41,7 +42,7 @@ export interface MediaDetail extends MediaItem {
   trailers?: { name: string; key: string; official: boolean }[]
   watch_providers?: Record<string, ProviderOffers>
   recommendations?: MediaItem[]
-  id: number
+  id: MediaId
   adult: boolean
   overview: string
   backdrop_path: string | null
