@@ -243,7 +243,14 @@ services:
         condition: service_healthy
     restart: unless-stopped
   
-  
+
+  redis-celery-exporter:
+    image: oliver006/redis_exporter:v1.88.0
+    command: ["--redis.addr=redis://redis-celery:6379"]
+    depends_on:
+      redis-celery:
+        condition: service_healthy
+    restart: unless-stopped
 
 
 volumes:
