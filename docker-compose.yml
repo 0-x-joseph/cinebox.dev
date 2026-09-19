@@ -234,6 +234,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+
+  redis-cache-exporter:
+    image: oliver006/redis_exporter:v1.88.0
+    command: ["--redis.addr=redis://redis-cache:6379"]
+    depends_on:
+      redis-cache:
+        condition: service_healthy
+    restart: unless-stopped
+  
   
 
 

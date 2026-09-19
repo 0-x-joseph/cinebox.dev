@@ -28,3 +28,8 @@ scrape_configs:
     static_configs:
       - targets:
         - "ai-postgres-exporter:9187"
+
+  
+  - job_name: "redis-cache"
+    static_configs:
+      - targets: "redis-cache-exporter:9121"
