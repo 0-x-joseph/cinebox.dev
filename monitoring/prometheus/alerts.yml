@@ -9,3 +9,13 @@ groups:
         annotations:
           summary: Backend API is down 
           description: Prometheus cannot scrape the Django backend for more than 2 minutes.
+
+      - alert: AIServiceDown
+        expr: up{job="ai"} == 0
+        for: 2m
+        labels:
+          serverity: critical
+          annotations:
+            summary: AI service is down
+            description: Prometheus cannot scrape the AI API for more than 2 minutes.
+
