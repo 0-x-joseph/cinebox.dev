@@ -22,3 +22,9 @@ scrape_configs:
     static_configs:
       - targets:
         - "backend-postgres-exporter:9187"
+
+  
+  - job_name: "ai-postgres"
+    static_configs:
+      - targets:
+        - "ai-postgres-exporter:9187"
