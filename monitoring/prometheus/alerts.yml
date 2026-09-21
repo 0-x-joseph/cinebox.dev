@@ -5,35 +5,36 @@ groups:
         expr: up{job="backend"} == 0
         for: 2m
         labels:
-          serverity: critical
+          severity: critical
         annotations:
-          summary: Backend API is down 
+          summary: Backend API is down
           description: Prometheus cannot scrape the Django backend for more than 2 minutes.
 
       - alert: AIServiceDown
         expr: up{job="ai"} == 0
         for: 2m
         labels:
-          serverity: critical
-          annotations:
-            summary: AI service is down
-            description: Prometheus cannot scrape the AI API for more than 2 minutes.
+          severity: critical
+        annotations:
+          summary: AI service is down
+          description: Prometheus cannot scrape the AI API for more than 2 minutes.
 
-      - alert: PostgresSQLDown
+      - alert: PostgreSQLDown
         expr: pg_up == 0
         for: 2m
         labels:
-          serverity: critical
+          severity: critical
         annotations:
-          summary: PostgresSQL database is unavailable
+          summary: PostgreSQL database is unavailable
           description: "{{ $labels.job }} cannot be reached by its exporter."
 
-      - alert: RedisisDown
+      - alert: RedisDown
         expr: redis_up == 0
         for: 2m
         labels:
-          serverity: warning
-          annotations: Redis is unavailable
+          severity: warning
+        annotations:
+          summary: Redis is unavailable
           description: "{{ $labels.job }} cannot be reached by its exporter."
 
   - name: application-errors
@@ -45,11 +46,11 @@ groups:
           sum(rate(django_http_responses_total_by_status_view_method_total[5m])) > 0.05
         for: 5m
         labels:
-          serverity: warning
+          severity: warning
         annotations:
-          summary: Backend 5xx eror rate is above 5%
+          summary: Backend 5xx error rate is above 5%
           description: Backend server errors exceeded 5% for 5 minutes.
-      
+
       - alert: AIHigh5xxRate
         expr: |
           sum(rate(ai_http_requests_total{status_code=~"5.."}[5m]))
@@ -57,8 +58,7 @@ groups:
           sum(rate(ai_http_requests_total[5m])) > 0.05
         for: 5m
         labels:
-          serverity: warning
+          severity: warning
         annotations:
           summary: AI 5xx error rate is above 5%
           description: AI server errors exceeded 5% for 5 minutes.
-
