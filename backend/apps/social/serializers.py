@@ -1,12 +1,56 @@
-from rest_framework.serializers import ModelSerializer
+from rest_framework import serializers
 from apps.social.models import Follow
+from apps.social.models import Block
 from apps.users.serializers import UserPublicSerializer
 
 
-class FollowSerializer(ModelSerializer):
+class FollowSerializer(serializers.ModelSerializer):
     follower = UserPublicSerializer(read_only=True)
     following = UserPublicSerializer(read_only=True)
 
     class Meta:
         model = Follow
         fields = ["id", "follower", "following", "created_at"]
+
+
+class BlockSerializer(serializers.ModelSerializer):
+    blocker_username = serializers.CharField(source="blocker.username", read_only=True)
+    blocked_username = serializers.CharField(source="blocked.username", read_only=True)
+
+    class Meta:
+        model = Block
+        fields = [
+            "id",
+            "blocker",
+            "blocker_username",
+            "blocked",
+            "blocked_username",
+            "reason",
+            "created_at",
+        ]
+        read_only_fields = ["id", "blocker", "created_at"]
+
+
+class CreateBlockSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    reason = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
+
+
+class BlockStatusSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    is_blocked = serializers.BooleanField()
+    has_blocked = serializers.BooleanField()
+    is_blocked_by = serializers.BooleanField()
+
+
+class BlockedUserSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    username = serializers.CharField()
+    reason = serializers.CharField()
+    created_at = serializers.CharField()
+
+
+class ErrorSerializer(serializers.Serializer):
+    error = serializers.CharField()
