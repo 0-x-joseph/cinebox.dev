@@ -285,3 +285,11 @@ volumes:
   certs:
   prometheus_data:
   grafana_data:
+  alertmanager_data:
+
+
+secrets:
+  discord_webhook_url:
+    file: ./.secrets/discord_webhook_url
+
+  
