@@ -39,6 +39,7 @@ export interface MediaDetail extends MediaItem {
   languages?: string[]
   studios?: string[]
   cast?: CastMember[]
+  trailer_key?: string | null
   trailers?: { name: string; key: string; official: boolean }[]
   watch_providers?: Record<string, ProviderOffers>
   recommendations?: MediaItem[]
