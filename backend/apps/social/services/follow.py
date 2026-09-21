@@ -30,15 +30,11 @@ def is_following(follower, target_user):
 
 
 def get_following(user):
-    return Follow.objects.filter(follower=user).select_related(
-        "following", "follower"
-    )
+    return Follow.objects.filter(follower=user).select_related("following", "follower")
 
 
 def get_followers(user):
-    return Follow.objects.filter(following=user).select_related(
-        "follower", "following"
-    )
+    return Follow.objects.filter(following=user).select_related("follower", "following")
 
 
 def get_following_count(user):
