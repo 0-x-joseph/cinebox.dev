@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.watchlists",
     "apps.reactions",
     "apps.preferences",
+    "apps.posts",
 ]
 
 MIDDLEWARE = [
