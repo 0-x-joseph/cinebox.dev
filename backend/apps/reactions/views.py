@@ -7,7 +7,19 @@ from rest_framework import status
 from apps.media.models import Media
 
 from .models import Reaction
+from apps.reactions.docs import (
+    bulk_media_reactions_schema,
+    downvote_schema,
+    media_reaction_state_schema,
+    react_to_media_schema,
+    remove_vote_schema,
+    set_vote_schema,
+    upvote_schema,
+    vote_state_schema,
+)
+from apps.reactions.exceptions import InvalidVoteError
 from apps.reactions.services import (
+    PostVoteService,
     react,
     get_reaction_counts,
     get_user_reaction,
@@ -16,9 +28,12 @@ from apps.reactions.services import (
 )
 from apps.reactions.serializers import (
     ReactionInputSerializer,
+    VoteInputSerializer,
+    VoteStateSerializer,
 )
 
 
+@react_to_media_schema
 @api_view(["POST", "DELETE"])
 @permission_classes([IsAuthenticated])
 def react_to_media(request, media_id):
@@ -54,6 +69,7 @@ def react_to_media(request, media_id):
     )
 
 
+@media_reaction_state_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_media_reactions(request, media_id):
@@ -78,6 +94,7 @@ def get_media_reactions(request, media_id):
     )
 
 
+@bulk_media_reactions_schema
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def bulk_media_reactions(request):
@@ -125,3 +142,79 @@ def bulk_media_reactions(request):
         )
 
     return Response({"results": results})
+
+
+def _get_post_or_404(post_id):
+    from apps.posts.models import Post
+
+    return get_object_or_404(Post, pk=post_id)
+
+
+def _vote_state_payload(request, post):
+    counts = PostVoteService.get_counts(post)
+    return {
+        "post_id": post.id,
+        "upvotes": counts["upvotes"],
+        "downvotes": counts["downvotes"],
+        "score": counts["score"],
+        "user_vote": PostVoteService.get_user_vote(request.user, post),
+    }
+
+
+def _vote_state_response(request, post, action=None):
+    payload = _vote_state_payload(request, post)
+    code = status.HTTP_200_OK
+    if action == "created":
+        code = status.HTTP_201_CREATED
+    return Response(VoteStateSerializer(payload).data, status=code)
+
+
+@upvote_schema
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def upvote_view(request, post_id):
+    post = _get_post_or_404(post_id)
+    _, action = PostVoteService.upvote(request.user, post)
+    return _vote_state_response(request, post, action)
+
+
+@downvote_schema
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def downvote_view(request, post_id):
+    post = _get_post_or_404(post_id)
+    _, action = PostVoteService.downvote(request.user, post)
+    return _vote_state_response(request, post, action)
+
+
+@set_vote_schema
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def set_vote_view(request, post_id):
+    post = _get_post_or_404(post_id)
+    serializer = VoteInputSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        _, action = PostVoteService.set_vote(
+            request.user, post, serializer.validated_data["value"]
+        )
+    except InvalidVoteError as e:
+        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _vote_state_response(request, post, action)
+
+
+@remove_vote_schema
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def remove_vote_view(request, post_id):
+    post = _get_post_or_404(post_id)
+    PostVoteService.remove_vote(request.user, post)
+    return _vote_state_response(request, post)
+
+
+@vote_state_schema
+@api_view(["GET"])
+@permission_classes([])
+def vote_state_view(request, post_id):
+    post = _get_post_or_404(post_id)
+    return _vote_state_response(request, post)

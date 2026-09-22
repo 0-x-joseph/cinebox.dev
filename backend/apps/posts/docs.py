@@ -1,0 +1,134 @@
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+
+from apps.posts.common import (
+    FORBIDDEN,
+    LIMIT_PARAM,
+    MEDIA_ID_PARAM,
+    NOT_FOUND,
+    OFFSET_PARAM,
+    POST_ID_PARAM,
+    SORT_PARAM,
+    UNAUTHORIZED,
+    VALIDATION_ERROR,
+)
+from apps.posts.serializers import (
+    CreatePostSerializer,
+    ErrorSerializer,
+    PostSerializer,
+    ReplySerializer,
+    UpdatePostSerializer,
+)
+
+TAGS = ["Posts"]
+
+
+create_post_schema = extend_schema(
+    tags=TAGS,
+    summary="Create a top-level post on a media",
+    description=(
+        "Top-level posts require a title. Placement in a thread comes only "
+        "from tree metadata (parent/root/path/depth); ranking is derived "
+        "from votes (score = upvotes - downvotes)."
+    ),
+    request=CreatePostSerializer,
+    responses={
+        201: PostSerializer,
+        400: OpenApiResponse(ErrorSerializer, description="Invalid post data."),
+        401: UNAUTHORIZED,
+        404: NOT_FOUND,
+    },
+)
+
+reply_schema = extend_schema(
+    tags=TAGS,
+    summary="Reply to a post",
+    description=(
+        "Replies inherit the parent's media. Replies require a body. "
+        "Max reply depth is 10."
+    ),
+    parameters=[POST_ID_PARAM],
+    request=ReplySerializer,
+    responses={
+        201: PostSerializer,
+        400: VALIDATION_ERROR,
+        401: UNAUTHORIZED,
+        404: NOT_FOUND,
+    },
+)
+
+post_detail_schema = extend_schema(
+    tags=TAGS,
+    summary="Get a post with its vote metadata",
+    description="Returns the post plus upvotes, downvotes, score, hot and my_vote.",
+    parameters=[POST_ID_PARAM],
+    responses={
+        200: PostSerializer,
+        404: NOT_FOUND,
+    },
+)
+
+update_post_schema = extend_schema(
+    tags=TAGS,
+    summary="Edit a post (author only)",
+    parameters=[POST_ID_PARAM],
+    request=UpdatePostSerializer,
+    responses={
+        200: PostSerializer,
+        400: VALIDATION_ERROR,
+        401: UNAUTHORIZED,
+        403: FORBIDDEN,
+        404: NOT_FOUND,
+    },
+)
+
+delete_post_schema = extend_schema(
+    tags=TAGS,
+    summary="Soft-delete a post (author only)",
+    description="Clears title/body but keeps the node so children stay attached.",
+    parameters=[POST_ID_PARAM],
+    responses={
+        200: PostSerializer,
+        401: UNAUTHORIZED,
+        403: FORBIDDEN,
+        404: NOT_FOUND,
+    },
+)
+
+thread_schema = extend_schema(
+    tags=TAGS,
+    summary="Get a whole thread as a flat path-ordered list",
+    description=(
+        "Returns the root post plus all descendants ordered by path. "
+        "Each item carries depth/parent so clients can rebuild the tree."
+    ),
+    parameters=[POST_ID_PARAM],
+    responses={
+        200: PostSerializer(many=True),
+        404: NOT_FOUND,
+    },
+)
+
+feed_schema = extend_schema(
+    tags=TAGS,
+    summary="Ranked feed of top-level posts for a media",
+    description=(
+        "sort=hot uses log10(max(|score|,1))*sign(score) + epoch/45000; "
+        "sort=top orders by score desc; sort=new orders by newest first."
+    ),
+    parameters=[MEDIA_ID_PARAM, SORT_PARAM, LIMIT_PARAM, OFFSET_PARAM],
+    responses={
+        200: PostSerializer(many=True),
+        400: VALIDATION_ERROR,
+        404: NOT_FOUND,
+    },
+)
+
+my_posts_schema = extend_schema(
+    tags=TAGS,
+    summary="List the authenticated user's posts (newest first)",
+    parameters=[LIMIT_PARAM, OFFSET_PARAM],
+    responses={
+        200: PostSerializer(many=True),
+        401: UNAUTHORIZED,
+    },
+)

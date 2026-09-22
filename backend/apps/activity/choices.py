@@ -44,3 +44,8 @@ class EventType(models.TextChoices):
     # Preferences / Ratings
     MEDIA_RATED = "media_rated", "Media Rated"
     RATE_REMOVED = "rate_removed", "Rate Removed"
+
+    # Posts
+    POST_CREATED = "post_created", "Post Created"
+    POST_UPDATED = "post_updated", "Post Updated"
+    POST_DELETED = "post_deleted", "Post Deleted"
