@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowUpRight, Film, Play, UserRound } from "lucide-react"
+import { ArrowUpRight, Film, UserRound } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useState } from "react"
@@ -46,7 +46,11 @@ export function WatchAvailability({ detail, mediaType, tmdbId }: { detail: Media
 }
 
 export function MediaExtras({ detail }: { detail: MediaDetail }) {
-  const trailer = detail.trailers?.find((video) => /^[A-Za-z0-9_-]{6,64}$/.test(video.key))
+  const isVideoKey = (key: string) => /^[A-Za-z0-9_-]{11}$/.test(key)
+  const trailer = detail.trailers?.find((video) => isVideoKey(video.key))
+    ?? (detail.trailer_key && isVideoKey(detail.trailer_key)
+      ? { key: detail.trailer_key, name: `${detail.title} trailer`, official: false }
+      : undefined)
 
   return (
     <div className="space-y-12">
@@ -66,13 +70,20 @@ export function MediaExtras({ detail }: { detail: MediaDetail }) {
 
       {trailer && <section aria-labelledby="trailer-heading">
         <h2 id="trailer-heading" className={sectionHeading}>A first look</h2>
-        <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}`} target="_blank" rel="noopener noreferrer" className="group relative mt-6 flex aspect-video items-end overflow-hidden rounded-md border border-white/10 bg-[#172020] p-5 sm:p-8">
-          {detail.backdrop_path && <Image src={detail.backdrop_path} alt="" fill unoptimized sizes="(min-width: 1024px) 800px, 100vw" className="object-cover opacity-60 transition duration-300 group-hover:opacity-80" />}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 to-transparent" />
-          <span className="absolute inset-0 grid place-items-center"><span className="grid h-14 w-14 place-items-center rounded-full border border-white/40 bg-black/40 text-white transition group-hover:bg-[#45f0d0] group-hover:text-black"><Play size={22} fill="currentColor" /></span></span>
-          <span className="relative"><span className="block text-[10px] uppercase tracking-[0.2em] text-[#45f0d0]">{trailer.official ? "Official trailer" : "Trailer"}</span><span className="mt-1 block text-sm font-medium sm:text-lg">{trailer.name}</span><span className="sr-only"> — Watch on YouTube (opens in a new tab)</span></span>
-          <ArrowUpRight className="relative ml-auto shrink-0" size={20} />
-        </a>
+        <div className="mt-6 aspect-video overflow-hidden rounded-md border border-white/10 bg-[#172020]">
+          <iframe
+            key={trailer.key}
+            src={`https://www.youtube-nocookie.com/embed/${trailer.key}?playsinline=1`}
+            title={`${detail.title} — ${trailer.name}`}
+            className="h-full w-full border-0"
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.2em] text-[#45f0d0]">{trailer.official ? "Official trailer" : "Trailer"}</p>
+        <p className="mt-1 text-sm font-medium sm:text-lg">{trailer.name}</p>
       </section>}
 
       {!!detail.recommendations?.length && <section aria-labelledby="recommendations-heading">
