@@ -9,7 +9,7 @@ rule_files:
 alerting:
   alertmanagers:
     - static_configs:
-      - targets: "alertmanager:9093"
+      - targets: ["alertmanager:9093"]
 
 
 scrape_configs:

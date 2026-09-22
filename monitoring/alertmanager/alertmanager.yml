@@ -10,11 +10,10 @@ route:
   repeat_interval: 4h
 
 
-receiver:
+receivers:
   - name: discord
     discord_configs:
       - webhook_url_file:  /run/secrets/discord_webhook_url
         send_resolved: true
 
 
-        
