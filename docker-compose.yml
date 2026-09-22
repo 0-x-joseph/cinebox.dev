@@ -185,6 +185,24 @@ services:
     restart: unless-stopped
 
 
+  front-end:
+    build:
+      context: ./frontend/my-app
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_ORIGIN: ${FRONTEND_BACKEND_ORIGIN:-http://api:8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3000"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+
   prometheus:
     image: prom/prometheus:v3.5.0
     restart: unless-stopped
