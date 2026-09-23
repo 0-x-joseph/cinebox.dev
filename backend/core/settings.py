@@ -49,6 +49,7 @@ USE_X_FORWARDED_HOST = True
 # Application definition
 
 INSTALLED_APPS = [
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -56,10 +57,13 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_prometheus",
+    "drf_spectacular_websocket",
     "drf_spectacular",
+    "drf_spectacular_sidecar",
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
+    "channels",
     "apps.users",
     "apps.media",
     "apps.activity",
@@ -71,6 +75,7 @@ INSTALLED_APPS = [
     "apps.reactions",
     "apps.preferences",
     "apps.posts",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -105,6 +110,23 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "core.wsgi.application"
+ASGI_APPLICATION = "core.asgi.application"
+
+# Swagger/Redoc assets are collected here and served by nginx (see
+# docker/nginx/nginx.conf `location /static/`). The sidecar packages
+# (drf-spectacular + drf-spectacular-websocket) reference them from there.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Channel layer: the Celery broker Redis (noeviction — a dropped pubsub
+# message is a silently lost chat message). Never the LRU cache Redis.
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [env.str("REDIS_CHANNEL_URL", default="redis://localhost:6379/1")],
+        },
+    },
+}
 
 
 # Database
@@ -127,6 +149,10 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            # File-backed (not :memory:) test DB: async websocket consumer
+            # tests touch the DB from other threads, which cannot share an
+            # in-memory SQLite database.
+            "TEST": {"NAME": BASE_DIR / "test_sqlite.db"},
         }
     }
 
@@ -140,6 +166,9 @@ if "test" in sys.argv or any("test" in arg for arg in sys.argv):
             "LOCATION": "test-cache",
         }
     }
+
+    # In-memory channel layer for consumer tests (no Redis needed).
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
     LOGGING_CONFIG = None
     logging.disable(logging.CRITICAL)

@@ -13,12 +13,15 @@
 #   db .......... PostgreSQL 16 (used when DB_HOST is set, see below)
 #   redis-celery  broker for Celery — noeviction + AOF (a dropped
 #               broker message is a silently lost task)
+#   redis-channels Channels layer (chat fan-out + group membership) —
+#               noeviction (evicting group state drops messages)
 #   redis-cache . Django cache — allkeys-lru, ephemeral (flush anytime)
 #
-# Why two Redis instances instead of one with two DB numbers?
-# Eviction policy is per-server, not per-database: the broker must NEVER
-# evict (noeviction) while the cache relies on eviction (allkeys-lru).
-# Sharing one server forces a bad compromise on one side.
+# Why separate Redis instances instead of one with several DB numbers?
+# Eviction policy is per-server, not per-database: the broker and the
+# channel layer must NEVER evict (noeviction) while the cache relies on
+# eviction (allkeys-lru). Sharing one server forces a bad compromise on
+# one side, and the channel layer would compete with Celery for memory.
 #
 # Required env (fail fast if unset):
 #   SECRET_KEY, TMDB_API_KEY, AI_SERVICE_SECRET,
@@ -43,6 +46,7 @@ x-backend-env: &backend-env
   AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
+  REDIS_CHANNEL_URL: redis://redis-channels:6379/0
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
@@ -53,6 +57,8 @@ services:
     image: api
     command: python manage.py migrate --noinput
     environment: *backend-env
+    volumes:
+      - staticfiles:/app/staticfiles
     depends_on:
       db:
         condition: service_healthy
@@ -62,7 +68,7 @@ services:
       context: .
       dockerfile: ./docker/Dockerfile
     image: api
-    command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+    command: daphne -b 0.0.0.0 -p 8000 core.asgi:application
     environment: *backend-env
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -72,6 +78,8 @@ services:
       redis-celery:
         condition: service_healthy
       redis-cache:
+        condition: service_healthy
+      redis-channels:
         condition: service_healthy
     develop:
       watch:
@@ -96,6 +104,7 @@ services:
       - "443:443"
     volumes:
       - certs:/etc/nginx/certs
+      - staticfiles:/var/www/static:ro
     depends_on:
       api:
         condition: service_healthy
@@ -143,6 +152,17 @@ services:
       timeout: 3s
       retries: 10
 
+  redis-channels:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-channel-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   redis-cache:
     image: redis:7-alpine
     command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
@@ -155,4 +175,6 @@ services:
 volumes:
   pgdata:
   redis-celery-data:
+  staticfiles:
+  redis-channel-data:
   certs:
