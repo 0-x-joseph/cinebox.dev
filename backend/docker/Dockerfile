@@ -17,15 +17,6 @@ COPY . .
 
 RUN mkdir -p /app/logs
 
-# Swagger/Redoc assets for drf-spectacular(-websocket); nginx serves them
-# from /static/ (see docker/nginx/nginx.conf). Settings are validated at
-# import time, so the required env vars need throwaway values here.
-RUN SECRET_KEY=build-only \
-    ALLOWED_HOSTS=localhost \
-    TMDB_API_KEY=build-only \
-    TMDB_BASE_URL=https://api.themoviedb.org/3 \
-    python manage.py collectstatic --noinput
-
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
