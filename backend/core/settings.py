@@ -259,6 +259,14 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Movie Platform API",
     "DESCRIPTION": "API documentation for the movie recommendation social platform",
     "VERSION": "1.0.0",
+    # WebSocket endpoints (ws/chat/<id>/, ws/presence/) are documented by
+    # drf-spectacular-websocket's generator. Set explicitly instead of relying
+    # on the import-time side effects of that package, so the docs keep
+    # working (and say so) even if the import order changes.
+    "DEFAULT_GENERATOR_CLASS": "drf_spectacular_websocket.schemas.WsSchemaGenerator",
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
 }
 
 TMDB_API_KEY = env.str("TMDB_API_KEY")
