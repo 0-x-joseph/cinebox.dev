@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone as dt_timezone
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache as django_cache
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import (
+    Count,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from core.cache import (
     cache_bump_version,
@@ -37,6 +48,7 @@ PRESENCE_TTL = 120
 MAX_BODY_LENGTH = 2000
 HISTORY_DEFAULT_LIMIT = 30
 HISTORY_MAX_LIMIT = 100
+UNREAD_FLOOR = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
 
 
 def _participants_key(conversation_id) -> str:
@@ -138,6 +150,13 @@ class ChatService:
         if user.id == other_user.id:
             raise InvalidConversationError("Cannot create a direct conversation with yourself.")
         cls._blocked_or_raise(user, other_user.id)
+
+        list(
+            User.objects.filter(id__in=sorted([user.id, other_user.id]))
+            .order_by("id")
+            .select_for_update()
+            .values_list("id", flat=True)
+        )
 
         existing = (
             Conversation.objects.filter(
@@ -267,22 +286,24 @@ class ChatService:
 
         items = [dict(i) for i in cached(key, HISTORY_TTL, loader)]
 
-        # Reading marks everything up to the newest message as read
-        # (never moves the marker back).
-        newest_created = (
-            Message.objects.filter(conversation=conv)
-            .order_by("-id")
-            .values_list("created_at", flat=True)
-            .first()
+        newest_fetched = max(
+            (
+                parse_datetime(i["created_at"])
+                for i in items
+                if i.get("created_at")
+            ),
+            default=None,
         )
-        if newest_created is not None:
-            ConversationParticipant.objects.filter(
-                conversation=conv, user=user
-            ).filter(
-                Q(last_read_at__isnull=True) | Q(last_read_at__lt=newest_created)
-            ).update(
-                last_read_at=timezone.now()
+        if newest_fetched is not None:
+            updated = (
+                ConversationParticipant.objects.filter(conversation=conv, user=user)
+                .filter(
+                    Q(last_read_at__isnull=True) | Q(last_read_at__lt=newest_fetched)
+                )
+                .update(last_read_at=newest_fetched)
             )
+            if updated:
+                cache_bump_version(_list_version_key(user.id), VERSION_TTL)
         return items, total
 
     @classmethod
@@ -342,52 +363,97 @@ class ChatService:
         }
 
     @classmethod
+    def _unread_by_conversation(cls, user) -> dict:
+        """{conversation_id: unread_count} for every conversation of `user`.
+
+        Driven from the participant row so the read marker and the message
+        count correlate to the *same* conversation (a nested OuterRef inside
+        another subquery would resolve against the wrong table).
+        """
+        unread = (
+            Message.objects.filter(conversation_id=OuterRef("conversation_id"))
+            .exclude(sender=user)
+            .filter(created_at__gt=Coalesce(OuterRef("last_read_at"), Value(UNREAD_FLOOR)))
+            .order_by()
+            .values("conversation_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        rows = (
+            ConversationParticipant.objects.filter(user=user)
+            .annotate(
+                unread_count=Coalesce(
+                    Subquery(unread, output_field=IntegerField()), Value(0)
+                )
+            )
+            .order_by("conversation_id")
+        )
+        return {r.conversation_id: r.unread_count for r in rows}
+
+    @classmethod
     def list_conversations(cls, user) -> list[dict]:
         version = cache_get_version(_list_version_key(user.id))
         key = _list_key(user.id, version, params_hash({}))
 
         def loader():
-            conv_ids = (
-                ConversationParticipant.objects.filter(user=user)
-                .order_by("-joined_at")
-                .values_list("conversation_id", flat=True)
+            unread = cls._unread_by_conversation(user)
+            conv_ids = list(unread)
+            if not conv_ids:
+                return []
+
+            last_message_id = (
+                Message.objects.filter(conversation=OuterRef("pk"))
+                .order_by("-id")
+                .values("id")[:1]
             )
-            convs = Conversation.objects.filter(id__in=list(conv_ids)).order_by(
-                "-updated_at"
+            convs = list(
+                Conversation.objects.filter(id__in=conv_ids)
+                .annotate(last_message_id=Subquery(last_message_id))
+                .order_by("-updated_at")
             )
-            items = []
-            for conv in convs:
-                items.append(
-                    {
-                        "id": conv.id,
-                        "kind": conv.kind,
-                        "name": conv.name,
-                        "members": cls._member_dicts(conv.id),
-                        "last_message": cls._last_message_dict(conv.id),
-                        "unread_count": cls._unread_count(user.id, conv.id),
-                        "created_at": (
-                            conv.created_at.isoformat() if conv.created_at else None
-                        ),
-                        "updated_at": (
-                            conv.updated_at.isoformat() if conv.updated_at else None
-                        ),
-                    }
+
+            members = {}
+            for part in ConversationParticipant.objects.select_related("user").filter(
+                conversation_id__in=conv_ids
+            ):
+                members.setdefault(part.conversation_id, []).append(
+                    {"id": part.user_id, "username": part.user.username}
                 )
-            return items
+
+            last_by_conv = {}
+            last_ids = [c.last_message_id for c in convs if c.last_message_id]
+            if last_ids:
+                rows = Message.objects.filter(id__in=last_ids).select_related("sender")
+                last_by_conv = {
+                    m.conversation_id: cls._message_dict(m) for m in rows
+                }
+
+            return [
+                {
+                    "id": conv.id,
+                    "kind": conv.kind,
+                    "name": conv.name,
+                    "members": members.get(conv.id, []),
+                    "last_message": last_by_conv.get(conv.id),
+                    "unread_count": unread.get(conv.id, 0),
+                    "created_at": (
+                        conv.created_at.isoformat() if conv.created_at else None
+                    ),
+                    "updated_at": (
+                        conv.updated_at.isoformat() if conv.updated_at else None
+                    ),
+                }
+                for conv in convs
+            ]
 
         return [dict(i) for i in cached(key, CONV_LIST_TTL, loader)]
 
 
 class PresenceService:
-    """Online/offline tracking with per-connection refcounts.
-
-    Best-effort under races (presence is advisory, not authoritative);
-    entries self-heal via TTL.
-    """
+    """Online/offline tracking with per-connection refcounts."""
 
     @classmethod
     def connect(cls, user) -> bool:
-        """Returns True if the user just came online (0 -> 1 connections)."""
         conns_key, online_key = _presence_conns_key(user.id), _presence_online_key(
             user.id
         )
@@ -412,7 +478,6 @@ class PresenceService:
 
     @classmethod
     def disconnect(cls, user) -> bool:
-        """Returns True if the user just went offline (1 -> 0 connections)."""
         conns_key, online_key = _presence_conns_key(user.id), _presence_online_key(
             user.id
         )
