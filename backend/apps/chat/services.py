@@ -6,7 +6,15 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
+from core.cache import (
+    cache_bump_version,
+    cache_delete,
+    cache_get,
+    cache_get_version,
+    cache_set,
+    cached,
+    params_hash,
+)
 
 from apps.chat.exceptions import (
     BlockedUserError,
@@ -59,20 +67,6 @@ def _presence_online_key(user_id) -> str:
     return f"chat:{CACHE_VERSION}:presence:{user_id}:online"
 
 
-def _get_version(key) -> int:
-    try:
-        value = cache_get(key)
-    except Exception:
-        value = None
-    return int(value) if value is not None else 0
-
-
-def _bump_version(key) -> int:
-    version = _get_version(key) + 1
-    cache_set(key, version, VERSION_TTL)
-    return version
-
-
 class ConversationAccessService:
 
     @classmethod
@@ -115,12 +109,12 @@ class ChatService:
 
     @classmethod
     def _bump_history(cls, conversation_id) -> None:
-        _bump_version(_hist_version_key(conversation_id))
+        cache_bump_version(_hist_version_key(conversation_id), VERSION_TTL)
 
     @classmethod
     def _bump_lists(cls, user_ids) -> None:
         for uid in user_ids:
-            _bump_version(_list_version_key(uid))
+            cache_bump_version(_list_version_key(uid), VERSION_TTL)
 
     @classmethod
     def _blocked_or_raise(cls, user, other_user_id) -> None:
@@ -258,7 +252,7 @@ class ChatService:
         offset = max(0, int(offset or 0))
 
         total = Message.objects.filter(conversation=conv).count()
-        version = _get_version(_hist_version_key(conv.id))
+        version = cache_get_version(_hist_version_key(conv.id))
         key = _history_key(
             conv.id, version, params_hash({"limit": limit, "offset": offset})
         )
@@ -349,7 +343,7 @@ class ChatService:
 
     @classmethod
     def list_conversations(cls, user) -> list[dict]:
-        version = _get_version(_list_version_key(user.id))
+        version = cache_get_version(_list_version_key(user.id))
         key = _list_key(user.id, version, params_hash({}))
 
         def loader():

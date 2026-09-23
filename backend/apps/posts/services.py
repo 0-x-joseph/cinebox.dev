@@ -6,7 +6,13 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, F, Q
 
-from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
+from core.cache import (
+    cache_bump_version,
+    cache_delete,
+    cache_get_version,
+    cached,
+    params_hash,
+)
 
 from apps.activity.choices import EventType
 from apps.activity.services import log
@@ -79,25 +85,11 @@ def _feed_key(media_id, version, hash_value) -> str:
 class PostService:
 
     @classmethod
-    def _get_version(cls, key) -> int:
-        try:
-            value = cache_get(key)
-        except Exception:
-            value = None
-        return int(value) if value is not None else 0
-
-    @classmethod
-    def _bump_version(cls, key) -> int:
-        version = cls._get_version(key) + 1
-        cache_set(key, version, VERSION_TTL)
-        return version
-
-    @classmethod
     def _invalidate_caches_now(cls, post) -> None:
         cache_delete(_detail_key(post.id))
         root_id = post.root_id or post.id
-        cls._bump_version(_thread_version_key(root_id))
-        cls._bump_version(_feed_version_key(post.media_id))
+        cache_bump_version(_thread_version_key(root_id), VERSION_TTL)
+        cache_bump_version(_feed_version_key(post.media_id), VERSION_TTL)
 
     @classmethod
     def invalidate_post(cls, post_or_id) -> None:
@@ -326,7 +318,7 @@ class PostService:
                 items.append(cls._base_dict(node, counts, node.replies_count or 0))
             return items
 
-        version = cls._get_version(_thread_version_key(root_id))
+        version = cache_get_version(_thread_version_key(root_id))
         items = cached(_thread_key(root_id, version), POST_THREAD_TTL, loader)
         items = [dict(item) for item in items]
         return cls._overlay_my_vote(user, items)
@@ -350,7 +342,7 @@ class PostService:
         base_qs = cls._top_level_base(media)
         total = base_qs.count()
 
-        version = cls._get_version(_feed_version_key(media.id))
+        version = cache_get_version(_feed_version_key(media.id))
         key = _feed_key(
             media.id, version, params_hash({"sort": sort, "limit": limit, "offset": offset})
         )
