@@ -6,8 +6,9 @@ Built with:
 - Django
 - Django REST Framework
 - SimpleJWT
+- Django Channels (WebSockets)
 - PostgreSQL
-- Uvicorn (ASGI)
+- Daphne (ASGI)
 
 ---
 
@@ -16,10 +17,12 @@ Built with:
 This service provides:
 - User authentication
 - User profiles
-- Social features (follow/unfollow)
+- Social features (follow/unfollow, block)
 - Movie reviews and ratings
 - Recommendation system APIs
 - Notifications
+- Reddit-style discussion posts (+1/-1 voting, hot ranking)
+- Real-time chat (WebSockets) with presence
 
 The application uses TMDB as a movie data provider but stores all platform-specific data internally.
 
@@ -31,8 +34,8 @@ The application uses TMDB as a movie data provider but stores all platform-speci
 - Django 6
 - Django REST Framework
 - SimpleJWT
+- Django Channels + Daphne
 - PostgreSQL
-- Uvicorn
 - Docker
 
 ---
@@ -128,26 +131,23 @@ Default:
 
 ---
 
-## Using Uvicorn (ASGI)
+## Using Daphne (ASGI)
 
 ```bash
-poetry run uvicorn core.asgi:application --reload
+poetry run daphne -b 127.0.0.1 -p 8000 core.asgi:application
 ```
+
+`manage.py runserver` also serves the WebSockets: it uses `ASGI_APPLICATION`
+through daphne when that package is installed. Daphne is what production runs on.
 
 ---
 
 # Production
 
-Run using Uvicorn:
+Run using Daphne (the container's entrypoint):
 
 ```bash
-poetry run uvicorn core.asgi:application --host 0.0.0.0 --port 8000
-```
-
-Recommended production setup:
-
-```bash
-gunicorn -k uvicorn.workers.UvicornWorker core.asgi:application
+poetry run daphne -b 0.0.0.0 -p 8000 core.asgi:application
 ```
 
 ---
@@ -159,11 +159,12 @@ The full stack is defined in `docker-compose.yml` (run from `backend/`):
 | Service | Image | Role |
 |---|---|---|
 | `nginx` | built from `docker/nginx/` | TLS-terminating reverse proxy, ports `80`/`443` — the only entrypoint |
-| `api` | `api` (built from `docker/Dockerfile`) | Django API behind nginx |
+| `api` | `api` (built from `docker/Dockerfile`) | Django API behind nginx, served by Daphne (ASGI) |
 | `worker` / `beat` | `api` | Celery delivery worker + 10 s outbox drain tick |
 | `migrate` | `api` | One-shot `migrate`; `api`/`worker` start only after it exits 0 |
 | `db` | `postgres:16-alpine` | PostgreSQL (used when `DB_HOST` is set) |
 | `redis-celery` | `redis:7-alpine` | Celery broker (`noeviction` + AOF) |
+| `redis-channels` | `redis:7-alpine` | Django Channels layer — chat fan-out, group membership (`noeviction`) |
 | `redis-cache` | `redis:7-alpine` | Django cache (`allkeys-lru`, ephemeral) |
 
 ## Run the stack
@@ -180,7 +181,7 @@ curl -k https://127.0.0.1/api/v1/health/ready/
 Required env (compose fails fast if unset): `SECRET_KEY`, `TMDB_API_KEY`,
 `AI_SERVICE_SECRET`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Defaults that usually
 need overriding per environment: `AI_SERVICE_URL`, `CELERY_BROKER_URL`,
-`REDIS_CACHE_URL`, `ALLOWED_HOSTS`.
+`REDIS_CHANNEL_URL`, `REDIS_CACHE_URL`, `ALLOWED_HOSTS`.
 
 On first boot nginx generates a self-signed cert; mount real certs at
 `/etc/nginx/certs/tls.crt` + `tls.key` (see `nginx/entrypoint.sh`).
@@ -247,7 +248,66 @@ notifications.
 
 ---
 
-# API Response Format
+# Chat (WebSockets)
+
+REST endpoints:
+
+```txt
+GET    /api/v1/chat/conversations/                          List my conversations
+POST   /api/v1/chat/conversations/direct/                   Get or create a direct conversation
+POST   /api/v1/chat/conversations/group/                    Create a group conversation
+GET    /api/v1/chat/conversations/<id>/messages/            Message history (marks messages read)
+GET    /api/v1/chat/presence/online/?ids=1,2,3              Online status for up to 200 users
+```
+
+WebSocket endpoints (proxied by nginx on `/ws/`, long timeouts):
+
+```txt
+ws://…/ws/chat/<conversation_id>/    Send/receive messages in a conversation
+ws://…/ws/presence/                  Online/offline events + heartbeat
+```
+
+## WebSocket authentication
+
+The access token travels in the `Sec-WebSocket-Protocol` header, never in the
+query string (query strings end up in proxy access logs, which would leak
+tokens). Two formats are accepted:
+
+```txt
+Sec-WebSocket-Protocol: jwt, <access_token>
+Sec-WebSocket-Protocol: jwt.<access_token>
+```
+
+The server replies selecting the `jwt` subprotocol. A `?token=` query parameter
+is rejected with close code `4401` (as are missing/invalid tokens).
+
+## Frames
+
+Client → server:
+
+```json
+{"action": "send", "body": "hello", "client_msg_id": "c1"}
+{"action": "ping"}
+{"action": "heartbeat"}
+```
+
+Server → client:
+
+```json
+{"type": "message", "message": {"id": 1, "conversation": 1, "sender": 8, "sender_username": "alice", "body": "hello", "created_at": "..."}, "client_msg_id": "c1"}
+{"type": "error", "code": "blocked", "detail": "Messaging is not allowed between these users."}
+{"type": "presence", "event": "online", "user_id": 8}
+{"action": "pong"}
+{"action": "heartbeat_ack", "online": true}
+```
+
+`client_msg_id` is echoed only to the sender, for optimistic-UI matching. Close
+codes: `4401` unauthenticated, `4403` not a participant, `4404` conversation not
+found. Messages between blocked users are refused (send) and not delivered
+(receive). Both WS and REST chat endpoints are documented in Swagger/Redoc via
+`drf-spectacular-websocket`.
+
+---
 
 ## Success Response
 
@@ -300,7 +360,10 @@ backend/
 ├── activity/
 ├── social/
 ├── notifications/
-├── .env
+├── posts/
+├── reactions/
+├── preferences/
+├── chat/
 ├── .env.example
 └── manage.py
 ```

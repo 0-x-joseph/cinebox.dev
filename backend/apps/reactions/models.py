@@ -31,9 +31,9 @@ class PostVote(models.Model):
     UPVOTE = 1
     DOWNVOTE = -1
 
-    class VoteKind(models.TextChoices):
-        UPVOTE = "upvote", "Upvote"
-        DOWNVOTE = "downvote", "Downvote"
+    class VoteKind(models.IntegerChoices):
+        UPVOTE = 1, "Upvote"
+        DOWNVOTE = -1, "Downvote"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="post_votes")
     post = models.ForeignKey(

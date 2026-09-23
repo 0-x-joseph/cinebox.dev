@@ -10,7 +10,7 @@ from apps.reactions.views import (
     vote_state_view,
 )
 
-app_name = "apps.reactions"
+app_name = "reactions"
 
 urlpatterns = [
     path("bulk/", bulk_media_reactions, name="bulk"),
