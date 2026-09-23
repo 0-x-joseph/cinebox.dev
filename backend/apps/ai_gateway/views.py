@@ -13,7 +13,7 @@ def ai_chat_relay(request):
     """
     Relays chat queries to AI service via SSE token-by-token stream.
     Mints a short-lived internal JWT and forwards it as X-Internal-Auth.
-    Works seamlessly under both WSGI (runserver) and ASGI (uvicorn).
+    Works seamlessly under both WSGI (runserver) and ASGI (daphne).
     """
     token = mint_internal_ai_token(request.user.id)
     headers = {
