@@ -13,6 +13,7 @@ from apps.chat.common import (
 )
 from apps.chat.serializers import (
     ChatErrorEventSerializer,
+    ConversationListSerializer,
     ChatMessageEventSerializer,
     ChatPongFrameSerializer,
     ChatSendFrameSerializer,
@@ -20,7 +21,7 @@ from apps.chat.serializers import (
     CreateDirectSerializer,
     CreateGroupSerializer,
     ErrorSerializer,
-    MessageSerializer,
+    MessageHistorySerializer,
     OnlineStatusSerializer,
     PresenceEventSerializer,
     PresenceHeartbeatAckSerializer,
@@ -35,7 +36,7 @@ list_conversations_schema = extend_schema(
     summary="List my conversations",
     description="Ordered by recent activity, with last message and unread count.",
     responses={
-        200: ConversationSerializer(many=True),
+        200: ConversationListSerializer,
         401: UNAUTHORIZED,
     },
 )
@@ -76,7 +77,7 @@ message_history_schema = extend_schema(
     description="Reading history marks fetched messages as read.",
     parameters=[CONVERSATION_ID_PARAM, LIMIT_PARAM, OFFSET_PARAM],
     responses={
-        200: MessageSerializer(many=True),
+        200: MessageHistorySerializer,
         400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
         403: FORBIDDEN,

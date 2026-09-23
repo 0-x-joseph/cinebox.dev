@@ -26,6 +26,18 @@ class ConversationSerializer(serializers.Serializer):
     updated_at = serializers.CharField(read_only=True, allow_null=True)
 
 
+class ConversationListSerializer(serializers.Serializer):
+    """Matches the view payload before the response renderer re-shapes it."""
+
+    count = serializers.IntegerField()
+    results = ConversationSerializer(many=True)
+
+
+class MessageHistorySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = MessageSerializer(many=True)
+
+
 class CreateDirectSerializer(serializers.Serializer):
     user_id = serializers.IntegerField()
 
