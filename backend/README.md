@@ -131,13 +131,14 @@ Default:
 
 ---
 
-## Using Daphne (ASGI, required for WebSockets)
+## Using Daphne (ASGI)
 
 ```bash
 poetry run daphne -b 127.0.0.1 -p 8000 core.asgi:application
 ```
 
-`runserver` only serves HTTP — the chat WebSockets need an ASGI server.
+`manage.py runserver` also serves the WebSockets: it uses `ASGI_APPLICATION`
+through daphne when that package is installed. Daphne is what production runs on.
 
 ---
 
