@@ -1,0 +1,29 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at center, rgb(23 64 50 / 40%), transparent 48%),
+    #07100d;
+  font-family: var(--font-space-grotesk), sans-serif;
+  animation: introFade 4.2s ease-in-out both;
+}
+
+.overlay::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 28%, rgb(0 0 0 / 26%) 100%);
+  content: "";
+}
+
+@keyframes introFade {
+  0% { opacity: 0; }
+  10%, 78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay { display: none; }
+}
