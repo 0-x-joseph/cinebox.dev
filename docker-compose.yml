@@ -14,6 +14,7 @@ x-backend-env: &backend-env
   AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
+  REDIS_CHANNEL_URL: redis://redis-channels:6379/0
 
 
 x-ai-env: &ai-env
@@ -47,8 +48,12 @@ services:
       context: ./backend
       dockerfile: ./docker/Dockerfile
     image: api
-    command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
-    environment: *backend-env
+    command: >-
+      sh -c "python manage.py collectstatic --noinput &&
+             daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+    volumes:
+      - staticfiles:/app/staticfiles
+    environment: *backend-env 
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -56,6 +61,8 @@ services:
         condition: service_healthy
       redis-cache:
         condition: service_healthy
+      redis-channels:
+        condition: service_healthy 
     # healthcheck:
     #   test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
     #   interval: 10s
@@ -70,10 +77,11 @@ services:
       context: ./backend/docker/nginx
       dockerfile: ./Dockerfile
     ports:
-      - "80:80"
+      - "8080:80"
       - "443:443"
     volumes:
       - certs:/etc/nginx/certs
+      - staticfiles:/var/www/static:ro
     depends_on:
       api:
         condition: service_started
@@ -147,6 +155,18 @@ services:
     restart: unless-stopped
 
   
+  redis-channels:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-channel-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  
   ai-db:
     image: pgvector/pgvector:pg16
     environment:
@@ -187,7 +207,7 @@ services:
 
   front-end:
     build:
-      context: ./frontend/my-app
+      context: ./front-end
       dockerfile: Dockerfile
     environment:
       BACKEND_ORIGIN: ${FRONTEND_BACKEND_ORIGIN:-http://api:8000}
@@ -304,6 +324,8 @@ volumes:
   prometheus_data:
   grafana_data:
   alertmanager_data:
+  redis-channel-data: 
+  staticfiles:
 
 
 secrets:
