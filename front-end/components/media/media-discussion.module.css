@@ -1,0 +1,15 @@
+.discussion {
+  --background: #090d0e;
+  --foreground: #f1f5f4;
+  --card: #101718;
+  --card-foreground: #f1f5f4;
+  --primary: #45f0d0;
+  --primary-foreground: #090d0e;
+  --muted: #1a2525;
+  --muted-foreground: #9dacab;
+  --border: #2b3939;
+  --input: #344545;
+  --ring: #45f0d0;
+  --destructive: #fda4af;
+  color-scheme: dark;
+}
