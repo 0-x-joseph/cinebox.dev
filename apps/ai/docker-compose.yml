@@ -1,0 +1,54 @@
+services:
+  ai-db:
+    image: pgvector/pgvector:pg16
+    container_name: ai-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cinesphere_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+      - ./data/seed:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cinesphere_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:alpine
+    container_name: ai-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  ai-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-api
+    
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinesphere_ai
+      REDIS_URL: redis://redis:6379/0
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-cinesphere-dev-secret-key-32chars}
+      PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      ai-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped

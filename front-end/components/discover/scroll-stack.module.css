@@ -1,0 +1,40 @@
+.scope {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: visible;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scope[data-window-scroll="true"] { height: auto; overflow: visible; }
+
+.scope :global(.scroll-stack-inner) {
+  min-height: 100vh;
+  padding: 15vh clamp(1rem, 5vw, 5rem) 34rem;
+}
+
+.scope :global(.scroll-stack-card) {
+  position: relative;
+  width: 100%;
+  min-height: 24rem;
+  margin: 30px 0;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #0b0d10;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.48);
+  box-sizing: border-box;
+  transform-origin: top center;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.scope :global(.scroll-stack-end) { width: 100%; height: 1px; }
+
+@media (max-width: 640px) {
+  .scope :global(.scroll-stack-inner) { padding-bottom: 22rem; }
+  .scope :global(.scroll-stack-card) { min-height: 31rem; }
+}

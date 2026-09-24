@@ -1,0 +1,43 @@
+[project]
+name = "cinesphere-ai"
+version = "0.1.0"
+description = "AI service for CineSphere"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi<1.0.0,>=0.115.0",
+    "httpx<1.0.0,>=0.27.0",
+    "pydantic-settings<3.0.0,>=2.6.0",
+    "uvicorn[standard]<1.0.0,>=0.30.0",
+    "psycopg[binary]>=3.0.0",
+    "pgvector>=0.2.0",
+    "sentence-transformers>=3.0.0",
+    "torch>=2.0.0",
+    "Pillow>=10.0.0",
+    "google-genai>=0.2.0",
+    "groq>=1.0.0,<2.0.0",
+    "sse-starlette>=2.1.0",
+    "redis>=5.0.0",
+    "pyjwt>=2.8.0",
+    "python-json-logger>=3.0.0",
+    "prometheus-client>=0.20.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "jupyter>=1.0.0",
+    "ipykernel>=6.0.0",
+    "pandas>=2.0.0",
+    "matplotlib>=3.8.0",
+]
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*", "scripts*"]
+
+[project.scripts]
+cinesphere-ingest = "scripts.run_ingest:main"
+cinesphere-embed = "scripts.run_embeddings:main"
+cinesphere-embed-posters = "scripts.run_poster_embeddings:main"

@@ -1,0 +1,313 @@
+x-backend-env: &backend-env
+  DEBUG: "false"
+  ENVIRONMENT: ${ENVIRONMENT:-prod}
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api}
+  DB_NAME: ${DB_NAME:?DB_NAME is required}
+  DB_USER: ${DB_USER:?DB_USER is required}
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+  DB_HOST: backend-db
+  DB_PORT: "5432"
+  TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
+  TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
+  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-api:8000}
+  AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
+  CELERY_BROKER_URL: redis://redis-celery:6379/0
+  REDIS_CACHE_URL: redis://redis-cache:6379/0
+
+
+x-ai-env: &ai-env
+  POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+  POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@ai-db:5432/${POSTGRES_DB}
+  REDIS_URL: redis://ai-redis:6379/0
+  AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?AI_SERVICE_SECRET is required}
+  PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  TMDB_API_KEY: ${TMDB_API_KEY:?TMDB_API_KEY is required}
+
+
+services:
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: ./docker/Dockerfile
+    image: api
+    command: python manage.py migrate --noinput
+    environment: *backend-env
+    depends_on:
+      backend-db:
+        condition: service_healthy
+      
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: ./docker/Dockerfile
+    image: api
+    command: uvicorn core.asgi:application --host 0.0.0.0 --port 8000
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-celery:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 5
+    #   start_period: 20s
+    restart: unless-stopped
+  
+
+  nginx:
+    build:
+      context: ./backend/docker/nginx
+      dockerfile: ./Dockerfile
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certs:/etc/nginx/certs
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+      
+    
+  worker:
+    image: api
+    command: celery -A core worker -l info 
+    environment: *backend-env
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-celery:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "celery", "-A", "core", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+    
+  beat:
+    image: api
+    command: celery -A core beat -l info
+    environment: *backend-env
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-celery:
+        condition: service_healthy
+
+
+  backend-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis-cache:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis-celery:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-celery-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  
+  ai-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+      - ./data/seed:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+  
+  ai-redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  ai-api:
+    build:
+      context: ./apps/ai
+      dockerfile: ./Dockerfile
+    environment: *ai-env
+    depends_on:
+      ai-db:
+        condition: service_healthy
+      ai-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+  front-end:
+    build:
+      context: ./frontend/my-app
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_ORIGIN: ${FRONTEND_BACKEND_ORIGIN:-http://api:8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3000"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:?GF_SECURITY_ADMIN_USER is required}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?GF_SECURITY_ADMIN_PASSWORD is required}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  backend-postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    environment:
+      DATA_SOURCE_URI: backend-db:5432/${DB_NAME}?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      backend-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ai-postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    environment:
+      DATA_SOURCE_URI: ai-db:5432/${POSTGRES_DB}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
+    depends_on:
+      ai-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+  redis-cache-exporter:
+    image: oliver006/redis_exporter:v1.88.0
+    command: ["--redis.addr=redis://redis-cache:6379"]
+    depends_on:
+      redis-cache:
+        condition: service_healthy
+    restart: unless-stopped
+  
+
+  redis-celery-exporter:
+    image: oliver006/redis_exporter:v1.88.0
+    command: ["--redis.addr=redis://redis-celery:6379"]
+    depends_on:
+      redis-celery:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+  ai-redis-exporter:
+    image: oliver006/redis_exporter:v1.88.0
+    command: ["--redis.addr=redis://ai-redis:6379"]
+    depends_on:
+      ai-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    secrets:
+      - discord_webhook_url
+
+volumes:
+  pgdata:
+  redis-celery-data:
+  certs:
+  prometheus_data:
+  grafana_data:
+  alertmanager_data:
+
+
+secrets:
+  discord_webhook_url:
+    file: ./.secrets/discord_webhook_url
+
+  
