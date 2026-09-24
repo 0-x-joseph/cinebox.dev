@@ -1,0 +1,71 @@
+import { authenticatedRequest, ProfileError } from "./users-api"
+import type { MediaId } from "./media-api"
+
+export interface Post {
+  id: number
+  author: string
+  author_username: string | null
+  media: string
+  parent: number | null
+  root: number | null
+  path: string
+  depth: number
+  title: string
+  body: string
+  is_deleted: boolean
+  upvotes: number
+  downvotes: number
+  score: number
+  my_vote: number | null
+  replies_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type PostSort = "hot" | "top" | "new"
+export type PostFields = { title: string; body: string }
+type PostPage = { results: Post[]; count: number; next: string | null }
+type Options = Parameters<typeof authenticatedRequest>[1]
+export const POSTS_PER_PAGE = 10
+
+async function request<T>(path: string, options?: Options): Promise<T> {
+  try {
+    const result = await authenticatedRequest<T>(path, options)
+    if (result === null) throw new Error("The discussion response was empty. Please try again.")
+    return result
+  } catch (error) {
+    if (error instanceof ProfileError) {
+      const message = error.status === 401 ? "Sign in again to join the discussion."
+        : error.status === 403 ? "You don’t have permission to change this post."
+        : error.status === 404 ? "This discussion or title is no longer available."
+        : Object.values(error.fields).join(" ") || "We couldn’t load or save this discussion. Please try again."
+      throw new ProfileError(error.status, message, error.fields)
+    }
+    throw error
+  }
+}
+
+function postList(result: Post[] | PostPage): Post[] {
+  const posts = Array.isArray(result) ? result : result?.results
+  if (!Array.isArray(posts)) throw new Error("We couldn’t read the discussion. Please try again.")
+  return posts
+}
+
+export const postsApi = {
+  async feed(media: MediaId, sort: PostSort, offset = 0) {
+    const result = await request<Post[] | PostPage>(`posts/media/${encodeURIComponent(media)}/feed?sort=${sort}&limit=${POSTS_PER_PAGE}&offset=${offset}`, { optionalAuth: true })
+    const posts = postList(result)
+    return { posts, count: Array.isArray(result) ? null : result.count, hasMore: Array.isArray(result) ? posts.length === POSTS_PER_PAGE : Boolean(result.next) }
+  },
+  async thread(id: number) {
+    return postList(await request<Post[] | PostPage>(`posts/${id}/thread`, { optionalAuth: true }))
+  },
+  create: (media: MediaId, fields: PostFields) => request<Post>("posts", { method: "POST", json: { media: String(media), ...fields } }),
+  reply: (id: number, fields: PostFields) => request<Post>(`posts/${id}/reply`, { method: "POST", json: { body: fields.body } }),
+  edit: (id: number, fields: PostFields) => request<Post>(`posts/${id}/edit`, { method: "PATCH", json: fields }),
+  remove: (id: number) => request<Post>(`posts/${id}/delete`, { method: "DELETE" }),
+  async vote(post: Post, value: 1 | -1): Promise<Post> {
+    const state = await request<{ upvotes: number; downvotes: number; score: number; user_vote: number | null }>(`reactions/posts/${post.id}/vote`, { method: "POST", json: { value } })
+    return { ...post, upvotes: state.upvotes, downvotes: state.downvotes, score: state.score, my_vote: state.user_vote }
+  },
+}
