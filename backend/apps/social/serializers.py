@@ -32,21 +32,21 @@ class BlockSerializer(serializers.ModelSerializer):
 
 
 class CreateBlockSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
     reason = serializers.CharField(
         max_length=255, required=False, allow_blank=True, default=""
     )
 
 
 class BlockStatusSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
     is_blocked = serializers.BooleanField()
     has_blocked = serializers.BooleanField()
     is_blocked_by = serializers.BooleanField()
 
 
 class BlockedUserSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
     username = serializers.CharField()
     reason = serializers.CharField()
     created_at = serializers.CharField()

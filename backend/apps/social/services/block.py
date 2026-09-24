@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q
@@ -31,7 +33,9 @@ def _user_block_version_key(user_id):
 
 
 def _pair_key(user_a_id, user_b_id):
-    lo, hi = sorted((user_a_id, user_b_id))
+    # Normalize to str: ids arrive as UUID objects from the ORM and as strings
+    # from request payloads, and sorting a mixed tuple raises TypeError.
+    lo, hi = sorted((str(user_a_id), str(user_b_id)))
     return f"social:{CACHE_VERSION}:pair:{lo}:{hi}:blocked"
 
 
@@ -107,7 +111,7 @@ class BlockService:
         return Block.objects.filter(blocked=user).select_related("blocker")
 
     @classmethod
-    def blocked_user_ids(cls, user: User) -> list[int]:
+    def blocked_user_ids(cls, user: User) -> list[uuid.UUID]:
         def loader():
             return list(
                 Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
@@ -116,7 +120,7 @@ class BlockService:
         return cached(_blocked_ids_key(user.id), BLOCKED_IDS_TTL, loader)
 
     @classmethod
-    def blocker_user_ids(cls, user: User) -> list[int]:
+    def blocker_user_ids(cls, user: User) -> list[uuid.UUID]:
         def loader():
             return list(
                 Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
@@ -125,7 +129,7 @@ class BlockService:
         return cached(_blocker_ids_key(user.id), BLOCKED_IDS_TTL, loader)
 
     @classmethod
-    def blocked_both_ways_ids(cls, user: User) -> list[int]:
+    def blocked_both_ways_ids(cls, user: User) -> list[uuid.UUID]:
         return list(set(cls.blocked_user_ids(user)) | set(cls.blocker_user_ids(user)))
 
     @classmethod

@@ -18,9 +18,9 @@ VALIDATION_ERROR = OpenApiResponse(ErrorSerializer, description="Invalid request
 
 USER_ID_PARAM = OpenApiParameter(
     name="user_id",
-    type=OpenApiTypes.INT,
+    type=OpenApiTypes.UUID,
     location=OpenApiParameter.PATH,
-    description="Target user ID.",
+    description="Target user UUID.",
 )
 
 PAGE_PARAM = OpenApiParameter(

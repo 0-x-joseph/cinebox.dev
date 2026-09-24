@@ -5,7 +5,7 @@ class PostSerializer(serializers.Serializer):
     """Read serializer for enriched post payloads (dicts from PostService)."""
 
     id = serializers.IntegerField(read_only=True)
-    author = serializers.IntegerField(read_only=True)
+    author = serializers.UUIDField(read_only=True)
     author_username = serializers.CharField(read_only=True, allow_null=True)
     media = serializers.CharField(read_only=True)
     parent = serializers.IntegerField(read_only=True, allow_null=True)

@@ -18,9 +18,9 @@ urlpatterns = [
     ),
     # Block
     path("blocks/", block.block_user_view, name="block-user"),
-    path("blocks/<int:user_id>/", block.unblock_user_view, name="unblock-user"),
+    path("blocks/<uuid:user_id>/", block.unblock_user_view, name="unblock-user"),
     path(
-        "blocks/<int:user_id>/status/",
+        "blocks/<uuid:user_id>/status/",
         block.block_status_view,
         name="block-status",
     ),
