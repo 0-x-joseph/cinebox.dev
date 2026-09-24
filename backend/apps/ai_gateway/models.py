@@ -17,7 +17,7 @@ class Interaction(models.Model):
         REMOVED_WATCHLIST = "removed_watchlist", "Removed Watchlist"
 
 
-    user_id = models.CharField(max_length=20)
+    user_id = models.CharField(max_length=36)
     tmdb_id = models.BigIntegerField()
     content_type = models.CharField(
         max_length=10,

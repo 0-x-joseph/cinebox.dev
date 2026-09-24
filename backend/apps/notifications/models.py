@@ -20,7 +20,9 @@ class Notification(models.Model):
         on_delete=models.CASCADE,
         limit_choices_to={"app_label__in": ["social", "users"]},
     )
-    object_id = models.PositiveIntegerField()
+    # Targets are Users (uuid pk) or social objects (integer pk), so the
+    # generic key has to hold either representation.
+    object_id = models.CharField(max_length=36)
     target = GenericForeignKey("content_type", "object_id")
 
     event_type = models.CharField(max_length=50, choices=EventType.choices)
