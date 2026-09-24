@@ -15,6 +15,9 @@ x-backend-env: &backend-env
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
   REDIS_CHANNEL_URL: redis://redis-channels:6379/0
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+
 
 
 x-ai-env: &ai-env
@@ -165,6 +168,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+
+  object-storage:
+    image: chrislusf/seaweedfs
+    restart: unless-stopped
+    ports:
+      - "8333:8333"
+
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      S3BUCKET: cinebox-media
+    volumes:
+      - object_storage_data:/data
 
   
   ai-db:
@@ -326,6 +343,7 @@ volumes:
   alertmanager_data:
   redis-channel-data: 
   staticfiles:
+  object_storage_data:
 
 
 secrets:
