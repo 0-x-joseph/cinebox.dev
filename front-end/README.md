@@ -46,3 +46,17 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/movie-details.smoke.mjs
 ```
 
 `BROWSER_PATH` overrides the default macOS Chrome executable; `TEST_BASE_URL` overrides the frontend URL. The check uses live Fight Club details and deterministic Discover fixtures, and verifies rich metadata, provider country selection, trailer links, recommendations, responsive widths, error recovery, and gallery navigation. Set `CAPTURE_SCREENSHOTS=1` to save desktop and mobile screenshots in `/private/tmp`.
+
+## Movie discussions
+
+Movie and TV details end with a shadcn discussion section. Guests can read; signed-in viewers can create titled posts, reply, vote, and edit or soft-delete their own posts. Threads follow the backend’s parent/depth/path metadata, retain replies after deletion, and stop offering replies at depth 10. Trending, Top, and Newest use server ranking and offset pagination. Creating a post switches to Newest.
+
+`lib/posts-api.ts` uses the existing `/backend/api/v1` proxy and shared token refresh. It sends the media detail’s backend ID (for example, `550_movie`), not the numeric TMDB ID. Keep `BACKEND_ORIGIN` in `front-end/.env.local` for local development. Failed submissions preserve the draft.
+
+Run the isolated browser check (API writes are mocked; no real posts are created):
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
+```
+
+It checks session refresh, sorting/pagination, creating/editing/deleting, nested replies, vote toggles, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
