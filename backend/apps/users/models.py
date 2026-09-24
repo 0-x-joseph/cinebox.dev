@@ -1,9 +1,11 @@
+import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
 
 class User(AbstractUser):
-    avatar = models.ImageField(upload_to="avatars/", null=True, blank=True)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    avatar = models.URLField(max_length=500, null=True, blank=True)
     bio = models.TextField()
     date_of_birth = models.DateField(null=True, blank=True)
 

@@ -14,7 +14,6 @@ dependencies = [
     "djangorestframework==3.17.1",
     "djangorestframework-simplejwt==5.5.1",
     "drf-spectacular==0.29.0",
-    "pillow==12.2.0",
     "psycopg==3.3.4",
     "psycopg-binary==3.3.4",
     "pyjwt==2.12.1",
