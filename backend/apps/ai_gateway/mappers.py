@@ -4,8 +4,8 @@ from apps.media.models import Media
 _EVENT_ACTION = {
     EventType.MOVIE_VIEW: ("view", "movie"),
     EventType.TV_VIEW: ("view", "tv"),
-    EventType.ADDED_WATCHLIST: ("watchlist", None),
-    EventType.REMOVED_WATCHLIST: ("removed_watchlist", None),
+    EventType.WATCHLIST_CREATED: ("watchlist", None),
+    EventType.WATCHLIST_DELETED: ("removed_watchlist", None),
     EventType.LIKE: ("like", None),
     EventType.DISLIKE: ("dislike", None),
     EventType.MEDIA_RATED: ("rate", None),
@@ -49,4 +49,3 @@ def activity_to_interaction(activity):
         "action": action,
         "rating_value": rating_value,
     }
-

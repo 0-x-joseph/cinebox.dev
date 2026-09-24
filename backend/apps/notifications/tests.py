@@ -144,7 +144,7 @@ class GetNotificationsAPITests(AuthMixin, APITestCase):
 
     def test_orders_newest_first(self):
         older = self._make()
-        newer = self._make(event_type=EventType.COMMENTED)
+        newer = self._make(event_type=EventType.POST_CREATED)
         Notification.objects.filter(pk=older.pk).update(
             timestamp=timezone.now() - timedelta(days=1)
         )

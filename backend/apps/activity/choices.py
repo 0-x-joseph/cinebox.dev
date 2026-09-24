@@ -6,20 +6,11 @@ class EventType(models.TextChoices):
     PAGE_VIEW = "page_view", "Page View"
     MOVIE_VIEW = "movie_view", "Movie Viewed"  # User fetched movie by id
     TV_VIEW = "tv_view", "TV Show Viewed"  # User fetched tv show by id
-    REVIEWED = "reviewed_movie", "Reviewed Movie/TV"
-    EDIT_REVIEW = "edit_review", "Review Edited"
-    DELETE_REVIEW = "delete_review", "Review Deleted"
-    ADDED_WATCHLIST = "added_watchlist", "Added to Watchlist"
-    REMOVED_WATCHLIST = "removed_watchlist", "Removed from Watchlist"
     SEARCH_QUERY = "search_query", "Searched"
 
     # Social Actions
     FOLLOWED_USER = "followed_user", "Followed User"
     UNFOLLOWED_USER = "unfollowed_user", "Unfollowed User"
-    UPVOTE_COMMENT = "liked_review", "Upvote Comment"
-    DOWNVOTE_COMMENT = "downvote_comment", "Downvote Comment"
-    COMMENTED = "commented", "Commented on Review"
-    REPLY_COMMENT = "reply_comment", "Replied to Comment"
 
     # Session
     LOGIN = "login", "User Logged In"
@@ -49,3 +40,6 @@ class EventType(models.TextChoices):
     POST_CREATED = "post_created", "Post Created"
     POST_UPDATED = "post_updated", "Post Updated"
     POST_DELETED = "post_deleted", "Post Deleted"
+
+    UPVOTE_POST = "liked_post", "Upvote Post"
+    DOWNVOTE_POST = "downvote_post", "Downvote Post"

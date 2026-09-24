@@ -143,7 +143,7 @@ class MapperTests(TestCase):
 
     def test_removed_watchlist_maps_to_action(self):
         activity = self._activity(
-            EventType.REMOVED_WATCHLIST,
+            EventType.WATCHLIST_DELETED,
             {"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
         )
         event = activity_to_interaction(activity)

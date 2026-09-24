@@ -134,7 +134,6 @@ class PostVoteService:
         except Exception:
             pass
 
-
     @classmethod
     @transaction.atomic
     def set_vote(cls, user, post, value):
@@ -145,9 +144,7 @@ class PostVoteService:
         """
         cls._validate_value(value)
         existing = (
-            PostVote.objects.select_for_update()
-            .filter(user=user, post=post)
-            .first()
+            PostVote.objects.select_for_update().filter(user=user, post=post).first()
         )
         if existing is None:
             try:
@@ -166,9 +163,9 @@ class PostVoteService:
             log(
                 user,
                 (
-                    EventType.UPVOTE_COMMENT
+                    EventType.UPVOTE_POST
                     if value == cls.UPVOTE
-                    else EventType.DOWNVOTE_COMMENT
+                    else EventType.DOWNVOTE_POST
                 ),
                 {"post_id": post.id, "value": value, "action": "created"},
             )
@@ -189,11 +186,7 @@ class PostVoteService:
         cls._invalidate_post(post.id)
         log(
             user,
-            (
-                EventType.UPVOTE_COMMENT
-                if value == cls.UPVOTE
-                else EventType.DOWNVOTE_COMMENT
-            ),
+            (EventType.UPVOTE_POST if value == cls.UPVOTE else EventType.DOWNVOTE_POST),
             {"post_id": post.id, "value": value, "action": "switched"},
         )
         return existing, "switched"
@@ -243,7 +236,11 @@ class PostVoteService:
         )
         upvotes = agg["upvotes"] or 0
         downvotes = agg["downvotes"] or 0
-        return {"upvotes": upvotes, "downvotes": downvotes, "score": upvotes - downvotes}
+        return {
+            "upvotes": upvotes,
+            "downvotes": downvotes,
+            "score": upvotes - downvotes,
+        }
 
     @classmethod
     def get_counts(cls, post) -> dict:
