@@ -14,9 +14,9 @@ def notify(recipient, actor, event_type, target):
 
         notify(
             actor=request.user,
-            recipient=review.author,
-            event_type=EventType.REVIEWED,
-            target=review  # The actual Review model instance
+            recipient=post.author,
+            event_type=EventType.POST_CREATED,
+            target=post  # the actual Post model instance
         )
     """
 

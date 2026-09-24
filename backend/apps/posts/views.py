@@ -17,7 +17,6 @@ from apps.posts.docs import (
 )
 from apps.posts.exceptions import (
     DepthLimitExceeded,
-    InvalidParentError,
     InvalidPostDataError,
     NotPostAuthorError,
 )
@@ -103,7 +102,7 @@ def reply_view(request, post_id):
             title=serializer.validated_data.get("title", ""),
             body=serializer.validated_data.get("body", ""),
         )
-    except (InvalidPostDataError, DepthLimitExceeded, InvalidParentError) as e:
+    except (InvalidPostDataError, DepthLimitExceeded) as e:
         return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(
         _serialize(PostService.detail(post, request.user)),

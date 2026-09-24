@@ -6,15 +6,7 @@ class PostNotFound(PostError):
     pass
 
 
-class InvalidParentError(PostError):
-    pass
-
-
 class DepthLimitExceeded(PostError):
-    pass
-
-
-class MediaMismatchError(PostError):
     pass
 
 

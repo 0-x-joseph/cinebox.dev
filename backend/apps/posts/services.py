@@ -18,9 +18,7 @@ from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.posts.exceptions import (
     DepthLimitExceeded,
-    InvalidParentError,
     InvalidPostDataError,
-    MediaMismatchError,
     NotPostAuthorError,
     PostNotFound,
 )
@@ -396,8 +394,3 @@ class PostService:
         total = qs.count()
         items = [cls._row_to_base(row) for row in qs[offset : offset + limit]]
         return cls._overlay_my_vote(user, items), total
-
-    @classmethod
-    def check_media_match(cls, post: Post, media) -> None:
-        if str(post.media_id) != str(media.id if hasattr(media, "id") else media):
-            raise MediaMismatchError("Post does not belong to this media.")
