@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
@@ -82,7 +83,7 @@ def _presence_online_key(user_id) -> str:
 class ConversationAccessService:
 
     @classmethod
-    def participant_ids(cls, conversation) -> list[int]:
+    def participant_ids(cls, conversation) -> list[uuid.UUID]:
         conv_id = conversation.id if isinstance(conversation, Conversation) else conversation
 
         def loader():
@@ -139,7 +140,7 @@ class ChatService:
             raise BlockedUserError("Messaging is not allowed between these users.")
 
     @classmethod
-    def _direct_other_id(cls, conversation_id, user_id) -> int | None:
+    def _direct_other_id(cls, conversation_id, user_id):
         ids = ConversationAccessService.participant_ids(conversation_id)
         others = [i for i in ids if i != user_id]
         return others[0] if len(others) == 1 and len(ids) == 2 else None
@@ -187,11 +188,11 @@ class ChatService:
 
     @classmethod
     @transaction.atomic
-    def create_group(cls, user, name: str, member_ids: list[int]) -> Conversation:
+    def create_group(cls, user, name: str, member_ids: list[uuid.UUID]) -> Conversation:
         name = (name or "").strip()
         if not name:
             raise InvalidConversationError("Group conversations require a name.")
-        unique_ids = sorted({int(i) for i in (member_ids or [])} - {user.id})
+        unique_ids = sorted({uuid.UUID(str(i)) for i in (member_ids or [])} - {user.id})
         if not unique_ids:
             raise InvalidConversationError("Group conversations require at least one other member.")
         members = list(User.objects.filter(id__in=unique_ids))
@@ -255,7 +256,7 @@ class ChatService:
         return {
             "id": message.id,
             "conversation": message.conversation_id,
-            "sender": message.sender_id,
+            "sender": str(message.sender_id) if message.sender_id else None,
             "sender_username": username,
             "body": message.body,
             "created_at": created.isoformat() if created else None,
@@ -313,7 +314,7 @@ class ChatService:
             .filter(conversation_id=conversation_id)
             .order_by("joined_at")
         )
-        return [{"id": r.user_id, "username": r.user.username} for r in rows]
+        return [{"id": str(r.user_id), "username": r.user.username} for r in rows]
 
     @classmethod
     def _last_message_dict(cls, conversation_id) -> dict | None:
@@ -417,7 +418,7 @@ class ChatService:
                 conversation_id__in=conv_ids
             ):
                 members.setdefault(part.conversation_id, []).append(
-                    {"id": part.user_id, "username": part.user.username}
+                    {"id": str(part.user_id), "username": part.user.username}
                 )
 
             last_by_conv = {}
@@ -509,8 +510,8 @@ class PresenceService:
             return False
 
     @classmethod
-    def online_map(cls, user_ids) -> dict[int, bool]:
-        return {int(uid): cls.is_online(uid) for uid in user_ids}
+    def online_map(cls, user_ids) -> dict[uuid.UUID, bool]:
+        return {uuid.UUID(str(uid)): cls.is_online(uid) for uid in user_ids}
 
     @classmethod
     def force_offline(cls, user) -> None:

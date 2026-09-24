@@ -2,14 +2,14 @@ from rest_framework import serializers
 
 
 class ChatMemberSerializer(serializers.Serializer):
-    id = serializers.IntegerField(read_only=True)
+    id = serializers.UUIDField(read_only=True)
     username = serializers.CharField(read_only=True)
 
 
 class MessageSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     conversation = serializers.IntegerField(read_only=True)
-    sender = serializers.IntegerField(read_only=True, allow_null=True)
+    sender = serializers.UUIDField(read_only=True, allow_null=True)
     sender_username = serializers.CharField(read_only=True, allow_null=True)
     body = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True, allow_null=True)
@@ -39,18 +39,18 @@ class MessageHistorySerializer(serializers.Serializer):
 
 
 class CreateDirectSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
 
 
 class CreateGroupSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     member_ids = serializers.ListField(
-        child=serializers.IntegerField(), min_length=1, max_length=200
+        child=serializers.UUIDField(), min_length=1, max_length=200
     )
 
 
 class OnlineStatusSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
     online = serializers.BooleanField()
 
 
@@ -133,7 +133,7 @@ class PresenceEventSerializer(serializers.Serializer):
 
     type = serializers.CharField(default="presence")
     event = serializers.ChoiceField(choices=["online", "offline"])
-    user_id = serializers.IntegerField()
+    user_id = serializers.UUIDField()
 
     class Meta:
         ref_name = "PresenceEvent"

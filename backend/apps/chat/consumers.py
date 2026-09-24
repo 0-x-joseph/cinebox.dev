@@ -8,6 +8,7 @@ services return plain dicts.
 
 import json
 import logging
+import uuid
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
@@ -44,6 +45,17 @@ PRESENCE_GROUP = "presence"
 def _subprotocol(scope) -> str | None:
     offered = scope.get("subprotocols") or []
     return WS_AUTH_SUBPROTOCOL if WS_AUTH_SUBPROTOCOL in offered else None
+
+
+def _json_default(value):
+    """Render UUIDs (user ids) as strings in WebSocket frames."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def _dumps(data) -> str:
+    return json.dumps(data, default=_json_default)
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -151,7 +163,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         ):
             return
         frame = {"type": "message", "message": event["message"]}
-        if user is not None and user.id == event["message"]["sender"]:
+        if user is not None and str(user.id) == str(event["message"]["sender"]):
             frame["client_msg_id"] = event.get("client_msg_id")
         await self.send_json(frame)
 
@@ -161,12 +173,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         from apps.social.services.block import BlockService
 
-        if user is None or sender_id is None or user.id == sender_id:
+        if user is None or sender_id is None or str(user.id) == str(sender_id):
             return False
         return BlockService.is_blocked(user, get_user_model()(id=sender_id))
 
     async def send_json(self, data):
-        await self.send(text_data=json.dumps(data))
+        await self.send(text_data=_dumps(data))
 
     async def _send_error(self, code, detail):
         await self.send_json({"type": "error", "code": code, "detail": detail})
@@ -186,7 +198,11 @@ class PresenceConsumer(AsyncWebsocketConsumer):
         if became_online:
             await self.channel_layer.group_send(
                 PRESENCE_GROUP,
-                {"type": "presence.event", "event": "online", "user_id": user.id},
+                {
+                    "type": "presence.event",
+                    "event": "online",
+                    "user_id": str(user.id),
+                },
             )
 
     async def disconnect(self, code):
@@ -206,7 +222,7 @@ class PresenceConsumer(AsyncWebsocketConsumer):
                         {
                             "type": "presence.event",
                             "event": "offline",
-                            "user_id": user.id,
+                            "user_id": str(user.id),
                         },
                     )
                 except Exception:
@@ -224,13 +240,13 @@ class PresenceConsumer(AsyncWebsocketConsumer):
             self.scope.get("user")
         )
         await self.send(
-            text_data=json.dumps({"action": "heartbeat_ack", "online": online})
+            text_data=_dumps({"action": "heartbeat_ack", "online": online})
         )
 
     @presence_event_schema
     async def presence_event(self, event):
         await self.send(
-            text_data=json.dumps(
+            text_data=_dumps(
                 {
                     "type": "presence",
                     "event": event["event"],

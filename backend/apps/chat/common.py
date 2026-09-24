@@ -43,5 +43,5 @@ USER_IDS_PARAM = OpenApiParameter(
     type=OpenApiTypes.STR,
     location=OpenApiParameter.QUERY,
     required=False,
-    description="Comma-separated user ids, e.g. '?ids=1,2,3' (max 200).",
+    description="Comma-separated user UUIDs, e.g. '?ids=<uuid1>,<uuid2>' (max 200).",
 )

@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -123,10 +125,10 @@ def presence_online_view(request):
     if not raw:
         return Response({"results": []})
     try:
-        user_ids = [int(p) for p in raw.split(",") if p.strip()]
+        user_ids = [uuid.UUID(p.strip()) for p in raw.split(",") if p.strip()]
     except ValueError:
         return Response(
-            {"error": "ids must be a comma-separated list of integers."},
+            {"error": "ids must be a comma-separated list of user UUIDs."},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if len(user_ids) > 200:
