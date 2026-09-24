@@ -3,6 +3,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
 from django.contrib.auth import get_user_model
+from apps.social.docs.follow import (
+    follower_list_schema,
+    followers_count_schema,
+    following_count_schema,
+    following_list_schema,
+    toggle_follow_schema,
+)
 from apps.social.services.follow import (
     follow_user,
     get_followers_count,
@@ -23,6 +30,7 @@ from django.http import Http404
 User = get_user_model()
 
 
+@toggle_follow_schema
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def toggle_follow(request, user_id):
@@ -59,6 +67,7 @@ def toggle_follow(request, user_id):
         )
 
 
+@following_list_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def following_list(request, username):
@@ -85,6 +94,7 @@ def following_list(request, username):
         )
 
 
+@follower_list_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def follower_list(request, username):
@@ -111,6 +121,7 @@ def follower_list(request, username):
         )
 
 
+@followers_count_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def followers_count(request, username):
@@ -130,6 +141,7 @@ def followers_count(request, username):
         )
 
 
+@following_count_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def following_count(request, username):

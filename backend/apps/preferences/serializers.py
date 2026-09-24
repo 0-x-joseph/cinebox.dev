@@ -44,3 +44,6 @@ class TopRatedMediaSerializer(serializers.Serializer):
 
 class ErrorSerializer(serializers.Serializer):
     error = serializers.CharField()
+
+    class Meta:
+        ref_name = "PreferenceError"

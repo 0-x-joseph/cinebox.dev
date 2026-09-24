@@ -13,6 +13,18 @@ class FollowSerializer(serializers.ModelSerializer):
         fields = ["id", "follower", "following", "created_at"]
 
 
+class FollowStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["followed", "unfollowed"])
+
+
+class FollowersCountSerializer(serializers.Serializer):
+    followers = serializers.IntegerField()
+
+
+class FollowingCountSerializer(serializers.Serializer):
+    following = serializers.IntegerField()
+
+
 class BlockSerializer(serializers.ModelSerializer):
     blocker_username = serializers.CharField(source="blocker.username", read_only=True)
     blocked_username = serializers.CharField(source="blocked.username", read_only=True)
@@ -54,3 +66,6 @@ class BlockedUserSerializer(serializers.Serializer):
 
 class ErrorSerializer(serializers.Serializer):
     error = serializers.CharField()
+
+    class Meta:
+        ref_name = "SocialError"
