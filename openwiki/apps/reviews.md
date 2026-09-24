@@ -162,8 +162,8 @@ The pre-check's non-numeric `media` behaviour (500) and the trailing-slash 404 a
 
 ```bash
 cd backend
-venv/bin/python manage.py test reviews
-venv/bin/python manage.py test reviews.tests.ReviewAPITests.test_update_another_users_review_returns_403
+poetry run python manage.py test reviews
+poetry run python manage.py test reviews.tests.ReviewAPITests.test_update_another_users_review_returns_403
 ```
 
 ## Scope boundaries

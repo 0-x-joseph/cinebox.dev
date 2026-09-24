@@ -210,8 +210,8 @@ Delivery semantics, stated precisely:
   timeout plus retry scheduling.
 - **Redis is the only broker.** `CELERY_BROKER_URL` defaults to `redis://localhost:6379/1`, and
   `CELERY_RESULT_BACKEND` reads that same env key (see
-  [Configuration](../architecture/configuration-and-runtime.md#celery-wiring)). Celery and Redis are **not** in
-  `requirements.txt`.
+  [Configuration](../architecture/configuration-and-runtime.md#celery-wiring)). Celery and Redis come from
+  `pyproject.toml` (`celery[redis]`).
 
 Beat schedule, from `backend/core/settings.py`:
 
@@ -343,17 +343,17 @@ pattern to copy for new task tests, and it asserts the **payload sent to the AI 
 
 ```bash
 cd backend
-venv/bin/python manage.py test ai_gateway
-venv/bin/python manage.py test ai_gateway.tests.TaskTests                 # delivery + retry semantics
-venv/bin/python manage.py test ai_gateway.tests.EnqueueSignalTests        # activity -> outbox
+poetry run python manage.py test ai_gateway
+poetry run python manage.py test ai_gateway.tests.TaskTests                 # delivery + retry semantics
+poetry run python manage.py test ai_gateway.tests.EnqueueSignalTests        # activity -> outbox
 ```
 
 Worker and beat are started separately from the web process:
 
 ```bash
 cd backend
-venv/bin/celery -A core worker -l info
-venv/bin/celery -A core beat  -l info
+poetry run celery -A core worker -l info
+poetry run celery -A core beat  -l info
 ```
 
 `-A core` resolves because `core/__init__.py` re-exports the Celery app as `celery_app`. Verified without a broker:
@@ -362,7 +362,7 @@ venv/bin/celery -A core beat  -l info
 registered — i.e. `autodiscover_tasks()` does find them.
 
 Neither command is exercised by CI (there is no CI test job) and both need a reachable Redis. See
-[Configuration and Runtime](../architecture/configuration-and-runtime.md#dependency-manifest-drift) for
+[Configuration and Runtime](../architecture/configuration-and-runtime.md#dependency-manifest) for
 the missing `celery`/`redis` pins.
 
 ## Scope boundaries

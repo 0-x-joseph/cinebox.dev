@@ -3,7 +3,7 @@
 Repo brief: 18-byte root `README.md`, `AGENTS.md`/`CLAUDE.md` (OpenWiki bootstrap text),
 `.github/workflows/openwiki-update.yml` (doc regeneration only — no test job), and `backend/` — a single Django 6 +
 DRF service (README title: "Planet Movie Recommendation Platform API"). 5,782 tracked lines of Python, `core` + 7 apps,
-188 tests currently passing (`venv/bin/python manage.py test`, ~44s).
+188 tests currently passing (`poetry run python manage.py test`, ~44s).
 
 ## Inventory (evidence-grounded)
 
@@ -40,7 +40,7 @@ DRF service (README title: "Planet Movie Recommendation Platform API"). 5,782 tr
 Entrypoint. What the repository is (one Django/DRF backend serving auth, a TMDB-backed media catalog, reviews, a follow
 graph, an activity log, notifications, and an AI-service gateway). High-level map linking every page. Compact
 task-routing table: change intent → page → source entrypoints/symbols → focused tests → narrowest validation command.
-Global validation (`venv/bin/python manage.py test`, per-app/per-class invocation), bootstrap (`cp .env.example .env`,
+Global validation (`poetry run python manage.py test`, per-app/per-class invocation), bootstrap (`cp .env.example .env`,
 required keys, `migrate`, `runserver`, `uvicorn core.asgi:application`). Explicit scope boundaries (backend-only working
 tree; AI service on `origin/main`; tooling dirs). Backlog section recording deferrals with source anchors and reasons.
 
@@ -73,9 +73,9 @@ detail expose private accounts to any authenticated caller; the proxy's four ide
 anonymous-forwarding path. Mermaid `flowchart` of which gate applies to a request.
 
 ### /openwiki/architecture/configuration-and-runtime.md
-`core/settings.py` in full (RQ-01): (a) dependency-manifest drift — `requirements.txt` lists neither `celery` nor `redis`
-though `core/celery.py` imports Celery and settings configure a broker, while the local `venv` has celery 5.6.3,
-kombu, redis installed, so `pip install -r requirements.txt` is not sufficient for the worker; (b) Celery wiring and the
+`core/settings.py` in full (RQ-01): (a) dependency manifest — `pyproject.toml` + `poetry.lock` now declare
+`celery[redis]`, closing the old `requirements.txt` drift (which listed neither `celery` nor `redis`
+though `core/celery.py` imports Celery); (b) Celery wiring and the
 `CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", ...)` key aliasing, the beat entry `drain-ai-outbox` at 10s, and
 where the broker value actually comes from; (c) variable-by-variable reconciliation of `settings.py`, `.env.example` and
 the README, marking `DB_*` as unused (sqlite hardcoded) and the `DB_PASSWD`/`DB_PASSWORD` divergence; (d) entrypoints —
