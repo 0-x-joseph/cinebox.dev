@@ -1,3 +1,4 @@
+import uuid
 from django.test import override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -84,7 +85,7 @@ class SocialAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def test_toggle_follow_nonexistent_user(self):
-        res = self.client.post(self._follow_url("9999"))
+        res = self.client.post(self._follow_url(str(uuid.uuid4())))
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_toggle_follow_unauthenticated(self):

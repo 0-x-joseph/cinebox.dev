@@ -1,4 +1,5 @@
 import threading
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -41,7 +42,8 @@ class ChatServiceTests(TestCase):
         self.assertTrue(created)
         self.assertEqual(conv.kind, Conversation.Kind.DIRECT)
         self.assertEqual(
-            ConversationAccessService.participant_ids(conv), [self.alice.id, self.bob.id]
+            ConversationAccessService.participant_ids(conv),
+            sorted([self.alice.id, self.bob.id]),
         )
 
         same, created_again = ChatService.create_direct(self.bob, self.alice)
@@ -76,13 +78,15 @@ class ChatServiceTests(TestCase):
         with self.assertRaises(InvalidConversationError):
             ChatService.create_group(self.alice, name="Solo", member_ids=[])
         with self.assertRaises(InvalidConversationError):
-            ChatService.create_group(self.alice, name="Ghost", member_ids=[999999])
+            ChatService.create_group(
+                self.alice, name="Ghost", member_ids=[uuid.uuid4()]
+            )
 
     def test_send_and_history(self):
         conv, _ = ChatService.create_direct(self.alice, self.bob)
         msg = ChatService.send_message(self.alice, conv.id, "Hello Bob")
         self.assertEqual(msg["body"], "Hello Bob")
-        self.assertEqual(msg["sender"], self.alice.id)
+        self.assertEqual(msg["sender"], str(self.alice.id))
         self.assertEqual(msg["sender_username"], "alice")
 
         items, total = ChatService.history(self.bob, conv.id)
@@ -141,13 +145,13 @@ class ChatServiceTests(TestCase):
         conv, _ = ChatService.create_direct(self.alice, self.bob)
         self.assertEqual(
             ConversationAccessService.participant_ids(conv),
-            [self.alice.id, self.bob.id],
+            sorted([self.alice.id, self.bob.id]),
         )
         # Simulate a membership change outside the service: cache goes stale…
         ConversationParticipant.objects.create(conversation=conv, user=self.carl)
         self.assertEqual(
             ConversationAccessService.participant_ids(conv),
-            [self.alice.id, self.bob.id],
+            sorted([self.alice.id, self.bob.id]),
         )
         # …until invalidated.
         ConversationAccessService.invalidate(conv.id)
@@ -196,10 +200,11 @@ class PresenceServiceTests(TestCase):
 
     def test_heartbeat_and_map(self):
         PresenceService.connect(self.alice)
+        other_id = uuid.uuid4()
         self.assertTrue(PresenceService.heartbeat(self.alice))
         self.assertEqual(
-            PresenceService.online_map([self.alice.id, 999999]),
-            {self.alice.id: True, 999999: False},
+            PresenceService.online_map([self.alice.id, other_id]),
+            {self.alice.id: True, other_id: False},
         )
 
 
@@ -312,7 +317,7 @@ class ChatListQueryTests(TestCase):
             self.assertEqual(entry["last_message"]["body"], f"hello {convs.index(conv)}")
             self.assertEqual(
                 sorted(m["id"] for m in entry["members"]),
-                sorted([self.alice.id, self.bob.id]),
+                sorted([str(self.alice.id), str(self.bob.id)]),
             )
         # Reading one conversation only changes that one.
         ChatService.history(self.alice, convs[0].id)

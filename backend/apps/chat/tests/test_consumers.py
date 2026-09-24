@@ -5,7 +5,6 @@ from asgiref.sync import sync_to_async
 from channels.testing import WebsocketCommunicator as _BaseCommunicator
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import connection
 from rest_framework_simplejwt.tokens import AccessToken
 
 from core.asgi import application
@@ -65,10 +64,6 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
                 pass
         await sync_to_async(self._cleanup_db)()
         await sync_to_async(cache.clear)()
-        # sync_to_async runs in asgiref's own executor thread, which holds a
-        # database connection of its own. Closing it here is what lets the test
-        # database be dropped at the end of the run.
-        await sync_to_async(connection.close)()
 
     def _cleanup_db(self):
         Message.objects.all().delete()
@@ -216,7 +211,7 @@ class ChatConsumerTests(CommunicatorTestCase):
         echo = await alice_comm.receive_json_from()
         self.assertEqual(echo["type"], "message")
         self.assertEqual(echo["message"]["body"], "Hello Bob")
-        self.assertEqual(echo["message"]["sender"], self.alice.id)
+        self.assertEqual(echo["message"]["sender"], str(self.alice.id))
         self.assertEqual(echo["client_msg_id"], "c1")
 
         received = await bob_comm.receive_json_from()
@@ -333,20 +328,22 @@ class PresenceConsumerTests(CommunicatorTestCase):
         self.assertTrue((await alice_comm.connect())[0])
         # Own online event (already a group member when broadcast).
         own = await alice_comm.receive_json_from()
-        self.assertEqual(own, {"type": "presence", "event": "online", "user_id": self.alice.id})
+        self.assertEqual(
+            own, {"type": "presence", "event": "online", "user_id": str(self.alice.id)}
+        )
         self.assertTrue(await sync_to_async(PresenceService.is_online)(self.alice.id))
 
         self.assertTrue((await bob_comm.connect())[0])
         await bob_comm.receive_json_from()  # bob's own online event
         bob_online = await alice_comm.receive_json_from()
         self.assertEqual(
-            bob_online, {"type": "presence", "event": "online", "user_id": self.bob.id}
+            bob_online, {"type": "presence", "event": "online", "user_id": str(self.bob.id)}
         )
 
         await alice_comm.disconnect()
         offline = await bob_comm.receive_json_from()
         self.assertEqual(
-            offline, {"type": "presence", "event": "offline", "user_id": self.alice.id}
+            offline, {"type": "presence", "event": "offline", "user_id": str(self.alice.id)}
         )
         self.assertFalse(await sync_to_async(PresenceService.is_online)(self.alice.id))
 

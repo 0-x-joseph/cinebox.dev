@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
@@ -49,7 +51,7 @@ class ChatAPITests(APITestCase):
         res = self.client.post(url, {"user_id": self.alice.id}, format="json")
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        res = self.client.post(url, {"user_id": 999999}, format="json")
+        res = self.client.post(url, {"user_id": str(uuid.uuid4())}, format="json")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_create_direct_blocked(self):
@@ -122,7 +124,9 @@ class ChatAPITests(APITestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         by_id = {r["user_id"]: r["online"] for r in res.data["results"]}
-        self.assertEqual(by_id, {self.alice.id: True, self.bob.id: False})
+        self.assertEqual(
+            by_id, {str(self.alice.id): True, str(self.bob.id): False}
+        )
 
         bad = self.client.get(reverse("chat:presence-online") + "?ids=a,b")
         self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
