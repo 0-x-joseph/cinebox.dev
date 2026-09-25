@@ -3,6 +3,7 @@ import { Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LibraryProvider } from "@/components/watchlist/library-provider";
+import { ChatProvider } from "@/components/chat/chat-provider";
 import { CineboxIntro } from "@/components/landing/cinebox-intro";
 
 const spaceGrotesk = Space_Grotesk({
@@ -38,7 +39,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <LibraryProvider><CineboxIntro>{children}</CineboxIntro></LibraryProvider>
+          <LibraryProvider><ChatProvider><CineboxIntro>{children}</CineboxIntro></ChatProvider></LibraryProvider>
         </ThemeProvider>
       </body>
     </html>
