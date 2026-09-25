@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { MessageSquare, ArrowUpRight } from "lucide-react"
+import Image from "next/image"
+import { Film, MessageSquare, PenLine } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { usersApi } from "@/lib/users-api"
 import { postsApi, type Post, type PostSort } from "@/lib/posts-api"
 import type { MediaDetail } from "@/lib/media-api"
@@ -79,28 +79,38 @@ export function MediaDiscussion({ media }: { media: MediaDetail }) {
     else setSort("new")
   }
 
-  return <section id="discussion" aria-labelledby="discussion-heading" className={`${styles.discussion} mt-16 border-t border-border pt-10 text-foreground sm:mt-20 sm:pt-12`}>
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div><p className="mb-3 text-xs font-semibold uppercase tracking-widest text-primary">After the credits</p><h2 id="discussion-heading" className="flex items-center gap-3 text-3xl font-semibold tracking-tight">The conversation{count !== null && <span className="rounded-full border border-border px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">{count}</span>}</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">Great stories deserve a second take. What’s yours?</p></div>
-      <span className="inline-flex items-center gap-2 text-xs text-muted-foreground"><MessageSquare className="size-4" />Spoilers may appear below</span>
-    </div>
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
-      <div className="min-w-0">
-        <Card className="mb-8 ring-border">
-          <CardHeader><h3 className="text-base font-semibold">Start a discussion</h3><p className="text-sm text-muted-foreground">Your take on <span className="text-foreground">{media.title}</span>.</p></CardHeader>
-          <CardContent>
-            {!sessionReady ? <p role="status" className="py-4 text-sm text-muted-foreground">Getting the conversation ready…</p> : viewer ? <PostComposer key={viewer} loginHref={loginHref} onSubmit={(fields) => postsApi.create(media.id, fields)} onSaved={created} /> : <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-dashed border-border p-4"><p className="max-w-sm text-sm leading-6 text-muted-foreground">{sessionError || "Have a theory or a scene you can’t stop thinking about? Sign in to share it."}</p><Link href={loginHref} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90">Join the conversation<ArrowUpRight className="size-4" /></Link></div>}
-          </CardContent>
-        </Card>
-        <p role="status" className="mb-3 text-sm text-primary">{notice}</p>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4"><h3 className="text-sm font-medium">Community discussions</h3><div role="group" aria-label="Sort discussions" className="flex gap-1 rounded-lg border border-border p-1">{([['hot', 'Trending'], ['top', 'Top'], ['new', 'Newest']] as const).map(([value, label]) => <Button key={value} variant="ghost" className="min-h-11 px-3 text-xs aria-pressed:bg-muted aria-pressed:text-primary" aria-pressed={sort === value} onClick={() => setSort(value)}>{label}</Button>)}</div></div>
-        {loading && posts.length === 0 && <div role="status" aria-label="Loading discussions" className="space-y-6 py-6 motion-safe:animate-pulse">{[0, 1].map((i) => <div key={i} className="space-y-3"><div className="h-4 w-1/3 rounded bg-muted" /><div className="h-5 w-2/3 rounded bg-muted" /><div className="h-12 rounded bg-muted" /></div>)}<span className="sr-only">Loading discussions…</span></div>}
-        {!loading && !error && posts.length === 0 && <div className="py-12 text-center"><MessageSquare className="mx-auto mb-4 size-8 text-primary/70" /><h3 className="font-medium">The first take is yours.</h3><p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground">No discussions yet. Start with a question, a favorite moment, or an unpopular opinion.</p></div>}
-        <div key={`${sort}:${sessionVersion}`}>{posts.map((post) => <PostThread key={post.id} post={post} viewer={viewer} loginHref={loginHref} onUpdate={(saved) => setPosts((current) => current.map((item) => item.id === saved.id ? saved : item))} />)}</div>
-        {error && <div role="alert" className="my-5 rounded-lg border border-destructive/30 p-4 text-sm"><p>{error}</p><Button variant="outline" className="mt-3 min-h-11" onClick={() => void load(posts.length === 0)}>Try again</Button></div>}
-        {hasMore && !error && <Button variant="outline" className="mt-6 min-h-11 w-full" disabled={loading} onClick={() => void load(false)}>{loading ? "Loading more…" : "Load more discussions"}</Button>}
+  function focusComposer() {
+    document.querySelector<HTMLTextAreaElement>('[data-post-composer="create"]')?.focus()
+  }
+
+  return <section id="discussion" aria-labelledby="discussion-heading" className={`${styles.discussion} ${styles.layout}`}>
+    <div className={styles.timeline}>
+      <header className={styles.feedHeader}>
+        <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
+          <div className="min-w-0"><h2 id="discussion-heading" className="text-xl font-bold tracking-tight">The conversation</h2><p className="mt-0.5 truncate text-xs text-muted-foreground">{count !== null ? `${count} ${count === 1 ? "post" : "posts"} · ` : ""}{media.title}</p></div>
+          {viewer && <Button variant="ghost" size="icon" className="size-11 rounded-full text-primary" aria-label="Write a post" onClick={focusComposer}><PenLine /></Button>}
+        </div>
+        <div role="group" aria-label="Sort discussions" className={styles.tabs}>{([['hot', 'Trending'], ['new', 'Latest'], ['top', 'Top']] as const).map(([value, label]) => <Button key={value} variant="ghost" className={styles.tab} aria-pressed={sort === value} onClick={() => setSort(value)}><span>{label}</span></Button>)}</div>
+      </header>
+      <div className={styles.composeArea}>
+        {!sessionReady ? <p role="status" className="px-5 py-8 text-sm text-muted-foreground">Getting the conversation ready…</p> : viewer ? <PostComposer key={viewer} viewer={viewer} mediaTitle={media.title} loginHref={loginHref} onSubmit={(fields) => postsApi.create(media.id, fields)} onSaved={created} /> : <div className="flex items-start gap-3 px-4 py-5 sm:px-5"><span aria-hidden="true" className={styles.avatar}><MessageSquare className="size-5" /></span><div className="min-w-0 flex-1"><p className="text-lg text-muted-foreground">What’s your take?</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{sessionError || "Join the conversation with people who love a good story."}</p><Link href={loginHref} className="mt-4 inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground hover:opacity-90">Join the conversation</Link></div></div>}
       </div>
-      <aside aria-label="Discussion guidelines" className="hidden border-l border-border pl-6 lg:block"><p className="text-xs font-semibold uppercase tracking-widest text-primary">Different takes. Shared love.</p><p className="mt-4 text-sm leading-7 text-muted-foreground">Talk about the story, the performances, or the detail everyone missed.</p><ul className="mt-5 space-y-4 text-sm leading-6 text-muted-foreground"><li>Keep it thoughtful. Disagree with ideas, not people.</li><li>Give fellow viewers a heads-up before sharing spoilers.</li><li>Upvote perspectives that add to the conversation.</li></ul><p className="mt-6 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">Trending finds the active conversations. Top highlights community favorites. Newest brings you the latest takes.</p></aside>
+      <p role="status" className={notice ? styles.notice : "sr-only"}>{notice}</p>
+      {loading && posts.length === 0 && <div role="status" aria-label="Loading discussions" className="motion-safe:animate-pulse">{[0, 1, 2].map((i) => <div key={i} className="flex gap-3 border-b border-border p-5"><div className="size-10 shrink-0 rounded-full bg-muted" /><div className="flex-1 space-y-3"><div className="h-3 w-1/3 rounded bg-muted" /><div className="h-3 w-5/6 rounded bg-muted" /><div className="h-3 w-2/3 rounded bg-muted" /></div></div>)}<span className="sr-only">Loading discussions…</span></div>}
+      {!loading && !error && posts.length === 0 && <div className="px-8 py-14 sm:px-16"><h3 className="text-2xl font-bold tracking-tight">The first take is yours.</h3><p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">That scene. That ending. That one detail. Start the conversation about {media.title}.</p>{viewer && <Button className="mt-6 min-h-11 rounded-full px-6 font-bold" onClick={focusComposer}>Write the first post</Button>}</div>}
+      <div key={`${sort}:${sessionVersion}`}>{posts.map((post) => <PostThread key={post.id} post={post} viewer={viewer} loginHref={loginHref} onUpdate={(saved) => setPosts((current) => current.map((item) => item.id === saved.id ? saved : item))} />)}</div>
+      {error && <div role="alert" className="m-4 rounded-xl border border-destructive/30 p-4 text-sm"><p>{error}</p><Button variant="outline" className="mt-3 min-h-11 rounded-full" onClick={() => void load(posts.length === 0)}>Try again</Button></div>}
+      {hasMore && !error && <Button variant="ghost" className="min-h-14 w-full rounded-none text-primary" disabled={loading} onClick={() => void load(false)}>{loading ? "Loading more…" : "Load more discussions"}</Button>}
     </div>
+    <aside className={styles.sidebar} aria-label="About this conversation">
+      <div className="overflow-hidden rounded-2xl border border-border">
+        <div className="flex gap-4 p-5">
+          <div className="relative grid h-24 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">{media.poster_path ? <Image src={media.poster_path} alt="" fill sizes="64px" unoptimized className="object-cover" /> : <Film className="size-6 text-primary" />}</div>
+          <div className="min-w-0"><p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-primary">Now discussing</p><h3 className="break-words text-lg font-bold leading-snug">{media.title}</h3><p className="mt-2 text-xs text-muted-foreground">{media.release_date?.slice(0, 4)} · {media.media_type === "movie" ? "Film" : "Series"}</p></div>
+        </div>
+        <div className="border-t border-border px-5 py-4"><p className="text-sm font-semibold">Every perspective adds something.</p><p className="mt-2 text-sm leading-6 text-muted-foreground">Share your take, find a different one, and keep the conversation going.</p></div>
+      </div>
+      <div className="px-4 py-6"><p className="text-xs font-semibold text-foreground">A little consideration goes a long way.</p><p className="mt-2 text-xs leading-6 text-muted-foreground">Mark spoilers. Be kind to other viewers. Like the takes that make you think.</p><p className="mt-5 text-xs text-muted-foreground">CineBox · For the love of the story.</p></div>
+    </aside>
   </section>
 }
