@@ -492,7 +492,7 @@ class CatalogRepository:
         cursor = self._connection.execute(
             """
             SELECT 
-                tmdb_id, content_type, title, 
+                tmdb_id, content_type, title, poster_path,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -510,6 +510,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
                 "reason": f"Similarity: {round(row['score'] * 100)}%",
                 "match_type": "similarity",
@@ -578,13 +579,14 @@ class CatalogRepository:
                 c.tmdb_id, 
                 c.content_type, 
                 c.title,
+                c.poster_path,
                 (SUM(CASE WHEN p.role_type = 'crew' THEN 3 ELSE 1 END)::float / (SELECT max_score FROM seed_total)) AS score,
                 string_agg(DISTINCT sp.person_name, ', ') AS shared_names
             FROM catalog_items c
             JOIN catalog_item_people p ON c.tmdb_id = p.catalog_tmdb_id AND c.content_type = p.content_type
             JOIN seed_people sp ON p.person_tmdb_id = sp.person_tmdb_id
             WHERE NOT (c.tmdb_id = %s AND c.content_type = %s)
-            GROUP BY c.tmdb_id, c.content_type, c.title
+            GROUP BY c.tmdb_id, c.content_type, c.title, c.poster_path
             ORDER BY score DESC
             LIMIT %s OFFSET %s
             """,
@@ -600,6 +602,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
                 "reason": f"Shares: {display_names}",
                 "match_type": "cast",
@@ -670,7 +673,7 @@ class CatalogRepository:
         cursor = self._connection.execute(
             f"""
             SELECT 
-                tmdb_id, content_type, title, 
+                tmdb_id, content_type, title, poster_path,
                 1 - (poster_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE poster_embedding IS NOT NULL
@@ -687,6 +690,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
                 "reason": "similar cover art style",
                 "match_type": "cover",
@@ -716,7 +720,7 @@ class CatalogRepository:
         params.extend([limit, offset])
         cursor = self._connection.execute(
             f"""
-            SELECT tmdb_id, content_type, title, popularity, vote_average
+            SELECT tmdb_id, content_type, title, poster_path, popularity, vote_average
             FROM catalog_items
             {exclusion_sql}
             ORDER BY popularity DESC NULLS LAST, vote_average DESC NULLS LAST
@@ -729,6 +733,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
                 "reason": "Popular on CineSphere",
                 "match_type": "popularity",
@@ -768,7 +773,7 @@ class CatalogRepository:
         primary_genre_name = GENRE_MAP.get(genre_ids[0], "Genre")
         cursor = self._connection.execute(
             f"""
-            SELECT DISTINCT c.tmdb_id, c.content_type, c.title, c.popularity, c.vote_average
+            SELECT DISTINCT c.tmdb_id, c.content_type, c.title, c.poster_path, c.popularity, c.vote_average
             FROM catalog_items c
             JOIN catalog_item_genres g ON g.catalog_tmdb_id = c.tmdb_id AND g.content_type = c.content_type
             {where_clause}
@@ -782,6 +787,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
                 "reason": f"Popular in {primary_genre_name}",
                 "match_type": "popularity",
@@ -931,7 +937,7 @@ class CatalogRepository:
 
         query = f"""
             SELECT 
-                tmdb_id, content_type, title,
+                tmdb_id, content_type, title, poster_path,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -945,6 +951,7 @@ class CatalogRepository:
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
                 "reason": f"Because you liked {top_seed_title}",
             }
@@ -956,7 +963,7 @@ class CatalogRepository:
         cursor = self._connection.execute(
             """
             SELECT 
-                tmdb_id, content_type, title, text_document,
+                tmdb_id, content_type, title, poster_path, text_document,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -965,14 +972,14 @@ class CatalogRepository:
             """,
             (query_embedding, query_embedding, limit),
         )
-        
         return [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
                 "title": row["title"],
+                "poster_path": row.get("poster_path"),
                 "text_document": row["text_document"],
-                "score": round(row["score"], 4)
+                "score": round(row["score"], 4),
             }
             for row in cursor.fetchall()
         ]

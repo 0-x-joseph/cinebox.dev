@@ -84,6 +84,7 @@ class RecommendationItem(BaseModel):
     tmdb_id: int
     content_type: str = "movie"
     title: str
+    poster_path: str | None = None
     score: float
     reason: str | None = None
     match_type: Literal["similarity", "popularity", "cast", "cover"] = "similarity"
