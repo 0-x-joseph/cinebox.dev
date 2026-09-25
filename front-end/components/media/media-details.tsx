@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 
 import { MediaActions } from "@/components/watchlist/media-actions"
 import { MediaExtras, WatchAvailability } from "./media-extras"
+import { MediaDiscussion } from "./media-discussion"
 
 import { mediaApi, type MediaDetail, type MediaType } from "@/lib/media-api"
 
@@ -119,6 +120,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
                 <Link href="/discover" className="mt-12 inline-flex min-h-11 items-center gap-3 text-sm font-medium text-[#45f0d0]">Find your next favorite <ArrowUpRight size={16} /></Link>
               </div>
             </div>
+            <MediaDiscussion key={`discussion:${mediaType}:${tmdbId}`} media={detail} />
           </article>
         </>
       )}

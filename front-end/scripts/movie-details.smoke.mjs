@@ -52,18 +52,19 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? `${process.env
     await page.locator('h1').waitFor()
     await page.goto(`${base}/media/movie/550`)
 
-    await page.route('**/backend/api/v1/media/movies/550/', route => route.fulfill({ status: 503, json: { success: false, message: 'Please try again.' } }))
+    const movieRoute = /\/backend\/api\/v1\/media\/movies\/550\/?$/
+    await page.route(movieRoute, route => route.fulfill({ status: 503, json: { success: false, message: 'Please try again.' } }))
     await page.reload()
     await page.locator('section[role=alert]').waitFor()
-    await page.unroute('**/backend/api/v1/media/movies/550/')
+    await page.unroute(movieRoute)
     await page.getByRole('button', { name: 'Try again' }).click()
     await page.getByRole('heading', { name: 'Fight Club', exact: true }).waitFor()
     // Keep discovery deterministic; the details request above uses the real backend.
     const movie = { tmdb_id: 550, media_type: 'movie', title: 'Fight Club', poster_path: '/jSziioSwPVrOy9Yow3XhWIBDjq1.jpg' }
     await page.route('**/backend/api/v1/media/**', route => {
-      const path = new URL(route.request().url()).pathname
+      const path = new URL(route.request().url()).pathname.replace(/\/$/, '')
       if (path.includes('/movies/550')) return route.continue()
-      const data = path.includes('/genres/') ? { movies: [], tv: [] } : path.includes('/trending/') ? [movie] : { results: [movie], page: 1, total_pages: 1 }
+      const data = path.endsWith('/genres') ? { movies: [], tv: [] } : path.endsWith('/trending') ? [movie] : { results: [movie], page: 1, total_pages: 1 }
       return route.fulfill({ json: { success: true, data } })
     })
     console.log('Checking Discover navigation')
