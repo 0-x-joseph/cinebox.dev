@@ -6,7 +6,8 @@ const base = process.env.TEST_BASE_URL || "http://localhost:3000"
 const movie = { id: "550_movie", tmdb_id: 550, media_type: "movie", title: "Fight Club", genres: [], overview: "An unexpected friendship changes everything.", vote_average: 8.4, poster_path: null, backdrop_path: null, release_date: "1999-10-15", adult: false }
 const seed = (id, fields = {}) => ({ id, author: "test-author", author_username: "amira", media: movie.id, parent: null, root: id, path: String(id), depth: 0, title: `A different take ${id}`, body: "The quieter moments stayed with me more than the big reveal.", is_deleted: false, upvotes: 4, downvotes: 1, score: 3, my_vote: 0, replies_count: 0, created_at: "2026-09-24T12:00:00Z", updated_at: "2026-09-24T12:00:00Z", ...fields })
 let records = [seed(1, { title: "What did you notice on a second watch?", replies_count: 1 }), ...Array.from({ length: 10 }, (_, i) => seed(i + 2)), seed(12, { author_username: "taha", parent: 1, root: 1, depth: 1, title: "", body: "The sound design changes everything.", path: "1.12" })]
-let failCreate = true, failFeed = false, failThread = true, creates = 0, refreshes = 0
+records.find(post => post.id === 2).body = "There is more to this scene than it first seems.\n".repeat(12)
+let failCreate = true, failFeed = false, failThread = true, failVote = false, creates = 0, refreshes = 0
 const offsets = [], sorts = [], errors = []
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" })
@@ -14,7 +15,7 @@ try {
   async function routeApi(route) {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/\/$/, "")
     const send = (data, status = 200, pagination) => route.fulfill({ status, json: { success: status < 400, data: status < 400 ? data : null, errors: status < 400 ? null : data, ...(pagination ? { meta: { pagination } } : {}) } })
-    if (path.endsWith("/auth/token/refresh")) { refreshes++; return send({ access: "test-valid" }) }
+    if (path.endsWith("/auth/token/refresh")) { refreshes++; await new Promise(resolve => setTimeout(resolve, 150)); return send({ access: "test-valid" }) }
     if (req.headers().authorization === "Bearer test-expired") return send({}, 401)
     if (path.endsWith("/media/movies/550")) return send(movie)
     if (path.endsWith("/users/me")) return send({ username: "taha", id: 1 })
@@ -29,7 +30,7 @@ try {
       return send(roots.slice(offset, offset + limit), 200, { count: roots.length, next: offset + limit < roots.length ? `https://localhost/api/v1/posts/media/550_movie/feed/?offset=${offset + limit}` : null, previous: null })
     }
     if (path.endsWith("/posts") && req.method() === "POST") {
-      creates++; const data = req.postDataJSON(); assert.equal(data.media, "550_movie"); assert(data.title.trim())
+      creates++; const data = req.postDataJSON(); assert.equal(data.media, "550_movie"); assert(data.title.trim()); assert.equal(data.title, "The ending deserves another look"); assert.equal(data.body, "What do you make of the final scene?")
       if (failCreate) { failCreate = false; return send({ title: ["Please choose another title."] }, 400) }
       const post = seed(100, { ...data, author_username: "taha" }); records.unshift(post); return send(post, 201)
     }
@@ -50,7 +51,12 @@ try {
       if (action === "edit") { assert.equal(req.method(), "PATCH"); Object.assign(post, req.postDataJSON(), { updated_at: "2026-09-24T14:00:00Z" }); return send(post) }
       if (action === "delete") { assert.equal(req.method(), "DELETE"); Object.assign(post, { is_deleted: true, title: "", body: "" }); return send(post) }
       if (action === "vote") {
-        const value = req.postDataJSON().value; post.score -= post.my_vote; post.my_vote = post.my_vote === value ? 0 : value; post.score += post.my_vote
+        if (failVote) { failVote = false; await new Promise(resolve => setTimeout(resolve, 250)); return send({}, 503) }
+        const value = req.postDataJSON().value
+        const previous = post.my_vote; post.score -= previous; post.my_vote = previous === value ? 0 : value; post.score += post.my_vote
+        post.upvotes += Number(post.my_vote === 1) - Number(previous === 1)
+        post.downvotes += Number(post.my_vote === -1) - Number(previous === -1)
+        await new Promise(resolve => setTimeout(resolve, 150))
         return send({ post_id: id, score: post.score, upvotes: post.upvotes, downvotes: post.downvotes, user_vote: post.my_vote })
       }
     }
@@ -64,45 +70,72 @@ try {
   const section = page.getByRole("region", { name: /The conversation/ })
   const composer = section.getByRole("form", { name: "Start a discussion" })
   await composer.waitFor(); assert.equal(refreshes, 1)
-  assert(await composer.getByRole("button", { name: "Post discussion" }).isDisabled())
+  assert(await composer.getByRole("button", { name: "Post", exact: true }).isDisabled())
+  const longPost = section.locator("#post-2")
+  await longPost.getByRole("button", { name: "Show more" }).click()
+  assert.equal(await longPost.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded"), "true")
+  await longPost.getByRole("button", { name: "Show less" }).click()
   await section.getByRole("button", { name: "Load more discussions" }).click()
   await section.getByRole("heading", { name: "A different take 11", exact: true }).waitFor(); assert(offsets.includes(10))
-  await section.getByRole("button", { name: "Newest", exact: true }).click()
+  await section.getByRole("button", { name: "Latest", exact: true }).click()
   await page.waitForFunction(() => document.querySelector('#discussion article')?.id === "post-11")
   assert(sorts.includes("new"))
-  await composer.getByLabel(/Discussion title/).fill("The ending deserves another look")
-  await composer.getByLabel(/Your thoughts/).fill("What do you make of the final scene?")
-  await composer.getByRole("button", { name: "Post discussion" }).click()
+  await composer.getByLabel("Your post").fill("a".repeat(301))
+  assert(await composer.getByRole("button", { name: "Post", exact: true }).isDisabled())
+  await composer.getByLabel("Your post").fill("The ending deserves another look\nWhat do you make of the final scene?")
+  await composer.getByRole("button", { name: "Post", exact: true }).click()
   await composer.getByText("Please choose another title.").waitFor()
-  assert.equal(await composer.getByLabel(/Your thoughts/).inputValue(), "What do you make of the final scene?")
-  await composer.getByRole("button", { name: "Post discussion" }).click()
+  assert.equal(await composer.getByLabel("Your post").inputValue(), "The ending deserves another look\nWhat do you make of the final scene?")
+  await composer.getByLabel("Your post").press("Control+Enter")
   const own = section.locator("#post-100"); await own.waitFor(); assert.equal(creates, 2)
-  await own.getByRole("button", { name: "Upvote", exact: true }).click()
-  await page.waitForFunction(() => document.querySelector('#post-100 button[aria-label="Upvote"]').getAttribute("aria-pressed") === "true")
-  await own.getByRole("button", { name: "Upvote", exact: true }).click()
-  await page.waitForFunction(() => document.querySelector('#post-100 button[aria-label="Upvote"]').getAttribute("aria-pressed") === "false")
-  await own.getByRole("button", { name: "Edit post" }).click()
-  assert(await own.getByLabel(/Discussion title/).evaluate(element => element === document.activeElement))
-  await own.getByLabel(/Discussion title/).fill("A second look at the ending")
+  await own.getByRole("button", { name: "Like", exact: true }).click()
+  await own.getByRole("button", { name: "Unlike", exact: true }).waitFor()
+  assert.equal(await own.getByLabel("5 likes").innerText(), "5")
+  await own.screenshot({ path: "/private/tmp/cinebox-post-liked.png" })
+  await own.getByRole("button", { name: "Unlike", exact: true }).click()
+  await own.getByRole("button", { name: "Like", exact: true }).waitFor()
+  await page.waitForFunction(() => !document.querySelector('#post-100 button[aria-label="Like"]').disabled)
+  assert.equal(await own.getByLabel("4 likes").innerText(), "4")
+  failVote = true
+  await own.getByRole("button", { name: "Like", exact: true }).click()
+  await own.getByRole("alert").waitFor()
+  assert.equal(await own.getByLabel("4 likes").innerText(), "4", "Failed like rolls back its count")
+  assert.equal(await own.getByRole("button", { name: "Like", exact: true }).getAttribute("aria-pressed"), "false")
+  await own.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Downvote", exact: true }).click()
+  await own.getByText("Downvoted", { exact: true }).waitFor()
+  await own.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Remove downvote" }).click()
+  await own.getByText("Downvoted", { exact: true }).waitFor({ state: "detached" })
+  await own.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Edit post" }).click()
+  assert(await own.getByLabel("Your post").evaluate(element => element === document.activeElement))
+  await own.getByLabel("Your post").fill("A second look at the ending\nWhat do you make of the final scene?")
   await own.getByRole("button", { name: "Save changes" }).click()
   await own.getByRole("heading", { name: "A second look at the ending" }).waitFor()
   await page.waitForFunction(() => document.activeElement?.id === "post-100")
   await section.getByRole("button", { name: "Trending", exact: true }).click()
   const other = section.locator("#post-1"); await other.waitFor()
-  assert.equal(await other.getByRole("button", { name: "Delete post" }).count(), 0)
+  await other.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Downvote", exact: true }).waitFor()
+  assert.equal(await page.getByRole("menuitem", { name: "Delete post" }).count(), 0)
+  await page.keyboard.press("Escape")
+  await page.getByRole("menu").waitFor({ state: "hidden" })
   await section.getByRole("button", { name: "View 1 reply", exact: true }).click()
   await section.getByRole("button", { name: "Retry replies" }).click()
   const reply = section.locator("#post-12"); await reply.waitFor()
   await reply.getByRole("button", { name: "Reply", exact: true }).click()
   await reply.getByLabel("Your reply").fill("I noticed that too!")
-  await reply.getByRole("button", { name: "Post reply", exact: true }).click()
+  await reply.getByRole("form", { name: "Write a reply" }).getByRole("button", { name: "Reply", exact: true }).click()
   await section.locator("#post-101").waitFor()
   assert.equal(records.find(p => p.id === 101).parent, 12)
   assert.equal(records.find(p => p.id === 101).depth, 2)
-  await reply.getByRole("button", { name: "Delete post" }).click()
+  await reply.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Delete post" }).click()
   await reply.getByRole("button", { name: "Keep post" }).click()
   assert.equal(records.find(p => p.id === 12).is_deleted, false)
-  await reply.getByRole("button", { name: "Delete post" }).click()
+  await reply.getByRole("button", { name: "Post options" }).click()
+  await page.getByRole("menuitem", { name: "Delete post" }).click()
   await reply.getByRole("button", { name: "Delete permanently" }).click()
   await reply.getByText(/This post was deleted/).waitFor()
   assert(await section.locator("#post-101").isVisible())
@@ -124,9 +157,9 @@ try {
   await guestPage.getByRole("link", { name: "Join the conversation" }).waitFor()
   assert.match(await guestPage.getByRole("link", { name: "Join the conversation" }).getAttribute("href"), /next=%2Fmedia%2Fmovie%2F550/)
   await guestPage.locator("#post-1").waitFor()
-  assert(await guestPage.locator("#post-1").getByRole("button", { name: "Upvote", exact: true }).isDisabled())
+  assert.match(await guestPage.locator("#post-1").getByRole("link", { name: "Sign in to like" }).getAttribute("href"), /next=%2Fmedia%2Fmovie%2F550/)
   records = []; await guestPage.reload()
   await guestPage.getByText("The first take is yours.").waitFor()
   assert.deepEqual(errors, [])
-  console.log("PASS: token refresh, feed/sort/pagination, create failure preserves draft, create/edit/delete, voting toggle, nested replies, thread/feed retry, guest/empty states and responsive layouts.")
+  console.log("PASS: token refresh, feed/sort/pagination, create failure preserves draft, single-field title/body mapping and length validation, create/edit/delete menus, optimistic likes and rollback, downvote toggle, nested replies, thread/feed retry, guest/empty states and responsive layouts.")
 } finally { await browser.close() }
