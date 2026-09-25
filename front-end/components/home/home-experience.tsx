@@ -1,7 +1,6 @@
 "use client"
 
-import { LoaderCircle, LogOut, RefreshCw, Search, UserRound } from "lucide-react"
-import Image from "next/image"
+import { LogOut, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
@@ -15,7 +14,7 @@ import { authApi } from "@/lib/auth-api"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
-import { ScrollExpand } from "./scroll-expand"
+import { HomeDashboard } from "./home-dashboard"
 
 type AuthState = "checking" | "guest" | "authenticated"
 type HomeVariant = "landing" | "home"
@@ -108,7 +107,6 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     if (variant !== "home" || authState !== "authenticated") return
 
     let cancelled = false
-    setHomeMoviesLoading(true)
 
     Promise.allSettled([
       mediaApi.trending(),
@@ -163,7 +161,7 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
   }
 
   if (authState === "checking") {
-    return <main className="min-h-screen bg-[#0507Loading CineBox0b]" aria-label="Loading CineBox" />
+    return <main className="min-h-screen bg-[#05070b]" aria-label="Loading CineBox" />
   }
 
   if (variant === "landing") {
@@ -245,116 +243,5 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     return <main className="min-h-screen bg-black" aria-label="Redirecting to login" />
   }
 
-  const backdropSrc = trendingMovie?.backdrop_path || trendingMovie?.poster_path || ""
-
-  return (
-    <main className="min-h-screen bg-black text-white">
-      <header className="fixed left-0 right-0 top-0 z-40 border-b border-white/10 bg-black/55 backdrop-blur-xl">
-        <div className="mx-auto flex h-20 w-full max-w-[1280px] items-center justify-between px-5 md:px-8">
-          <Link href="/" className="text-2xl font-black text-[#45f0d0] md:text-3xl">CineBox</Link>
-          <nav className="flex items-center gap-2 md:gap-4">
-            <Link href="/watchlists" className="text-sm text-white/70">Watchlists</Link>
-            <Link href="/discover" className="hidden text-sm text-white/70 transition hover:text-white sm:block">Discover</Link>
-            <button type="button" title="Search movies" aria-label="Search movies" className="grid h-10 w-10 place-items-center border border-white/15 bg-black/30 text-white/75 transition hover:border-[#45f0d0]/60 hover:text-[#45f0d0]">
-              <Search className="h-4 w-4" />
-            </button>
-            <ProfileMenu onLoggedOut={() => setAuthState("guest")} />
-          </nav>
-        </div>
-      </header>
-
-      <ScrollExpand
-        src={backdropSrc}
-        alt={trendingMovie?.title ? `${trendingMovie.title} backdrop` : "Featured movie backdrop"}
-        title="Welcome back. Your next story starts here."
-        scrollHint="Scroll to enter"
-        startWidth={52}
-        startHeight={60}
-        mediaZoom={1.2}
-        overlayScrim={0.68}
-      >
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#45f0d0]">
-          Trending tonight
-        </p>
-        {trendingMovie ? (
-          <>
-            <h1 className="mt-3 text-4xl font-black md:text-6xl">{trendingMovie.title}</h1>
-            {trendingMovie.overview && (
-              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 line-clamp-3 md:text-base">
-                {trendingMovie.overview}
-              </p>
-            )}
-            <div className="mt-5">
-              <Link
-                href={`/media/${trendingMovie.media_type || "movie"}/${trendingMovie.tmdb_id}`}
-                className="inline-flex items-center gap-2 rounded-full border border-[#45f0d0] bg-[#45f0d0]/10 px-5 py-2.5 text-sm font-semibold text-[#45f0d0] transition hover:bg-[#45f0d0] hover:text-black"
-              >
-                View details
-              </Link>
-            </div>
-          </>
-        ) : (
-          <div className="mt-3 space-y-3">
-            <div className="h-10 w-72 animate-pulse rounded bg-white/10" />
-            <div className="h-16 w-full max-w-xl animate-pulse rounded bg-white/5" />
-          </div>
-        )}
-      </ScrollExpand>
-
-      <section id="movies" className="scroll-mt-20 bg-black px-5 py-20 md:px-8 md:py-28">
-        <div className="mx-auto max-w-[1280px]">
-          <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Made for your next watch</p>
-          <div className="mt-3 flex items-end justify-between gap-6">
-            <h2 className="text-3xl font-black md:text-5xl">Explore the collection</h2>
-            {!homeMoviesLoading && !homeMoviesError && (
-              <span className="hidden text-sm text-white/40 sm:block">{homeMovies.length} movies</span>
-            )}
-          </div>
-          {homeMoviesLoading && (
-            <div className="grid min-h-72 place-items-center" role="status" aria-label="Loading movies">
-              <LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" />
-            </div>
-          )}
-          {!homeMoviesLoading && homeMoviesError && (
-            <div className="mt-10 flex min-h-64 flex-col items-center justify-center border-y border-white/10 px-5 text-center">
-              <p className="max-w-md text-sm leading-6 text-white/55">{homeMoviesError}</p>
-              <button type="button" onClick={retryHomeMovies} className="mt-5 inline-flex items-center gap-2 border border-[#45f0d0]/50 px-4 py-2.5 text-sm font-semibold text-[#45f0d0] transition hover:bg-[#45f0d0] hover:text-black">
-                <RefreshCw className="h-4 w-4" />
-                Try again
-              </button>
-            </div>
-          )}
-          {!homeMoviesLoading && !homeMoviesError && homeMovies.length === 0 && (
-            <div className="mt-10 grid min-h-64 place-items-center border-y border-white/10 text-sm text-white/45">No movies are available yet.</div>
-          )}
-          {!homeMoviesLoading && !homeMoviesError && homeMovies.length > 0 && (
-            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-              {homeMovies.map((movie) => (
-                <div key={movie.tmdb_id} className="min-w-0"><Link
-                  href={`/media/${movie.media_type || "movie"}/${movie.tmdb_id}`}
-                  className="group min-w-0 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#45f0d0]"
-                >
-                  <article>
-                    <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-white/5">
-                      <Image
-                        src={movie.poster_path!}
-                        alt={`${movie.title} poster`}
-                        fill
-                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 17vw"
-                        className="object-cover transition duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/15" />
-                    </div>
-                    <h3 className="mt-3 truncate text-sm font-semibold text-white/85 group-hover:text-[#45f0d0]">
-                      {movie.title}
-                    </h3>
-                  </article>
-                </Link></div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-    </main>
-  )
+  return <HomeDashboard featured={trendingMovie} movies={homeMovies} loading={homeMoviesLoading} error={homeMoviesError} retry={retryHomeMovies} profile={<ProfileMenu onLoggedOut={() => setAuthState("guest")} />} />
 }
