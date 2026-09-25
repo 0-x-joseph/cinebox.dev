@@ -49,7 +49,7 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/movie-details.smoke.mjs
 
 ## Movie discussions
 
-Movie and TV details end with a shadcn discussion section. Guests can read; signed-in viewers can create titled posts, reply, vote, and edit or soft-delete their own posts. Threads follow the backend’s parent/depth/path metadata, retain replies after deletion, and stop offering replies at depth 10. Trending, Top, and Newest use server ranking and offset pagination. Creating a post switches to Newest.
+Movie and TV details end with a shadcn discussion timeline inspired by X. A single expanding composer uses the first line as the required title (up to 300 characters), with remaining lines as the body. Ctrl/Cmd+Enter submits. Guests can read; signed-in viewers can post, reply, and like. Heart likes toggle the existing +1 vote, show upvote counts immediately, and roll back on failure. The three-dot menu contains downvoting and author-only editing/deletion. Threads follow the backend’s parent/depth/path metadata, retain replies after deletion, and stop offering replies at depth 10. Trending, Top, and Latest use server ranking and offset pagination. Creating a post switches to Latest.
 
 `lib/posts-api.ts` uses the existing `/backend/api/v1` proxy and shared token refresh. It sends the media detail’s backend ID (for example, `550_movie`), not the numeric TMDB ID. Keep `BACKEND_ORIGIN` in `front-end/.env.local` for local development. Failed submissions preserve the draft.
 
@@ -59,4 +59,4 @@ Run the isolated browser check (API writes are mocked; no real posts are created
 PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
 ```
 
-It checks session refresh, sorting/pagination, creating/editing/deleting, nested replies, vote toggles, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
+It checks session refresh, sorting/pagination, single-field title/body mapping, keyboard submission, creating/editing/deleting, nested replies, optimistic likes and rollback, downvotes, long-post expansion, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
