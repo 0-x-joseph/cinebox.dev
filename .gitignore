@@ -8,3 +8,6 @@ apps/ai/data/pgdata/
 apps/ai/data/posters/
 apps/ai/data/logs/
 *.log
+data/
+.secrets/*
+.secrets
