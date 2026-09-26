@@ -83,7 +83,7 @@ export const postsApi = {
   removeVote: (id: number) => request<VoteState>(`reactions/posts/${id}/vote/remove/`, { method: "DELETE" }),
   voteState: (id: number) => request<VoteState>(`reactions/posts/${id}/vote/state/`),
   async vote(post: Post, value: VoteValue): Promise<Post> {
-    const state = await (value === 1 ? postsApi.upvote(post.id) : postsApi.downvote(post.id))
+    const state = await (post.my_vote === value ? postsApi.removeVote(post.id) : value === 1 ? postsApi.upvote(post.id) : postsApi.downvote(post.id))
     return applyVoteState(post, state)
   },
 }
