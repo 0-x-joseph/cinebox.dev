@@ -6,7 +6,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? `${process.env
 const browser = await chromium.launch({
   headless: true,
 })
-const base = process.env.TEST_BASE_URL || "http://localhost:3000"
+const base = process.env.TEST_BASE_URL || "http://localhost:3002"
 const movie = { id: "550_movie", tmdb_id: 550, media_type: "movie", title: "Fight Club", genres: [], overview: "An unexpected friendship changes everything.", vote_average: 8.4, poster_path: null, backdrop_path: null, release_date: "1999-10-15", adult: false }
 const seed = (id, fields = {}) => ({ id, author: "test-author", author_username: "amira", media: movie.id, parent: null, root: id, path: String(id), depth: 0, title: `A different take ${id}`, body: "The quieter moments stayed with me more than the big reveal.", is_deleted: false, upvotes: 4, downvotes: 1, score: 3, my_vote: 0, replies_count: 0, created_at: "2026-09-24T12:00:00Z", updated_at: "2026-09-24T12:00:00Z", ...fields })
 let records = [seed(1, { title: "What did you notice on a second watch?", replies_count: 1 }), ...Array.from({ length: 10 }, (_, i) => seed(i + 2)), seed(12, { author_username: "taha", parent: 1, root: 1, depth: 1, title: "", body: "The sound design changes everything.", path: "1.12" })]
