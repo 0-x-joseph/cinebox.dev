@@ -40,6 +40,7 @@
           headers,
           body,
           cache: "no-store",
+          signal: request.signal,
         })
 
         const responseHeaders = new Headers(response.headers)
@@ -47,15 +48,19 @@
         responseHeaders.delete("content-encoding")
         responseHeaders.delete("transfer-encoding")
         responseHeaders.delete("connection")
+        if (responseHeaders.get("content-type")?.includes("text/event-stream")) {
+          responseHeaders.set("cache-control", "no-cache, no-transform")
+          responseHeaders.set("x-accel-buffering", "no")
+        }
 
         return new Response(response.body, {
           status: response.status,
           headers: responseHeaders,
         })
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error("Proxy Error:", error)
         return Response.json(
-          { error: "Proxy connection failed", details: error.message },
+          { error: "Proxy connection failed", details: error instanceof Error ? error.message : "Unknown proxy error" },
           { status: 502 }
         )
       }

@@ -98,3 +98,23 @@ export const usersApi = {
   public: (username: string) => authenticatedRequest<PublicProfile>(`users/${encodeURIComponent(username)}`),
   update: (body: FormData) => authenticatedRequest<{ message: string }>("users/me", { method: "PATCH", body }),
 }
+
+// Streaming callers need the raw body rather than JSON parsing.
+export async function authenticatedStream(path: string, json: Record<string, unknown>, signal: AbortSignal) {
+  let access = localStorage.getItem("access_token")
+  if (!access && !localStorage.getItem("refresh_token")) throw new ProfileError(401, "Sign in to chat with CineBox AI.")
+  // DRF negotiates its JSON renderer before the view returns the SSE stream.
+  const send = () => fetch(`/backend/api/v1/${path}`, {
+    method: "POST", signal, cache: "no-store", body: JSON.stringify(json),
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream, application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+  })
+  let response = await send()
+  if (response.status === 401) {
+    await response.body?.cancel()
+    refreshing ??= refreshAccess().finally(() => { refreshing = null })
+    access = await refreshing
+    signal.throwIfAborted()
+    response = await send()
+  }
+  return response
+}

@@ -1,14 +1,19 @@
 // PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
 import assert from "node:assert/strict"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? `${process.env.PLAYWRIGHT_MODULE}/index.mjs` : "playwright")
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true })
-const base = process.env.TEST_BASE_URL || "http://localhost:3000"
+const browser = await chromium.launch({
+  headless: true,
+})
+const base = process.env.TEST_BASE_URL || "http://localhost:3002"
 const movie = { id: "550_movie", tmdb_id: 550, media_type: "movie", title: "Fight Club", genres: [], overview: "An unexpected friendship changes everything.", vote_average: 8.4, poster_path: null, backdrop_path: null, release_date: "1999-10-15", adult: false }
 const seed = (id, fields = {}) => ({ id, author: "test-author", author_username: "amira", media: movie.id, parent: null, root: id, path: String(id), depth: 0, title: `A different take ${id}`, body: "The quieter moments stayed with me more than the big reveal.", is_deleted: false, upvotes: 4, downvotes: 1, score: 3, my_vote: 0, replies_count: 0, created_at: "2026-09-24T12:00:00Z", updated_at: "2026-09-24T12:00:00Z", ...fields })
 let records = [seed(1, { title: "What did you notice on a second watch?", replies_count: 1 }), ...Array.from({ length: 10 }, (_, i) => seed(i + 2)), seed(12, { author_username: "taha", parent: 1, root: 1, depth: 1, title: "", body: "The sound design changes everything.", path: "1.12" })]
 records.find(post => post.id === 2).body = "There is more to this scene than it first seems.\n".repeat(12)
 let failCreate = true, failFeed = false, failThread = true, failVote = false, creates = 0, refreshes = 0
 const offsets = [], sorts = [], errors = []
+let page
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" })
   await context.addInitScript(() => { localStorage.setItem("access_token", "test-expired"); localStorage.setItem("refresh_token", "test-refresh") })
@@ -34,7 +39,7 @@ try {
       if (failCreate) { failCreate = false; return send({ title: ["Please choose another title."] }, 400) }
       const post = seed(100, { ...data, author_username: "taha" }); records.unshift(post); return send(post, 201)
     }
-    const match = /\/posts\/(\d+)(?:\/(thread|reply|edit|delete|vote))?$/.exec(path)
+    const match = /\/posts\/(\d+)(?:\/(thread|reply|edit|delete|vote\/remove|vote|upvote|downvote))?$/.exec(path)
     if (match) {
       const id = Number(match[1]), action = match[2], post = records.find(p => p.id === id)
       assert(post)
@@ -50,9 +55,10 @@ try {
       }
       if (action === "edit") { assert.equal(req.method(), "PATCH"); Object.assign(post, req.postDataJSON(), { updated_at: "2026-09-24T14:00:00Z" }); return send(post) }
       if (action === "delete") { assert.equal(req.method(), "DELETE"); Object.assign(post, { is_deleted: true, title: "", body: "" }); return send(post) }
-      if (action === "vote") {
+      if (["vote", "upvote", "downvote", "vote/remove"].includes(action)) {
+        assert.equal(req.method(), action === "vote/remove" ? "DELETE" : "POST")
         if (failVote) { failVote = false; await new Promise(resolve => setTimeout(resolve, 250)); return send({}, 503) }
-        const value = req.postDataJSON().value
+        const value = action === "vote/remove" ? 0 : action === "upvote" ? 1 : action === "downvote" ? -1 : req.postDataJSON().value
         const previous = post.my_vote; post.score -= previous; post.my_vote = previous === value ? 0 : value; post.score += post.my_vote
         post.upvotes += Number(post.my_vote === 1) - Number(previous === 1)
         post.downvotes += Number(post.my_vote === -1) - Number(previous === -1)
@@ -63,7 +69,7 @@ try {
     throw new Error(`Unexpected request: ${req.method()} ${path}`)
   }
   await context.route("**/backend/api/v1/**", routeApi)
-  const page = await context.newPage(); page.setDefaultTimeout(15000)
+  page = await context.newPage(); page.setDefaultTimeout(15000)
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", message => { if (message.type() === "error" && !message.text().startsWith("Failed to load resource:")) errors.push(message.text()) })
   await page.goto(`${base}/media/movie/550`)
@@ -88,25 +94,23 @@ try {
   assert.equal(await composer.getByLabel("Your post").inputValue(), "The ending deserves another look\nWhat do you make of the final scene?")
   await composer.getByLabel("Your post").press("Control+Enter")
   const own = section.locator("#post-100"); await own.waitFor(); assert.equal(creates, 2)
-  await own.getByRole("button", { name: "Like", exact: true }).click()
-  await own.getByRole("button", { name: "Unlike", exact: true }).waitFor()
-  assert.equal(await own.getByLabel("5 likes").innerText(), "5")
-  await own.screenshot({ path: "/private/tmp/cinebox-post-liked.png" })
-  await own.getByRole("button", { name: "Unlike", exact: true }).click()
-  await own.getByRole("button", { name: "Like", exact: true }).waitFor()
-  await page.waitForFunction(() => !document.querySelector('#post-100 button[aria-label="Like"]').disabled)
-  assert.equal(await own.getByLabel("4 likes").innerText(), "4")
+  await own.getByRole("button", { name: "Upvote", exact: true }).click()
+  await own.getByRole("button", { name: "Remove upvote", exact: true }).waitFor()
+  assert.equal(await own.getByLabel("Score: 4").innerText(), "4")
+  await own.screenshot({ path: join(tmpdir(), "cinebox-post-liked.png") })
+  await own.getByRole("button", { name: "Remove upvote", exact: true }).click()
+  await own.getByRole("button", { name: "Upvote", exact: true }).waitFor()
+  await page.waitForFunction(() => !document.querySelector('#post-100 button[aria-label="Upvote"]').disabled)
+  assert.equal(await own.getByLabel("Score: 3").innerText(), "3")
   failVote = true
-  await own.getByRole("button", { name: "Like", exact: true }).click()
+  await own.getByRole("button", { name: "Upvote", exact: true }).click()
   await own.getByRole("alert").waitFor()
-  assert.equal(await own.getByLabel("4 likes").innerText(), "4", "Failed like rolls back its count")
-  assert.equal(await own.getByRole("button", { name: "Like", exact: true }).getAttribute("aria-pressed"), "false")
-  await own.getByRole("button", { name: "Post options" }).click()
-  await page.getByRole("menuitem", { name: "Downvote", exact: true }).click()
-  await own.getByText("Downvoted", { exact: true }).waitFor()
-  await own.getByRole("button", { name: "Post options" }).click()
-  await page.getByRole("menuitem", { name: "Remove downvote" }).click()
-  await own.getByText("Downvoted", { exact: true }).waitFor({ state: "detached" })
+  assert.equal(await own.getByLabel("Score: 3").innerText(), "3", "Failed vote rolls back its count")
+  assert.equal(await own.getByRole("button", { name: "Upvote", exact: true }).getAttribute("aria-pressed"), "false")
+  await own.getByRole("button", { name: "Downvote", exact: true }).click()
+  await own.getByRole("button", { name: "Remove downvote" }).waitFor()
+  await own.getByRole("button", { name: "Remove downvote" }).click()
+  await own.getByRole("button", { name: "Downvote", exact: true }).waitFor()
   await own.getByRole("button", { name: "Post options" }).click()
   await page.getByRole("menuitem", { name: "Edit post" }).click()
   assert(await own.getByLabel("Your post").evaluate(element => element === document.activeElement))
@@ -116,11 +120,7 @@ try {
   await page.waitForFunction(() => document.activeElement?.id === "post-100")
   await section.getByRole("button", { name: "Trending", exact: true }).click()
   const other = section.locator("#post-1"); await other.waitFor()
-  await other.getByRole("button", { name: "Post options" }).click()
-  await page.getByRole("menuitem", { name: "Downvote", exact: true }).waitFor()
-  assert.equal(await page.getByRole("menuitem", { name: "Delete post" }).count(), 0)
-  await page.keyboard.press("Escape")
-  await page.getByRole("menu").waitFor({ state: "hidden" })
+  assert.equal(await other.getByRole("button", { name: "Post options" }).count(), 0)
   await section.getByRole("button", { name: "View 1 reply", exact: true }).click()
   await section.getByRole("button", { name: "Retry replies" }).click()
   const reply = section.locator("#post-12"); await reply.waitFor()
@@ -143,9 +143,9 @@ try {
     await page.setViewportSize({ width, height: 1000 })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}px`)
   }
-  await section.screenshot({ path: "/private/tmp/cinebox-discussion-desktop.png" })
+  await section.screenshot({ path: join(tmpdir(), "cinebox-discussion-desktop.png") })
   await page.setViewportSize({ width: 390, height: 844 })
-  await section.screenshot({ path: "/private/tmp/cinebox-discussion-mobile.png" })
+  await section.screenshot({ path: join(tmpdir(), "cinebox-discussion-mobile.png") })
   failFeed = true
   await section.getByRole("button", { name: "Top", exact: true }).click()
   await section.getByRole("button", { name: "Try again", exact: true }).waitFor(); failFeed = false
@@ -157,9 +157,13 @@ try {
   await guestPage.getByRole("link", { name: "Join the conversation" }).waitFor()
   assert.match(await guestPage.getByRole("link", { name: "Join the conversation" }).getAttribute("href"), /next=%2Fmedia%2Fmovie%2F550/)
   await guestPage.locator("#post-1").waitFor()
-  assert.match(await guestPage.locator("#post-1").getByRole("link", { name: "Sign in to like" }).getAttribute("href"), /next=%2Fmedia%2Fmovie%2F550/)
+  assert.match(await guestPage.locator("#post-1").getByRole("link", { name: "Sign in to upvote" }).getAttribute("href"), /next=%2Fmedia%2Fmovie%2F550/)
   records = []; await guestPage.reload()
   await guestPage.getByText("The first take is yours.").waitFor()
   assert.deepEqual(errors, [])
-  console.log("PASS: token refresh, feed/sort/pagination, create failure preserves draft, single-field title/body mapping and length validation, create/edit/delete menus, optimistic likes and rollback, downvote toggle, nested replies, thread/feed retry, guest/empty states and responsive layouts.")
+  console.log("PASS: token refresh, feed/sort/pagination, create failure preserves draft, single-field title/body mapping and length validation, create/edit/delete menus, optimistic votes and rollback, downvote toggle, nested replies, thread/feed retry, guest/empty states and responsive layouts.")
+} catch (error) {
+  console.error("Smoke test failed:", { url: page?.url(), errors })
+  if (page) console.error((await page.locator("body").innerText()).slice(0, 5000))
+  throw error
 } finally { await browser.close() }

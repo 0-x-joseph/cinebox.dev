@@ -22,6 +22,19 @@ export interface Post {
   updated_at: string
 }
 
+export type VoteValue = 1 | -1
+export interface VoteState {
+  post_id: number
+  upvotes: number
+  downvotes: number
+  score: number
+  user_vote: VoteValue | 0 | null
+}
+
+export function applyVoteState(post: Post, state: VoteState): Post {
+  return { ...post, upvotes: state.upvotes, downvotes: state.downvotes, score: state.score, my_vote: state.user_vote ?? 0 }
+}
+
 export type PostSort = "hot" | "top" | "new"
 export type PostFields = { title: string; body: string }
 type PostPage = { results: Post[]; count: number; next: string | null }
@@ -64,8 +77,13 @@ export const postsApi = {
   reply: (id: number, fields: PostFields) => request<Post>(`posts/${id}/reply`, { method: "POST", json: { body: fields.body } }),
   edit: (id: number, fields: PostFields) => request<Post>(`posts/${id}/edit`, { method: "PATCH", json: fields }),
   remove: (id: number) => request<Post>(`posts/${id}/delete`, { method: "DELETE" }),
-  async vote(post: Post, value: 1 | -1): Promise<Post> {
-    const state = await request<{ upvotes: number; downvotes: number; score: number; user_vote: number | null }>(`reactions/posts/${post.id}/vote`, { method: "POST", json: { value } })
-    return { ...post, upvotes: state.upvotes, downvotes: state.downvotes, score: state.score, my_vote: state.user_vote }
+  upvote: (id: number) => request<VoteState>(`reactions/posts/${id}/upvote/`, { method: "POST" }),
+  downvote: (id: number) => request<VoteState>(`reactions/posts/${id}/downvote/`, { method: "POST" }),
+  setVote: (id: number, value: VoteValue) => request<VoteState>(`reactions/posts/${id}/vote/`, { method: "POST", json: { value } }),
+  removeVote: (id: number) => request<VoteState>(`reactions/posts/${id}/vote/remove/`, { method: "DELETE" }),
+  voteState: (id: number) => request<VoteState>(`reactions/posts/${id}/vote/state/`),
+  async vote(post: Post, value: VoteValue): Promise<Post> {
+    const state = await (post.my_vote === value ? postsApi.removeVote(post.id) : value === 1 ? postsApi.upvote(post.id) : postsApi.downvote(post.id))
+    return applyVoteState(post, state)
   },
 }
