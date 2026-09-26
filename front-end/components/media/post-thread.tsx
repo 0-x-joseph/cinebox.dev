@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { useRef, useState } from "react"
-import { ChevronDown, ChevronUp, Heart, MessageCircle, MoreHorizontal, Pencil, ThumbsDown, Trash2 } from "lucide-react"
+import { ArrowBigDown, ArrowBigUp, ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { postsApi, type Post } from "@/lib/posts-api"
 import { ProfileError } from "@/lib/users-api"
 import { PostComposer } from "./post-composer"
@@ -56,9 +56,8 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
             <span className="text-muted-foreground" aria-hidden="true">·</span><time className="text-xs text-muted-foreground" dateTime={post.created_at} title={date.toLocaleString()}>{date.toLocaleDateString("en", { month: "short", day: "numeric", ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}) })}</time>
             {!post.is_deleted && post.updated_at !== post.created_at && <span className="text-xs text-muted-foreground">edited</span>}
           </div>
-          {!post.is_deleted && viewer && <DropdownMenu modal={false}><DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="-mt-3 -mr-2 size-11 rounded-full text-muted-foreground" />} aria-label="Post options" disabled={locked}><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end" className={`${styles.discussion} w-52 border border-border bg-background p-1.5 text-foreground shadow-xl`}>
-            <DropdownMenuItem className="min-h-11 gap-3 px-3" onClick={() => void vote(-1)}><ThumbsDown />{post.my_vote === -1 ? "Remove downvote" : "Downvote"}</DropdownMenuItem>
-            {owner && <><DropdownMenuSeparator /><DropdownMenuItem className="min-h-11 gap-3 px-3" onClick={() => setMode("edit")}><Pencil />Edit post</DropdownMenuItem><DropdownMenuItem variant="destructive" className="min-h-11 gap-3 px-3" onClick={() => setMode("delete")}><Trash2 />Delete post</DropdownMenuItem></>}
+          {!post.is_deleted && owner && <DropdownMenu modal={false}><DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="-mt-3 -mr-2 size-11 rounded-full text-muted-foreground" />} aria-label="Post options" disabled={locked}><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end" className={`${styles.discussion} w-52 border border-border bg-background p-1.5 text-foreground shadow-xl`}>
+            {owner && <><DropdownMenuItem className="min-h-11 gap-3 px-3" onClick={() => setMode("edit")}><Pencil />Edit post</DropdownMenuItem><DropdownMenuItem variant="destructive" className="min-h-11 gap-3 px-3" onClick={() => setMode("delete")}><Trash2 />Delete post</DropdownMenuItem></>}
           </DropdownMenuContent></DropdownMenu>}
         </div>
         {parentName && <p className="mb-2 text-xs text-muted-foreground">Replying to <span className="text-primary">@{parentName}</span></p>}
@@ -67,9 +66,13 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
           {post.body && <p id={`post-body-${post.id}`} className={`mt-1 whitespace-pre-wrap break-words text-[15px] leading-6 text-foreground/90 [overflow-wrap:anywhere] ${longBody && !expanded ? "line-clamp-6" : ""}`}>{post.body}</p>}
           {longBody && <Button variant="link" className="h-auto min-h-11 px-0 font-normal" aria-expanded={expanded} aria-controls={`post-body-${post.id}`} onClick={() => setExpanded(!expanded)}>{expanded ? "Show less" : "Show more"}</Button>}
           <div className={styles.actions}>
+            <div role="group" aria-label="Post voting" className={styles.voteGroup} data-vote={post.my_vote ?? 0} data-reply={post.depth > 0 || undefined} aria-busy={busy}>
+              {viewer ? <Button variant="ghost" className={styles.voteAction} aria-label={post.my_vote === 1 ? "Remove upvote" : "Upvote"} aria-pressed={post.my_vote === 1} disabled={locked} onClick={() => void vote(1)}><ArrowBigUp fill={post.my_vote === 1 ? "currentColor" : "none"} /></Button> : <Link href={loginHref} className={styles.voteAction} aria-label="Sign in to upvote"><ArrowBigUp /></Link>}
+              <span className={styles.voteScore} aria-live="polite" aria-atomic="true" aria-label={`Score: ${post.score}`} title={`${post.upvotes} upvotes · ${post.downvotes} downvotes`}>{new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(post.score)}</span>
+              {viewer ? <Button variant="ghost" className={styles.voteAction} aria-label={post.my_vote === -1 ? "Remove downvote" : "Downvote"} aria-pressed={post.my_vote === -1} disabled={locked} onClick={() => void vote(-1)}><ArrowBigDown fill={post.my_vote === -1 ? "currentColor" : "none"} /></Button> : <Link href={loginHref} className={styles.voteAction} aria-label="Sign in to downvote"><ArrowBigDown /></Link>}
+            </div>
             {post.depth < 10 && (viewer ? <Button variant="ghost" className={styles.replyAction} aria-label="Reply" disabled={locked} onClick={() => setMode("reply")}><MessageCircle /><span>{post.replies_count || "Reply"}</span></Button> : <Link href={loginHref} className={styles.replyAction} aria-label="Sign in to reply"><MessageCircle className="size-4" /><span>Reply</span></Link>)}
-            {viewer ? <Button variant="ghost" className={styles.likeAction} aria-label={post.my_vote === 1 ? "Unlike" : "Like"} aria-pressed={post.my_vote === 1} disabled={locked} onClick={() => void vote(1)}><Heart fill={post.my_vote === 1 ? "currentColor" : "none"} /><span aria-live="polite" aria-label={`${post.upvotes} likes`} className="tabular-nums">{post.upvotes || "Like"}</span></Button> : <Link href={loginHref} className={styles.likeAction} aria-label="Sign in to like"><Heart className="size-4" /><span>{post.upvotes || "Like"}</span></Link>}
-            {post.my_vote === -1 && <span className="flex items-center gap-1 text-xs text-muted-foreground"><ThumbsDown className="size-3" />Downvoted</span>}
+
           </div>
         </>}
         {error && <p role="alert" className="mt-2 text-sm text-destructive">{error.message} {error instanceof ProfileError && error.status === 401 && <Link href={loginHref} className="underline">Sign in</Link>}</p>}
