@@ -152,6 +152,30 @@ class MapperTests(TestCase):
         self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
         self.assertEqual(event["content_type"], "movie")
 
+    def test_watchlist_item_added_maps_to_watchlist_action(self):
+        activity = self._activity(
+            EventType.WATCHLIST_ITEM_ADDED,
+            {"media_id": self.media.pk, "status": "plan_to_watch"},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "watchlist")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
+
+    def test_watchlist_item_removed_maps_to_removed_watchlist_action(self):
+        activity = self._activity(
+            EventType.WATCHLIST_ITEM_REMOVED,
+            {"media_id": self.media.pk, "watchlist_id": [1]},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "removed_watchlist")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
+
     def test_unmapped_event_returns_none(self):
         activity = self._activity(EventType.PAGE_VIEW, {"url": "/movies"})
         self.assertIsNone(activity_to_interaction(activity))
@@ -286,6 +310,30 @@ class EnqueueSignalTests(TestCase):
         activity.properties = {"tmdb_id": self.media.tmdb_id, "media_type": "movie", "extra": 1}
         activity.save()
         self.assertEqual(Interaction.objects.count(), 1)
+
+    def test_watchlist_item_added_enqueues_interaction(self):
+        Activity.objects.create(
+            user=self.user,
+            event_type=EventType.WATCHLIST_ITEM_ADDED,
+            properties={"media_id": self.media.pk, "status": "plan_to_watch"},
+        )
+        self.assertEqual(Interaction.objects.count(), 1)
+        interaction = Interaction.objects.get()
+        self.assertEqual(interaction.tmdb_id, self.media.tmdb_id)
+        self.assertEqual(interaction.action, Interaction.Action.WATCHLIST)
+        self.assertFalse(interaction.delivered)
+
+    def test_watchlist_item_removed_enqueues_interaction(self):
+        Activity.objects.create(
+            user=self.user,
+            event_type=EventType.WATCHLIST_ITEM_REMOVED,
+            properties={"media_id": self.media.pk, "watchlist_id": [1]},
+        )
+        self.assertEqual(Interaction.objects.count(), 1)
+        interaction = Interaction.objects.get()
+        self.assertEqual(interaction.tmdb_id, self.media.tmdb_id)
+        self.assertEqual(interaction.action, Interaction.Action.REMOVED_WATCHLIST)
+        self.assertFalse(interaction.delivered)
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=True, CELERY_TASK_EAGER_PROPAGATES=True)
