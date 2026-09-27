@@ -47,6 +47,15 @@ x-backend-env: &backend-env
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
   REDIS_CHANNEL_URL: redis://redis-channels:6379/0
+  # Social login (OAuth/OIDC)
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+  FORTY_TWO_CLIENT_ID: ${FORTY_TWO_CLIENT_ID:?FORTY_TWO_CLIENT_ID is required}
+  FORTY_TWO_CLIENT_SECRET: ${FORTY_TWO_CLIENT_SECRET:?FORTY_TWO_CLIENT_SECRET is required}
+  FORTY_TWO_SCOPE: ${FORTY_TWO_SCOPE:-public}
+  FORTY_TWO_REDIRECT_URI: ${FORTY_TWO_REDIRECT_URI:-}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+  TRUSTED_EMAIL_PROVIDERS: ${TRUSTED_EMAIL_PROVIDERS:-forty_two}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
