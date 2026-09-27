@@ -48,15 +48,17 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
         log_record.pop("name", None)
 
         # 5. request.id: correlation ID from record / extra / contextvar / fallback UUID
-        req_id = (
-            getattr(record, "request_id", None)
-            or log_record.pop("request_id", None)
+        raw_req_id = (
+            log_record.pop("request_id", None)
             or log_record.pop("request.id", None)
+            or getattr(record, "request_id", None)
             or current_request_id.get()
         )
-        if not req_id:
-            req_id = str(uuid.uuid4())
-        log_record["request.id"] = str(req_id)
+        log_record.pop("request_id", None)
+        log_record.pop("request.id", None)
+        if not raw_req_id:
+            raw_req_id = str(uuid.uuid4())
+        log_record["request.id"] = str(raw_req_id)
 
         # 6. event.dataset: ECS dataset classifier
         log_record["event.dataset"] = "ai.application"
