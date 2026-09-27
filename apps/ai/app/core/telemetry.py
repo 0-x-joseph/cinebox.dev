@@ -13,6 +13,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.core.logging import current_request_id
+
 logger = logging.getLogger("cinesphere.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_MS = 1000.0
@@ -106,6 +108,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
         start_time = time.perf_counter()
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        req_token = current_request_id.set(request_id)
         
         # Extract user_id from query params or headers
         user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
@@ -144,42 +147,45 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
             error_msg = str(e)
             raise
         finally:
-            if not user_id:
-                user_id = getattr(request.state, "user_id", None)
-            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-            event = TelemetryEvent(
-                request_id=request_id,
-                timestamp=datetime.now(timezone.utc).isoformat(),
-                method=request.method,
-                path=request.url.path,
-                status_code=status_code,
-                duration_ms=duration_ms,
-                user_id=user_id,
-                error=error_msg,
-            )
-            TelemetryCollector.get_instance().record(event)
-
-            # Suppress noisy health check probes from disk/console logging
-            if request.url.path not in HEALTH_CHECK_PATHS:
-                log_extra = {
-                    "method": event.method,
-                    "path": event.path,
-                    "status_code": event.status_code,
-                    "duration_ms": event.duration_ms,
-                    "user_id": event.user_id or "Anonymous",
-                    "request_id": event.request_id,
-                }
-                if event.error:
-                    log_extra["error"] = event.error
-
-                msg = (
-                    f"method={event.method} path={event.path} status={event.status_code} "
-                    f"duration_ms={event.duration_ms} user_id={event.user_id or '-'} req_id={event.request_id}"
+            try:
+                if not user_id:
+                    user_id = getattr(request.state, "user_id", None)
+                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                event = TelemetryEvent(
+                    request_id=request_id,
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                    method=request.method,
+                    path=request.url.path,
+                    status_code=status_code,
+                    duration_ms=duration_ms,
+                    user_id=user_id,
+                    error=error_msg,
                 )
+                TelemetryCollector.get_instance().record(event)
 
-                if event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
-                    logger.warning(f"Slow AI Request: {msg}", extra=log_extra)
-                elif event.status_code >= 400 or event.error:
-                    logger.warning(f"AI Error Response: {msg}", extra=log_extra)
-                else:
-                    logger.info(f"AI Request: {msg}", extra=log_extra)
+                # Suppress noisy health check probes from disk/console logging
+                if request.url.path not in HEALTH_CHECK_PATHS:
+                    log_extra = {
+                        "method": event.method,
+                        "path": event.path,
+                        "status_code": event.status_code,
+                        "duration_ms": event.duration_ms,
+                        "user_id": event.user_id or "Anonymous",
+                        "request_id": event.request_id,
+                    }
+                    if event.error:
+                        log_extra["error"] = event.error
+
+                    msg = (
+                        f"method={event.method} path={event.path} status={event.status_code} "
+                        f"duration_ms={event.duration_ms} user_id={event.user_id or '-'} req_id={event.request_id}"
+                    )
+
+                    if event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
+                        logger.warning(f"Slow AI Request: {msg}", extra=log_extra)
+                    elif event.status_code >= 400 or event.error:
+                        logger.warning(f"AI Error Response: {msg}", extra=log_extra)
+                    else:
+                        logger.info(f"AI Request: {msg}", extra=log_extra)
+            finally:
+                current_request_id.reset(req_token)
