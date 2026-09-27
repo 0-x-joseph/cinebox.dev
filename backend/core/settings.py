@@ -45,17 +45,17 @@ ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
 
-
 # Application definition
-
 INSTALLED_APPS = [
     "daphne",
+    "django.contrib.sites",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "corsheaders",
     "django_prometheus",
     "drf_spectacular_websocket",
     "drf_spectacular",
@@ -63,6 +63,12 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "dj_rest_auth",
+    "dj_rest_auth.registration",
     "channels",
     "apps.users",
     "apps.media",
@@ -76,15 +82,122 @@ INSTALLED_APPS = [
     "apps.preferences",
     "apps.posts",
     "apps.chat",
+    "apps.authentication",
 ]
+
+SITE_ID = 1
+
+# allauth drives the flows; dj-rest-auth exposes them as REST endpoints.ipped.
+AUTHENTICATION_BACKENDS = [
+    "allauth.account.auth_backends.AuthenticationBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+ACCOUNT_UNIQUE_EMAIL = True
+ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
+# "optional" emails the confirmation link without blocking login. Set to
+# "mandatory" to reject logins until the address is confirmed.
+ACCOUNT_EMAIL_VERIFICATION = env.str("ACCOUNT_EMAIL_VERIFICATION", default="optional")
+ACCOUNT_LOGIN_METHODS = {"username", "email"}
+ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_DEFAULT_HTTP_PROTOCOL = env.str(
+    "ACCOUNT_DEFAULT_HTTP_PROTOCOL", default="https"
+)
+
+# dj-rest-auth issues SimpleJWT pairs instead of DRF's authtoken "key".
+# JWT_AUTH_HTTPONLY=False makes LogoutView read the refresh token from the
+# request body, which is what this API's clients send.
+REST_AUTH = {
+    "USE_JWT": True,
+    "TOKEN_MODEL": None,
+    "USE_SESSION": False,
+    "SESSION_LOGIN": False,
+    "JWT_AUTH_HTTPONLY": False,
+    "LOGOUT_ON_PASSWORD_CHANGE": True,
+}
+
+EMAIL_CONFIRM_REDIRECT_BASE_URL = env.str(
+    "EMAIL_CONFIRM_REDIRECT_BASE_URL", default="http://localhost:3000/email/confirm/"
+)
+PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL = env.str(
+    "PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL",
+    default="http://localhost:3000/password-reset/confirm/",
+)
+
+SOCIALACCOUNT_LOGIN_ON_GET = True
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "APP": {
+            "client_id": env.str("GOOGLE_CLIENT_ID", default=""),
+            "secret": env.str("GOOGLE_CLIENT_SECRET", default=""),
+        },
+        "SCOPE": ["profile", "email"],
+        "AUTH_PARAMS": {"access_type": "online"},
+        "provider_class": "apps.authentication.providers.GoogleProvider",
+    },
+    "forty_two": {
+        "APP": {
+            "client_id": env.str("FORTY_TWO_CLIENT_ID", default=""),
+            "secret": env.str("FORTY_TWO_CLIENT_SECRET", default=""),
+        },
+        "SCOPE": [s for s in env.list("FORTY_TWO_SCOPE", default=["public"]) if s],
+    },
+}
+
+SOCIALACCOUNT_REDIRECT_URIS = {
+    "forty_two": env.str("FORTY_TWO_REDIRECT_URI", default=""),
+    "google": env.str("GOOGLE_REDIRECT_URI", default=""),
+}
+
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+
+TRUSTED_EMAIL_PROVIDERS = [
+    provider.strip()
+    for provider in env.list("TRUSTED_EMAIL_PROVIDERS", default=["forty_two"])
+    if provider.strip()
+]
+
+ACCOUNT_ADAPTER = "apps.authentication.social_adapter.TranscendenceAccountAdapter"
+SOCIALACCOUNT_ADAPTER = (
+    "apps.authentication.social_adapter.TranscendenceSocialAccountAdapter"
+)
+
+LOGIN_REDIRECT_URL = env.str("LOGIN_REDIRECT_URL", default="http://localhost:3000/")
+
+SOCIAL_LOGIN_REDIRECT_URL = env.str(
+    "SOCIAL_LOGIN_REDIRECT_URL", default="http://localhost:3000/login/?social=1"
+)
+
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000"]
+)
+
+
+# switch to real email backend in prod
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# EMAIL_HOST = env.str("EMAIL_HOST", default="localhost")
+# EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+# EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+# EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+# # TLS on its own is the usual 587 setup; for implicit TLS (465) set
+# # EMAIL_USE_TLS=false and EMAIL_USE_SSL=true instead.
+# EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+# EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+# DEFAULT_FROM_EMAIL = env.str(
+#     "DEFAULT_FROM_EMAIL", default="noreply@transcendence.local"
+# )
 
 MIDDLEWARE = [
     "django_prometheus.middleware.PrometheusBeforeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.health.middlewares.RequestResponseLoggingMiddleware",
@@ -149,10 +262,6 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
-            # File-backed (not :memory:) test DB: async websocket consumer
-            # tests touch the DB from other threads, which cannot share an
-            # in-memory SQLite database.
-            "TEST": {"NAME": BASE_DIR / "test_sqlite.db"},
         }
     }
 
@@ -259,10 +368,6 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Movie Platform API",
     "DESCRIPTION": "API documentation for the movie recommendation social platform",
     "VERSION": "1.0.0",
-    # WebSocket endpoints (ws/chat/<id>/, ws/presence/) are documented by
-    # drf-spectacular-websocket's generator. Set explicitly instead of relying
-    # on the import-time side effects of that package, so the docs keep
-    # working (and say so) even if the import order changes.
     "DEFAULT_GENERATOR_CLASS": "drf_spectacular_websocket.schemas.WsSchemaGenerator",
     "SWAGGER_UI_DIST": "SIDECAR",
     "REDOC_DIST": "SIDECAR",
@@ -334,3 +439,10 @@ LOGGING = {
         },
     },
 }
+
+CORS_ALLOWED_ORIGINS = [
+    "https://localhost",
+    "https://127.0.0.1",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]

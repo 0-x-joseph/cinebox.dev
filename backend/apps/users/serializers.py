@@ -1,41 +1,6 @@
-from rest_framework.serializers import (
-    CharField,
-    EmailField,
-    ModelSerializer,
-    Serializer,
-)
+from rest_framework.serializers import ModelSerializer
+
 from .models import User
-
-
-class UserRegisterSerializer(ModelSerializer):
-    class Meta:
-        model = User
-        fields = [
-            "username",
-            "email",
-            "password",
-        ]
-        extra_kwargs = {"password": {"write_only": True}}
-
-    def create(self, validated_data):
-        user = User(**validated_data)
-        user.set_password(validated_data["password"])
-        user.save()
-        return user
-
-
-class LogoutSerializer(Serializer):
-    refresh = CharField(help_text="The refresh token to blacklist")
-
-
-class ForgotPasswordSerializer(Serializer):
-    email = EmailField(help_text="Email of the account requesting a password reset")
-
-
-class ResetPasswordSerializer(Serializer):
-    reset_token = CharField(help_text="Token returned by the forgot-password endpoint")
-    password = CharField(write_only=True, help_text="New password")
-    confirm_password = CharField(write_only=True, help_text="New password, repeated")
 
 
 class UserPublicSerializer(ModelSerializer):
