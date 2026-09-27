@@ -142,3 +142,4 @@ GitHub.sublime-settings
 agy.session
 en.subject.pdf
 staticfiles
+*.patch
