@@ -1,9 +1,10 @@
 import json
 from http import HTTPStatus
 from unittest.mock import Mock
+from uuid import UUID
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -14,10 +15,11 @@ from core.responses import error_response, success_response
 class StandardJSONRendererTests(TestCase):
     def setUp(self):
         self.renderer = StandardJSONRenderer()
+        self.factory = RequestFactory()
 
-    def _render(self, data, response=None, request_meta=None):
-        request = Mock()
-        request.META = request_meta or {}
+    def _render(self, data, response=None, request_meta=None, request=None):
+        if request is None:
+            request = self.factory.get("/api/v1/test/", **(request_meta or {}))
         context = {"request": request}
         if response is not None:
             context["response"] = response
@@ -91,7 +93,43 @@ class StandardJSONRendererTests(TestCase):
 
     def test_request_id_generated_when_header_absent(self):
         envelope = self._render({"x": 1}, Response({}, status=200))
-        self.assertTrue(envelope["meta"]["request_id"])
+        request_id = envelope["meta"]["request_id"]
+        self.assertIsInstance(request_id, str)
+        self.assertEqual(str(UUID(request_id)), request_id)
+
+    def test_request_id_from_normalized_header(self):
+        envelope = self._render(
+            {"x": 1},
+            Response({}, status=200),
+            request_meta={"HTTP_X_REQUEST_ID": "req-normalized"},
+        )
+        self.assertEqual(envelope["meta"]["request_id"], "req-normalized")
+
+    def test_middleware_request_id_takes_precedence_over_header(self):
+        request = self.factory.get("/api/v1/test/", HTTP_X_REQUEST_ID="from-header")
+        request.request_id = "from-middleware"
+        envelope = self._render({"x": 1}, Response({}, status=200), request=request)
+        self.assertEqual(envelope["meta"]["request_id"], "from-middleware")
+
+    def test_mock_request_id_never_reaches_the_json_encoder(self):
+        for request_meta in ({}, {"HTTP_X_REQUEST_ID": "from-header"}):
+            with self.subTest(request_meta=request_meta):
+                request = Mock()
+                request.META = request_meta
+                # Fail immediately if this regresses, rather than letting
+                # DRF repeatedly serialize new mocks and exhaust memory.
+                request.request_id.tolist.side_effect = AssertionError(
+                    "Non-string request_id reached the JSON encoder"
+                )
+                envelope = self._render(
+                    {"x": 1}, Response({}, status=200), request=request,
+                )
+                request_id = envelope["meta"]["request_id"]
+                self.assertIsInstance(request_id, str)
+                if request_meta:
+                    self.assertEqual(request_id, "from-header")
+                else:
+                    self.assertEqual(str(UUID(request_id)), request_id)
 
     def test_success_with_none_data(self):
         envelope = self._render(None, Response({}, status=200))
@@ -157,8 +195,7 @@ class RendererResponsesIntegrationTests(TestCase):
     def test_success_response_renders_into_envelope(self):
         renderer = StandardJSONRenderer()
         response = success_response({"hello": "world"}, message="hi")
-        request = Mock()
-        request.META = {}
+        request = RequestFactory().get("/api/v1/test/")
         rendered = json.loads(
             renderer.render(
                 response.data,
@@ -173,8 +210,7 @@ class RendererResponsesIntegrationTests(TestCase):
     def test_error_response_renders_into_envelope(self):
         renderer = StandardJSONRenderer()
         response = error_response({"detail": "Not found"}, status_code=404)
-        request = Mock()
-        request.META = {}
+        request = RequestFactory().get("/api/v1/test/")
         rendered = json.loads(
             renderer.render(
                 response.data,
