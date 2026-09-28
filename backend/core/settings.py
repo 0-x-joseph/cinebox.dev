@@ -14,6 +14,7 @@ import environ
 from pathlib import Path
 from datetime import timedelta
 import os
+import socket
 import sys
 import logging
 
@@ -200,6 +201,7 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.health.middlewares.RequestIdMiddleware",
     "apps.health.middlewares.RequestResponseLoggingMiddleware",
     "apps.health.middlewares.PerformanceLoggingMiddleware",
     "django_prometheus.middleware.PrometheusAfterMiddleware",
@@ -398,45 +400,73 @@ LOG_LEVEL = "DEBUG"
 if ENVIRONMENT in ("prod", "stag"):
     LOG_LEVEL = "INFO"
 
-
 LOGGING = {
     "version": 1,
+    "disable_existing_loggers": False,
     "formatters": {
-        "json": {
-            "()": "pythonjsonlogger.jsonlogger.JsonFormatter",
-            "format": "%(asctime)s %(name)s %(levelname)s %(message)s",
-        },
-        "simple": {
-            "format": "{levelname} {message}",
-            "style": "{",
+        "ecs": {
+            "()": "ecs_logging.StdlibFormatter",
+            "extra": {
+                "service.name": "backend",
+                "service.environment": ENVIRONMENT,
+                "event.dataset": "backend.application",
+                "host.name": socket.gethostname(),
+            },
+            # Django's raw objects/status are replaced by request context fields.
+            "exclude_fields": [
+                "request", "response", "status_code", "server_time", "log.original",
+            ],
         },
     },
+    "filters": {
+        "request_context": {"()": "core.logging_context.RequestContextFilter"},
+    },
     "handlers": {
+        # stdout is what a container log shipper reads, so it carries the same
+        # JSON as the file rather than a human-readable line.
+        "console": {
+            "level": LOG_LEVEL,
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "ecs",
+            "filters": ["request_context"],
+        },
         "file": {
             "level": LOG_LEVEL,
             "class": "logging.handlers.RotatingFileHandler",
             "filename": os.path.join(BASE_DIR, "logs", "app.log"),
-            "formatter": "json",
+            "formatter": "ecs",
+            "filters": ["request_context"],
             "backupCount": 5,
             "maxBytes": 10485760,  # 10MB
-        },
-        "console": {
-            "level": LOG_LEVEL,
-            "class": "logging.StreamHandler",
-            "formatter": "simple",
         },
     },
     "loggers": {
         "django": {
-            "handlers": ["file"],
-            "level": LOG_LEVEL,
-            "propagate": True,
-        },
-        "trans": {
-            "handlers": ["file", "console"],
+            "handlers": ["console", "file"],
             "level": LOG_LEVEL,
             "propagate": False,
         },
+        "trans": {
+            "handlers": ["console", "file"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        # Override Django's default plain-text development-server handler.
+        "django.server": {
+            "handlers": ["console", "file"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        "django.template": {"level": "WARNING"},
+        "django.db.backends": {"level": "WARNING"},
+        "django.utils.autoreload": {"level": "WARNING"},
+        "asyncio": {"level": "WARNING"},
+    },
+    # Third-party Python loggers inherit the same ECS handlers.
+    "root": {
+        "handlers": ["console", "file"],
+        "level": LOG_LEVEL,
     },
 }
 
