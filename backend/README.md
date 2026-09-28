@@ -719,6 +719,45 @@ in `core/celery.py` applies this same configuration to workers and beat.
 `WARNING`. Output levels are always lowercase (`info`, `warning`, `error`, …),
 as emitted by the package.
 
+Daphne runs with `-v 0`, which disables its own access log: it writes
+Apache-style plain text directly to stdout, bypassing Python logging, so no
+formatter can make it ECS. [The access log](#on-the-access-log-eventtype-access)
+emits a richer event per request instead. Daphne's own logger records (the
+`daphne.*` names) do flow through this configuration as ECS.
+
+## Reading the logs
+
+`docker compose logs` prefixes every line with the service and container name
+(`api-1  | …`), which is not part of the payload. Strip it before parsing:
+
+```bash
+docker compose logs --no-log-prefix api | tail -1 | jq
+docker compose logs --no-log-prefix worker | tail -1 | jq
+```
+
+To follow one request, filter on its id and pretty-print:
+
+```bash
+docker compose logs --no-log-prefix api | grep "<request_id>" | jq .
+```
+
+A few lines on the stream are **not** application log records and will not parse
+as JSON, by design:
+
+- The Compose service prefix itself.
+- `collectstatic` and `migrate` command output.
+- Celery's ASCII startup banner in `worker` / `beat` (the `[queues]`, `[config]`
+  and `[tasks]` blocks). It is written to stderr before logging is configured.
+  Celery's actual log *records* after that are ECS, on the `celery.*` loggers.
+- One startup line from `django-environ` about `/app/.env` not being found. It is
+  emitted while `core/settings.py` is being imported, i.e. before this
+  configuration can be applied.
+
+Because those are emitted at startup, `… | tail -1 | jq` is reliable for a
+running service. Scanning a whole stream needs a tolerant parser. Point the
+shipper at one source per service and route these separately rather than failing
+the whole batch.
+
 ## Example line
 
 Access event excerpt, pretty-printed for readability. The package writes most
