@@ -24,3 +24,31 @@ export const authApi = {
   resetPassword: (reset_token: string, password: string, confirm_password: string) => request<void>("/auth/reset-password", { reset_token, password, confirm_password }),
   logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout", { refresh }, accessToken),
 }
+
+export type SocialProvider = "google" | "42"
+
+export function socialLoginUrl(provider: SocialProvider) {
+  return `${API_BASE}/auth/social/${provider}/login/`
+}
+
+export async function exchangeSocialSession() {
+  const csrf = await fetch(`${API_BASE}/auth/social/csrf/`, { credentials: "same-origin", cache: "no-store" })
+  if (!csrf.ok) throw new Error("Could not prepare secure sign-in. Please try again.")
+  const cookie = document.cookie.split("; ").find((item) => item.startsWith("csrftoken="))
+  const csrfToken = cookie?.slice("csrftoken=".length)
+  if (!csrfToken) throw new Error("Please allow cookies to finish signing in.")
+  const response = await fetch(`${API_BASE}/auth/social/token/`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { accept: "application/json", "Content-Type": "application/json", "X-CSRFToken": decodeURIComponent(csrfToken) },
+    body: "{}",
+    cache: "no-store",
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error("Your social sign-in session could not be completed. Please try again.")
+  const tokens = result.data ?? result
+  if (typeof tokens.access !== "string" || !tokens.access || typeof tokens.refresh !== "string" || !tokens.refresh) {
+    throw new Error("Sign-in returned an invalid response. Please try again.")
+  }
+  return tokens as { access: string; refresh: string }
+}
