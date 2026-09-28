@@ -5,10 +5,11 @@ import { AlertCircle, ArrowLeft, Check, LoaderCircle, LockKeyhole, Mail, UserRou
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
+import { ProviderIcon } from "@/components/auth/provider-icon"
 import { AuthField, replayErrorShake } from "@/components/auth/auth-field"
 import { AuthForm } from "@/components/ui/sign-in-1"
 import { GridMotion } from "@/components/ui/grid-motion"
-import { authApi } from "@/lib/auth-api"
+import { authApi, exchangeSocialSession, socialLoginUrl, type SocialProvider } from "@/lib/auth-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
 import styles from "./login.module.css"
@@ -41,6 +42,8 @@ export default function LoginPage() {
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const [provider, setProvider] = useState<SocialProvider | null>(null)
+  const socialExchange = useRef<Promise<{ access: string; refresh: string }> | null>(null)
   const [success, setSuccess] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [attempt, setAttempt] = useState(0)
@@ -52,9 +55,44 @@ export default function LoginPage() {
   }, [error, attempt])
 
   useEffect(() => {
-    if (localStorage.getItem("access_token") && localStorage.getItem("refresh_token")) {
-      router.replace(returnPath())
+    let active = true
+    async function restoreSession() {
+      await Promise.resolve()
+      if (!active) return
+      const social = new URLSearchParams(window.location.search).get("social")
+      if (social === "error" || social === "incomplete") {
+        sessionStorage.removeItem("social_return_path")
+        setError(social === "incomplete" ? "Your provider could not complete registration. Check your verification email or create an account with your email address." : "Social sign-in was cancelled or unavailable. Please try again or sign in with your password.")
+        window.history.replaceState(null, "", "/login")
+        return
+      }
+      if (social === "callback") {
+        setLoading(true)
+        submitting.current = true
+        socialExchange.current ??= exchangeSocialSession()
+        void socialExchange.current.then((tokens) => {
+          if (!active) return
+          localStorage.setItem("access_token", tokens.access)
+          localStorage.setItem("refresh_token", tokens.refresh)
+          const next = sessionStorage.getItem("social_return_path")
+          sessionStorage.removeItem("social_return_path")
+          window.history.replaceState(null, "", `/login${next ? `?next=${encodeURIComponent(next)}` : ""}`)
+          setSuccess(true)
+        }).catch((caught) => {
+          if (!active) return
+          setError(caught instanceof Error ? caught.message : "Could not complete sign-in.")
+          window.history.replaceState(null, "", "/login")
+        }).finally(() => {
+          if (active) { setLoading(false); submitting.current = false }
+        })
+        return
+      }
+      if (localStorage.getItem("access_token") && localStorage.getItem("refresh_token")) {
+        router.replace(returnPath())
+      }
     }
+    void restoreSession()
+    return () => { active = false }
   }, [router])
 
   useEffect(() => {
@@ -62,6 +100,16 @@ export default function LoginPage() {
     const timer = window.setTimeout(() => router.replace(returnPath()), 1200)
     return () => window.clearTimeout(timer)
   }, [router, success])
+
+  const startSocialLogin = (selected: SocialProvider) => {
+    if (submitting.current) return
+    submitting.current = true
+    setProvider(selected)
+    setLoading(true)
+    setError("")
+    sessionStorage.setItem("social_return_path", returnPath())
+    window.location.assign(socialLoginUrl(selected))
+  }
 
   const changeMode = (nextMode: Mode) => {
     setMode(nextMode); setMessage(""); setError(""); setFieldErrors({})
@@ -128,5 +176,8 @@ export default function LoginPage() {
 
   if (success) return <main className={`${styles.page} relative flex min-h-screen items-center justify-center p-5 text-white`}><GridMotion items={posterItems} gradientColor="#122521" /><div className={`${styles.success} relative z-10 w-full max-w-sm text-center`}><div className={styles.successIcon}><Check /></div><h1 className="mt-7 text-3xl font-black">You are in.</h1><p className="mt-3 text-white/55">Returning to CineBox...</p><div className={styles.progress} /></div></main>
 
-  return <main className={`${styles.page} relative min-h-screen p-5 text-white md:p-8`}><GridMotion items={posterItems} gradientColor="#122521" /><Link href="/" className="relative z-10 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"><ArrowLeft className="h-4 w-4" /> Home</Link><div className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 pt-14 lg:grid-cols-[1fr_420px] lg:gap-24 lg:pt-0"><section className="hidden lg:block"><p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#45f0d0]">CineBox / personal cinema</p><h1 className="mt-7 max-w-xl text-6xl font-black leading-[0.96] tracking-tight">Find the films that stay with you.</h1><p className="mt-7 max-w-md text-lg leading-8 text-white/50">Keep your favorites close, discover something unexpected, and make every watch feel like an event.</p><div className="mt-14 flex items-center gap-3 text-sm text-white/35"><LockKeyhole className="h-4 w-4 text-[#45f0d0]" /> A quiet place for your movie life</div></section><AuthForm className={styles.form} logoSrc="/favicon.ico" logoAlt="CineBox" title={title} description={description} content={content} formProps={{ noValidate: true, "aria-busy": loading }} onSubmit={(event) => { event.preventDefault(); void run() }} primaryAction={{ label: loading ? (mode === "register" ? "Creating account…" : mode === "login" ? "Signing in…" : "Please wait…") : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset token" : "Update password", icon: loading ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : mode === "forgot" ? <Mail className="mr-2 h-4 w-4" /> : <UserRound className="mr-2 h-4 w-4" />, onClick: run, disabled: loading }} secondaryActions={mode === "login" ? [{ label: "Create an account", onClick: () => changeMode("register") }] : undefined} skipAction={mode === "login" ? { label: "Forgot password?", onClick: () => changeMode("forgot") } : { label: "Back to sign in", onClick: () => changeMode("login")} } footerContent={<span>Your next favorite film starts here.</span>} /></div></main>
+  return <main className={`${styles.page} relative min-h-screen p-5 text-white md:p-8`}><GridMotion items={posterItems} gradientColor="#122521" /><Link href="/" className="relative z-10 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"><ArrowLeft className="h-4 w-4" /> Home</Link><div className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 pt-14 lg:grid-cols-[1fr_420px] lg:gap-24 lg:pt-0"><section className="hidden lg:block"><p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#45f0d0]">CineBox / personal cinema</p><h1 className="mt-7 max-w-xl text-6xl font-black leading-[0.96] tracking-tight">Find the films that stay with you.</h1><p className="mt-7 max-w-md text-lg leading-8 text-white/50">Keep your favorites close, discover something unexpected, and make every watch feel like an event.</p><div className="mt-14 flex items-center gap-3 text-sm text-white/35"><LockKeyhole className="h-4 w-4 text-[#45f0d0]" /> A quiet place for your movie life</div></section><AuthForm className={styles.form} logoSrc="/favicon.ico" logoAlt="CineBox" title={title} description={description} content={content} formProps={{ noValidate: true, "aria-busy": loading }} onSubmit={(event) => { event.preventDefault(); void run() }} primaryAction={{ label: loading ? (mode === "register" ? "Creating account…" : mode === "login" ? "Signing in…" : "Please wait…") : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset token" : "Update password", icon: loading ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : mode === "forgot" ? <Mail className="mr-2 h-4 w-4" /> : <UserRound className="mr-2 h-4 w-4" />, onClick: run, disabled: loading }} secondaryActions={mode === "login" || mode === "register" ? [
+      { label: provider === "google" ? "Connecting to Google…" : "Continue with Google", icon: <ProviderIcon provider="google" />, onClick: () => startSocialLogin("google") },
+      { label: provider === "42" ? "Connecting to 42…" : "Continue with 42", icon: <ProviderIcon provider="42" />, onClick: () => startSocialLogin("42") },
+    ] : undefined} skipAction={mode === "login" ? { label: "Forgot password?", onClick: () => changeMode("forgot") } : { label: "Back to sign in", onClick: () => changeMode("login")} } footerContent={mode === "login" || mode === "register" ? <span>{mode === "login" ? "New to CineBox? " : "Already have an account? "}<button type="button" disabled={loading} className="font-medium text-[#45f0d0] underline-offset-4 hover:underline disabled:opacity-50" onClick={() => changeMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Create an account" : "Sign in"}</button></span> : <span>Your next favorite film starts here.</span>} /></div></main>
 }
