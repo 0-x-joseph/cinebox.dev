@@ -58,7 +58,6 @@ def _validate_status(value):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def public_watchlists(request):
-    logger.info(f"public_watchlists by user={getattr(request.user, 'id', 'anon')}")
     limit = _validate_positive_int(request.query_params.get('limit', 50), 'limit', 50)
     data = services.get_public_watchlists(limit=limit)
     return Response(WatchlistSerializer(data, many=True).data)
@@ -101,7 +100,10 @@ def user_watchlists(request, username):
         return Response(WatchlistSerializer(data, many=True).data)
 
     if request.user != owner:
-        logger.warning(f"User {request.user.id} tried to create watchlist for {owner.id}")
+        logger.warning(
+            "Watchlist create attempted on another account",
+            extra={"user.id": str(request.user.id), "watchlist.owner_id": str(owner.id)},
+        )
         return Response({'error': "You can only create watchlists on your own account."},
                         status=status.HTTP_403_FORBIDDEN)
 
@@ -123,8 +125,12 @@ def user_watchlists(request, username):
         )
     except ValidationError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        logger.error(f"Error creating watchlist for user {request.user.id}: {e}")
+    except Exception:
+        logger.error(
+            "Error creating watchlist",
+            exc_info=True,
+            extra={"user.id": str(request.user.id)},
+        )
         return Response({'error': 'An error occurred while creating the watchlist'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -150,7 +156,13 @@ def watchlist_detail(request, watchlist_id):
     try:
         watchlist = services.get_watchlist_detail(watchlist_id, viewer)
     except PermissionDenied as e:
-        logger.warning(f"Access denied watchlist={watchlist_id} user={getattr(viewer,'id','anon')}")
+        logger.warning(
+            "Access denied to watchlist",
+            extra={
+                "watchlist.id": str(watchlist_id),
+                "user.id": str(viewer.id) if viewer else None,
+            },
+        )
         return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
 
     if request.method in ['PATCH', 'DELETE']:
@@ -171,8 +183,12 @@ def watchlist_detail(request, watchlist_id):
             return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
         except ValidationError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception as e:
-            logger.error(f"Error updating watchlist {watchlist_id}: {e}")
+        except Exception:
+            logger.error(
+                "Error updating watchlist",
+                exc_info=True,
+                extra={"user.id": str(request.user.id), "watchlist.id": str(watchlist_id)},
+            )
             return Response({'error': 'An error occurred while updating the watchlist'},
                             status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response(WatchlistSerializer(updated).data)
@@ -183,8 +199,12 @@ def watchlist_detail(request, watchlist_id):
         return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
     except ValidationError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        logger.error(f"Error deleting watchlist {watchlist_id}: {e}")
+    except Exception:
+        logger.error(
+            "Error deleting watchlist",
+            exc_info=True,
+            extra={"user.id": str(request.user.id), "watchlist.id": str(watchlist_id)},
+        )
         return Response({'error': 'An error occurred while deleting the watchlist'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     return Response(status=status.HTTP_204_NO_CONTENT)
@@ -199,7 +219,11 @@ def set_default_watchlist(request, watchlist_id):
     try:
         updated = services.set_default_watchlist(request.user, watchlist_id)
     except Exception as e:
-        logger.error(f"Error setting default watchlist {watchlist_id}: {e}")
+        logger.error(
+            "Error setting default watchlist",
+            exc_info=True,
+            extra={"user.id": str(request.user.id), "watchlist.id": str(watchlist_id)},
+        )
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(WatchlistSerializer(updated).data)
 
@@ -264,7 +288,15 @@ def add_item(request, watchlist_id):
     except ValidationError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
-        logger.error(f"Error adding item to watchlist {watchlist_id}: {e}")
+        logger.error(
+            "Error adding item to watchlist",
+            exc_info=True,
+            extra={
+                "user.id": str(request.user.id),
+                "watchlist.id": str(watchlist_id),
+                "movie.id": str(media_id),
+            },
+        )
         return Response({'error': f'An error occurred while adding the item - {str(e)}'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -287,8 +319,16 @@ def remove_item(request, watchlist_id, media_id):
         )
     except PermissionDenied as e:
         return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
-    except Exception as e:
-        logger.error(f"Error removing item from watchlist {watchlist_id}: {e}")
+    except Exception:
+        logger.error(
+            "Error removing item from watchlist",
+            exc_info=True,
+            extra={
+                "user.id": str(request.user.id),
+                "watchlist.id": str(watchlist_id),
+                "movie.id": str(media_id),
+            },
+        )
         return Response({'error': 'An error occurred while removing the item'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -319,8 +359,16 @@ def update_item_status(request, watchlist_id, media_id):
         )
     except ValidationError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        logger.error(f"Error updating item status in watchlist {watchlist_id}: {e}")
+    except Exception:
+        logger.error(
+            "Error updating watchlist item status",
+            exc_info=True,
+            extra={
+                "user.id": str(request.user.id),
+                "watchlist.id": str(watchlist_id),
+                "movie.id": str(media_id),
+            },
+        )
         return Response({'error': 'An error occurred while updating the status'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -349,8 +397,17 @@ def move_item(request, media_id):
         )
     except ValidationError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        logger.error(f"Error moving item between watchlists: {e}")
+    except Exception:
+        logger.error(
+            "Error moving item between watchlists",
+            exc_info=True,
+            extra={
+                "user.id": str(request.user.id),
+                "movie.id": str(media_id),
+                "watchlist.id": str(from_id),
+                "watchlist.destination_id": str(to_id),
+            },
+        )
         return Response({'error': 'An error occurred while moving the item'},
                         status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

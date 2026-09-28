@@ -72,7 +72,14 @@ def _invalidate_button(user_id, media_id):
 
 
 def create_watchlist(user, name, description='', visibility='private'):
-    logger.info(f"Creating watchlist user={user.id} name={name} vis={visibility}")
+    logger.info(
+        "Creating watchlist",
+        extra={
+            "user.id": str(user.id),
+            "watchlist.name": name,
+            "watchlist.visibility": visibility,
+        },
+    )
 
     if not visibility or visibility not in dict(Watchlist.Visibility.choices):
         raise ValidationError(
@@ -86,8 +93,12 @@ def create_watchlist(user, name, description='', visibility='private'):
         watchlist = Watchlist.objects.create(
             user=user, name=name, description=description, visibility=visibility
         )
-    except IntegrityError as e:
-        logger.error(f"IntegrityError creating watchlist for user {user.id}: {e}")
+    except IntegrityError:
+        logger.error(
+            "IntegrityError creating watchlist",
+            exc_info=True,
+            extra={"user.id": str(user.id), "watchlist.name": name},
+        )
         raise ValidationError(f"You already have a watchlist named '{name}'.")
 
     log(user=user, event_type=EventType.WATCHLIST_CREATED,
@@ -102,7 +113,10 @@ def update_watchlist(user, watchlist_id, **fields):
     watchlist = get_object_or_404(Watchlist, id=watchlist_id)
 
     if watchlist.user != user:
-        logger.warning(f"Unauthorized update user={user.id} watchlist={watchlist_id}")
+        logger.warning(
+            "Unauthorized watchlist update",
+            extra={"user.id": str(user.id), "watchlist.id": str(watchlist_id)},
+        )
         raise PermissionDenied("You don't own this watchlist.")
 
     if 'visibility' in fields and fields.get('visibility'):
@@ -123,8 +137,16 @@ def update_watchlist(user, watchlist_id, **fields):
             raise ValidationError(f"You already have a watchlist named '{watchlist.name}'.")
     try:
         watchlist.save()
-    except IntegrityError as e:
-        logger.error(f"IntegrityError updating watchlist {watchlist_id}: {e}")
+    except IntegrityError:
+        logger.error(
+            "IntegrityError updating watchlist",
+            exc_info=True,
+            extra={
+                "user.id": str(user.id),
+                "watchlist.id": str(watchlist_id),
+                "watchlist.name": watchlist.name,
+            },
+        )
         raise ValidationError(f"You already have a watchlist named '{watchlist.name}'.")
 
     log(user=user, event_type=EventType.WATCHLIST_UPDATED,
@@ -191,7 +213,14 @@ def add_to_watchlist(user, media, watchlist_id=None, status='plan_to_watch'):
     )
 
     if created:
-        logger.info(f"Added media={media.id} to watchlist={watchlist.id} user={user.id}")
+        logger.info(
+            "Added media to watchlist",
+            extra={
+                "user.id": str(user.id),
+                "movie.id": str(media.id),
+                "watchlist.id": str(watchlist.id),
+            },
+        )
         log(user=user, event_type=EventType.WATCHLIST_ITEM_ADDED,
             properties={'watchlist_id': watchlist.id, 'media_id': media.id, 'status': status})
 
@@ -224,7 +253,14 @@ def remove_from_watchlist(user, media, watchlist_id=None):
             _invalidate_watchlist(wid, user.id)
 
     if deleted:
-        logger.info(f"Removed media={media.id} from user={user.id} lists: {wl_ids}")
+        logger.info(
+            "Removed media from watchlists",
+            extra={
+                "user.id": str(user.id),
+                "movie.id": str(media.id),
+                "watchlist.ids": [str(wid) for wid in wl_ids],
+            },
+        )
         log(user=user, event_type=EventType.WATCHLIST_ITEM_REMOVED,
             properties={'media_id': media.id, 'watchlist_id': wl_ids})
         _invalidate_public()
