@@ -8,14 +8,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --create-home --shell /usr/sbin/nologin app
+
 RUN pip install "poetry==2.4.1"
 
 COPY pyproject.toml poetry.lock ./
 RUN poetry install
 
-COPY . .
+COPY --chown=app:app . .
 
-RUN mkdir -p /app/logs
+# Logs, collectstatic, and Celery beat's default schedule/PID files must be
+# writable by the runtime user. Dependencies can remain root-owned/readable.
+RUN mkdir -p /app/logs /app/staticfiles \
+    && chown app:app /app /app/logs /app/staticfiles
+
+USER app:app
 
 EXPOSE 8000
 
