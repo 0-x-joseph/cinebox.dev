@@ -9,7 +9,7 @@ import { ProviderIcon } from "@/components/auth/provider-icon"
 import { AuthField, replayErrorShake } from "@/components/auth/auth-field"
 import { AuthForm } from "@/components/ui/sign-in-1"
 import { GridMotion } from "@/components/ui/grid-motion"
-import { authApi, exchangeSocialSession, socialLoginUrl, type SocialProvider } from "@/lib/auth-api"
+import { AuthApiError, authApi, exchangeSocialSession, socialLoginUrl, type SocialProvider } from "@/lib/auth-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
 import styles from "./login.module.css"
@@ -26,8 +26,6 @@ function friendlyError(error: unknown) {
   const message = error instanceof Error ? error.message.toLowerCase() : ""
   if (message.includes("failed to fetch") || message.includes("network")) return "We could not reach CineBox. Check your connection and try again."
   if (message.includes("no active account") || message.includes("invalid credentials") || message.includes("authentication")) return "That username or password is not correct. Check your details and try again."
-  if (message.includes("username")) return "That username is unavailable or invalid. Try another one."
-  if (message.includes("password")) return "Please check your password and make sure both password fields match."
   return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again."
 }
 
@@ -148,13 +146,29 @@ export default function LoginPage() {
         localStorage.setItem("access_token", tokens.access); localStorage.setItem("refresh_token", tokens.refresh)
         setSuccess(true); setMessage("Signed in successfully.")
       } else if (mode === "register") {
-        await authApi.register(username.trim(), email.trim(), password); changeMode("login"); setMessage("Your account is ready. Sign in to continue.")
+        await authApi.register(username.trim(), email.trim(), password, confirmPassword); changeMode("login"); setMessage("Your account is ready. Sign in to continue.")
       } else if (mode === "forgot") {
         const result = await authApi.forgotPassword(email.trim()); if (result.reset_token) setResetToken(result.reset_token); changeMode("reset"); setMessage("Reset token requested. Enter it below to choose a new password.")
       } else {
         await authApi.resetPassword(resetToken.trim(), password, confirmPassword); changeMode("login"); setMessage("Password updated. You can sign in now.")
       }
-    } catch (caught) { setError(friendlyError(caught)) } finally { submitting.current = false; setLoading(false) }
+    } catch (caught) {
+      if (caught instanceof AuthApiError) {
+        const fieldMap: Record<string, string> = { username: "username", email: "email", password: "password", password1: "password", password2: "confirmPassword", new_password1: "password", new_password2: "confirmPassword", reset_token: "resetToken" }
+        const mapped: Record<string, string> = {}
+        const general: string[] = []
+        for (const [key, message] of Object.entries(caught.fieldErrors)) {
+          if (!message) continue
+          if (fieldMap[key]) mapped[fieldMap[key]] = message
+          else general.push(message)
+        }
+        setFieldErrors(mapped)
+        setError(general.join(" ") || (Object.keys(mapped).length ? "" : friendlyError(caught)))
+        document.getElementById(Object.keys(mapped)[0])?.focus()
+      } else {
+        setError(friendlyError(caught))
+      }
+    } finally { submitting.current = false; setLoading(false) }
   }
 
   const title = mode === "login" ? "Welcome back" : mode === "register" ? "Join CineBox" : mode === "forgot" ? "Find your way back" : "Create a new password"
