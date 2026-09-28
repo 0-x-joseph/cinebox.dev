@@ -1,3 +1,4 @@
+import contextvars
 import unittest
 import uuid
 
@@ -40,6 +41,20 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
     # plain asyncio test cases are assumed DB-free and the runner skips test
     # DB setup entirely (queries would hit the dev database!).
     databases = {"default"}
+
+    def __getstate__(self):
+        # Django pickles discovered test instances before sending them to its
+        # parallel workers. IsolatedAsyncioTestCase's Context isn't picklable.
+        state = self.__dict__.copy()
+        state.pop("_asyncioTestContext", None)
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        # Create the context in the worker; unittest shares it across async
+        # setup, the test, and teardown, retaining the usual isolation.
+        self._asyncioTestContext = contextvars.copy_context()
+
     async def asyncSetUp(self):
         await sync_to_async(cache.clear)()
         tag = uuid.uuid4().hex[:10]

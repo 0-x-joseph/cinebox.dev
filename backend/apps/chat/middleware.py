@@ -12,6 +12,7 @@ value is never logged).
 """
 
 import logging
+from ipaddress import ip_address
 
 from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
@@ -43,6 +44,32 @@ def _query_has_credentials(query_string: bytes) -> bool:
     return "token" in qs or "access" in qs
 
 
+def _header(scope, name: bytes) -> str | None:
+    """An ASGI request header as text, or ``None`` if absent.
+
+    ASGI hands headers over as raw lowercase byte pairs, so a plain dict lookup
+    is not enough.
+    """
+    for key, value in scope.get("headers", []):
+        if key == name:
+            return value.decode("latin-1")
+    return None
+
+
+def _client_ip(scope) -> str | None:
+    forwarded = _header(scope, b"x-forwarded-for")
+    peer = scope.get("client")
+    for address in (
+        forwarded.split(",")[0].strip() if forwarded else None,
+        peer[0] if peer else None,
+    ):
+        try:
+            return str(ip_address(address))
+        except ValueError:
+            continue
+    return None
+
+
 @database_sync_to_async
 def _get_user(token: str):
     try:
@@ -71,14 +98,23 @@ class JWTAuthMiddleware:
             return await self.inner(scope, receive, send)
 
         if _query_has_credentials(scope.get("query_string", b"")):
-            logger.warning("websocket auth rejected: credentials in query string")
+            logger.warning(
+                "websocket auth rejected: credentials in query string",
+                extra={
+                    "client.ip": _client_ip(scope),
+                    "user_agent.original": _header(scope, b"user-agent"),
+                },
+            )
             await self._reject(receive, send)
             return
 
         token, _offered = extract_ws_token(scope.get("subprotocols"))
         user = await _get_user(token) if token else None
         if user is None:
-            logger.info("websocket auth rejected: missing or invalid token")
+            logger.info(
+                "websocket auth rejected: missing or invalid token",
+                extra={"client.ip": _client_ip(scope)},
+            )
             await self._reject(receive, send)
             return
 
