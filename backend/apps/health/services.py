@@ -61,7 +61,11 @@ def check_database(alias: str = "default") -> CheckResult:
         connections[alias].cursor()
         return CheckResult("database", CheckStatus.HEALTHY)
     except Exception as e:
-        logger.error("Database health check failed: %s", e)
+        logger.error(
+            "Database health check failed",
+            exc_info=True,
+            extra={"db.connection_name": alias},
+        )
         return CheckResult("database", CheckStatus.UNHEALTHY, detail=str(e))
 
 
@@ -75,7 +79,7 @@ def check_cache() -> CheckResult:
             "cache", CheckStatus.UNHEALTHY, detail="cache round-trip mismatch"
         )
     except Exception as e:
-        logger.error("Cache health check failed: %s", e)
+        logger.error("Cache health check failed", exc_info=True)
         return CheckResult("cache", CheckStatus.UNHEALTHY, detail=str(e))
 
 
@@ -94,7 +98,7 @@ def check_migrations() -> CheckResult:
             )
         return CheckResult("migrations", CheckStatus.HEALTHY)
     except Exception as e:
-        logger.error("Migration check failed: %s", e)
+        logger.error("Migration check failed", exc_info=True)
         return CheckResult("migrations", CheckStatus.UNKNOWN, detail=str(e))
 
 

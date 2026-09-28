@@ -15,9 +15,12 @@ def create_default_watchlist(sender, instance, created, **kwargs):
         Watchlist.objects.get_default_for(instance)
     except IntegrityError:
         logger.warning(
-            f"Failed to create default watchlist for user {instance.id} - race condition"
+            "Default watchlist already exists (race condition)",
+            extra={"user.id": str(instance.id)},
         )
-    except Exception as e:
+    except Exception:
         logger.error(
-            f"Error creating default watchlist for user {instance.id}: {e}"
+            "Error creating default watchlist",
+            exc_info=True,
+            extra={"user.id": str(instance.id)},
         )

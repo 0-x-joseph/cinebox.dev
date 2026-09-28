@@ -1,4 +1,4 @@
-# Planet Movie Recommendation Platform API
+# Intelligent Movies Social Platform API `ft_transcendence_api`
 
 Backend API for the movie recommendation social platform.
 
@@ -41,6 +41,7 @@ The application uses TMDB as a movie data provider but stores all platform-speci
 - Django Channels + Daphne
 - Celery + Redis
 - PostgreSQL
+- ecs-logging (Elastic Common Schema JSON)
 - Docker
 
 ---
@@ -96,6 +97,9 @@ easy to miss: `SOCIAL_LOGIN_REDIRECT_URL` (the landing page for a *social* login
 default `http://localhost:3000/login/?social=1`) and `CSRF_TRUSTED_ORIGINS`
 (default `http://localhost:3000`, needed for the `POST /auth/social/token/` CSRF
 header when the front-end is not on that origin).
+
+`ENVIRONMENT` (`dev` / `stag` / `prod`) also labels the logs and sets their
+verbosity; see [Logging (Elastic Common Schema)](#logging-elastic-common-schema).
 
 Mail is sent over SMTP (`EMAIL_*`); with `ACCOUNT_EMAIL_VERIFICATION=optional` a
 broken mail config only means the confirmation never arrives — login still works.
@@ -216,6 +220,27 @@ need overriding per environment: `AI_SERVICE_URL`, `CELERY_BROKER_URL`,
 
 On first boot nginx generates a self-signed cert; mount real certs at
 `/etc/nginx/certs/tls.crt` + `tls.key` (see `nginx/entrypoint.sh`).
+
+## Container user
+
+The shared backend image runs as `app` (UID/GID `10001:10001`), including the
+API, Celery worker, beat, and migration command. `/app`, `/app/logs`, and
+`/app/staticfiles` are writable by this user so beat can create its schedule
+and PID files and the API can run `collectstatic`.
+
+When upgrading a stack that previously ran as root, repair the existing
+`staticfiles` volume's ownership once before recreating the services:
+
+```bash
+docker compose build api
+docker compose run --rm --no-deps --user 0:0 api chown -R 10001:10001 /app/staticfiles
+docker compose up -d api worker beat
+docker compose exec worker id
+```
+
+The final command should report `uid=10001(app) gid=10001(app)`. The temporary
+root container only repairs volume permissions; normal services use the image's
+non-root default. Fresh static-file volumes inherit ownership from the image.
 
 ## Useful commands
 
@@ -663,6 +688,247 @@ cause is in the logs, not the response.
 
 ---
 
+# Logging (Elastic Common Schema)
+
+Python log records use **`ecs_logging.StdlibFormatter`** from Elastic's
+`ecs-logging` package, configured directly in `core/settings.py`. Each record is
+one JSON line, including exception stack frames escaped inside the JSON string.
+The package supplies timestamps, lowercase levels, process/thread and source
+metadata, and `error.*` fields. `ecs.version` is supplied by the package;
+`ecs-logging` 2.3.0 emits `1.6.0` (the schema version, not the package version).
+
+`core/logging_context.py` adds request metadata through a handler filter;
+`apps/health/middlewares.py` emits access events. Application code passes ECS
+field names directly in `extra=`.
+
+## Output streams
+
+| Stream | Handler | Used for |
+| --- | --- | --- |
+| stdout | `console` (`StreamHandler`) | Container log collection |
+| `logs/app.log` | `file` (`RotatingFileHandler`) | Local debugging; rotates at 10 MiB with five backups |
+
+Both handlers use the same formatter and request filter. `django`,
+`django.server`, and `trans` have explicit handlers with propagation disabled;
+other Python loggers inherit the root handlers. Celery's `setup_logging` signal
+in `core/celery.py` applies this same configuration to workers and beat.
+
+`ENVIRONMENT=prod` or `stag` selects `INFO`; other environments select `DEBUG`.
+`service.environment` carries that value. The noisy `django.template`,
+`django.db.backends`, `django.utils.autoreload`, and `asyncio` loggers start at
+`WARNING`. Output levels are always lowercase (`info`, `warning`, `error`, …),
+as emitted by the package.
+
+Daphne runs with `-v 0`, which disables its own access log: it writes
+Apache-style plain text directly to stdout, bypassing Python logging, so no
+formatter can make it ECS. [The access log](#on-the-access-log-eventtype-access)
+emits a richer event per request instead. Daphne's own logger records (the
+`daphne.*` names) do flow through this configuration as ECS.
+
+## Reading the logs
+
+`docker compose logs` prefixes every line with the service and container name
+(`api-1  | …`), which is not part of the payload. Strip it before parsing:
+
+```bash
+docker compose logs --no-log-prefix api | tail -1 | jq
+docker compose logs --no-log-prefix worker | tail -1 | jq
+```
+
+To follow one request, filter on its id and pretty-print:
+
+```bash
+docker compose logs --no-log-prefix api | grep "<request_id>" | jq .
+```
+
+A few lines on the stream are **not** application log records and will not parse
+as JSON, by design:
+
+- The Compose service prefix itself.
+- `collectstatic` and `migrate` command output.
+- Celery's ASCII startup banner in `worker` / `beat` (the `[queues]`, `[config]`
+  and `[tasks]` blocks). It is written to stderr before logging is configured.
+  Celery's actual log *records* after that are ECS, on the `celery.*` loggers.
+- One startup line from `django-environ` about `/app/.env` not being found. It is
+  emitted while `core/settings.py` is being imported, i.e. before this
+  configuration can be applied.
+
+Because those are emitted at startup, `… | tail -1 | jq` is reliable for a
+running service. Scanning a whole stream needs a tolerant parser. Point the
+shipper at one source per service and route these separately rather than failing
+the whole batch.
+
+## Example line
+
+Access event excerpt, pretty-printed for readability. The package writes most
+groups as nested objects, while `log.level` and `ecs.version` remain dotted
+top-level keys. Elasticsearch queries still use dotted field paths.
+
+```json
+{
+  "@timestamp": "2026-09-28T10:28:58.806Z",
+  "log.level": "info",
+  "message": "API Request Completed",
+  "ecs.version": "1.6.0",
+  "service": {"name": "backend", "environment": "prod"},
+  "log": {"logger": "trans"},
+  "host": {"name": "api-1"},
+  "process": {"pid": 41},
+  "event": {
+    "dataset": "backend.application",
+    "kind": "event",
+    "category": ["web"],
+    "type": ["access"],
+    "outcome": "success",
+    "duration": 98000000
+  },
+  "http": {
+    "version": "1.1",
+    "request": {"id": "08a8dfd4-b6f4-41de-8dcd-82b868a2b589", "method": "GET"},
+    "response": {"status_code": 200, "body": {"bytes": 7343}}
+  },
+  "url": {
+    "path": "/api/v1/watchlist/public/",
+    "original": "https://api.example.com/api/v1/watchlist/public/?limit=20",
+    "query": "limit=20",
+    "scheme": "https"
+  },
+  "network": {"protocol": "http"},
+  "client": {"ip": "203.0.113.9"},
+  "user_agent": {"original": "Mozilla/5.0"}
+}
+```
+
+## Field reference
+
+| Field | Notes |
+| --- | --- |
+| `@timestamp` | UTC timestamp with milliseconds and a `Z` suffix |
+| `log.level`, `log.logger`, `log.origin.*` | Level, logger name, and source location |
+| `service.name`, `service.environment` | `backend` and the configured `ENVIRONMENT` |
+| `event.dataset` | `backend.application` on every record |
+| `host.name`, `process.*` | Hostname, PID, process and thread information |
+| `http.request.id` | Request correlation ID |
+| `http.request.method`, `url.path`, `client.ip`, `user_agent.original` | Available request metadata; absent values are omitted |
+| `user.id` | Authenticated user once authentication has resolved |
+| `url.original`, `url.query`, `url.scheme`, `http.version` | Access event URL/protocol information, with a redacted query |
+| `http.response.status_code`, `http.response.body.bytes` | Numeric status and buffered body size; streaming size is omitted |
+| `event.duration` | Integer **nanoseconds**, measured with a monotonic clock |
+| `event.kind`, `event.category`, `event.type` | Access events use `event`, `["web"]`, `["access"]` |
+| `event.outcome` | Access events use `failure` for status ≥ 400, otherwise `success` |
+| `error.type`, `error.message`, `error.stack_trace` | Derived by the package when a log record carries `exc_info` |
+
+The API emits one access event per completed `/api/` request, excluding
+`/api/v1/health/` probes. Levels are `info` for status < 400, `warning` for 4xx,
+and `error` for 5xx. Requests over one second also produce a separate
+`Slow Request` warning. Filter on `event.type: access` for request counts and
+latency dashboards to avoid counting diagnostic records twice.
+
+`http.request.id` reuses inbound `X-Request-Id` or generates a UUID. The same ID
+is returned in the response header and `meta.request_id`. Request context is
+scoped to the HTTP handler; Django error records carrying their own request
+are also enriched after the handler returns. Configure the proxy to forward
+the ID and include it in its access logs for cross-service correlation.
+
+Application-specific fields such as `watchlist.id`, `movie.id`,
+`ai_gateway.interaction_count`, and `task.retries` are custom fields, not
+standard ECS fields. Give their IDs keyword mappings and counts numeric
+mappings in your index template.
+
+## Querying
+
+Kibana KQL — follow a request, including its diagnostic and exception records:
+
+```kql
+service.name: "backend" and http.request.id: "08a8dfd4-b6f4-41de-8dcd-82b868a2b589"
+```
+
+Production server errors:
+
+```kql
+service.environment: "prod" and event.type: "access" and http.response.status_code >= 500
+```
+
+Requests slower than 500 ms:
+
+```kql
+event.type: "access" and event.duration > 500000000
+```
+
+ES|QL latency percentiles (replace the index pattern with your deployment's):
+
+```sql
+FROM ft-transcendence-*
+| WHERE service.name == "backend" and event.type == "access"
+| STATS p95_ns = PERCENTILE(event.duration, 95), count = COUNT()
+    BY url.path, service.environment
+| EVAL p95_ms = p95_ns / 1000000.0
+| SORT p95_ms DESC
+```
+
+## Logging from application code
+
+Use ECS field names directly. The request filter supplies HTTP context; pass
+the domain identifiers that the operation knows:
+
+```python
+import logging
+
+logger = logging.getLogger("trans")
+
+logger.info(
+    "Added media to watchlist",
+    extra={
+        "user.id": str(user.id),
+        "movie.id": str(media.id),
+        "watchlist.id": str(watchlist.id),
+    },
+)
+```
+
+In an exception handler, use `logger.exception("Operation failed", extra=...)`
+or `exc_info=True`. The package extracts exception metadata; do not supply
+duplicate `error.type`, `log.level`, or `process.pid` fields. Pass durations
+directly as nanoseconds, preferably using `time.perf_counter_ns()`. There is no
+custom alias mapping or automatic duration-unit conversion.
+
+## Redaction
+
+The access middleware masks credential query parameters (including `token`,
+`key`, `code`, `password`, and `access_token`) in both logged URL fields. It
+does not record bodies, cookies, or authorization headers. URL paths and
+exception messages are not automatically redacted; application log calls
+should avoid placing credentials in their messages or extra fields.
+
+## Notes for the devops team
+
+- Collect **stdout** for containers. Decode the container log envelope first,
+  then parse its application message as JSON. A JSON decoder is required;
+  a Grok/text parser is not.
+- Preserve `@timestamp`, expand dotted keys, and install an ECS-compatible
+  index template (`client.ip` as `ip`, durations/status/byte counts as `long`).
+- Collect either stdout or the file, not both, to avoid duplicate ingestion.
+  Rotating files are for local use; prefer stdout with multiple worker processes.
+- Command output, startup banners, console email output, and proxy logs are
+  outside Python logging configuration. Route non-JSON lines separately.
+
+For a file-based collector, a Filebeat `filestream` example is:
+
+```yaml
+filebeat.inputs:
+  - type: filestream
+    id: backend-ecs
+    paths: ["/path/to/backend/logs/app.log*"]
+    parsers:
+      - ndjson:
+          target: ""
+          expand_keys: true
+          overwrite_keys: true
+          add_error_key: true
+```
+
+---
+
 # Project Structure
 
 ```txt
@@ -681,7 +947,8 @@ backend/
 │   ├── social/          follow / block
 │   ├── users/           profiles (AUTH_USER_MODEL = users.User)
 │   └── watchlists/      watchlists
-├── core/                settings, urls, asgi, celery, renderers, exceptions
+├── core/                settings, urls, asgi, celery, renderers, exceptions,
+│                        logging_context (ECS request metadata)
 ├── docker/              Dockerfile + nginx config
 ├── .env.example
 ├── docker-compose.yml

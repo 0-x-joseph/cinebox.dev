@@ -114,13 +114,25 @@ def get_media_detail(tmdb_id: int, media_type: str, client: TMDBClient):
             media = Media.objects.filter(tmdb_id=tmdb_id, media_type=media_type).first()
             if media is None:
                 raise MediaNotFoundError(media_type, tmdb_id)
-            logger.warning("Media enrichment unavailable: %s/%s", media_type, tmdb_id)
+            logger.warning(
+                "Media enrichment unavailable",
+                extra={
+                    "movie.media_type": media_type,
+                    "movie.tmdb_id": str(tmdb_id),
+                },
+            )
             return {**MediaSerializer(media).data, "extras_available": False}
         except TMDBAPIError:
             media = Media.objects.filter(tmdb_id=tmdb_id, media_type=media_type).first()
             if media is None:
                 raise MediaNotFoundError(media_type, tmdb_id)
-            logger.warning("Media enrichment unavailable: %s/%s", media_type, tmdb_id)
+            logger.warning(
+                "Media enrichment unavailable",
+                extra={
+                    "movie.media_type": media_type,
+                    "movie.tmdb_id": str(tmdb_id),
+                },
+            )
             return {**MediaSerializer(media).data, "extras_available": False}
         cache_set(key, extras, DETAIL_TTL)
     try:

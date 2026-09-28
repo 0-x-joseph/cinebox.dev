@@ -34,9 +34,25 @@ class StandardJSONRenderer(JSONRenderer):
             payload_data = None
             errors = data
 
+        request_meta = getattr(request, "META", {})
+        request_id = next(
+            (
+                value
+                for value in (
+                    getattr(request, "request_id", None),
+                    request_meta.get("HTTP_X_REQUEST_ID"),
+                    request_meta.get("HTTP_X_Request_Id"),
+                )
+                if isinstance(value, str) and value
+            ),
+            None,
+        )
+        if request_id is None:
+            request_id = str(uuid.uuid4())
+
         meta = {
             "api_version": getattr(settings, "API_VERSION", "v1"),
-            "request_id": request.META.get("HTTP_X_Request_Id") or str(uuid.uuid4()),
+            "request_id": request_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         if isinstance(data, dict):

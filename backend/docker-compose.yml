@@ -75,8 +75,9 @@ services:
       context: .
       dockerfile: ./docker/Dockerfile
     image: api
+    # -v 0 disables Daphne's own access log
     command: >-
-      sh -c "python manage.py collectstatic --noinput && daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+      sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application"
     environment: *backend-env
     volumes:
       - staticfiles:/app/staticfiles

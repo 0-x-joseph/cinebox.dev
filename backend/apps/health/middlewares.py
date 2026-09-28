@@ -1,54 +1,157 @@
-from django.utils.deprecation import MiddlewareMixin
-import json
 import logging
 import time
+import uuid
+from urllib.parse import urlencode
+
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction
+from django.core.exceptions import DisallowedHost
+from django.utils.deprecation import MiddlewareMixin
+
+from core.logging_context import request_context
 
 logger = logging.getLogger("trans")
 
+# HTTP_X_REQUEST_ID, which is the key actually present on request.META.
+REQUEST_ID_HEADER = "HTTP_X_REQUEST_ID"
+
+# Mask credentials before constructing either logged URL field.
+SENSITIVE_QUERY_PARAMS = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "code",
+        "code_verifier",
+        "id_token",
+        "key",
+        "password",
+        "refresh_token",
+        "secret",
+        "state",
+        "token",
+    }
+)
+REDACTED = "REDACTED"
+
+
+def redact_query_string(query) -> str:
+    """Keep repeated query parameters while masking credential values."""
+    items = query.lists() if hasattr(query, "lists") else query.items()
+    return urlencode(
+        [
+            (key, REDACTED if key.lower() in SENSITIVE_QUERY_PARAMS else value)
+            for key, value in items
+        ],
+        doseq=True,
+    )
+
+
+def original_url(request) -> str:
+    """Absolute URL with a redacted query; fall back to the path for bad hosts."""
+    try:
+        url = f"{request.scheme}://{request.get_host()}{request.path}"
+    except DisallowedHost:
+        url = request.path
+    query = redact_query_string(request.GET)
+    return f"{url}?{query}" if query else url
+
+
+def http_version(request) -> str | None:
+    return (
+        getattr(request, "scope", {}).get("http_version")
+        or request.META.get("SERVER_PROTOCOL", "").partition("/")[2]
+        or None
+    )
+
+
+def response_bytes(response) -> int | None:
+    """Size of the buffered response body, if available."""
+    if response.streaming or not getattr(response, "is_rendered", True):
+        return None
+    return len(response.content)
+
+
+def _request_id(request):
+    """The inbound correlation id, or a fresh one for this request."""
+    existing = getattr(request, "request_id", None)
+    if existing:
+        return existing
+    return request.META.get(REQUEST_ID_HEADER) or str(uuid.uuid4())
+
+
+class RequestIdMiddleware:
+    """Bind the request for logging and echo its ID in the response."""
+
+    sync_capable = True
+    async_capable = True
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.async_mode = iscoroutinefunction(get_response)
+        if self.async_mode:
+            markcoroutinefunction(self)
+
+    def __call__(self, request):
+        if self.async_mode:
+            return self.__acall__(request)
+        request.request_id = _request_id(request)
+        with request_context(request):
+            response = self.get_response(request)
+            response["X-Request-Id"] = request.request_id
+            return response
+
+    async def __acall__(self, request):
+        request.request_id = _request_id(request)
+        with request_context(request):
+            response = await self.get_response(request)
+            response["X-Request-Id"] = request.request_id
+            return response
+
 
 class RequestResponseLoggingMiddleware(MiddlewareMixin):
+    """One ECS access event per API response, including latency in nanoseconds."""
+
+    LOGGED_PREFIX = "/api/"
+    SKIPPED_PREFIX = "/api/v1/health/"
+
+    def _is_logged(self, request):
+        return request.path.startswith(
+            self.LOGGED_PREFIX
+        ) and not request.path.startswith(self.SKIPPED_PREFIX)
+
     def process_request(self, request):
-        if request.path.startswith("/api/v1/health/"):
-            return None
-        if request.path.startswith("/api/"):
-            log_data = {
-                "method": request.method,
-                "path": request.path,
-                "user": (
-                    str(request.user) if request.user.is_authenticated else "Anonymous"
-                ),
-                "ip": self.get_client_ip(request),
-            }
-
-            if request.GET:
-                log_data["query_params"] = request.GET.dict()
-
-            logger.info(f"API Request: {json.dumps(log_data)}")
+        if self._is_logged(request):
+            request.access_log_start_ns = time.perf_counter_ns()
 
     def process_response(self, request, response):
-        if request.path.startswith("/api/v1/health/"):
+        if not self._is_logged(request):
             return response
-        if request.path.startswith("/api/"):
-            log_data = {
-                "method": request.method,
-                "path": request.path,
-                "status_code": response.status_code,
-            }
 
-            if response.status_code >= 400:
-                logger.warning(f"API Error Response: {json.dumps(log_data)}")
-            else:
-                logger.info(f"API Response: {json.dumps(log_data)}")
+        start = getattr(request, "access_log_start_ns", None)
+        failed = response.status_code >= 400
 
-        return response
+        extra = {
+            "http.response.status_code": response.status_code,
+            "url.original": original_url(request),
+            "url.query": redact_query_string(request.GET),
+            "url.scheme": request.scheme,
+            "http.version": http_version(request),
+            "network.protocol": "http",
+            "http.response.body.bytes": response_bytes(response),
+            "event.kind": "event",
+            "event.category": ["web"],
+            "event.type": ["access"],
+            "event.outcome": "failure" if failed else "success",
+        }
+        if start is not None:
+            extra["event.duration"] = time.perf_counter_ns() - start
 
-    def get_client_ip(self, request):
-        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-        if x_forwarded_for:
-            ip = x_forwarded_for.split(",")[0]
+        if response.status_code >= 500:
+            logger.error("API Request Failed", extra=extra)
+        elif failed:
+            logger.warning("API Request Rejected", extra=extra)
         else:
-            ip = request.META.get("REMOTE_ADDR")
-        return ip
+            logger.info("API Request Completed", extra=extra)
+        return response
 
 
 class PerformanceLoggingMiddleware(MiddlewareMixin):
@@ -57,20 +160,20 @@ class PerformanceLoggingMiddleware(MiddlewareMixin):
     def process_request(self, request):
         if request.path.startswith("/api/v1/health/"):
             return None
-        request.start_time = time.time()
+        request.start_time_ns = time.perf_counter_ns()
 
     def process_response(self, request, response):
         if request.path.startswith("/api/v1/health/"):
             return response
-        if hasattr(request, "start_time"):
-            duration = time.time() - request.start_time
+        if hasattr(request, "start_time_ns"):
+            duration = time.perf_counter_ns() - request.start_time_ns
 
-            if duration > self.SLOW_REQUEST_THRESHOLD:
-                log_data = {
-                    "method": request.method,
-                    "path": request.path,
-                    "duration": duration,
-                    "status_code": response.status_code,
-                }
-                logger.warning(f"Slow Request: {json.dumps(log_data)}")
+            if duration > self.SLOW_REQUEST_THRESHOLD * 1_000_000_000:
+                logger.warning(
+                    "Slow Request",
+                    extra={
+                        "event.duration": duration,
+                        "http.response.status_code": response.status_code,
+                    },
+                )
         return response

@@ -1121,6 +1121,21 @@ ci = ["channels-auth-token-middlewares (>=1.1.0)", "djangorestframework-simplejw
 dev = ["channels-auth-token-middlewares (>=1.1.0)", "djangorestframework-simplejwt (>=5.3.0)", "mypy (>=1.10.0)", "pre-commit (>=3.5.0)", "pytest (>=7.0.1)", "pytest-cov (>=5.0.0)", "ruff (==0.8.0)"]
 
 [[package]]
+name = "ecs-logging"
+version = "2.3.0"
+description = "Logging formatters for ECS (Elastic Common Schema) in Python"
+optional = false
+python-versions = ">=3.8"
+groups = ["main"]
+files = [
+    {file = "ecs_logging-2.3.0-py3-none-any.whl", hash = "sha256:42da72191a98bd724d105e126ca8d7c81fc82b0d7bbbe4bb1584c34e61042cfc"},
+    {file = "ecs_logging-2.3.0.tar.gz", hash = "sha256:be7f618e71e10c33a61165aea58813ebd702f6c0044538155871cb9a1609ab4e"},
+]
+
+[package.extras]
+develop = ["elastic-apm", "mock", "pytest", "pytest-cov", "structlog"]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 description = "A pure-Python, bring-your-own-I/O implementation of HTTP/1.1"
@@ -1624,18 +1639,6 @@ files = [
 
 [package.dependencies]
 six = ">=1.5"
-
-[[package]]
-name = "python-json-logger"
-version = "4.2.0"
-description = "JSON Log Formatter for the Python Logging Package"
-optional = false
-python-versions = ">=3.10"
-groups = ["main"]
-files = [
-    {file = "python_json_logger-4.2.0-py3-none-any.whl", hash = "sha256:158a52126fcd6869e09574d2b66272666f3dc8f468c62637ef9a1fa883719cb9"},
-    {file = "python_json_logger-4.2.0.tar.gz", hash = "sha256:e371ebe22ec01e289850102091a2b1f6fc9e655c7f1f5f29073936756c290afa"},
-]
 
 [[package]]
 name = "pyyaml"
@@ -2396,4 +2399,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14,<3.15"
-content-hash = "b41f27275039b39dfcc8fff697758e8f1c154cf35091f475d4564b2e1383d64b"
+content-hash = "847f2800dd826e608a4bf5188382ba4027a72f1f91b1e8622d913f242eeafb37"
