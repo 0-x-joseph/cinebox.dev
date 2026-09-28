@@ -40,10 +40,35 @@
           headers,
           body,
           cache: "no-store",
+          redirect: cleanPath.startsWith("api/v1/auth/social/") ? "manual" : "follow",
           signal: request.signal,
         })
 
         const responseHeaders = new Headers(response.headers)
+        if (cleanPath.startsWith("api/v1/auth/")) responseHeaders.set("cache-control", "no-store")
+        // Preserve separate session/CSRF cookies across the OAuth browser redirects.
+        responseHeaders.delete("set-cookie")
+        for (const cookie of response.headers.getSetCookie()) {
+          responseHeaders.append("set-cookie", cookie)
+        }
+        const socialNavigation = /^api\/v1\/auth\/social\/(google|42)\/login(?:\/callback)?$/.test(cleanPath)
+        const callback = socialNavigation && cleanPath.endsWith("/callback")
+        const location = response.headers.get("location")
+        if (socialNavigation && !response.ok && !location) {
+          responseHeaders.delete("content-length")
+          responseHeaders.delete("content-encoding")
+          responseHeaders.delete("transfer-encoding")
+          responseHeaders.set("location", "/login?social=error")
+          responseHeaders.set("cache-control", "no-store")
+          return new Response(null, { status: 303, headers: responseHeaders })
+        }
+        if (callback && location) {
+          // A successful provider callback has established the session. Exchange it
+          // on our login page, regardless of the backend's default landing page.
+          const destination = new URL(location, targetUrl)
+          const incomplete = /\/(signup|email-verification-sent)\/?$/.test(destination.pathname)
+          responseHeaders.set("location", incomplete ? "/login?social=incomplete" : "/login?social=callback")
+        }
         responseHeaders.delete("content-length")
         responseHeaders.delete("content-encoding")
         responseHeaders.delete("transfer-encoding")
