@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     groq_api_key: str | None = Field(default=None)
     primary_llm_provider: str = Field(default="gemini")
     ai_service_secret: str = Field(default="dev-internal-secret-change-me-32bytes-min")
+    hnsw_ef_search: int = Field(default=100)
+    hnsw_iterative_scan: str = Field(default="relaxed_order")
 
 
 @lru_cache
