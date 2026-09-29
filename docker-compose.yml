@@ -56,6 +56,7 @@ services:
              daphne -b 0.0.0.0 -p 8000 core.asgi:application"
     volumes:
       - staticfiles:/app/staticfiles
+      - backend_logs:/app/logs
     environment: *backend-env 
     depends_on:
       migrate:
@@ -385,6 +386,7 @@ services:
 
 
 volumes:
+  backend_logs:
   pgdata:
   redis-celery-data:
   certs:
