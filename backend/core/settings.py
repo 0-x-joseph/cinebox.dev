@@ -404,8 +404,9 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
+        # ecs-logging, with log.level nested under log (see core/logging.py).
         "ecs": {
-            "()": "ecs_logging.StdlibFormatter",
+            "()": "core.logging.ECSFormatter",
             "extra": {
                 "service.name": "backend",
                 "service.environment": ENVIRONMENT,
@@ -419,7 +420,7 @@ LOGGING = {
         },
     },
     "filters": {
-        "request_context": {"()": "core.logging_context.RequestContextFilter"},
+        "request_context": {"()": "core.logging.RequestContextFilter"},
     },
     "handlers": {
         # stdout is what a container log shipper reads, so it carries the same

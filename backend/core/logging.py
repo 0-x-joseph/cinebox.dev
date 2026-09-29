@@ -1,19 +1,34 @@
-"""Request metadata for ecs_logging.StdlibFormatter.
-
-Formatting and ECS serialization belong to ecs-logging. This module only adds
-application request context to Python log records.
-"""
-
+import json
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from ipaddress import ip_address
+from typing import Any
 
+import ecs_logging
 from django.http import HttpRequest
 from django.utils.functional import LazyObject, empty
 
-
 _request = ContextVar("logging_request", default=None)
+
+
+class ECSFormatter(ecs_logging.StdlibFormatter):
+    """`StdlibFormatter` that nests ``log.level`` under ``log``."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        document = self.format_to_ecs(record)
+        timestamp = document.pop("@timestamp", None)
+        ordered: dict[str, Any] = {}
+        if timestamp is not None:
+            ordered["@timestamp"] = timestamp
+        ordered.update(document)
+        return json.dumps(
+            ordered,
+            sort_keys=True,
+            separators=(",", ":"),
+            default=repr,
+            ensure_ascii=self.ensure_ascii,
+        )
 
 
 @contextmanager
@@ -57,8 +72,6 @@ def request_fields(request):
 
 class RequestContextFilter(logging.Filter):
     def filter(self, record):
-        # Django attaches the request to error records, including those emitted
-        # after the middleware has returned and the ambient context has ended.
         request = getattr(record, "request", None)
         if not isinstance(request, HttpRequest):
             request = _request.get()
