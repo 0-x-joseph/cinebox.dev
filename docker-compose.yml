@@ -365,6 +365,7 @@ services:
       - elasticsearch
 
 
+  
   logstash:
     image: docker.elastic.co/logstash/logstash:9.1.4
     restart: unless-stopped
