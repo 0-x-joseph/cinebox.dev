@@ -334,6 +334,11 @@ services:
     secrets:
       - discord_webhook_url
 
+
+  elasticsearch:
+    
+
+
 volumes:
   pgdata:
   redis-celery-data:
