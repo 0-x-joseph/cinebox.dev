@@ -152,6 +152,10 @@ def main() -> None:
                       OR poster_embedding_version IS NULL
                       OR poster_embedding_version < %s
                   )
+                  AND (
+                      poster_embedding_attempted_at IS NULL
+                      OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'
+                  )
                 """,
                 (embedder.poster_embedding_version,),
             )
