@@ -215,6 +215,8 @@ services:
       context: ./apps/ai
       dockerfile: ./Dockerfile
     environment: *ai-env
+    volumes:
+      - ai_logs:/app/data/logs
     depends_on:
       ai-db:
         condition: service_healthy
@@ -374,7 +376,8 @@ services:
     volumes:
       - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
       - backend_logs:/logs/backend:ro
-      
+      - ai_logs:/logs/ai:ro
+
 
     ports:
       - "127.0.0.1:5000:5000"
@@ -388,7 +391,6 @@ services:
 
 
 volumes:
-  backend_logs:
   pgdata:
   redis-celery-data:
   certs:
@@ -398,7 +400,9 @@ volumes:
   redis-channel-data: 
   staticfiles:
   object_storage_data:
-  elasticsearch_data: 
+  elasticsearch_data:
+  backend_logs:
+  ai_logs:
 
 
 secrets:
