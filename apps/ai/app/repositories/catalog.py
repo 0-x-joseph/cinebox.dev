@@ -449,6 +449,42 @@ class CatalogRepository:
         )
         self._connection.commit()
 
+    def update_items_poster_embeddings_batch(
+        self,
+        updates: list[tuple[list[float], int, int, str]],
+    ) -> None:
+        """Batch update items with their newly generated poster embeddings."""
+        if not updates:
+            return
+        sql = """
+            UPDATE catalog_items
+            SET poster_embedding = %s::vector,
+                poster_embedding_version = %s,
+                poster_embedding_error = NULL,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
+            WHERE tmdb_id = %s AND content_type = %s
+        """
+        with self._connection.cursor() as cur:
+            cur.executemany(sql, updates)
+        self._connection.commit()
+
+    def mark_poster_embeddings_failed_batch(
+        self,
+        failures: list[tuple[str, int, str]],
+    ) -> None:
+        """Batch record retryable poster failures."""
+        if not failures:
+            return
+        sql = """
+            UPDATE catalog_items
+            SET poster_embedding_error = %s,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
+            WHERE tmdb_id = %s AND content_type = %s
+        """
+        with self._connection.cursor() as cur:
+            cur.executemany(sql, [(err[:1000], tid, ctype) for err, tid, ctype in failures])
+        self._connection.commit()
+
     def recommend_by_description(
         self,
         tmdb_id: int,

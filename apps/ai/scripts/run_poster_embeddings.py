@@ -1,13 +1,21 @@
+from __future__ import annotations
+
 import argparse
+import concurrent.futures
+import datetime
+from io import BytesIO
 import logging
 import os
+import signal
 import sys
+import time
+from typing import Any
+
 import httpx
 from PIL import Image
-from io import BytesIO
 
 from app.core.config import get_settings
-from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.services.embedder import CatalogEmbedder
 
@@ -24,102 +32,220 @@ def poster_cache_path(posters_dir: str, content_type: str, tmdb_id: int) -> str:
     return os.path.join(posters_dir, f"{content_type}_{tmdb_id}.jpg")
 
 
-def download_image(url: str, save_path: str) -> Image.Image | None:
+def download_or_load_poster(
+    item: dict[str, Any],
+    posters_dir: str,
+    image_size: str = "w342",
+) -> tuple[dict[str, Any], Image.Image | None, str | None]:
+    tmdb_id = item["tmdb_id"]
+    content_type = item["content_type"]
+    poster_path = item["poster_path"]
+
+    save_path = poster_cache_path(posters_dir, content_type, tmdb_id)
+
+    # 1. Try local cache
+    if os.path.exists(save_path):
+        try:
+            image = Image.open(save_path).convert("RGB")
+            return (item, image, None)
+        except Exception as e:
+            logger.warning(f"Cached image corrupted at {save_path}, re-downloading: {e}")
+
+    # 2. Download from TMDB
+    url = f"https://image.tmdb.org/t/p/{image_size}{poster_path}"
     try:
-        response = httpx.get(url, timeout=10.0)
+        response = httpx.get(url, timeout=12.0)
+        if response.status_code == 404:
+            return (item, None, "TMDB 404 poster not found")
         response.raise_for_status()
-        
-        # Ensure directory exists
+
         os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        
-        # Save image
         with open(save_path, "wb") as f:
             f.write(response.content)
-            
-        return Image.open(BytesIO(response.content)).convert("RGB")
+
+        image = Image.open(BytesIO(response.content)).convert("RGB")
+        return (item, image, None)
     except Exception as e:
-        logger.error(f"Failed to download image from {url}: {e}")
-        return None
+        return (item, None, f"Download failed: {e}")
 
 
-def run_embedder(limit: int) -> None:
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate visual embeddings for catalog posters using CLIP."
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maximum total number of items to process before stopping.",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=50,
+        help="Batch size for concurrent downloads and CLIP inference (default: 50).",
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=10,
+        help="Number of concurrent download threads (default: 10).",
+    )
+    parser.add_argument(
+        "--image-size",
+        default="w342",
+        choices=["w185", "w342", "w500"],
+        help="TMDB poster image resolution (default: w342).",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
     settings = get_settings()
+
     try:
         connection = get_postgres_connection(settings)
     except DatabaseConfigError as e:
-        logger.error(str(e))
+        logger.error(f"Database connection failed: {e}")
         sys.exit(1)
+
+    stop_requested = False
+
+    def handle_signal(sig, frame):
+        nonlocal stop_requested
+        if not stop_requested:
+            logger.warning("Interruption received (SIGINT). Finishing active batch...")
+            stop_requested = True
+        else:
+            logger.warning("Second interruption. Exiting immediately.")
+            sys.exit(1)
+
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
 
     try:
         repository = CatalogRepository(connection)
-
-        logger.info("Initializing CLIP vision model...")
         embedder = CatalogEmbedder()
 
-        total_processed = 0
-        batch_size = 50
         posters_dir = os.path.join(os.getcwd(), "data", "posters")
+        os.makedirs(posters_dir, exist_ok=True)
 
-        while True:
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM catalog_items
+                WHERE poster_path IS NOT NULL
+                  AND (
+                      poster_embedding IS NULL
+                      OR poster_embedding_version IS NULL
+                      OR poster_embedding_version < %s
+                  )
+                """,
+                (embedder.poster_embedding_version,),
+            )
+            total_missing = cur.fetchone()["count"]
+
+        total_target = min(total_missing, args.limit) if args.limit else total_missing
+        logger.info(
+            f"Starting poster embedding job (version {embedder.poster_embedding_version}): "
+            f"total_missing={total_missing}, target={total_target}, batch_size={args.batch_size}, "
+            f"concurrency={args.concurrency}, image_size={args.image_size}."
+        )
+
+        total_processed = 0
+        total_embedded = 0
+        total_failed = 0
+        start_time = time.monotonic()
+
+        while not stop_requested:
+            fetch_limit = args.batch_size
+            if args.limit:
+                fetch_limit = min(fetch_limit, args.limit - total_processed)
+                if fetch_limit <= 0:
+                    break
+
             items = repository.get_items_missing_poster_embeddings(
                 version=embedder.poster_embedding_version,
-                limit=batch_size,
+                limit=fetch_limit,
             )
+
             if not items:
                 logger.info("No more items need poster embeddings. Finished.")
                 break
 
-            logger.info(f"Fetched {len(items)} items. Downloading and embedding posters...")
-
-            for item in items:
-                tmdb_id = item["tmdb_id"]
-                content_type = item["content_type"]
-                poster_path = item["poster_path"]
-
-                image_url = f"https://image.tmdb.org/t/p/w500{poster_path}"
-                save_path = poster_cache_path(posters_dir, content_type, tmdb_id)
-
-                image = None
-                if os.path.exists(save_path):
-                    try:
-                        image = Image.open(save_path).convert("RGB")
-                    except Exception as e:
-                        logger.error(f"Failed to load cached image {save_path}: {e}")
-
-                if not image:
-                    image = download_image(image_url, save_path)
-
-                if image:
-                    embedding = embedder.generate_poster_embeddings([image])[0]
-                    repository.update_item_poster_embedding(
-                        tmdb_id,
-                        content_type,
-                        embedding,
-                        version=embedder.poster_embedding_version,
+            # 1. Concurrently download images
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as executor:
+                futures = [
+                    executor.submit(
+                        download_or_load_poster,
+                        item,
+                        posters_dir,
+                        args.image_size,
                     )
+                    for item in items
+                ]
+                results = [f.result() for f in futures]
+
+            successes: list[tuple[dict[str, Any], Image.Image]] = []
+            failures: list[tuple[str, int, str]] = []
+
+            for item, img, err in results:
+                if img is not None:
+                    successes.append((item, img))
                 else:
-                    repository.mark_poster_embedding_failed(
-                        tmdb_id,
-                        content_type,
-                        "Poster download or decode failed",
+                    failures.append((err or "Unknown error", int(item["tmdb_id"]), str(item["content_type"])))
+
+            # 2. Batch embed successful images with CLIP
+            if successes:
+                images_to_embed = [img for _, img in successes]
+                vectors = embedder.generate_poster_embeddings(images_to_embed, normalize_embeddings=True)
+                updates = [
+                    (
+                        vectors[i],
+                        embedder.poster_embedding_version,
+                        int(item["tmdb_id"]),
+                        str(item["content_type"]),
                     )
+                    for i, (item, _) in enumerate(successes)
+                ]
+                repository.update_items_poster_embeddings_batch(updates)
 
-                total_processed += 1
-                if limit and total_processed >= limit:
-                    logger.info(f"Reached requested limit of {limit} items.")
-                    return
+            # 3. Mark failures
+            if failures:
+                repository.mark_poster_embeddings_failed_batch(failures)
 
-            logger.info(f"Processed {total_processed} items...")
+            batch_count = len(items)
+            total_processed += batch_count
+            total_embedded += len(successes)
+            total_failed += len(failures)
+
+            elapsed = time.monotonic() - start_time
+            rate = total_processed / elapsed if elapsed > 0 else 0
+            remaining = max(0, total_target - total_processed)
+            eta_sec = (remaining / rate) if rate > 0 else 0
+            eta_str = str(datetime.timedelta(seconds=int(eta_sec)))
+
+            logger.info(
+                f"Batch completed: +{len(successes)} embedded, +{len(failures)} failed | "
+                f"Progress: {total_processed}/{total_target} | "
+                f"Throughput: {rate:.2f} items/s | ETA: {eta_str}"
+            )
+
+            if args.limit and total_processed >= args.limit:
+                logger.info(f"Reached requested limit of {args.limit} items.")
+                break
+
+        total_elapsed = time.monotonic() - start_time
+        final_rate = total_processed / total_elapsed if total_elapsed > 0 else 0
+        logger.info(
+            f"Poster embedding run complete: {total_processed} items processed "
+            f"({total_embedded} embedded, {total_failed} failed) in {total_elapsed:.2f}s ({final_rate:.2f} items/s)."
+        )
+
     finally:
         connection.close()
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate visual embeddings for catalog posters using CLIP.")
-    parser.add_argument("--limit", type=int, help="Maximum number of items to process in this run.")
-    args = parser.parse_args()
-
-    run_embedder(limit=args.limit)
 
 
 if __name__ == "__main__":

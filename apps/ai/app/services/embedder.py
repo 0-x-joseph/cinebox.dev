@@ -94,7 +94,9 @@ class CatalogEmbedder:
         )
         return embeddings.tolist()
 
-    def generate_poster_embeddings(self, images: list) -> list[list[float]]:
+    def generate_poster_embeddings(
+        self, images: list, normalize_embeddings: bool = True
+    ) -> list[list[float]]:
         """
         Generates dense vector embeddings for a list of PIL Images using CLIP.
         Returns a list of vectors (e.g., 512 dimensions for clip-ViT-B-32).
@@ -105,5 +107,7 @@ class CatalogEmbedder:
         if self._vision_model is None:
             self._vision_model = SentenceTransformer(self._vision_model_name)
 
-        embeddings = self._vision_model.encode(images, show_progress_bar=False)
+        embeddings = self._vision_model.encode(
+            images, show_progress_bar=False, normalize_embeddings=normalize_embeddings
+        )
         return embeddings.tolist()
