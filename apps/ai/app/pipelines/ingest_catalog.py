@@ -4,9 +4,36 @@ from dataclasses import dataclass
 from typing import Any
 import asyncio
 
-from app.core.tmdb import TMDBClient
+from app.core.tmdb import TMDBClient, TMDBNotFoundError, TMDBRateLimitError, TMDBClientError
 
 CONTENT_TYPES = ("movie", "tv")
+
+
+class IngestQualityGateError(ValueError):
+    """Raised when an ingested item fails quality gate criteria."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+def validate_item_quality(details: dict[str, Any], content_type: str) -> None:
+    """
+    Enforces catalog quality gate:
+    1. Must not be adult content.
+    2. Must have a valid non-empty title/name.
+    3. Overview must be present and contain at least 20 non-whitespace characters.
+    """
+    if details.get("adult", False):
+        raise IngestQualityGateError("Adult content flagged")
+
+    title = details.get("title") if content_type == "movie" else details.get("name")
+    if not title or not str(title).strip():
+        raise IngestQualityGateError("Missing title")
+
+    overview = details.get("overview")
+    if not overview or len(str(overview).strip()) < 20:
+        raise IngestQualityGateError("Overview missing or under 20 characters")
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,19 +275,45 @@ class CatalogIngestionPipeline:
         tmdb_id: int,
         language: str,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-        details = await self._tmdb_client.get_json(
+        payload = await self._tmdb_client.get_json(
             f"/{content_type}/{tmdb_id}",
-            params={"language": language},
+            params={
+                "language": language,
+                "append_to_response": "credits,keywords",
+            },
         )
-        credits = await self._tmdb_client.get_json(
-            f"/{content_type}/{tmdb_id}/credits",
-            params={"language": language},
+        credits = payload.get("credits") if isinstance(payload.get("credits"), dict) else {}
+        keywords = payload.get("keywords") if isinstance(payload.get("keywords"), dict) else {}
+        return payload, credits, keywords
+
+    async def fetch_single_item(
+        self,
+        *,
+        content_type: str,
+        tmdb_id: int,
+        language: str = "en-US",
+        cast_limit: int = 15,
+        apply_quality_gate: bool = False,
+    ) -> NormalizedCatalogItem:
+        """
+        Fetches a single catalog item in 1 TMDB API request with append_to_response.
+        Optionally validates against quality gate criteria before normalizing.
+        """
+        details, credits, keywords = await self._fetch_item_payloads(
+            content_type=content_type,
+            tmdb_id=tmdb_id,
+            language=language,
         )
-        keywords = await self._tmdb_client.get_json(
-            f"/{content_type}/{tmdb_id}/keywords",
-            params={"language": language},
+        if apply_quality_gate:
+            validate_item_quality(details, content_type)
+
+        return normalize_catalog_item(
+            content_type=content_type,
+            details=details,
+            credits=credits,
+            keywords=keywords,
+            cast_limit=cast_limit,
         )
-        return details, credits, keywords
 
     def _validate_content_type(self, content_type: str) -> None:
         if content_type not in CONTENT_TYPES:
@@ -299,6 +352,7 @@ def normalize_catalog_item(
     details: dict[str, Any],
     credits: dict[str, Any],
     keywords: dict[str, Any],
+    cast_limit: int = 15,
 ) -> NormalizedCatalogItem:
     title = _pick_value(details, content_type, primary="title", secondary="name")
     original_title = _pick_value(
@@ -329,12 +383,12 @@ def normalize_catalog_item(
         poster_path=_optional_str(details.get("poster_path")),
         backdrop_path=_optional_str(details.get("backdrop_path")),
         genre_ids=_extract_genre_ids(details.get("genres") or details.get("genre_ids")),
-        people=_normalize_people(credits),
+        people=_normalize_people(credits, cast_limit=cast_limit),
         keywords=_normalize_keywords(keywords),
     )
 
 
-def _normalize_people(payload: dict[str, Any]) -> list[NormalizedPerson]:
+def _normalize_people(payload: dict[str, Any], cast_limit: int = 15) -> list[NormalizedPerson]:
     people: list[NormalizedPerson] = []
     seen: set[tuple[int, str, str | None, int | None]] = set()
 
@@ -355,7 +409,7 @@ def _normalize_people(payload: dict[str, Any]) -> list[NormalizedPerson]:
             people.append(person)
 
     cast = payload.get("cast", [])
-    for member in cast[:8]:
+    for member in cast[:cast_limit]:
         person = _build_person(member, role_type="cast")
         if person and _remember_person(people, seen, person):
             people.append(person)
