@@ -8,6 +8,10 @@
 SET maintenance_work_mem = '1GB';
 SET max_parallel_maintenance_workers = 4;
 
+-- Drop existing/stale indexes before rebuilding
+DROP INDEX CONCURRENTLY IF EXISTS idx_catalog_text_hnsw;
+DROP INDEX CONCURRENTLY IF EXISTS idx_catalog_poster_hnsw;
+
 -- 1) Text embeddings (384-d, cosine distance). Rebuilt with ef_construction = 128 for 30K catalog.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_catalog_text_hnsw
     ON catalog_items USING hnsw (text_embedding vector_cosine_ops)
