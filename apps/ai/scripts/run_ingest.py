@@ -260,20 +260,24 @@ async def run_queue_ingest(
         # Revert any remaining in_flight_keys back to pending
         if in_flight_keys:
             logger.info(f"Reverting {len(in_flight_keys)} in-flight items back to pending...")
-            with connection.cursor() as cur:
-                for tmdb_id, content_type in in_flight_keys:
-                    cur.execute(
-                        """
-                        UPDATE ingest_queue
-                        SET status = 'pending',
-                            claimed_at = NULL,
-                            attempts = GREATEST(0, attempts - 1)
-                        WHERE tmdb_id = %s AND content_type = %s AND status = 'in_progress'
-                        """,
-                        (tmdb_id, content_type),
-                    )
-                connection.commit()
-            logger.info("In-flight items reverted successfully.")
+            try:
+                connection.rollback()
+                with connection.cursor() as cur:
+                    for tmdb_id, content_type in in_flight_keys:
+                        cur.execute(
+                            """
+                            UPDATE ingest_queue
+                            SET status = 'pending',
+                                claimed_at = NULL,
+                                attempts = GREATEST(0, attempts - 1)
+                            WHERE tmdb_id = %s AND content_type = %s AND status = 'in_progress'
+                            """,
+                            (tmdb_id, content_type),
+                        )
+                    connection.commit()
+                logger.info("In-flight items reverted successfully.")
+            except Exception as e:
+                logger.warning(f"Could not revert in-flight items: {e}")
 
         connection.close()
 

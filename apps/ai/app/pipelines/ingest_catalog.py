@@ -479,11 +479,16 @@ def _extract_genre_ids(raw_genres: Any) -> list[int]:
         return []
 
     genre_ids: list[int] = []
+    seen: set[int] = set()
     for row in raw_genres:
+        gid = None
         if isinstance(row, int):
-            genre_ids.append(row)
+            gid = row
         elif isinstance(row, dict) and isinstance(row.get("id"), int):
-            genre_ids.append(row["id"])
+            gid = row["id"]
+        if gid is not None and gid not in seen:
+            seen.add(gid)
+            genre_ids.append(gid)
 
     return genre_ids
 

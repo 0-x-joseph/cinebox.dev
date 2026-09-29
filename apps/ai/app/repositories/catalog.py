@@ -202,6 +202,7 @@ class CatalogRepository:
             """
             INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
             VALUES (%s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [(item.tmdb_id, item.content_type, genre_id) for genre_id in item.genre_ids],
         )
@@ -216,6 +217,7 @@ class CatalogRepository:
                 character_name,
                 credit_order
             ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [
                 (
@@ -238,6 +240,7 @@ class CatalogRepository:
                 keyword_tmdb_id,
                 keyword_name
             ) VALUES (%s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [
                 (
