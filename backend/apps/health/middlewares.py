@@ -7,7 +7,7 @@ from asgiref.sync import iscoroutinefunction, markcoroutinefunction
 from django.core.exceptions import DisallowedHost
 from django.utils.deprecation import MiddlewareMixin
 
-from core.logging_context import request_context
+from core.logging import request_context
 
 logger = logging.getLogger("trans")
 

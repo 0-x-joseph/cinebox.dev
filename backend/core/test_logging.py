@@ -23,7 +23,7 @@ from apps.health.middlewares import (
     original_url,
 )
 from core.exceptions import custom_exception_handler
-from core.logging_context import RequestContextFilter, request_context
+from core.logging import RequestContextFilter, request_context
 
 
 class _CaptureHandler(logging.Handler):
@@ -64,10 +64,10 @@ class LoggingTestCase(SimpleTestCase):
 
 class ECSLoggingTests(LoggingTestCase):
     def test_configuration_uses_package_formatter_and_metadata(self):
-        self.assertIs(type(self.capture.formatter), ecs_logging.StdlibFormatter)
+        self.assertIsInstance(self.capture.formatter, ecs_logging.StdlibFormatter)
         self.logger.info("Added media", extra={"movie.id": "m-1", "watchlist.id": "w-1"})
         data = self.record()
-        self.assertEqual(data["log.level"], "info")
+        self.assertEqual(data["log"]["level"], "info")
         self.assertEqual(data["log"]["logger"], "trans")
         self.assertEqual(
             data["service"],
@@ -79,6 +79,28 @@ class ECSLoggingTests(LoggingTestCase):
         self.assertIsInstance(data["process"]["pid"], int)
         self.assertTrue(data["ecs.version"])
         self.assertRegex(data["@timestamp"], r"^\d{4}-\d{2}-\d{2}T.*\.\d{3}Z$")
+
+    def test_log_level_is_nested_inside_the_log_object(self):
+        # ECS defines log as an object with level inside it. The library's own
+        # serialiser writes log.level as a flat dotted key beside that object,
+        # which indexes the same way in Elasticsearch but reads as a split
+        # document to anything parsing the raw line.
+        self.logger.warning("Reconciling")
+        data = self.record()
+        self.assertEqual(data["log"]["level"], "warning")
+        self.assertNotIn("log.level", data)
+
+    def test_ecs_version_stays_a_top_level_dotted_field(self):
+        # Unlike log, ECS defines ecs.version as one field whose name contains a
+        # dot rather than a group of subfields.
+        self.logger.info("Reconciling")
+        data = self.record()
+        self.assertIn("ecs.version", data)
+        self.assertNotIn("ecs", data)
+
+    def test_timestamp_is_the_first_field(self):
+        self.logger.info("Reconciling")
+        self.assertEqual(list(self.record())[0], "@timestamp")
 
     def test_django_request_is_enriched_without_serializing_the_raw_object(self):
         request = self.factory.get("/api/v1/missing/")
@@ -184,7 +206,7 @@ class RequestLoggingTests(LoggingTestCase):
                     self.factory.get("/api/v1/probe/"), HttpResponse(status=status),
                 )
                 data = self.record()
-                self.assertEqual(data["log.level"], level)
+                self.assertEqual(data["log"]["level"], level)
                 self.assertEqual(data["event"]["outcome"], outcome)
 
     def test_health_probes_are_not_access_logged(self):
@@ -273,7 +295,7 @@ class RequestLoggingTests(LoggingTestCase):
 class LoggingConfigTests(SimpleTestCase):
     def test_handlers_share_package_formatter_and_context_filter(self):
         self.assertEqual(
-            settings.LOGGING["formatters"]["ecs"]["()"], "ecs_logging.StdlibFormatter",
+            settings.LOGGING["formatters"]["ecs"]["()"], "core.logging.ECSFormatter",
         )
         for name in ("console", "file"):
             handler = settings.LOGGING["handlers"][name]
