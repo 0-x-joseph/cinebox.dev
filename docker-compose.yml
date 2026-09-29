@@ -341,8 +341,8 @@ services:
 
     environment:
       - discovery.type=single-node
-      - xpack.security.enabled=flase
-      - ES_JAVA_OPTS=Xms512m -Xmx512m 
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m 
 
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
@@ -362,6 +362,7 @@ volumes:
   redis-channel-data: 
   staticfiles:
   object_storage_data:
+  elasticsearch_data: 
 
 
 secrets:
