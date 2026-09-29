@@ -690,14 +690,20 @@ cause is in the logs, not the response.
 
 # Logging (Elastic Common Schema)
 
-Python log records use **`ecs_logging.StdlibFormatter`** from Elastic's
-`ecs-logging` package, configured directly in `core/settings.py`. Each record is
-one JSON line, including exception stack frames escaped inside the JSON string.
-The package supplies timestamps, lowercase levels, process/thread and source
-metadata, and `error.*` fields. `ecs.version` is supplied by the package;
-`ecs-logging` 2.3.0 emits `1.6.0` (the schema version, not the package version).
+Python log records are formatted by **`core.logging.ECSFormatter`**, a thin
+subclass of Elastic's `ecs_logging.StdlibFormatter`, configured in
+`core/settings.py`. Each record is one JSON line, including exception stack
+frames escaped inside the JSON string. The library supplies timestamps,
+lowercase levels, process/thread and source metadata, and `error.*` fields.
 
-`core/logging_context.py` adds request metadata through a handler filter;
+`log.level` is nested inside the `log` object, matching how ECS defines it
+(`log` is a group and `level` is a field within it). The library's own
+serialiser writes it as a flat dotted key beside that object instead;
+`ECSFormatter` corrects that so the document is internally consistent. The one
+remaining dotted key is `ecs.version`, which is a single top-level ECS field
+name rather than a group, so it is left as it is.
+
+`core/logging.py` also adds request metadata through a handler filter;
 `apps/health/middlewares.py` emits access events. Application code passes ECS
 field names directly in `extra=`.
 
@@ -760,18 +766,17 @@ the whole batch.
 
 ## Example line
 
-Access event excerpt, pretty-printed for readability. The package writes most
-groups as nested objects, while `log.level` and `ecs.version` remain dotted
-top-level keys. Elasticsearch queries still use dotted field paths.
+Access event excerpt, pretty-printed for readability. `@timestamp` leads;
+everything else is nested except `ecs.version`, which is a single dotted ECS
+field name. Elasticsearch queries use dotted field paths regardless.
 
 ```json
 {
   "@timestamp": "2026-09-28T10:28:58.806Z",
-  "log.level": "info",
   "message": "API Request Completed",
   "ecs.version": "1.6.0",
   "service": {"name": "backend", "environment": "prod"},
-  "log": {"logger": "trans"},
+  "log": {"level": "info", "logger": "trans"},
   "host": {"name": "api-1"},
   "process": {"pid": 41},
   "event": {
@@ -902,30 +907,25 @@ should avoid placing credentials in their messages or extra fields.
 
 ## Notes for the devops team
 
+The application side needs nothing further from us: the schema, the access
+events, and the request correlation ID are all already in place. What follows
+is what a collector must do.
+
 - Collect **stdout** for containers. Decode the container log envelope first,
   then parse its application message as JSON. A JSON decoder is required;
   a Grok/text parser is not.
-- Preserve `@timestamp`, expand dotted keys, and install an ECS-compatible
-  index template (`client.ip` as `ip`, durations/status/byte counts as `long`).
+- Use the record's own `@timestamp` rather than the collector's ingest time.
+- Install an ECS-compatible index template: `client.ip` as `ip`, and
+  `event.duration`, `http.response.status_code`, `http.response.body.bytes`,
+  `process.pid` and `process.thread.id` as `long`. Identifier fields such as
+  `http.request.id` and the custom `watchlist.id` / `movie.id` belong in the
+  template as `keyword`, or they will not be aggregatable.
 - Collect either stdout or the file, not both, to avoid duplicate ingestion.
   Rotating files are for local use; prefer stdout with multiple worker processes.
 - Command output, startup banners, console email output, and proxy logs are
-  outside Python logging configuration. Route non-JSON lines separately.
-
-For a file-based collector, a Filebeat `filestream` example is:
-
-```yaml
-filebeat.inputs:
-  - type: filestream
-    id: backend-ecs
-    paths: ["/path/to/backend/logs/app.log*"]
-    parsers:
-      - ndjson:
-          target: ""
-          expand_keys: true
-          overwrite_keys: true
-          add_error_key: true
-```
+  outside Python logging configuration. They are not ECS documents, so a
+  collector should not fail a batch on them — route them separately or to
+  quarantine.
 
 ---
 
@@ -948,7 +948,7 @@ backend/
 │   ├── users/           profiles (AUTH_USER_MODEL = users.User)
 │   └── watchlists/      watchlists
 ├── core/                settings, urls, asgi, celery, renderers, exceptions,
-│                        logging_context (ECS request metadata)
+│                        logging (ECS formatter + request context)
 ├── docker/              Dockerfile + nginx config
 ├── .env.example
 ├── docker-compose.yml
