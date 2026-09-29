@@ -97,6 +97,11 @@ def parse_args() -> argparse.Namespace:
         choices=["w185", "w342", "w500"],
         help="TMDB poster image resolution (default: w342).",
     )
+    parser.add_argument(
+        "--posters-dir",
+        default=None,
+        help="Directory to cache downloaded posters (default: data/posters with /tmp fallback).",
+    )
     return parser.parse_args()
 
 
@@ -128,8 +133,13 @@ def main() -> None:
         repository = CatalogRepository(connection)
         embedder = CatalogEmbedder()
 
-        posters_dir = os.path.join(os.getcwd(), "data", "posters")
-        os.makedirs(posters_dir, exist_ok=True)
+        posters_dir = args.posters_dir or os.path.join(os.getcwd(), "data", "posters")
+        try:
+            os.makedirs(posters_dir, exist_ok=True)
+        except OSError as e:
+            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to /tmp/cinesphere_posters.")
+            posters_dir = "/tmp/cinesphere_posters"
+            os.makedirs(posters_dir, exist_ok=True)
 
         with connection.cursor() as cur:
             cur.execute(
