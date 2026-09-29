@@ -56,6 +56,14 @@ x-backend-env: &backend-env
   FORTY_TWO_REDIRECT_URI: ${FORTY_TWO_REDIRECT_URI:-}
   GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
   TRUSTED_EMAIL_PROVIDERS: ${TRUSTED_EMAIL_PROVIDERS:-forty_two}
+   # Email (Resend SMTP)
+  EMAIL_HOST: smtp.resend.com
+  EMAIL_PORT: "587"
+  EMAIL_HOST_USER: ${EMAIL_HOST_USER:?EMAIL_HOST_USER is required}
+  EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:?EMAIL_HOST_PASSWORD is required}
+  EMAIL_USE_TLS: "true"
+  EMAIL_USE_SSL: "false"
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@cinebox.dev}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.

@@ -176,19 +176,19 @@ CSRF_TRUSTED_ORIGINS = env.list(
 
 
 # switch to real email backend in prod
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-# EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-# EMAIL_HOST = env.str("EMAIL_HOST", default="localhost")
-# EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-# EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
-# EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
-# # TLS on its own is the usual 587 setup; for implicit TLS (465) set
-# # EMAIL_USE_TLS=false and EMAIL_USE_SSL=true instead.
-# EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
-# EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
-# DEFAULT_FROM_EMAIL = env.str(
-#     "DEFAULT_FROM_EMAIL", default="noreply@transcendence.local"
-# )
+# EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = env.str("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+# TLS on its own is the usual 587 setup; for implicit TLS (465) set
+# EMAIL_USE_TLS=false and EMAIL_USE_SSL=true instead.
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = env.str(
+    "DEFAULT_FROM_EMAIL", default="noreply@transcendence.local"
+)
 
 MIDDLEWARE = [
     "django_prometheus.middleware.PrometheusBeforeMiddleware",
