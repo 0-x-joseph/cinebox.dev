@@ -373,6 +373,8 @@ services:
 
     volumes:
       - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - backend_logs:/logs/backend:ro
+      
 
     ports:
       - "127.0.0.1:5000:5000"
