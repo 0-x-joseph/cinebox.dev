@@ -10,21 +10,26 @@ class TestIngestQueueRepository(unittest.TestCase):
     def setUpClass(cls):
         cls.settings = get_settings()
         cls.conn = get_postgres_connection(cls.settings)
-        cls.repo = IngestQueueRepository(cls.conn)
+        with cls.conn.cursor() as cur:
+            cur.execute("CREATE TEMP TABLE test_ingest_queue (LIKE ingest_queue INCLUDING ALL);")
+            cls.conn.commit()
+        cls.repo = IngestQueueRepository(cls.conn, table_name="test_ingest_queue")
 
     @classmethod
     def tearDownClass(cls):
+        with cls.conn.cursor() as cur:
+            cur.execute("DROP TABLE IF EXISTS test_ingest_queue;")
+            cls.conn.commit()
         cls.conn.close()
 
     def setUp(self):
-        # Clean queue between test cases to ensure isolation
         with self.conn.cursor() as cur:
-            cur.execute("DELETE FROM ingest_queue WHERE tmdb_id >= 990000000")
+            cur.execute("TRUNCATE TABLE test_ingest_queue;")
             self.conn.commit()
 
     def tearDown(self):
         with self.conn.cursor() as cur:
-            cur.execute("DELETE FROM ingest_queue WHERE tmdb_id >= 990000000")
+            cur.execute("TRUNCATE TABLE test_ingest_queue;")
             self.conn.commit()
 
     def test_enqueue_and_ignore_duplicates(self):
@@ -81,12 +86,12 @@ class TestIngestQueueRepository(unittest.TestCase):
         self.repo.mark_skipped(990000021, "tv", reason="Overview too short (<20 chars)")
 
         with self.conn.cursor() as cur:
-            cur.execute("SELECT status, skip_reason, processed_at FROM ingest_queue WHERE tmdb_id = 990000020")
+            cur.execute("SELECT status, skip_reason, processed_at FROM test_ingest_queue WHERE tmdb_id = 990000020")
             r1 = cur.fetchone()
             self.assertEqual(r1["status"], "done")
             self.assertIsNotNone(r1["processed_at"])
 
-            cur.execute("SELECT status, skip_reason, processed_at FROM ingest_queue WHERE tmdb_id = 990000021")
+            cur.execute("SELECT status, skip_reason, processed_at FROM test_ingest_queue WHERE tmdb_id = 990000021")
             r2 = cur.fetchone()
             self.assertEqual(r2["status"], "skipped")
             self.assertEqual(r2["skip_reason"], "Overview too short (<20 chars)")
@@ -104,7 +109,7 @@ class TestIngestQueueRepository(unittest.TestCase):
         # Mark failed with max_attempts=3 -> should revert to 'pending'
         self.repo.mark_failed(990000030, "movie", error="HTTP 503", max_attempts=3)
         with self.conn.cursor() as cur:
-            cur.execute("SELECT status, attempts, last_error FROM ingest_queue WHERE tmdb_id = 990000030")
+            cur.execute("SELECT status, attempts, last_error FROM test_ingest_queue WHERE tmdb_id = 990000030")
             row = cur.fetchone()
             self.assertEqual(row["status"], "pending")
             self.assertEqual(row["last_error"], "HTTP 503")
@@ -118,7 +123,7 @@ class TestIngestQueueRepository(unittest.TestCase):
         # Mark failed with max_attempts=3 (attempts >= 3) -> should permanently mark 'failed'
         self.repo.mark_failed(990000030, "movie", error="Max retries exceeded", max_attempts=3)
         with self.conn.cursor() as cur:
-            cur.execute("SELECT status, attempts, last_error FROM ingest_queue WHERE tmdb_id = 990000030")
+            cur.execute("SELECT status, attempts, last_error FROM test_ingest_queue WHERE tmdb_id = 990000030")
             row = cur.fetchone()
             self.assertEqual(row["status"], "failed")
             self.assertEqual(row["last_error"], "Max retries exceeded")
@@ -133,7 +138,7 @@ class TestIngestQueueRepository(unittest.TestCase):
         # Manually backdate claimed_at of 990000040 by 45 minutes
         with self.conn.cursor() as cur:
             cur.execute("""
-                UPDATE ingest_queue
+                UPDATE test_ingest_queue
                 SET claimed_at = CURRENT_TIMESTAMP - INTERVAL '45 minutes'
                 WHERE tmdb_id = 990000040
             """)
@@ -144,13 +149,13 @@ class TestIngestQueueRepository(unittest.TestCase):
         self.assertEqual(reset_count, 1)
 
         with self.conn.cursor() as cur:
-            cur.execute("SELECT status, claimed_at FROM ingest_queue WHERE tmdb_id = 990000040")
+            cur.execute("SELECT status, claimed_at FROM test_ingest_queue WHERE tmdb_id = 990000040")
             r1 = cur.fetchone()
             self.assertEqual(r1["status"], "pending")
             self.assertIsNone(r1["claimed_at"])
 
             # 990000041 was recently claimed so should still be in_progress
-            cur.execute("SELECT status FROM ingest_queue WHERE tmdb_id = 990000041")
+            cur.execute("SELECT status FROM test_ingest_queue WHERE tmdb_id = 990000041")
             r2 = cur.fetchone()
             self.assertEqual(r2["status"], "in_progress")
 

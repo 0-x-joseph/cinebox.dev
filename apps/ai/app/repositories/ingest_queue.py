@@ -8,8 +8,11 @@ logger = logging.getLogger("cinesphere.ingest_queue")
 
 
 class IngestQueueRepository:
-    def __init__(self, connection: psycopg.Connection) -> None:
+    def __init__(self, connection: psycopg.Connection, table_name: str = "ingest_queue") -> None:
+        if not table_name.isidentifier():
+            raise ValueError(f"Invalid table name: {table_name}")
         self._connection = connection
+        self._table = table_name
 
     def enqueue_candidates(self, candidates: list[dict[str, Any]], batch_size: int = 2000) -> int:
         """
@@ -21,8 +24,8 @@ class IngestQueueRepository:
             return 0
 
         inserted_count = 0
-        sql = """
-            INSERT INTO ingest_queue (tmdb_id, content_type, popularity, status)
+        sql = f"""
+            INSERT INTO {self._table} (tmdb_id, content_type, popularity, status)
             VALUES (%s, %s, %s, 'pending')
             ON CONFLICT (tmdb_id, content_type) DO NOTHING
         """
@@ -53,16 +56,16 @@ class IngestQueueRepository:
         if limit <= 0:
             return []
 
-        sql = """
+        sql = f"""
             WITH next_batch AS (
                 SELECT tmdb_id, content_type
-                FROM ingest_queue
+                FROM {self._table}
                 WHERE status = 'pending'
                 ORDER BY popularity DESC
                 LIMIT %s
                 FOR UPDATE SKIP LOCKED
             )
-            UPDATE ingest_queue q
+            UPDATE {self._table} q
             SET status = 'in_progress',
                 claimed_at = CURRENT_TIMESTAMP,
                 attempts = q.attempts + 1
@@ -82,8 +85,8 @@ class IngestQueueRepository:
 
     def mark_done(self, tmdb_id: int, content_type: str) -> None:
         """Marks a candidate item as successfully ingested."""
-        sql = """
-            UPDATE ingest_queue
+        sql = f"""
+            UPDATE {self._table}
             SET status = 'done',
                 processed_at = CURRENT_TIMESTAMP,
                 last_error = NULL
@@ -94,8 +97,8 @@ class IngestQueueRepository:
 
     def mark_skipped(self, tmdb_id: int, content_type: str, reason: str) -> None:
         """Marks a candidate item as skipped (e.g. short overview, non-English, adult)."""
-        sql = """
-            UPDATE ingest_queue
+        sql = f"""
+            UPDATE {self._table}
             SET status = 'skipped',
                 skip_reason = %s,
                 processed_at = CURRENT_TIMESTAMP
@@ -111,8 +114,8 @@ class IngestQueueRepository:
         Marks an item failure. If attempts < max_attempts, returns status to 'pending'
         so it can be retried later. Otherwise permanently marks as 'failed'.
         """
-        sql = """
-            UPDATE ingest_queue
+        sql = f"""
+            UPDATE {self._table}
             SET status = CASE WHEN attempts >= %s THEN 'failed' ELSE 'pending' END,
                 last_error = %s,
                 processed_at = CASE WHEN attempts >= %s THEN CURRENT_TIMESTAMP ELSE processed_at END
@@ -126,8 +129,8 @@ class IngestQueueRepository:
         Resets orphaned 'in_progress' rows whose workers crashed or timed out.
         Returns the number of rows restored to 'pending'.
         """
-        sql = """
-            UPDATE ingest_queue
+        sql = f"""
+            UPDATE {self._table}
             SET status = 'pending',
                 claimed_at = NULL
             WHERE status = 'in_progress'
@@ -148,9 +151,9 @@ class IngestQueueRepository:
             "skipped": 0,
             "failed": 0,
         }
-        sql = """
+        sql = f"""
             SELECT status, COUNT(*) AS count
-            FROM ingest_queue
+            FROM {self._table}
             GROUP BY status
         """
         with self._connection.cursor() as cur:
