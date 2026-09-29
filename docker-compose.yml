@@ -365,6 +365,23 @@ services:
       - elasticsearch
 
 
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.1.4
+    restart: unless-stopped
+
+    volumes:
+      - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    depends_on:
+      - elasticsearch
+
+
+
+
+
 
 volumes:
   pgdata:
