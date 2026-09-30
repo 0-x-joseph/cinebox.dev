@@ -21,7 +21,9 @@ class TestBuildIdQueue(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.settings = get_settings()
-        db_url = os.getenv("TEST_DB_URL", cls.settings.database_url)
+        db_url = os.getenv("TEST_DB_URL")
+        if not db_url:
+            raise unittest.SkipTest("TEST_DB_URL not set (skipping DB integration tests)")
         validate_test_database(db_url)
         cls.settings.database_url = db_url
         cls.conn = get_postgres_connection(cls.settings)
