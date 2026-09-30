@@ -11,7 +11,7 @@ CineSphere AI is an independent, microservice-based AI recommendation and conver
 
 The service runs entirely containerized on Docker, supporting two deployment scales:
 - **Small Catalog Seed (Default, `make up`)**: 6,284 curated titles (~15 MB compressed seed), cold-starting in ~5 seconds for rapid local development and automated CI.
-- **Full Production Catalog (`make up-full`)**: 32,671 titles (19,054 movies, 13,617 TV series) with 100% text embedding coverage and 99.9% poster embedding coverage, indexed with HNSW for sub-3ms similarity search at scale.
+- **Full Production Catalog (`make up-full`)**: 32,671 titles (19,054 movies, 13,617 TV series) with 100% text embedding coverage and 100% poster embedding coverage (32,250 / 32,250 titles with poster paths), indexed with HNSW for sub-3ms similarity search at scale.
 
 ---
 
@@ -69,7 +69,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run the complete 168-test suite (145 unit tests, 23 DB integration tests) inside Docker |
+| `make test` | Run automated test suite inside Docker (137 tests total: 114 unit tests, 23 DB integration tests) |
 | `make test-local` | Run tests on host Python via `.venv` |
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
 | `make dump-seed` | Re-export small baseline catalog to `data/seed/cinesphere_seed.sql.gz` |
@@ -787,20 +787,28 @@ The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vecto
 ---
 
 ## 11. Automated Testing
-
-Run the automated test suite inside Docker:
-
-```bash
-make test
-```
-
-Or locally in your virtual environment:
-
-```bash
-make test-local
-```
-
-The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
+ 
+ Run the automated test suite inside Docker:
+ 
+ ```bash
+ make test
+ ```
+ 
+ Or locally in your virtual environment:
+ 
+ ```bash
+ make test-local
+ ```
+ 
+ The full test suite contains **137 tests** across unit and integration layers:
+ - **Standard Execution (`make test`)**: Runs all 114 unit tests in ~4.5s (mocked dependencies; 23 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
+ - **Full Database Suite**: Run against a dedicated test database (`cinesphere_ai_test`) with `pgvector` enabled:
+   ```bash
+   docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinesphere_ai_test ai-api python -m unittest discover -s tests
+   ```
+   *Result*: **137 passed, 0 failed, 0 skipped** (100% pass rate in ~6.1s). Note: always use a dedicated test database, as database repository tests isolate test cases using isolated schema fixtures.
+ 
+ The test suite thoroughly covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
 
 ---
 
