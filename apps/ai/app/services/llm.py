@@ -16,7 +16,7 @@ except ImportError:
 
 from app.core.config import Settings
 
-logger = logging.getLogger("cinesphere.llm")
+logger = logging.getLogger("cinebox.llm")
 
 EXPANSION_PROMPT_TEMPLATE = """You are a search query optimizer for a movie and TV database.
 Your task is to take the user request (and conversation history, if any) and write a rich, descriptive 1-2 sentence movie synopsis/thematic search summary to match against movie plot overviews.
@@ -307,7 +307,7 @@ class LLMService:
             ) + "\n\n"
 
         prompt = (
-            "You are CineSphere AI, an expert movie and TV show assistant.\n"
+            "You are CineBox AI, an expert movie and TV show assistant.\n"
             "Answer the user's question based strictly on the following catalog context.\n\n"
             "IMPORTANT FORMATTING INSTRUCTIONS:\n"
             "1. On the very first line, output ONLY a JSON array containing the exact citation_key strings of relevant titles you will cite. Example: [\"movie:1368881\", \"tv:309798\"] or [] if none match.\n"

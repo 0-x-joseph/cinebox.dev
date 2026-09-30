@@ -78,19 +78,25 @@ class CatalogEmbedder:
             
         return "\n".join(parts)
 
-    def generate_text_embeddings(self, texts: list[str]) -> list[list[float]]:
+    def generate_text_embeddings(
+        self, texts: list[str], normalize_embeddings: bool = True
+    ) -> list[list[float]]:
         """
         Generates dense vector embeddings for a list of text documents.
         Returns a list of vectors (e.g., 384 dimensions for all-MiniLM-L6-v2).
         """
         if not texts:
             return []
-            
+
         # encode returns a numpy array, we convert to lists of floats for psycopg
-        embeddings = self._text_model.encode(texts, show_progress_bar=False)
+        embeddings = self._text_model.encode(
+            texts, show_progress_bar=False, normalize_embeddings=normalize_embeddings
+        )
         return embeddings.tolist()
 
-    def generate_poster_embeddings(self, images: list) -> list[list[float]]:
+    def generate_poster_embeddings(
+        self, images: list, normalize_embeddings: bool = True
+    ) -> list[list[float]]:
         """
         Generates dense vector embeddings for a list of PIL Images using CLIP.
         Returns a list of vectors (e.g., 512 dimensions for clip-ViT-B-32).
@@ -101,5 +107,7 @@ class CatalogEmbedder:
         if self._vision_model is None:
             self._vision_model = SentenceTransformer(self._vision_model_name)
 
-        embeddings = self._vision_model.encode(images, show_progress_bar=False)
+        embeddings = self._vision_model.encode(
+            images, show_progress_bar=False, normalize_embeddings=normalize_embeddings
+        )
         return embeddings.tolist()

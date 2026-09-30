@@ -4,9 +4,11 @@ __pycache__/
 *.egg-info/
 .env
 *.db
-apps/ai/data/pgdata/
+apps/ai/data/pgdata*/
 apps/ai/data/posters/
 apps/ai/data/logs/
+data/seed-full/
+apps/ai/data/seed-full/
 *.log
 data/
 .secrets/*

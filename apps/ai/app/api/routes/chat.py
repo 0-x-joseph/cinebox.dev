@@ -15,7 +15,7 @@ from app.services.embedder import CatalogEmbedder
 from app.services.llm import LLMService
 from app.services.rate_limiter import RateLimiter
 
-logger = logging.getLogger("cinesphere.api.chat")
+logger = logging.getLogger("cinebox.api.chat")
 router = APIRouter(prefix="/ai/chat", tags=["chat"])
 
 # We instantiate these globally for the router to avoid reloading models/redis on every request

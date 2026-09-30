@@ -1,6 +1,6 @@
 # AI Service — Exploration & Analysis Notebooks
 
-This directory contains Jupyter notebooks used during the development of the CineSphere AI service. 
+This directory contains Jupyter notebooks used during the development of the CineBox AI service. 
 
 Rather than relying on rules of thumb or untested assumptions, we use these notebooks to:
 1. **Audit and sanity-check data**: verify catalog distributions, metadata completeness, and recommendation quality against real titles.

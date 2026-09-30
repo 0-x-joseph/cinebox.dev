@@ -1,10 +1,67 @@
 from __future__ import annotations
 
+import contextvars
+from datetime import datetime, timezone
 import logging
 import os
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+import uuid
 from pythonjsonlogger import jsonlogger
+
+current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "current_request_id", default=None
+)
+
+
+class ECSJsonFormatter(jsonlogger.JsonFormatter):
+    """
+    Formats log records to comply with the DevOps ECS (Elastic Common Schema) JSON specification:
+    {
+      "@timestamp": "2026-09-26T11:05:14.456Z",
+      "log.level": "INFO",
+      "service.name": "ai",
+      "log.logger": "cinebox.api",
+      "message": "...",
+      "request.id": "...",
+      "event.dataset": "ai.application"
+    }
+    """
+
+    def add_fields(self, log_record: dict, record: logging.LogRecord, message_dict: dict) -> None:
+        super().add_fields(log_record, record, message_dict)
+
+        # 1. @timestamp: ISO 8601 with 3-digit millisecond precision and UTC Z suffix
+        dt = datetime.fromtimestamp(record.created, tz=timezone.utc)
+        log_record["@timestamp"] = dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        log_record.pop("asctime", None)
+
+        # 2. log.level: normalized log level
+        log_record["log.level"] = record.levelname
+        log_record.pop("levelname", None)
+
+        # 3. service.name: microservice identifier
+        log_record["service.name"] = os.getenv("SERVICE_NAME", "ai")
+
+        # 4. log.logger: logger namespace
+        log_record["log.logger"] = record.name
+        log_record.pop("name", None)
+
+        # 5. request.id: correlation ID from record / extra / contextvar / fallback UUID
+        raw_req_id = (
+            log_record.pop("request_id", None)
+            or log_record.pop("request.id", None)
+            or getattr(record, "request_id", None)
+            or current_request_id.get()
+        )
+        log_record.pop("request_id", None)
+        log_record.pop("request.id", None)
+        if not raw_req_id:
+            raw_req_id = str(uuid.uuid4())
+        log_record["request.id"] = str(raw_req_id)
+
+        # 6. event.dataset: ECS dataset classifier
+        log_record["event.dataset"] = "ai.application"
 
 
 def setup_logging(
@@ -53,11 +110,7 @@ def setup_logging(
                 encoding="utf-8",
             )
             file_handler.setLevel(level)
-            json_formatter = jsonlogger.JsonFormatter(
-                "%(asctime)s %(name)s %(levelname)s %(message)s",
-                datefmt="%Y-%m-%dT%H:%M:%SZ",
-            )
-            file_handler.setFormatter(json_formatter)
+            file_handler.setFormatter(ECSJsonFormatter())
             root_logger.addHandler(file_handler)
         except Exception as exc:
             root_logger.warning(
@@ -67,9 +120,9 @@ def setup_logging(
 
 
 
-    # Configure cinesphere namespace
-    cinesphere_logger = logging.getLogger("cinesphere")
-    cinesphere_logger.setLevel(level)
+    # Configure cinebox namespace
+    cinebox_logger = logging.getLogger("cinebox")
+    cinebox_logger.setLevel(level)
 
     # Suppress verbose third-party loggers
     logging.getLogger("httpx").setLevel(logging.WARNING)

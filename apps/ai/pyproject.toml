@@ -1,7 +1,7 @@
 [project]
-name = "cinesphere-ai"
+name = "cinebox-ai"
 version = "0.1.0"
-description = "AI service for CineSphere"
+description = "AI service for CineBox"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi<1.0.0,>=0.115.0",
@@ -38,6 +38,7 @@ build-backend = "setuptools.build_meta"
 include = ["app*", "scripts*"]
 
 [project.scripts]
-cinesphere-ingest = "scripts.run_ingest:main"
-cinesphere-embed = "scripts.run_embeddings:main"
-cinesphere-embed-posters = "scripts.run_poster_embeddings:main"
+cinebox-build-queue = "scripts.build_id_queue:main"
+cinebox-ingest = "scripts.run_ingest:main"
+cinebox-embed = "scripts.run_embeddings:main"
+cinebox-embed-posters = "scripts.run_poster_embeddings:main"
