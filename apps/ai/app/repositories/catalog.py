@@ -578,7 +578,7 @@ class CatalogRepository:
             (query_vector, tmdb_id, content_type, query_vector, limit, offset),
         )
 
-        # Apply empirical 0.45 cutoff
+        # Apply empirical 0.45 cutoff and guarantee descending score order
         valid_results = [
             {
                 "tmdb_id": row["tmdb_id"],
@@ -592,6 +592,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
             if row["score"] >= self.SIMILARITY_CUTOFF
         ]
+        valid_results.sort(key=lambda r: r["score"], reverse=True)
 
         # Backfill if below limit
         if len(valid_results) < limit:
@@ -759,7 +760,7 @@ class CatalogRepository:
             tuple(search_params),
         )
         
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -771,6 +772,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
 
 
@@ -1020,7 +1023,7 @@ class CatalogRepository:
             LIMIT %s OFFSET %s
         """
         cursor = self._connection.execute(query, tuple(search_params))
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -1031,6 +1034,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
     def search_by_text(self, query_embedding: list[float], limit: int = 5) -> list[dict]:
         """Search for items based on raw text embedding (e.g. from a user query)."""
@@ -1046,7 +1051,7 @@ class CatalogRepository:
             """,
             (query_embedding, query_embedding, limit),
         )
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -1057,6 +1062,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
     def get_catalog_analytics(
         self,
