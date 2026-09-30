@@ -69,6 +69,30 @@ class DatabaseTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_validate_test_database_accepts_test_db(self) -> None:
+        from app.core.db import validate_test_database
+        self.assertEqual(
+            validate_test_database("postgresql://postgres:postgres@localhost:5432/cinesphere_ai_test"),
+            "cinesphere_ai_test"
+        )
+        self.assertEqual(
+            validate_test_database("postgresql://ai-db:5432/app_staging_test?sslmode=disable"),
+            "app_staging_test"
+        )
+
+    def test_validate_test_database_rejects_non_test_db(self) -> None:
+        from app.core.db import validate_test_database
+        non_test_urls = [
+            "postgresql://postgres:postgres@localhost:5432/cinesphere_ai",
+            "postgresql://postgres:postgres@localhost:5432/postgres",
+            "postgresql://postgres:postgres@localhost:5432/production",
+        ]
+        for url in non_test_urls:
+            with self.assertRaises(DatabaseConfigError) as ctx:
+                validate_test_database(url)
+            self.assertIn("refuse to run against database", str(ctx.exception))
+            self.assertIn("must end in '_test'", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

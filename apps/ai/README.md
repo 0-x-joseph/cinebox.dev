@@ -69,7 +69,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run automated test suite inside Docker (137 tests total: 114 unit tests, 23 DB integration tests) |
+| `make test` | Run automated test suite inside Docker (172 tests total: 144 unit tests, 28 DB integration tests) |
 | `make test-local` | Run tests on host Python via `.venv` |
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
 | `make dump-seed` | Re-export small baseline catalog to `data/seed/cinesphere_seed.sql.gz` |
@@ -800,13 +800,13 @@ The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vecto
  make test-local
  ```
  
- The full test suite contains **137 tests** across unit and integration layers:
- - **Standard Execution (`make test`)**: Runs all 114 unit tests in ~4.5s (mocked dependencies; 23 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
- - **Full Database Suite**: Run against a dedicated test database (`cinesphere_ai_test`) with `pgvector` enabled:
-   ```bash
-   docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinesphere_ai_test ai-api python -m unittest discover -s tests
-   ```
-   *Result*: **137 passed, 0 failed, 0 skipped** (100% pass rate in ~6.1s). Note: always use a dedicated test database, as database repository tests isolate test cases using isolated schema fixtures.
+The full test suite contains **172 tests** across unit and integration layers:
+- **Standard Execution (`make test`)**: Runs all 144 unit tests in ~4.5s (mocked dependencies; 28 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
+- **Full Database Suite**: Run against a dedicated test database (`cinesphere_ai_test`) with `pgvector` enabled:
+  ```bash
+  docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinesphere_ai_test ai-api python -m unittest discover -s tests
+  ```
+  *Result*: **172 passed, 0 failed, 0 skipped** (100% pass rate in ~6.2s). Note: Destructive integration tests enforce a safety guard via `validate_test_database()` refusing execution unless the database name ends in `_test`.
  
  The test suite thoroughly covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
 

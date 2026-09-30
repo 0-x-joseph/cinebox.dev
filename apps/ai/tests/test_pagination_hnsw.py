@@ -10,16 +10,55 @@ from app.repositories.catalog import CatalogRepository
 
 class HNSWDeepPaginationTests(unittest.TestCase):
     @classmethod
+    def _seed_test_catalog(cls, connection: psycopg.Connection) -> None:
+        import numpy as np
+        cls.repo.init_schema()
+        items = []
+        base_vec = np.ones(384) / np.sqrt(384)
+        base_pvec = np.ones(512) / np.sqrt(512)
+
+        for i in range(1, 81):
+            v = base_vec + (np.random.RandomState(i).randn(384) * 0.02)
+            v /= np.linalg.norm(v)
+            pv = base_pvec + (np.random.RandomState(i).randn(512) * 0.02)
+            pv /= np.linalg.norm(pv)
+
+            vec_str = "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+            pvec_str = "[" + ",".join(f"{x:.6f}" for x in pv) + "]"
+            items.append((
+                i, "movie", f"Test Movie {i}", f"Test Movie {i}",
+                f"This is a valid long overview for test movie number {i} to satisfy filters.",
+                "en", "2024-01-01", 8.0, 1000, 1000.0 - i, 0, f"/p{i}.jpg", f"/b{i}.jpg",
+                vec_str, pvec_str, 1, 1
+            ))
+
+        with connection.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO catalog_items (
+                    tmdb_id, content_type, title, original_title, overview,
+                    original_language, release_date, vote_average, vote_count,
+                    popularity, adult, poster_path, backdrop_path,
+                    text_embedding, poster_embedding, embedding_version, poster_embedding_version
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s::vector, %s, %s)
+                ON CONFLICT (tmdb_id, content_type) DO NOTHING;
+            """, items)
+            connection.commit()
+
+    @classmethod
     def setUpClass(cls) -> None:
         try:
+            import os
+            from app.core.db import validate_test_database
             cls.settings = get_settings()
+            db_url = os.getenv("TEST_DB_URL", cls.settings.database_url)
+            validate_test_database(db_url)
+            cls.settings.database_url = db_url
             cls.connection = get_postgres_connection(cls.settings)
             cls.repo = CatalogRepository(cls.connection)
             with cls.connection.cursor() as cur:
                 cur.execute("SELECT COUNT(*) AS c FROM catalog_items WHERE text_embedding IS NOT NULL")
                 if cur.fetchone()["c"] < 50:
-                    cls.connection.close()
-                    cls.connection = None
+                    cls._seed_test_catalog(cls.connection)
         except Exception:
             cls.connection = None
 

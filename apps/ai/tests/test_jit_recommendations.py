@@ -13,6 +13,7 @@ from app.pipelines.ingest_catalog import (
     NormalizedCatalogItem,
     NormalizedPerson,
 )
+from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
 
 
@@ -41,6 +42,7 @@ class DummyEmbedder:
 @unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
 class JitRecommendationsTests(unittest.TestCase):
     def setUp(self) -> None:
+        validate_test_database(TEST_DB_URL)
         self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
         self.connection.execute(
             "DROP TABLE IF EXISTS interactions, catalog_item_keywords, catalog_item_people, catalog_item_genres, catalog_items CASCADE"

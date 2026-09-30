@@ -3,6 +3,7 @@ import psycopg
 from psycopg.rows import dict_row
 import unittest
 
+from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository, calculate_interaction_weight
 
@@ -55,6 +56,7 @@ class InteractionWeightTests(unittest.TestCase):
 @unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
 class InteractionRepositoryTests(unittest.TestCase):
     def setUp(self) -> None:
+        validate_test_database(TEST_DB_URL)
         self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
         CatalogRepository(self.connection).init_schema()
         self.connection.execute("DELETE FROM interactions WHERE user_id LIKE 'u%' OR user_id LIKE 'user%';")
