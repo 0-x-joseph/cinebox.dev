@@ -71,7 +71,7 @@ bench:
 dump-seed:
 	@echo "Exporting pre-embedded catalog to data/seed/cinesphere_seed.sql.gz..."
 	mkdir -p data/seed
-	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges | gzip -9 > data/seed/cinesphere_seed.sql.gz
+	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=interactions | gzip -9 > data/seed/cinesphere_seed.sql.gz
 	@echo "Seed dump updated ($$(ls -lh data/seed/cinesphere_seed.sql.gz | awk '{print $$5}'))."
 
 # Exports current database into full seed file for release assets
