@@ -10,3 +10,6 @@ apps/ai/data/logs/
 data/seed-full/
 apps/ai/data/seed-full/
 *.log
+data/
+.secrets/*
+.secrets

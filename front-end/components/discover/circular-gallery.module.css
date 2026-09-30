@@ -1,0 +1,13 @@
+.gallery {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.gallery:active { cursor: grabbing; }
+.gallery:focus-visible { outline: 2px solid #45f0d0; outline-offset: 4px; }
+
+.fallback { display: flex; height: 100%; gap: 12px; overflow-x: auto; padding: 3rem 5vw; }
+.fallbackItem { width: clamp(180px, 24vw, 290px); flex: 0 0 auto; color: white; font-weight: 700; }
+.fallbackImage { display: block; width: 100%; height: calc(100% - 2rem); margin-bottom: 10px; border-radius: 8px; background-position: center; background-size: cover; }
