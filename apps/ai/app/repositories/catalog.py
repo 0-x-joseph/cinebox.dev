@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from collections import defaultdict
 import psycopg
 
-from app.pipelines.ingest_catalog import NormalizedCatalogItem
+from app.pipelines.ingest_catalog import (
+    NormalizedCatalogItem,
+    NormalizedPerson,
+    NormalizedKeyword,
+)
 from app.services.embedder import GENRE_MAP
 
 
@@ -202,6 +207,7 @@ class CatalogRepository:
             """
             INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
             VALUES (%s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [(item.tmdb_id, item.content_type, genre_id) for genre_id in item.genre_ids],
         )
@@ -216,6 +222,7 @@ class CatalogRepository:
                 character_name,
                 credit_order
             ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [
                 (
@@ -238,6 +245,7 @@ class CatalogRepository:
                 keyword_tmdb_id,
                 keyword_name
             ) VALUES (%s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
             [
                 (
@@ -265,76 +273,88 @@ class CatalogRepository:
             (version, limit),
         )
         rows = cursor.fetchall()
-        
+        if not rows:
+            return []
+
+        item_keys = [(r["tmdb_id"], r["content_type"]) for r in rows]
+        genres_by_key: dict[tuple[int, str], list[int]] = defaultdict(list)
+        people_by_key: dict[tuple[int, str], list[NormalizedPerson]] = defaultdict(list)
+        keywords_by_key: dict[tuple[int, str], list[NormalizedKeyword]] = defaultdict(list)
+
+        placeholders = ", ".join(["(%s, %s)"] * len(item_keys))
+        flat_params = [val for k in item_keys for val in k]
+
+        with self._connection.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT catalog_tmdb_id, content_type, genre_id
+                FROM catalog_item_genres
+                WHERE (catalog_tmdb_id, content_type) IN ({placeholders})
+                """,
+                flat_params,
+            )
+            for r in cur.fetchall():
+                genres_by_key[(r["catalog_tmdb_id"], r["content_type"])].append(r["genre_id"])
+
+            cur.execute(
+                f"""
+                SELECT catalog_tmdb_id, content_type, person_tmdb_id, person_name, role_type, character_name, credit_order
+                FROM catalog_item_people
+                WHERE (catalog_tmdb_id, content_type) IN ({placeholders})
+                """,
+                flat_params,
+            )
+            for r in cur.fetchall():
+                people_by_key[(r["catalog_tmdb_id"], r["content_type"])].append(
+                    NormalizedPerson(
+                        person_tmdb_id=r["person_tmdb_id"],
+                        person_name=r["person_name"],
+                        role_type=r["role_type"],
+                        character_name=r["character_name"] if r["character_name"] else None,
+                        credit_order=r["credit_order"],
+                    )
+                )
+
+            cur.execute(
+                f"""
+                SELECT catalog_tmdb_id, content_type, keyword_tmdb_id, keyword_name
+                FROM catalog_item_keywords
+                WHERE (catalog_tmdb_id, content_type) IN ({placeholders})
+                """,
+                flat_params,
+            )
+            for r in cur.fetchall():
+                keywords_by_key[(r["catalog_tmdb_id"], r["content_type"])].append(
+                    NormalizedKeyword(
+                        keyword_tmdb_id=r["keyword_tmdb_id"],
+                        keyword_name=r["keyword_name"],
+                    )
+                )
+
         items = []
         for row in rows:
-            # We fetch minimal related data needed for embedding text document
-            item_id = row["tmdb_id"]
-            ctype = row["content_type"]
-            
-            # Fetch genres
-            genre_rows = self._connection.execute(
-                "SELECT genre_id FROM catalog_item_genres WHERE catalog_tmdb_id = %s AND content_type = %s",
-                (item_id, ctype)
-            ).fetchall()
-            genre_ids = [r["genre_id"] for r in genre_rows]
-            
-            # Fetch people
-            people_rows = self._connection.execute(
-                """
-                SELECT person_tmdb_id, person_name, role_type, character_name, credit_order
-                FROM catalog_item_people
-                WHERE catalog_tmdb_id = %s AND content_type = %s
-                """,
-                (item_id, ctype)
-            ).fetchall()
-            from app.pipelines.ingest_catalog import NormalizedPerson, NormalizedKeyword
-            people = [
-                NormalizedPerson(
-                    person_tmdb_id=r["person_tmdb_id"],
-                    person_name=r["person_name"],
-                    role_type=r["role_type"],
-                    character_name=r["character_name"] if r["character_name"] else None,
-                    credit_order=r["credit_order"]
-                ) for r in people_rows
-            ]
-            
-            # Fetch keywords
-            kw_rows = self._connection.execute(
-                """
-                SELECT keyword_tmdb_id, keyword_name
-                FROM catalog_item_keywords
-                WHERE catalog_tmdb_id = %s AND content_type = %s
-                """,
-                (item_id, ctype)
-            ).fetchall()
-            keywords = [
-                NormalizedKeyword(
-                    keyword_tmdb_id=r["keyword_tmdb_id"],
-                    keyword_name=r["keyword_name"]
-                ) for r in kw_rows
-            ]
-
-            item = NormalizedCatalogItem(
-                tmdb_id=row["tmdb_id"],
-                content_type=row["content_type"],
-                title=row["title"],
-                original_title=row["original_title"],
-                overview=row["overview"],
-                original_language=row["original_language"],
-                release_date=row["release_date"],
-                vote_average=row["vote_average"],
-                vote_count=row["vote_count"],
-                popularity=row["popularity"],
-                adult=bool(row["adult"]),
-                poster_path=row["poster_path"],
-                backdrop_path=row["backdrop_path"],
-                genre_ids=genre_ids,
-                people=people,
-                keywords=keywords,
+            key = (row["tmdb_id"], row["content_type"])
+            items.append(
+                NormalizedCatalogItem(
+                    tmdb_id=row["tmdb_id"],
+                    content_type=row["content_type"],
+                    title=row["title"],
+                    original_title=row["original_title"],
+                    overview=row["overview"],
+                    original_language=row["original_language"],
+                    release_date=row["release_date"],
+                    vote_average=row["vote_average"],
+                    vote_count=row["vote_count"],
+                    popularity=row["popularity"],
+                    adult=bool(row["adult"]),
+                    poster_path=row["poster_path"],
+                    backdrop_path=row["backdrop_path"],
+                    genre_ids=genres_by_key.get(key, []),
+                    people=people_by_key.get(key, []),
+                    keywords=keywords_by_key.get(key, []),
+                )
             )
-            items.append(item)
-            
+
         return items
 
     def update_item_embeddings(self, tmdb_id: int, content_type: str, text_document: str, text_embedding: list[float], version: int) -> None:
@@ -351,12 +371,35 @@ class CatalogRepository:
         )
         self._connection.commit()
 
+    def update_items_embeddings_batch(
+        self,
+        updates: list[tuple[str, list[float], int, int, str]],
+    ) -> None:
+        """Batch update items with their newly generated text documents and embeddings."""
+        if not updates:
+            return
+        sql = """
+            UPDATE catalog_items
+            SET text_document = %s,
+                text_embedding = %s::vector,
+                embedding_version = %s
+            WHERE tmdb_id = %s AND content_type = %s
+        """
+        with self._connection.cursor() as cur:
+            cur.executemany(sql, updates)
+        self._connection.commit()
+
     def get_items_missing_poster_embeddings(
-        self, version: int = 1, limit: int = 50
+        self, version: int = 1, limit: int = 50, retry_failed: bool = False
     ) -> list[dict]:
         """Fetch poster embeddings that are missing, stale, or ready to retry."""
+        retry_clause = (
+            ""
+            if retry_failed
+            else "AND (poster_embedding_attempted_at IS NULL OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours')"
+        )
         cursor = self._connection.execute(
-            """
+            f"""
             SELECT tmdb_id, content_type, poster_path
             FROM catalog_items
             WHERE poster_path IS NOT NULL
@@ -365,10 +408,7 @@ class CatalogRepository:
                   OR poster_embedding_version IS NULL
                   OR poster_embedding_version < %s
               )
-              AND (
-                  poster_embedding_attempted_at IS NULL
-                  OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'
-              )
+              {retry_clause}
             LIMIT %s
             """,
             (version, limit),
@@ -409,6 +449,42 @@ class CatalogRepository:
             """,
             (error[:1000], tmdb_id, content_type),
         )
+        self._connection.commit()
+
+    def update_items_poster_embeddings_batch(
+        self,
+        updates: list[tuple[list[float], int, int, str]],
+    ) -> None:
+        """Batch update items with their newly generated poster embeddings."""
+        if not updates:
+            return
+        sql = """
+            UPDATE catalog_items
+            SET poster_embedding = %s::vector,
+                poster_embedding_version = %s,
+                poster_embedding_error = NULL,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
+            WHERE tmdb_id = %s AND content_type = %s
+        """
+        with self._connection.cursor() as cur:
+            cur.executemany(sql, updates)
+        self._connection.commit()
+
+    def mark_poster_embeddings_failed_batch(
+        self,
+        failures: list[tuple[str, int, str]],
+    ) -> None:
+        """Batch record retryable poster failures."""
+        if not failures:
+            return
+        sql = """
+            UPDATE catalog_items
+            SET poster_embedding_error = %s,
+                poster_embedding_attempted_at = CURRENT_TIMESTAMP
+            WHERE tmdb_id = %s AND content_type = %s
+        """
+        with self._connection.cursor() as cur:
+            cur.executemany(sql, [(err[:1000], tid, ctype) for err, tid, ctype in failures])
         self._connection.commit()
 
     def recommend_by_description(
@@ -504,7 +580,7 @@ class CatalogRepository:
             (query_vector, tmdb_id, content_type, query_vector, limit, offset),
         )
 
-        # Apply empirical 0.45 cutoff
+        # Apply empirical 0.45 cutoff and guarantee descending score order
         valid_results = [
             {
                 "tmdb_id": row["tmdb_id"],
@@ -518,6 +594,7 @@ class CatalogRepository:
             for row in cursor.fetchall()
             if row["score"] >= self.SIMILARITY_CUTOFF
         ]
+        valid_results.sort(key=lambda r: r["score"], reverse=True)
 
         # Backfill if below limit
         if len(valid_results) < limit:
@@ -685,7 +762,7 @@ class CatalogRepository:
             tuple(search_params),
         )
         
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -697,6 +774,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
 
 
@@ -946,7 +1025,7 @@ class CatalogRepository:
             LIMIT %s OFFSET %s
         """
         cursor = self._connection.execute(query, tuple(search_params))
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -957,6 +1036,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
     def search_by_text(self, query_embedding: list[float], limit: int = 5) -> list[dict]:
         """Search for items based on raw text embedding (e.g. from a user query)."""
@@ -972,7 +1053,7 @@ class CatalogRepository:
             """,
             (query_embedding, query_embedding, limit),
         )
-        return [
+        results = [
             {
                 "tmdb_id": row["tmdb_id"],
                 "content_type": row["content_type"],
@@ -983,6 +1064,8 @@ class CatalogRepository:
             }
             for row in cursor.fetchall()
         ]
+        results.sort(key=lambda r: r["score"], reverse=True)
+        return results
 
     def get_catalog_analytics(
         self,

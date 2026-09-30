@@ -1,25 +1,35 @@
-.PHONY: help up dev down build logs test test-local dump-seed shell
+.PHONY: help up up-full dev down build logs test test-local bench dump-seed dump-seed-full seed-download shell
 
 # Default target
 all: up
 
 help:
 	@echo "CineSphere AI Service — Available Targets:"
-	@echo "  make up          - Start all services in Docker (API + DB + Redis)"
-	@echo "  make dev         - Hybrid dev: start DB + Redis in Docker, run API on host with hot-reload"
-	@echo "  make down        - Stop all Docker containers"
-	@echo "  make build       - Rebuild the ai-api Docker container image"
-	@echo "  make logs        - Stream live logs from the ai-api container"
-	@echo "  make test        - Run the test suite inside the Docker container"
-	@echo "  make test-local  - Run the test suite on the host using .venv"
-	@echo "  make dump-seed   - Export current catalog and embeddings to data/seed/cinesphere_seed.sql.gz"
-	@echo "  make shell       - Open an interactive bash shell in the ai-api container"
+	@echo "  make up             - Start all services in Docker with small catalog seed (6k)"
+	@echo "  make up-full        - Start all services in Docker with full catalog seed (32k)"
+	@echo "  make dev            - Hybrid dev: start DB + Redis in Docker, run API on host with hot-reload"
+	@echo "  make down           - Stop all Docker containers"
+	@echo "  make build          - Rebuild the ai-api Docker container image"
+	@echo "  make logs           - Stream live logs from the ai-api container"
+	@echo "  make test           - Run the test suite inside the Docker container"
+	@echo "  make test-local     - Run the test suite on the host using .venv"
+	@echo "  make bench          - Run HNSW vector search benchmark against the catalog"
+	@echo "  make dump-seed      - Export small catalog seed to data/seed/cinesphere_seed.sql.gz"
+	@echo "  make dump-seed-full - Export full 32k catalog seed to data/seed-full/cinesphere_seed_full.sql.gz"
+	@echo "  make seed-download  - Download full catalog seed from SEED_FULL_URL into data/seed-full/"
+	@echo "  make shell          - Open an interactive bash shell in the ai-api container"
 
-# Starts all services in Docker (pre-seeded, fully containerized)
+# Starts all services in Docker (pre-seeded with small 6k catalog, fully containerized)
 up:
-	@echo "Starting CineSphere AI services in Docker..."
+	@echo "Starting CineSphere AI services in Docker (small seed)..."
 	docker compose up -d
 	@echo "API ready at http://localhost:8000"
+
+# Starts all services in Docker with full 32k catalog seed override
+up-full:
+	@echo "Starting CineSphere AI services in Docker (full 32k seed)..."
+	docker compose -f docker-compose.yml -f docker-compose.full.yml up -d
+	@echo "API ready at http://localhost:8000 (full catalog mode)"
 
 # Hybrid mode: background databases in Docker, API on host with live reload
 dev:
@@ -52,12 +62,32 @@ test-local:
 	@echo "Running tests on host Python..."
 	PYTHONPATH=. .venv/bin/python -m unittest discover -s tests
 
-# Exports current database into compressed seed file for fresh deployments
+# Runs HNSW benchmark
+bench:
+	@echo "Running HNSW vector benchmark..."
+	docker compose run --rm ai-api python scripts/bench_hnsw.py --column text_embedding --queries 200 --k 10
+
+# Exports current database into compressed small seed file
 dump-seed:
 	@echo "Exporting pre-embedded catalog to data/seed/cinesphere_seed.sql.gz..."
 	mkdir -p data/seed
-	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges | gzip -9 > data/seed/cinesphere_seed.sql.gz
+	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=interactions | gzip -9 > data/seed/cinesphere_seed.sql.gz
 	@echo "Seed dump updated ($$(ls -lh data/seed/cinesphere_seed.sql.gz | awk '{print $$5}'))."
+
+# Exports current database into full seed file for release assets
+dump-seed-full:
+	@echo "Exporting full catalog and HNSW indexes to data/seed-full/cinesphere_seed_full.sql.gz..."
+	mkdir -p data/seed-full
+	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=interactions | gzip -9 > data/seed-full/cinesphere_seed_full.sql.gz
+	@echo "Full seed dump completed ($$(ls -lh data/seed-full/cinesphere_seed_full.sql.gz | awk '{print $$5}'))."
+
+# Downloads full seed from release asset URL
+seed-download:
+	@test -n "$$SEED_FULL_URL" || (echo "Error: SEED_FULL_URL environment variable is required" && exit 1)
+	@mkdir -p data/seed-full
+	@echo "Downloading full catalog seed from $$SEED_FULL_URL..."
+	curl -fSL "$$SEED_FULL_URL" -o data/seed-full/cinesphere_seed_full.sql.gz
+	@echo "Downloaded full seed ($$(ls -lh data/seed-full/cinesphere_seed_full.sql.gz | awk '{print $$5}'))."
 
 # Interactive shell inside the container
 shell:
