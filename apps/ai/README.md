@@ -9,26 +9,43 @@ CineSphere AI is an independent, microservice-based AI recommendation and conver
 - **User Profile Taste Analytics**: Deep multi-dimensional taste profiling (archetypes, critic divergence, genre affinity, format preferences, temporal habits, and engagement funnels).
 - **Catalog Analytics & Data Transfer**: Aggregated catalog trends, operational telemetry, and multi-format GDPR data export/import.
 
-The service runs entirely containerized on Docker, pre-seeded with 6,284 curated titles, with CPU-optimized PyTorch inference and offline-baked SentenceTransformer weights.
+The service runs entirely containerized on Docker, supporting two deployment scales:
+- **Small Catalog Seed (Default, `make up`)**: 6,284 curated titles (~15 MB compressed seed), cold-starting in ~5 seconds for rapid local development and automated CI.
+- **Full Production Catalog (`make up-full`)**: 32,671 titles (19,054 movies, 13,617 TV series) with 100% text embedding coverage and 99.9% poster embedding coverage, indexed with HNSW for sub-3ms similarity search at scale.
 
 ---
 
 ## 2. Quickstart — 30-Second Cold Start
 
-To run the complete AI stack (FastAPI API, PostgreSQL with pgvector, and Redis):
+### Option A: Standard Quickstart (Small Catalog Seed — 6.3K Titles)
+
+To run the complete AI stack with the fast-booting small baseline catalog:
 
 ```bash
 # 1. From the apps/ai directory, create your environment file
 cp .env.example .env
 
-# 2. Start all services in Docker
+# 2. Start all services in Docker (cold starts in ~5 seconds)
 make up
 ```
 
 The API will be live at `http://localhost:8000`.
 
+### Option B: Full Production Catalog Deployment (32.6K Titles)
+
+To start the service pre-loaded with the full 32.6K title catalog and HNSW indexes:
+
+```bash
+# 1. Download the full catalog seed asset (URL provided in releases)
+export SEED_FULL_URL="https://github.com/..."
+make seed-download
+
+# 2. Start all services using the full seed override
+make up-full
+```
+
 ### What happens automatically on first boot:
-1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the complete baseline catalog from `data/seed/cinesphere_seed.sql.gz` in ~5 seconds.
+1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the catalog from `data/seed/cinesphere_seed.sql.gz` (or `data/seed-full/` in full mode).
 2. **Pre-Baked Model Weights**: The `ai-api` container starts with `all-MiniLM-L6-v2` weights baked directly into the image. It starts in <2 seconds with zero network downloads and no Hugging Face rate limits.
 3. **Healthchecks**: Services start in dependency order (`ai-db` & `redis` healthy $\to$ `ai-api` starts).
 
@@ -46,14 +63,18 @@ The `Makefile` wraps common Docker and development commands:
 
 | Command | Purpose |
 | :--- | :--- |
-| `make up` | Start full Docker stack (API on port 8000, PostgreSQL on 5432, Redis on 6379) |
+| `make up` | Start full Docker stack with small 6.3k seed (API: 8000, DB: 5432, Redis: 6379) |
+| `make up-full` | Start full Docker stack with 32.6k catalog seed override |
 | `make down` | Stop all Docker containers |
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run the complete 132-test suite inside the Docker container |
+| `make test` | Run the complete unit and integration test suite inside the Docker container |
 | `make test-local` | Run tests on host Python via `.venv` |
-| `make dump-seed` | Re-export current database state to `data/seed/cinesphere_seed.sql.gz` |
+| `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
+| `make dump-seed` | Re-export small baseline catalog to `data/seed/cinesphere_seed.sql.gz` |
+| `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinesphere_seed_full.sql.gz` |
+| `make seed-download` | Fetch full catalog seed from `SEED_FULL_URL` into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
 ---
@@ -140,6 +161,8 @@ Configuration is loaded from `.env` or system environment variables:
 | `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
 | `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
 | `TMDB_API_KEY` | - | Optional TMDB key (only needed for manual catalog scraping jobs) |
+| `HNSW_EF_SEARCH` | `100` | Connection-level HNSW search accuracy knob (`hnsw.ef_search`) |
+| `HNSW_ITERATIVE_SCAN` | `relaxed_order` | pgvector 0.8+ iterative scan mode for post-filtered vector queries |
 
 ---
 
@@ -715,21 +738,55 @@ Returns `{"status": "ok"}`. Used by Kubernetes / Docker Compose healthchecks.
 
 ---
 
-## 9. Catalog Ingestion & Embedding Pipelines
+## 9. Queue-Based Ingestion & Vector Pipelines
 
-For catalog maintenance, scheduled updates, or scraping additional titles from TMDB, the following CLI tools are available:
+CineSphere features high-throughput ingestion and embedding pipelines designed to scale the catalog from 6K to 30K+ titles reliably.
 
-| Pipeline | Command | Description |
+```text
+┌────────────────────────┐      ┌────────────────────────┐      ┌────────────────────────┐
+│  TMDB Daily Exports    │ ───> │ Ingest Queue Table     │ ───> │ Ingest Pipeline Worker │
+│  (Filtered & Ranked)   │      │ (pg: ingest_queue)     │      │ (append_to_response)   │
+└────────────────────────┘      └────────────────────────┘      └───────────┬────────────┘
+                                                                            │
+                                                                            ▼
+┌────────────────────────┐      ┌────────────────────────┐      ┌────────────────────────┐
+│   HNSW Index Rebuild   │ <─── │ Poster CLIP Embedder   │ <─── │ Text Dense Embedder    │
+│  (ef_construction=128) │      │ (512-d visual vectors) │      │ (384-d semantic norm)  │
+└────────────────────────┘      └────────────────────────┘      └────────────────────────┘
+```
+
+| Pipeline Component | CLI Command | Description |
 | :--- | :--- | :--- |
-| **Catalog Ingestion** | `cinesphere-ingest --pages 20 --persist` | Pulls movie and TV lists, trending, and genre-discovery pages from TMDB; extracts title details, credits, and keywords; normalizes and upserts by `(tmdb_id, content_type)`. Requires `TMDB_API_KEY`. |
-| **Text Embedding** | `cinesphere-embed --batch-size 50` | Generates 384-dimensional dense semantic vectors using `SentenceTransformers` (`all-MiniLM-L6-v2`) for catalog titles missing embeddings. |
-| **Poster Embedding** | `cinesphere-embed-posters` | Downloads poster images and computes 512-dimensional CLIP visual embeddings. |
-
-> **Note**: For standard development and testing, running these ingestion pipelines is not required. The containerized environment pre-populates all 6,284 catalog items and precomputed embeddings from `data/seed/cinesphere_seed.sql.gz` on startup.
+| **ID Queue Builder** | `python scripts/build_id_queue.py` | Streams TMDB daily movie/TV export archives, discards adult/existing titles, ranks by popularity, and populates `ingest_queue`. No API key required. |
+| **Queue Ingestion Worker**| `python scripts/run_ingest.py --queue` | Semaphore-bounded worker (concurrency 12) consuming `ingest_queue` with single-request `append_to_response=credits,keywords`, cast truncation (top 15), quality gates (overview $\ge 20$ chars), and graceful SIGINT cleanup. |
+| **Text Embedding Pipeline**| `python scripts/run_embeddings.py` | Generates normalized 384-dimensional semantic vectors (`all-MiniLM-L6-v2`) in batches with bulk relation pre-loading and throughput metrics. |
+| **Poster Embedding Pipeline**| `python scripts/run_poster_embeddings.py` | Concurrently downloads `w342` posters and generates 512-dimensional normalized visual vectors via `CLIP ViT-B-32`. |
+| **HNSW Index Rebuild** | `migrations/004_rebuild_hnsw_after_bulk.sql` | Recreates HNSW indexes post-bulk load with `m = 16, ef_construction = 128` and parallel maintenance memory. |
 
 ---
 
-## 10. Automated Testing
+## 10. HNSW Vector Search Architecture & Benchmarks (32.6K Catalog)
+
+The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vector_cosine_ops`) for high-dimensional vector search.
+
+### Index Configurations
+- **Text Vectors (`idx_catalog_text_hnsw`)**: 384 dimensions, `m = 16`, `ef_construction = 128`.
+- **Poster Vectors (`idx_catalog_poster_hnsw`)**: 512 dimensions, `m = 16`, `ef_construction = 128`.
+- **Runtime Search Tuning**: Connections default to `hnsw.ef_search = 100` and `hnsw.iterative_scan = 'relaxed_order'` (pgvector 0.8+).
+
+### Empirical Performance Summary (32,671 Catalog Items)
+
+| Search Modality | Exact Scan (p50) | HNSW p50 (`ef_search=100`) | HNSW Speedup | Recall@10 | Index Size |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Text Embedding** (384-d) | 88.25 ms | **2.01 ms** | **43.9x** | 0.994 | 64 MB |
+| **Poster Embedding** (512-d) | 96.87 ms | **1.88 ms** | **51.5x** | 0.998 | 84 MB |
+| **Filtered Search** (`movie`) | 56.95 ms | **2.30 ms** | **24.8x** | 0.987 | — |
+
+*Benchmark command: `make bench` or `python scripts/bench_hnsw.py --queries 200 --k 10`.*
+
+---
+
+## 11. Automated Testing
 
 Run the automated test suite inside Docker:
 
@@ -743,11 +800,11 @@ Or locally in your virtual environment:
 make test-local
 ```
 
-The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, and data import/export.
+The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
 
 ---
 
-## 11. Production Structured Logging & Observability
+## 12. Production Structured Logging & Observability
 
 CineSphere AI implements production-grade structured JSON logging with dual-stream output:
 1. **Console Stream (`stdout`)**: Human-readable formatted logs with timestamps, levels, and logger namespaces for real-time container log monitoring (`docker compose logs -f ai-api` / `make logs`).
@@ -786,4 +843,14 @@ Every incoming request is processed by `TelemetryMiddleware`, capturing high-res
   "request_id": "9d28bc94-2795-46ae-9541-b841793782b5"
 }
 ```
+
+---
+
+## 13. Data Attribution & Compliance
+
+<p align="left">
+  <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537df22f057b1ff45b1e0e9f4c32ecf37d4342c1b5e54d7d02372c83e2c2f73.svg" width="90" alt="TMDB Logo" />
+</p>
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Catalog metadata, cast details, plot overviews, and poster images are provided courtesy of [The Movie Database (TMDB)](https://www.themoviedb.org/).
 
