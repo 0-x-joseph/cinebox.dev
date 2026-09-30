@@ -51,22 +51,27 @@ def download_or_load_poster(
         except Exception as e:
             logger.warning(f"Cached image corrupted at {save_path}, re-downloading: {e}")
 
-    # 2. Download from TMDB
+    # 2. Download from TMDB (with retry for transient network errors)
     url = f"https://image.tmdb.org/t/p/{image_size}{poster_path}"
-    try:
-        response = httpx.get(url, timeout=12.0)
-        if response.status_code == 404:
-            return (item, None, "TMDB 404 poster not found")
-        response.raise_for_status()
+    last_err = None
+    for attempt in range(3):
+        try:
+            response = httpx.get(url, timeout=15.0)
+            if response.status_code == 404:
+                return (item, None, "TMDB 404 poster not found")
+            response.raise_for_status()
 
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        with open(save_path, "wb") as f:
-            f.write(response.content)
+            os.makedirs(os.path.dirname(save_path), exist_ok=True)
+            with open(save_path, "wb") as f:
+                f.write(response.content)
 
-        image = Image.open(BytesIO(response.content)).convert("RGB")
-        return (item, image, None)
-    except Exception as e:
-        return (item, None, f"Download failed: {e}")
+            image = Image.open(BytesIO(response.content)).convert("RGB")
+            return (item, image, None)
+        except Exception as e:
+            last_err = e
+            if attempt < 2:
+                time.sleep(1.0)
+    return (item, None, f"Download failed: {last_err}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -101,6 +106,11 @@ def parse_args() -> argparse.Namespace:
         "--posters-dir",
         default=None,
         help="Directory to cache downloaded posters (default: data/posters with /tmp fallback).",
+    )
+    parser.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="Ignore 24-hour backoff and retry all titles with failed poster embeddings.",
     )
     return parser.parse_args()
 
@@ -142,8 +152,13 @@ def main() -> None:
             os.makedirs(posters_dir, exist_ok=True)
 
         with connection.cursor() as cur:
+            retry_sql = (
+                ""
+                if args.retry_failed
+                else "AND (poster_embedding_attempted_at IS NULL OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours')"
+            )
             cur.execute(
-                """
+                f"""
                 SELECT COUNT(*) AS count
                 FROM catalog_items
                 WHERE poster_path IS NOT NULL
@@ -152,10 +167,7 @@ def main() -> None:
                       OR poster_embedding_version IS NULL
                       OR poster_embedding_version < %s
                   )
-                  AND (
-                      poster_embedding_attempted_at IS NULL
-                      OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'
-                  )
+                  {retry_sql}
                 """,
                 (embedder.poster_embedding_version,),
             )
@@ -165,7 +177,7 @@ def main() -> None:
         logger.info(
             f"Starting poster embedding job (version {embedder.poster_embedding_version}): "
             f"total_missing={total_missing}, target={total_target}, batch_size={args.batch_size}, "
-            f"concurrency={args.concurrency}, image_size={args.image_size}."
+            f"concurrency={args.concurrency}, image_size={args.image_size}, retry_failed={args.retry_failed}."
         )
 
         total_processed = 0
@@ -183,6 +195,7 @@ def main() -> None:
             items = repository.get_items_missing_poster_embeddings(
                 version=embedder.poster_embedding_version,
                 limit=fetch_limit,
+                retry_failed=args.retry_failed,
             )
 
             if not items:

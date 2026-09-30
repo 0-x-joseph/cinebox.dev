@@ -390,11 +390,16 @@ class CatalogRepository:
         self._connection.commit()
 
     def get_items_missing_poster_embeddings(
-        self, version: int = 1, limit: int = 50
+        self, version: int = 1, limit: int = 50, retry_failed: bool = False
     ) -> list[dict]:
         """Fetch poster embeddings that are missing, stale, or ready to retry."""
+        retry_clause = (
+            ""
+            if retry_failed
+            else "AND (poster_embedding_attempted_at IS NULL OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours')"
+        )
         cursor = self._connection.execute(
-            """
+            f"""
             SELECT tmdb_id, content_type, poster_path
             FROM catalog_items
             WHERE poster_path IS NOT NULL
@@ -403,10 +408,7 @@ class CatalogRepository:
                   OR poster_embedding_version IS NULL
                   OR poster_embedding_version < %s
               )
-              AND (
-                  poster_embedding_attempted_at IS NULL
-                  OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'
-              )
+              {retry_clause}
             LIMIT %s
             """,
             (version, limit),
