@@ -69,7 +69,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run the complete unit and integration test suite inside the Docker container |
+| `make test` | Run the complete 168-test suite (145 unit tests, 23 DB integration tests) inside Docker |
 | `make test-local` | Run tests on host Python via `.venv` |
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
 | `make dump-seed` | Re-export small baseline catalog to `data/seed/cinesphere_seed.sql.gz` |
