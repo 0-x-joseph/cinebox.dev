@@ -12,12 +12,14 @@ function errorText(value: unknown): string {
 }
 
 export class AuthApiError extends Error {
+  readonly status: number
   readonly fieldErrors: Record<string, string>
 
-  constructor(data: ApiError) {
-    super(errorText(data.errors) || errorText(data.detail) || "Authentication request failed. Please try again.")
+  constructor(data: ApiError, status = 400) {
+    super(errorText(data.errors) || errorText(data.detail) || errorText(data.message) || "Authentication request failed. Please try again.")
     this.name = "AuthApiError"
-    const errors = data.errors ?? data
+    this.status = status
+    const errors = data.errors ?? Object.fromEntries(Object.entries(data).filter(([key]) => !["success", "status_code", "message", "data", "meta", "code"].includes(key)))
     this.fieldErrors = errors && typeof errors === "object" && !Array.isArray(errors)
       ? Object.fromEntries(Object.entries(errors).map(([key, value]) => [key, errorText(value)]))
       : {}
@@ -26,17 +28,27 @@ export class AuthApiError extends Error {
 
 async function request<T>(path: string, body: Record<string, string>, accessToken?: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, { method: "POST", headers: { accept: "application/json", "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) }, body: JSON.stringify(body) })
-  const data = (await response.json().catch(() => ({}))) as ApiEnvelope<T> & ApiError
-  if (!response.ok) throw new AuthApiError(data)
+  const raw: unknown = await response.json().catch(() => null)
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new AuthApiError({ detail: "We could not complete your request. Please try again." }, response.ok ? 502 : response.status)
+  const data = raw as ApiEnvelope<T> & ApiError
+  if (!response.ok) throw new AuthApiError(data, response.status)
   return (data.data ?? data) as T
 }
 
 export const authApi = {
-  login: (username: string, password: string) => request<{ access: string; refresh: string }>("/auth/token", { username, password }),
-  register: (username: string, email: string, password1: string, password2: string) => request<void>("/auth/register", { username, email, password1, password2 }),
-  forgotPassword: (email: string) => request<{ reset_token?: string; detail?: string }>("/auth/forgot-password", { email }),
-  resetPassword: (reset_token: string, password: string, confirm_password: string) => request<void>("/auth/reset-password", { reset_token, password, confirm_password }),
-  logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout", { refresh }, accessToken),
+  login: async (username: string, password: string) => {
+    const tokens = await request<{ access: string; refresh: string }>("/auth/token/", { username, password })
+    if (!tokens.access || typeof tokens.access !== "string" || !tokens.refresh || typeof tokens.refresh !== "string") {
+      throw new Error("Sign-in returned an invalid response. Please try again.")
+    }
+    return tokens
+  },
+  register: (username: string, email: string, password1: string, password2: string) => request<void>("/auth/register/", { username, email, password1, password2 }),
+  resendEmail: (email: string) => request<{ detail?: string }>("/auth/register/resend-email/", { email }),
+  verifyEmail: (key: string) => request<{ detail?: string }>("/auth/register/verify-email/", { key }),
+  forgotPassword: (email: string) => request<{ detail?: string }>("/auth/password/reset/", { email }),
+  resetPassword: (uid: string, token: string, new_password1: string, new_password2: string) => request<void>("/auth/password/reset/confirm/", { uid, token, new_password1, new_password2 }),
+  logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout/", { refresh }, accessToken),
 }
 
 export type SocialProvider = "google" | "42"
