@@ -78,7 +78,7 @@ dump-seed:
 dump-seed-full:
 	@echo "Exporting full catalog and HNSW indexes to data/seed-full/cinesphere_seed_full.sql.gz..."
 	mkdir -p data/seed-full
-	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges | gzip -9 > data/seed-full/cinesphere_seed_full.sql.gz
+	docker exec ai-db pg_dump -U postgres -d cinesphere_ai --clean --if-exists --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=interactions | gzip -9 > data/seed-full/cinesphere_seed_full.sql.gz
 	@echo "Full seed dump completed ($$(ls -lh data/seed-full/cinesphere_seed_full.sql.gz | awk '{print $$5}'))."
 
 # Downloads full seed from release asset URL
