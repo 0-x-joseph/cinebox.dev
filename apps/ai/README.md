@@ -1,8 +1,8 @@
-# CineSphere AI Service
+# CineBox AI Service
 
 ## 1. Overview
 
-CineSphere AI is an independent, microservice-based AI recommendation and conversational RAG engine. It owns a curated PostgreSQL catalog with `pgvector` embeddings and provides:
+CineBox AI is an independent, microservice-based AI recommendation and conversational RAG engine. It owns a curated PostgreSQL catalog with `pgvector` embeddings and provides:
 - **Four Recommendation Strategies**: Semantic description similarity, cast/director graph overlap, visual poster embedding similarity, and personalized hybrid recommendations.
 - **Just-In-Time (JIT) Text Vectorization**: On-demand embedding fallback for external TMDB titles not pre-ingested into the local database, with cascaded popularity backfill.
 - **Grounded Conversational RAG**: Streaming multi-turn movie/TV chat with automated search expansion, candidate re-ranking, and grounded source citations.
@@ -45,7 +45,7 @@ make up-full
 ```
 
 ### What happens automatically on first boot:
-1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the catalog from `data/seed/cinesphere_seed.sql.gz` (or `data/seed-full/` in full mode).
+1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the catalog from `data/seed/cinebox_seed.sql.gz` (or `data/seed-full/` in full mode).
 2. **Pre-Baked Model Weights**: The `ai-api` container starts with `all-MiniLM-L6-v2` weights baked directly into the image. It starts in <2 seconds with zero network downloads and no Hugging Face rate limits.
 3. **Healthchecks**: Services start in dependency order (`ai-db` & `redis` healthy $\to$ `ai-api` starts).
 
@@ -72,8 +72,8 @@ The `Makefile` wraps common Docker and development commands:
 | `make test` | Run automated test suite inside Docker (172 tests total: 144 unit tests, 28 DB integration tests) |
 | `make test-local` | Run tests on host Python via `.venv` |
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
-| `make dump-seed` | Re-export small baseline catalog to `data/seed/cinesphere_seed.sql.gz` |
-| `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinesphere_seed_full.sql.gz` |
+| `make dump-seed` | Re-export small baseline catalog to `data/seed/cinebox_seed.sql.gz` |
+| `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinebox_seed_full.sql.gz` |
 | `make seed-download` | Fetch full catalog seed from `SEED_FULL_URL` into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
@@ -81,7 +81,7 @@ The `Makefile` wraps common Docker and development commands:
 
 ## 4. Architecture & Service Topology
 
-CineSphere supports two calling architectures: the **Current Gateway Architecture** (used by the web frontend and mobile clients) and the **Direct Microservice Architecture** (used for isolated local AI service development and testing).
+CineBox supports two calling architectures: the **Current Gateway Architecture** (used by the web frontend and mobile clients) and the **Direct Microservice Architecture** (used for isolated local AI service development and testing).
 
 ### A. Current System Architecture (Frontend Integration via Django Gateway)
 
@@ -154,9 +154,9 @@ Configuration is loaded from `.env` or system environment variables:
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinesphere_ai` | PostgreSQL connection string |
+| `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinebox_ai` | PostgreSQL connection string |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection for rate limiting |
-| `AI_SERVICE_SECRET` | `cinesphere-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
+| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
 | `PRIMARY_LLM_PROVIDER` | `gemini` | Primary LLM provider (`gemini` or `groq`) |
 | `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
 | `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
@@ -183,7 +183,7 @@ Direct calls to the containerized FastAPI service (`http://localhost:8000/ai/...
 - **Algorithm**: HS256 signed with `AI_SERVICE_SECRET`.
 - **Claims**:
   - `sub`: User UUID or string identifier (e.g. `"550e8400-e29b-41d4-a716-446655440000"`).
-  - `iss`: `"cinesphere-backend"`.
+  - `iss`: `"cinebox-backend"`.
   - `exp`: UNIX expiration timestamp (e.g. +60 seconds).
 - **Public vs Protected Routes**:
   - **Protected** (`401 Unauthorized` without token): `/ai/analytics/users/me`, `/ai/recommend/for-you`, `/ai/chat`, `/ai/interactions`, `/ai/data/export`, `/ai/data/import`.
@@ -248,7 +248,7 @@ export async function fetchUserTasteProfile(userAccessToken: string) {
 
 ```bash
 curl -X GET 'http://127.0.0.1:8000/ai/analytics/users/me' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinesphere-backend\",\"exp\":int(time.time())+60}, \"cinesphere-dev-secret-key-32chars\", algorithm=\"HS256\"))')"
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')"
 ```
 
 #### Expected Response JSON
@@ -385,7 +385,7 @@ curl -N -X POST 'http://localhost:8000/api/v1/ai/chat/' \
 ```bash
 curl -N -X POST 'http://127.0.0.1:8000/ai/chat' \
   -H 'Content-Type: application/json' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinesphere-backend\",\"exp\":int(time.time())+60}, \"cinesphere-dev-secret-key-32chars\", algorithm=\"HS256\"))')" \
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')" \
   -d '{"user_id":"demo_user","message":"Recommend mind-bending science fiction about dreams"}'
 ```
 
@@ -633,9 +633,9 @@ curl 'http://localhost:8000/api/v1/ai/analytics/overview/'
 
 ### 8.5 Interactions & Activity Signals
 
-CineSphere records user behavior signals to power personalized recommendations and taste analytics.
+CineBox records user behavior signals to power personalized recommendations and taste analytics.
 
-> **Frontend Best Practice**: In the CineSphere full-stack architecture, frontend components interact with normal Django entity endpoints (e.g. creating/editing reviews, toggling watchlist items, searching media, liking comments). Django automatically records these into its **Activity Outbox** table and asynchronously delivers them to the AI service. Direct interaction posting via the AI gateway is also supported for explicit custom events.
+> **Frontend Best Practice**: In the CineBox full-stack architecture, frontend components interact with normal Django entity endpoints (e.g. creating/editing reviews, toggling watchlist items, searching media, liking comments). Django automatically records these into its **Activity Outbox** table and asynchronously delivers them to the AI service. Direct interaction posting via the AI gateway is also supported for explicit custom events.
 
 - **Current Gateway Route**: `POST /api/v1/ai/interactions/` (Auth: Bearer JWT)
 - **Direct Microservice Route**: `POST /ai/interactions` (Auth: `X-Internal-Auth`)
@@ -740,7 +740,7 @@ Returns `{"status": "ok"}`. Used by Kubernetes / Docker Compose healthchecks.
 
 ## 9. Queue-Based Ingestion & Vector Pipelines
 
-CineSphere features high-throughput ingestion and embedding pipelines designed to scale the catalog from 6K to 30K+ titles reliably.
+CineBox features high-throughput ingestion and embedding pipelines designed to scale the catalog from 6K to 30K+ titles reliably.
 
 ```text
 ┌────────────────────────┐      ┌────────────────────────┐      ┌────────────────────────┐
@@ -802,9 +802,9 @@ The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vecto
  
 The full test suite contains **172 tests** across unit and integration layers:
 - **Standard Execution (`make test`)**: Runs all 144 unit tests in ~4.5s (mocked dependencies; 28 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
-- **Full Database Suite**: Run against a dedicated test database (`cinesphere_ai_test`) with `pgvector` enabled:
+- **Full Database Suite**: Run against a dedicated test database (`cinebox_ai_test`) with `pgvector` enabled:
   ```bash
-  docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinesphere_ai_test ai-api python -m unittest discover -s tests
+  docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
   ```
   *Result*: **172 passed, 0 failed, 0 skipped** (100% pass rate in ~6.2s). Note: Destructive integration tests enforce a safety guard via `validate_test_database()` refusing execution unless the database name ends in `_test`.
  
@@ -814,7 +814,7 @@ The full test suite contains **172 tests** across unit and integration layers:
 
 ## 12. Production Structured Logging & Observability
 
-CineSphere AI implements production-grade structured JSON logging with dual-stream output:
+CineBox AI implements production-grade structured JSON logging with dual-stream output:
 1. **Console Stream (`stdout`)**: Human-readable formatted logs with timestamps, levels, and logger namespaces for real-time container log monitoring (`docker compose logs -f ai-api` / `make logs`).
 2. **Rotating File Handler (`data/logs/ai.log`)**: Machine-parseable JSON lines formatted via `python-json-logger`, designed for log shippers (Fluentbit, Logstash, Datadog) with automatic log rotation (10 MB max file size, 5 backup archives).
 
@@ -840,7 +840,7 @@ Every incoming request is processed by `TelemetryMiddleware`, capturing high-res
 ```json
 {
   "asctime": "2026-09-17T21:14:40Z",
-  "name": "cinesphere.telemetry",
+  "name": "cinebox.telemetry",
   "levelname": "INFO",
   "message": "AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=42.5 user_id=u_123 req_id=9d28bc94-2795-46ae-9541-b841793782b5",
   "method": "POST",

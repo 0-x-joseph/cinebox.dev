@@ -3,7 +3,7 @@ import redis
 from app.core.config import Settings
 from app.core.telemetry import TelemetryCollector
 
-logger = logging.getLogger("cinesphere.rate_limiter")
+logger = logging.getLogger("cinebox.rate_limiter")
 
 
 class RateLimiter:

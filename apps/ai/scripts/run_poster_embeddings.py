@@ -24,7 +24,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
-logger = logging.getLogger("cinesphere.poster-embed")
+logger = logging.getLogger("cinebox.poster-embed")
 
 
 def poster_cache_path(posters_dir: str, content_type: str, tmdb_id: int) -> str:
@@ -147,8 +147,8 @@ def main() -> None:
         try:
             os.makedirs(posters_dir, exist_ok=True)
         except OSError as e:
-            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to /tmp/cinesphere_posters.")
-            posters_dir = "/tmp/cinesphere_posters"
+            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to /tmp/cinebox_posters.")
+            posters_dir = "/tmp/cinebox_posters"
             os.makedirs(posters_dir, exist_ok=True)
 
         with connection.cursor() as cur:

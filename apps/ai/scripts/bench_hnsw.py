@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark exact pgvector scan vs HNSW on the CineSphere catalog.
+"""Benchmark exact pgvector scan vs HNSW on the CineBox catalog.
 
 For a random sample of catalog items, their own embeddings are used as queries.
 Ground truth = exact scan (index scans disabled). Then, for each hnsw.ef_search
@@ -24,7 +24,7 @@ import time
 
 import psycopg
 
-DEFAULT_URL = "postgresql://postgres:postgres@localhost:5432/cinesphere_ai"
+DEFAULT_URL = "postgresql://postgres:postgres@localhost:5432/cinebox_ai"
 COLUMNS = ("text_embedding", "poster_embedding")
 
 

@@ -30,10 +30,10 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-logger = logging.getLogger("cinesphere.build_queue")
+logger = logging.getLogger("cinebox.build_queue")
 
 DEFAULT_DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/cinesphere_ai"
+    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai"
 )
 EXPORTS_BASE_URL = "http://files.tmdb.org/p/exports"
 
@@ -50,7 +50,7 @@ def resolve_export_url(
         date_str = check_date.strftime("%m_%d_%Y")
         url = f"{EXPORTS_BASE_URL}/{prefix}_{date_str}.json.gz"
         req = urllib.request.Request(
-            url, method="HEAD", headers={"User-Agent": "CineSphere-BuildQueue/1.0"}
+            url, method="HEAD", headers={"User-Agent": "CineBox-BuildQueue/1.0"}
         )
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
@@ -70,7 +70,7 @@ def stream_export_records(url_or_file: str) -> Generator[dict[str, Any], None, N
     """Streams JSON records line-by-line from a gzipped URL or local file path."""
     if url_or_file.startswith("http://") or url_or_file.startswith("https://"):
         req = urllib.request.Request(
-            url_or_file, headers={"User-Agent": "CineSphere-BuildQueue/1.0"}
+            url_or_file, headers={"User-Agent": "CineBox-BuildQueue/1.0"}
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
             with gzip.GzipFile(fileobj=resp) as gz:

@@ -2,7 +2,7 @@
 -- Recreates HNSW vector indexes after bulk catalog ingestion and embedding runs.
 --
 -- Note: Run outside a transaction block (psql default), e.g.:
---   docker exec -i ai-db psql -U postgres -d cinesphere_ai < migrations/004_rebuild_hnsw_after_bulk.sql
+--   docker exec -i ai-db psql -U postgres -d cinebox_ai < migrations/004_rebuild_hnsw_after_bulk.sql
 
 -- Session settings to accelerate index construction
 SET maintenance_work_mem = '1GB';

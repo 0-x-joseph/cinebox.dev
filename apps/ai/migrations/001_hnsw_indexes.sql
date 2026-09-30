@@ -1,8 +1,8 @@
 -- 001_hnsw_indexes.sql
--- Adds approximate-nearest-neighbour (HNSW) indexes to the CineSphere AI catalog.
+-- Adds approximate-nearest-neighbour (HNSW) indexes to the CineBox AI catalog.
 --
 -- Run OUTSIDE a transaction (CREATE INDEX CONCURRENTLY requirement), e.g.:
---   docker exec -i ai-db psql -U postgres -d cinesphere_ai < migrations/001_hnsw_indexes.sql
+--   docker exec -i ai-db psql -U postgres -d cinebox_ai < migrations/001_hnsw_indexes.sql
 --
 -- 1) Check the pgvector version first:
 --      >= 0.5.0  HNSW available
@@ -33,8 +33,8 @@ ANALYZE catalog_item_people;
 
 -- 5) Optional: default query-time recall knob for every new session on this DB.
 --    Decide the value from the benchmark (scripts/bench_hnsw.py), do not guess.
--- ALTER DATABASE cinesphere_ai SET hnsw.ef_search = 100;
--- ALTER DATABASE cinesphere_ai SET hnsw.iterative_scan = 'relaxed_order';  -- pgvector >= 0.8
+-- ALTER DATABASE cinebox_ai SET hnsw.ef_search = 100;
+-- ALTER DATABASE cinebox_ai SET hnsw.iterative_scan = 'relaxed_order';  -- pgvector >= 0.8
 
 -- Rollback:
 -- DROP INDEX CONCURRENTLY IF EXISTS idx_catalog_text_hnsw;

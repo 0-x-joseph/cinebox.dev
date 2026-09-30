@@ -15,7 +15,7 @@ from starlette.responses import Response
 
 from app.core.logging import current_request_id
 
-logger = logging.getLogger("cinesphere.telemetry")
+logger = logging.getLogger("cinebox.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_MS = 1000.0
 

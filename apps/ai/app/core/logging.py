@@ -21,7 +21,7 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
       "@timestamp": "2026-09-26T11:05:14.456Z",
       "log.level": "INFO",
       "service.name": "ai",
-      "log.logger": "cinesphere.api",
+      "log.logger": "cinebox.api",
       "message": "...",
       "request.id": "...",
       "event.dataset": "ai.application"
@@ -120,9 +120,9 @@ def setup_logging(
 
 
 
-    # Configure cinesphere namespace
-    cinesphere_logger = logging.getLogger("cinesphere")
-    cinesphere_logger.setLevel(level)
+    # Configure cinebox namespace
+    cinebox_logger = logging.getLogger("cinebox")
+    cinebox_logger.setLevel(level)
 
     # Suppress verbose third-party loggers
     logging.getLogger("httpx").setLevel(logging.WARNING)

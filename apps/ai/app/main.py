@@ -17,7 +17,7 @@ from app.core.telemetry import TelemetryMiddleware
 from app.repositories.catalog import CatalogRepository
 
 setup_logging()
-logger = logging.getLogger("cinesphere.api")
+logger = logging.getLogger("cinebox.api")
 settings = get_settings()
 
 

@@ -7,7 +7,7 @@ from psycopg.rows import dict_row
 
 from app.core.config import Settings
 
-logger = logging.getLogger("cinesphere.db")
+logger = logging.getLogger("cinebox.db")
 
 
 class DatabaseConfigError(ValueError):
@@ -47,7 +47,7 @@ def validate_test_database(db_url_or_conn: str | psycopg.Connection) -> str:
     """
     Guard against accidental execution of destructive DB integration tests
     against production or non-test databases. Refuses to proceed unless target
-    database name ends in '_test' (e.g. 'cinesphere_ai_test').
+    database name ends in '_test' (e.g. 'cinebox_ai_test').
     """
     if isinstance(db_url_or_conn, str):
         from urllib.parse import urlparse
@@ -63,7 +63,7 @@ def validate_test_database(db_url_or_conn: str | psycopg.Connection) -> str:
     if not dbname or not dbname.endswith("_test"):
         raise DatabaseConfigError(
             f"Destructive DB integration tests refuse to run against database '{dbname}'. "
-            f"Target database name must end in '_test' (e.g. 'cinesphere_ai_test')."
+            f"Target database name must end in '_test' (e.g. 'cinebox_ai_test')."
         )
     return dbname
 

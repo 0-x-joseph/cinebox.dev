@@ -814,7 +814,7 @@ class CatalogRepository:
                 "title": row["title"],
                 "poster_path": row.get("poster_path"),
                 "score": round(min(0.20, max(0.01, (row["popularity"] or 10.0) / 1000.0)), 4),
-                "reason": "Popular on CineSphere",
+                "reason": "Popular on CineBox",
                 "match_type": "popularity",
             }
             for row in cursor.fetchall()

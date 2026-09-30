@@ -4,7 +4,7 @@ import logging
 from typing import Any
 import psycopg
 
-logger = logging.getLogger("cinesphere.ingest_queue")
+logger = logging.getLogger("cinebox.ingest_queue")
 
 
 class IngestQueueRepository:

@@ -16,7 +16,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
-logger = logging.getLogger("cinesphere.embed")
+logger = logging.getLogger("cinebox.embed")
 
 
 def parse_args() -> argparse.Namespace:

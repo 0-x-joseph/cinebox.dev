@@ -43,7 +43,7 @@ class LoggingTests(unittest.TestCase):
         return lines
 
     def test_setup_logging_creates_valid_json_entries(self):
-        logger = logging.getLogger("cinesphere.test")
+        logger = logging.getLogger("cinebox.test")
         extra_data = {
             "method": "POST",
             "path": "/ai/test-endpoint",
@@ -59,14 +59,14 @@ class LoggingTests(unittest.TestCase):
             h.flush()
 
         lines = self._read_log_lines()
-        matching = [l for l in lines if l.get("log.logger") == "cinesphere.test"]
+        matching = [l for l in lines if l.get("log.logger") == "cinebox.test"]
         self.assertGreaterEqual(len(matching), 1)
         entry = matching[-1]
 
         # DevOps ECS Schema validations
         self.assertEqual(entry["log.level"], "INFO")
         self.assertEqual(entry["service.name"], "ai")
-        self.assertEqual(entry["log.logger"], "cinesphere.test")
+        self.assertEqual(entry["log.logger"], "cinebox.test")
         self.assertEqual(entry["message"], "Test structured message")
         self.assertEqual(entry["request.id"], "req-12345")
         self.assertEqual(entry["event.dataset"], "ai.application")
@@ -86,7 +86,7 @@ class LoggingTests(unittest.TestCase):
         self.assertNotIn("request_id", entry)
 
     def test_non_http_system_log_includes_ecs_defaults(self):
-        logger = logging.getLogger("cinesphere.api")
+        logger = logging.getLogger("cinebox.api")
         logger.info("Database schema initialized and verified.")
 
         for h in logging.getLogger().handlers:
@@ -95,7 +95,7 @@ class LoggingTests(unittest.TestCase):
         lines = self._read_log_lines()
         matching = [
             l for l in lines
-            if l.get("log.logger") == "cinesphere.api"
+            if l.get("log.logger") == "cinebox.api"
             and l.get("message") == "Database schema initialized and verified."
         ]
         self.assertGreaterEqual(len(matching), 1)
@@ -103,7 +103,7 @@ class LoggingTests(unittest.TestCase):
 
         self.assertEqual(entry["log.level"], "INFO")
         self.assertEqual(entry["service.name"], "ai")
-        self.assertEqual(entry["log.logger"], "cinesphere.api")
+        self.assertEqual(entry["log.logger"], "cinebox.api")
         self.assertEqual(entry["message"], "Database schema initialized and verified.")
         self.assertEqual(entry["event.dataset"], "ai.application")
         self.assertTrue(entry.get("request.id"))
@@ -127,9 +127,9 @@ class LoggingTests(unittest.TestCase):
         self.assertIn("/health/live", paths)
         self.assertIn("/ai/health", paths)
 
-        # Log file should NOT contain any cinesphere.telemetry lines for health checks
+        # Log file should NOT contain any cinebox.telemetry lines for health checks
         lines = self._read_log_lines()
-        telemetry_lines = [l for l in lines if l.get("log.logger") == "cinesphere.telemetry"]
+        telemetry_lines = [l for l in lines if l.get("log.logger") == "cinebox.telemetry"]
         telemetry_paths = [l.get("path") for l in telemetry_lines]
         self.assertNotIn("/health/live", telemetry_paths)
         self.assertNotIn("/ai/health", telemetry_paths)
@@ -144,7 +144,7 @@ class LoggingTests(unittest.TestCase):
         lines = self._read_log_lines()
         matching = [
             l for l in lines
-            if l.get("log.logger") == "cinesphere.telemetry" and l.get("path") == "/"
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("path") == "/"
         ]
         self.assertGreaterEqual(len(matching), 1)
         entry = matching[-1]
@@ -154,13 +154,13 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(entry["user_id"], "verified-user-1")
         self.assertEqual(entry["log.level"], "INFO")
         self.assertEqual(entry["service.name"], "ai")
-        self.assertEqual(entry["log.logger"], "cinesphere.telemetry")
+        self.assertEqual(entry["log.logger"], "cinebox.telemetry")
         self.assertEqual(entry["event.dataset"], "ai.application")
         self.assertTrue(entry.get("request.id"))
         self.assertIn("AI Request:", entry["message"])
 
     def test_slow_request_logged_as_warning(self):
-        logger = logging.getLogger("cinesphere.telemetry")
+        logger = logging.getLogger("cinebox.telemetry")
         log_extra = {
             "method": "POST",
             "path": "/ai/recommend/by-description",

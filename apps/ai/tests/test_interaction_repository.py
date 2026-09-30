@@ -7,7 +7,7 @@ from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository, calculate_interaction_weight
 
-TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
+TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai_test")
 
 
 def is_postgres_available():
