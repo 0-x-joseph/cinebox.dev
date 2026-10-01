@@ -36,13 +36,19 @@ The API will be live at `http://localhost:8000`.
 To start the service pre-loaded with the full 32.6K title catalog and HNSW indexes:
 
 ```bash
-# 1. Download the full catalog seed asset (URL provided in releases)
-export SEED_FULL_URL="https://github.com/..."
+# 1. Download the full catalog seed asset
 make seed-download
 
 # 2. Start all services using the full seed override
 make up-full
 ```
+
+> **Repository Access for Seed Download**:
+> While the repository is private, `make seed-download` requires GitHub authentication:
+> 1. **(Recommended) GitHub CLI**: Authenticate once via `gh auth login`.
+> 2. **Manual Token**: Alternatively, export a personal access token: `export GITHUB_TOKEN=your_token_here`.
+>
+> *(Once the repository is switched to public, `make seed-download` will work automatically with no authentication required).*
 
 ### What happens automatically on first boot:
 1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the catalog from `data/seed/cinebox_seed.sql.gz` (or `data/seed-full/` in full mode).
@@ -74,7 +80,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
 | `make dump-seed` | Re-export small baseline catalog to `data/seed/cinebox_seed.sql.gz` |
 | `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinebox_seed_full.sql.gz` |
-| `make seed-download` | Fetch full catalog seed from `SEED_FULL_URL` into `data/seed-full/` |
+| `make seed-download` | Fetch full catalog seed asset from GitHub Releases into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
 ---
