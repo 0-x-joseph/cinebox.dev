@@ -27,6 +27,15 @@ up:
 
 # Starts all services in Docker with full 32k catalog seed override
 up-full:
+	@if [ ! -s data/seed-full/cinebox_seed_full.sql.gz ]; then \
+		echo "Error: data/seed-full/cinebox_seed_full.sql.gz is missing or empty." >&2; \
+		echo "Please run 'make seed-download' first." >&2; \
+		exit 1; \
+	fi
+	@if [ -d data/pgdata ] && [ -n "$$(ls -A data/pgdata 2>/dev/null)" ]; then \
+		echo "Warning: data/pgdata is not empty. PostgreSQL will not auto-restore the full seed into an existing database volume." >&2; \
+		echo "If you want a fresh database from the full seed, remove data/pgdata (e.g. 'rm -rf data/pgdata') and run 'make up-full'." >&2; \
+	fi
 	@echo "Starting CineBox AI services in Docker (full 32k seed)..."
 	docker compose -f docker-compose.yml -f docker-compose.full.yml up -d
 	@echo "API ready at http://localhost:8000 (full catalog mode)"
@@ -81,13 +90,10 @@ dump-seed-full:
 	docker exec ai-db pg_dump -U postgres -d cinebox_ai --clean --if-exists --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=interactions | gzip -9 > data/seed-full/cinebox_seed_full.sql.gz
 	@echo "Full seed dump completed ($$(ls -lh data/seed-full/cinebox_seed_full.sql.gz | awk '{print $$5}'))."
 
-# Downloads full seed from release asset URL
+# Downloads full seed from release assets (works for both private and public repos)
 seed-download:
-	@test -n "$$SEED_FULL_URL" || (echo "Error: SEED_FULL_URL environment variable is required" && exit 1)
-	@mkdir -p data/seed-full
-	@echo "Downloading full catalog seed from $$SEED_FULL_URL..."
-	curl -fSL "$$SEED_FULL_URL" -o data/seed-full/cinebox_seed_full.sql.gz
-	@echo "Downloaded full seed ($$(ls -lh data/seed-full/cinebox_seed_full.sql.gz | awk '{print $$5}'))."
+	@echo "Fetching full catalog seed (32.6k titles) from GitHub Releases..."
+	python3 scripts/download_seed.py
 
 # Interactive shell inside the container
 shell:
