@@ -344,7 +344,7 @@ services:
 
     environment:
       - discovery.type=single-node
-      - xpack.security.enabled=false
+      - xpack.security.enabled=true
       - ES_JAVA_OPTS=-Xms512m -Xmx512m 
 
     volumes:
@@ -377,6 +377,8 @@ services:
       - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
       - backend_logs:/logs/backend:ro
       - ai_logs:/logs/ai:ro
+      - logstash_data:/usr/share/logstash/data
+
 
 
     ports:
@@ -403,6 +405,7 @@ volumes:
   elasticsearch_data:
   backend_logs:
   ai_logs:
+  logstash_data:
 
 
 secrets:
