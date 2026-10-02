@@ -107,6 +107,18 @@ class RequestIdMiddleware:
             return response
 
 
+class CSRFTokenMiddleware(MiddlewareMixin):
+    """Hand out the CSRF cookie that cookie-authenticated writes depend on."""
+
+    def process_response(self, request, response):
+        # Only for cookie-authenticated API traffic.
+        if request.path.startswith("/api/"):
+            from django.middleware.csrf import get_token
+
+            get_token(request)
+        return response
+
+
 class RequestResponseLoggingMiddleware(MiddlewareMixin):
     """One ECS access event per API response, including latency in nanoseconds."""
 
