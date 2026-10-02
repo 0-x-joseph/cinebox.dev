@@ -384,7 +384,7 @@ UUID hex, not a value the frontend should base64-decode or otherwise reinterpret
 
 ## 14. Local configuration and troubleshooting
 
-Frontend `.env` for the direct HTTP API:
+Frontend `.env` for the local HTTP API:
 
 ```dotenv
 BACKEND_ORIGIN=http://127.0.0.1:8000
@@ -425,7 +425,7 @@ settings in production. Keep provider secrets and Resend credentials on the back
 | Symptom | What to check |
 | --- | --- |
 | Proxy 502 on all API requests | Backend availability and HTTP/HTTPS mismatch in `BACKEND_ORIGIN`. Port 8000 here speaks HTTP. |
-| Swagger HTML loads without CSS | Use nginx at `https://localhost/api/v1/docs/`; direct Daphne on port 8000 does not serve collected static assets. |
+| Swagger HTML loads without CSS | Port 8000 must be published by nginx, which serves `/static/` from the shared staticfiles volume. Rebuild nginx and recreate api/nginx after changing this mapping. |
 | Login succeeds but refresh fails | Refresh cookie exists and its browser path is `/backend/api/v1/auth/`. |
 | CSRF 403 | CSRF cookie/header, trusted frontend origin, and forwarded cookies. |
 | OAuth callback fails | Start a fresh login; check session cookie paths, stored state, and registered callback URLs. Do not replay an old authorization code. |
