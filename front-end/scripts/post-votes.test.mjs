@@ -5,7 +5,8 @@ import { test } from "node:test"
 import ts from "typescript"
 
 const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString("base64")}`
-const users = moduleUrl(readFileSync(new URL("../lib/users-api.ts", import.meta.url), "utf8"))
+const session = moduleUrl(readFileSync(new URL("../lib/auth-session.ts", import.meta.url), "utf8"))
+const users = moduleUrl(readFileSync(new URL("../lib/users-api.ts", import.meta.url), "utf8").replace('"@/lib/auth-session"', JSON.stringify(session)))
 const source = readFileSync(new URL("../lib/posts-api.ts", import.meta.url), "utf8").replace('"./users-api"', JSON.stringify(users))
 const { postsApi, applyVoteState } = await import(moduleUrl(source))
 
@@ -13,12 +14,15 @@ test("Swagger vote endpoints, toggle transitions, authoritative state and errors
   const originalFetch = globalThis.fetch
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => "test-token" } })
+  const originalDocument = globalThis.document
+  globalThis.document = { cookie: "csrftoken=test-csrf" }
   let current = 0
   let fail = false
   const requests = []
   globalThis.fetch = async (url, options) => {
     requests.push([url, options.method, options.body])
-    assert.equal(options.headers.Authorization, "Bearer test-token")
+    assert.equal(options.headers.get("Authorization"), null)
+    if (options.method !== "GET") assert.equal(options.headers.get("X-CSRFToken"), "test-csrf")
     if (fail) return Response.json({ error: "Invalid vote value." }, { status: 400 })
     const action = url.split("/posts/7/")[1]
     if (action === "vote/remove/") {
@@ -56,6 +60,8 @@ test("Swagger vote endpoints, toggle transitions, authoritative state and errors
     assert.equal(post.my_vote, 1, "Failed requests leave the saved post intact")
   } finally {
     globalThis.fetch = originalFetch
+    if (originalDocument) globalThis.document = originalDocument
+    else delete globalThis.document
     if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage)
     else delete globalThis.localStorage
   }
