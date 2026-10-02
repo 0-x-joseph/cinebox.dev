@@ -66,10 +66,15 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "allauth",
     "allauth.account",
+    # Only for HEADLESS_FRONTEND_URLS, which redirects allauth's email links to
+    # the SPA. Its own API routes are deliberately not mounted.
+    "allauth.headless",
     "allauth.socialaccount",
     "allauth.socialaccount.providers.google",
     "dj_rest_auth",
     "dj_rest_auth.registration",
+    "dj_rest_auth.mfa",
+    "dj_rest_auth.passkeys",
     "channels",
     "apps.users",
     "apps.media",
@@ -108,13 +113,52 @@ ACCOUNT_DEFAULT_HTTP_PROTOCOL = env.str(
 # dj-rest-auth issues SimpleJWT pairs instead of DRF's authtoken "key".
 # JWT_AUTH_HTTPONLY=False makes LogoutView read the refresh token from the
 # request body, which is what this API's clients send.
+# dj-rest-auth issues the JWT pair as HTTP-only cookies rather than returning
+# them in the JSON body, so browser storage never holds a bearer token.
+# `JWT_AUTH_HTTPONLY` also keeps `refresh` out of the response body.
 REST_AUTH = {
     "USE_JWT": True,
     "TOKEN_MODEL": None,
     "USE_SESSION": False,
     "SESSION_LOGIN": False,
-    "JWT_AUTH_HTTPONLY": False,
+    "JWT_AUTH_HTTPONLY": True,
+    "JWT_AUTH_COOKIE": "access-token",
+    "JWT_AUTH_REFRESH_COOKIE": "refresh-token",
+    "JWT_AUTH_REFRESH_COOKIE_PATH": "/api/v1/auth/",
+    "JWT_AUTH_SECURE": True,
+    "JWT_AUTH_SAMESITE": "Lax",
+    # Cookies make requests state-changing, so the double-submit CSRF cookie has
+    # to be read and checked alongside them.
+    "JWT_AUTH_COOKIE_USE_CSRF": True,
+    # Require the current password on a change. It defaults to False, which lets
+    # anyone holding a session cookie set a new password without it.
+    "OLD_PASSWORD_FIELD_ENABLED": True,
+    # Keep tokens out of the JSON body entirely; they travel as cookies only.
+    "JWT_SERIALIZER": "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer",
+    "JWT_SERIALIZER_WITH_EXPIRATION": "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer",
     "LOGOUT_ON_PASSWORD_CHANGE": True,
+    # dj-rest-auth overrides allauth's reset form, including its URL generator.
+    "PASSWORD_RESET_SERIALIZER": (
+        "apps.authentication.serializers.email.FrontendPasswordResetSerializer"
+    ),
+    # --- Two-factor (TOTP + recovery codes), from dj_rest_auth.mfa ---
+    # Opt-in: a user without a device logs in normally. Once enrolled,
+    # /auth/token/ answers with a challenge instead of tokens.
+    "MFA_TOTP_ISSUER": env.str("MFA_TOTP_ISSUER", default="Cinebox"),
+    "MFA_TOTP_DIGITS": 6,
+    "MFA_TOTP_PERIOD": 30,
+    "MFA_RECOVERY_CODE_COUNT": 10,
+    # How long the post-password token stays redeemable for a second factor.
+    "MFA_EPHEMERAL_TOKEN_TIMEOUT": env.int("MFA_EPHEMERAL_TOKEN_TIMEOUT", default=300),
+    # --- Passkeys (WebAuthn), from dj_rest_auth.passkeys ---
+    # PASSKEY_RP_ID must be equal to, or a registrable domain suffix of, the
+    # origin that runs the WebAuthn ceremony. The SPA is served from cinebox.dev,
+    # so the RP ID is cinebox.dev and not api.cinebox.dev: a parent domain is
+    # never valid for a sub-origin, and every enrolled credential is scoped to
+    # this value, so changing it later invalidates all existing passkeys.
+    "PASSKEY_RP_ID": env.str("PASSKEY_RP_ID", default="cinebox.dev"),
+    "PASSKEY_RP_NAME": env.str("PASSKEY_RP_NAME", default="Cinebox"),
+    "PASSKEY_RP_ORIGINS": env.list("PASSKEY_RP_ORIGINS", default=["https://cinebox.dev"]),
 }
 
 EMAIL_CONFIRM_REDIRECT_BASE_URL = env.str(
@@ -124,6 +168,51 @@ PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL = env.str(
     "PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL",
     default="http://localhost:3000/password-reset/confirm/",
 )
+PASSWORD_RESET_REDIRECT_BASE_URL = env.str(
+    "PASSWORD_RESET_REDIRECT_BASE_URL", default="http://localhost:3000/password-reset"
+)
+SIGNUP_REDIRECT_BASE_URL = env.str(
+    "SIGNUP_REDIRECT_BASE_URL", default="http://localhost:3000/login"
+)
+
+
+def _frontend_url(base: str, placeholder: str = "") -> str | None:
+    """Absolute frontend URL for allauth, or ``None`` to keep allauth's default.
+
+    An unconfigured base must yield ``None`` rather than an empty string:
+    ``render_url`` would then call ``request.build_absolute_uri("")`` and
+    silently produce a *backend* URL, which is the opposite of the point.
+    """
+    base = base.strip()
+    if not base:
+        return None
+    return f"{base.rstrip('/')}/{placeholder}" if placeholder else base.rstrip("/")
+
+
+# Links inside allauth emails point at the SPA rather than at backend views.
+# allauth looks each name up here and falls back to its own URLs when absent,
+# so the redirect views in apps/authentication remain a working fallback.
+# `allauth.headless` is installed only to switch this lookup on; its own API
+# routes are not mounted, so it does not duplicate dj-rest-auth.
+HEADLESS_FRONTEND_URLS = {
+    # {key} is the email-confirmation key.
+    "account_confirm_email": _frontend_url(EMAIL_CONFIRM_REDIRECT_BASE_URL, "{key}"),
+    # Landing page for a reset request, with no token in the URL.
+    "account_reset_password": _frontend_url(PASSWORD_RESET_REDIRECT_BASE_URL),
+    # {key} is "<uid>-<token>" as one path segment. The uid is the user's UUID
+    # hex (32 chars, no dash), so the first dash is always the boundary even
+    # though Django's token itself contains one.
+    "account_reset_password_from_key": _frontend_url(
+        PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL, "{key}"
+    ),
+    # dj-rest-auth uses separate uid/token parts, matching the current SPA page.
+    "password_reset_confirm": _frontend_url(
+        PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL, "{uid}/{token}"
+    ),
+    # Linked from the "email already exists" and unknown-account mails.
+    "account_signup": _frontend_url(SIGNUP_REDIRECT_BASE_URL),
+}
+HEADLESS_FRONTEND_URLS = {k: v for k, v in HEADLESS_FRONTEND_URLS.items() if v}
 
 SOCIALACCOUNT_LOGIN_ON_GET = True
 
@@ -159,9 +248,13 @@ TRUSTED_EMAIL_PROVIDERS = [
     if provider.strip()
 ]
 
-ACCOUNT_ADAPTER = "apps.authentication.social_adapter.TranscendenceAccountAdapter"
+ACCOUNT_ADAPTER = "apps.authentication.adapters.account.TranscendenceAccountAdapter"
+
+# Two-factor and passkey settings live in the REST_AUTH dict above, because that
+# is where dj-rest-auth reads them; Django ignores them at module level.
+
 SOCIALACCOUNT_ADAPTER = (
-    "apps.authentication.social_adapter.TranscendenceSocialAccountAdapter"
+    "apps.authentication.adapters.account.TranscendenceSocialAccountAdapter"
 )
 
 LOGIN_REDIRECT_URL = env.str("LOGIN_REDIRECT_URL", default="http://localhost:3000/")
@@ -170,8 +263,21 @@ SOCIAL_LOGIN_REDIRECT_URL = env.str(
     "SOCIAL_LOGIN_REDIRECT_URL", default="http://localhost:3000/login/?social=1"
 )
 
+# --- allauth session cookie ---
+# allauth ends an OAuth2 callback with a Django session, which POST /auth/session/
+# exchanges for the JWT cookies. That endpoint treats the session as ambient
+# authority, so the cookie is confined to the auth routes and never travels in
+# clear. Scoping it also keeps it off every other API endpoint, which are
+# authenticated by the JWT cookie alone.
+SESSION_COOKIE_PATH = "/api/v1/auth/"
+# On by default; only overridable for local development over plain HTTP.
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_HTTPONLY = True
+
 CSRF_TRUSTED_ORIGINS = env.list(
-    "CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000"]
+    "CSRF_TRUSTED_ORIGINS",
+    default=["http://localhost:3000", "https://cinebox.dev"],
 )
 
 
@@ -197,6 +303,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "apps.health.middlewares.CSRFTokenMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -206,6 +313,11 @@ MIDDLEWARE = [
     "apps.health.middlewares.PerformanceLoggingMiddleware",
     "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
+
+# dj_rest_auth.passkeys ships a list route of '^/?$', which urls.W002 flags when
+# the sub-app is included under a prefix. The route resolves correctly; the check
+# only fires on the leading slash, which we cannot change in the library.
+SILENCED_SYSTEM_CHECKS = ["urls.W002"]
 
 ROOT_URLCONF = "core.urls"
 
@@ -340,7 +452,11 @@ STATIC_URL = "static/"
 # Rest Framework DRF
 # https://www.django-rest-framework.org/api-guide/
 REST_FRAMEWORK = {
+    # JWTCookieAuthentication reads the dj-rest-auth cookies and still prefers an
+    # Authorization header when one is present, so bearer clients (the chat
+    # WebSocket handshake) keep working unchanged.
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "dj_rest_auth.jwt_auth.JWTCookieAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -415,7 +531,11 @@ LOGGING = {
             },
             # Django's raw objects/status are replaced by request context fields.
             "exclude_fields": [
-                "request", "response", "status_code", "server_time", "log.original",
+                "request",
+                "response",
+                "status_code",
+                "server_time",
+                "log.original",
             ],
         },
     },
@@ -471,9 +591,14 @@ LOGGING = {
     },
 }
 
+# A wildcard is rejected by browsers on credentialed requests, so the SPA
+# origin is listed explicitly.
 CORS_ALLOWED_ORIGINS = [
     "https://localhost",
     "https://127.0.0.1",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "https://cinebox.dev",
 ]
+# Required for the JWT cookies to travel on cross-origin requests.
+CORS_ALLOW_CREDENTIALS = True

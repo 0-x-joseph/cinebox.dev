@@ -5,31 +5,29 @@ from dj_rest_auth.registration.views import (
 )
 from dj_rest_auth.views import (
     LogoutView,
+    PasswordChangeView,
     PasswordResetConfirmView,
     PasswordResetView,
-    # UserDetailsView,
 )
-from django.urls import path
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-    TokenVerifyView,
-)
+from dj_rest_auth.mfa.views import MFALoginView
+from django.urls import include, path
 
-from . import docs  # noqa: F401
-from apps.authentication.views import (
-    csrf,
+from apps.authentication import docs
+from apps.authentication.views.mfa import UUIDSafeTOTPActivateView
+from apps.authentication.views.email import (
     email_confirm_redirect,
     email_verification_sent,
+    password_reset_confirm_redirect,
+    password_reset_from_key,
+    password_reset_requested,
+)
+from apps.authentication.views.session import SessionLoginView
+from apps.authentication.views.social import (
     forty_two_callback,
     forty_two_login,
     google_callback,
     google_login,
-    password_reset_confirm_redirect,
-    password_reset_from_key,
-    password_reset_requested,
     social_signup_notice,
-    social_token_exchange,
 )
 
 urlpatterns = [
@@ -54,14 +52,19 @@ urlpatterns = [
         email_verification_sent,
         name="account_email_verification_sent",
     ),
-    path("token/", TokenObtainPairView.as_view(), name="token"),
-    path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
-    path("token/verify/", TokenVerifyView.as_view(), name="token-verify"),
-    path("logout/", LogoutView.as_view(), name="logout"),
+    path("token/", MFALoginView.as_view(), name="rest_login"),
+    # Step 4 of the social flow: redeem the allauth session for the JWT cookies.
+    path("session/", SessionLoginView.as_view(), name="rest_session_login"),
+    path("logout/", LogoutView.as_view(), name="rest_logout"),
+    path(
+        "password/change/",
+        PasswordChangeView.as_view(),
+        name="rest_password_change",
+    ),
     path(
         "password/reset/",
         PasswordResetView.as_view(),
-        name="password-reset",
+        name="rest_password_reset",
     ),
     path(
         "password/reset/confirm/<str:uidb64>/<str:token>/",
@@ -71,7 +74,7 @@ urlpatterns = [
     path(
         "password/reset/confirm/",
         PasswordResetConfirmView.as_view(),
-        name="password-reset-confirm",
+        name="rest_password_reset_confirm",
     ),
     path(
         "account/password/reset/",
@@ -83,13 +86,22 @@ urlpatterns = [
         password_reset_from_key,
         name="account_reset_password_from_key",
     ),
-    # path("user/", UserDetailsView.as_view(), name="user-details"),
-    path("social/csrf/", csrf, name="csrf"),
+    # Declared before the include so it wins the match: the library's activation
+    # view cannot round-trip this project's UUID primary key.
+    path(
+        "mfa/totp/activate/",
+        UUIDSafeTOTPActivateView.as_view(),
+        name="mfa_totp_activate",
+    ),
+    # Second factor: TOTP enrolment, recovery codes, and the login step.
+    path("", include("dj_rest_auth.mfa.urls")),
+    # Passwordless: passkey registration, login, list, rename, delete.
+    path("passkeys/", include("dj_rest_auth.passkeys.urls")),
+    # allauth owns the OAuth2 redirect and callback; only these routes are ours.
     path("social/42/login/", forty_two_login, name="forty_two_login"),
     path("social/42/login/callback/", forty_two_callback, name="forty_two_callback"),
     path("social/google/login/", google_login, name="google_login"),
     path("social/google/login/callback/", google_callback, name="google_callback"),
-    path("social/token/", social_token_exchange, name="social-token"),
     path("social/signup/", social_signup_notice, name="socialaccount_signup"),
     path(
         "social/account/email-verification-sent/",
