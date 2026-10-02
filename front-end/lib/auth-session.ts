@@ -1,0 +1,61 @@
+// JWTs remain in HttpOnly cookies. Only Django's CSRF cookie is read by JavaScript.
+export type SessionUser = { id: string | number; username: string; [key: string]: unknown }
+let refreshing: Promise<boolean> | null = null
+let csrfLoading: Promise<void> | null = null
+let sessionLoading: Promise<SessionUser | null> | null = null
+
+export function sessionChanged() {
+  try {
+    localStorage.removeItem("access_token")
+    localStorage.removeItem("refresh_token")
+    localStorage.setItem("auth-session-event", String(Date.now()))
+  } catch { /* Cookie authentication does not depend on browser storage access. */ }
+  window.dispatchEvent(new Event("auth-session-changed"))
+}
+
+export async function csrfHeaders(): Promise<Record<string, string>> {
+  const read = () => document.cookie.split("; ").find(value => value.startsWith("csrftoken="))?.slice(10)
+  if (!read()) {
+    csrfLoading ??= fetch("/backend/api/v1/auth/account-confirm-email/", { credentials: "same-origin", cache: "no-store" }).then(response => {
+      if (!response.ok && !read()) throw new Error("Could not prepare your request. Please try again.")
+    }).finally(() => { csrfLoading = null })
+    await csrfLoading
+  }
+  const token = read()
+  if (!token) throw new Error("Please allow cookies to continue.")
+  return { "X-CSRFToken": decodeURIComponent(token) }
+}
+
+export async function cookieFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const send = async () => {
+    const headers = new Headers(init.headers)
+    if (!["GET", "HEAD", "OPTIONS"].includes(init.method ?? "GET")) {
+      for (const [name, value] of Object.entries(await csrfHeaders())) headers.set(name, value)
+    }
+    return fetch(`/backend/api/v1/${path.replace(/^\//, "")}`, { ...init, headers, credentials: "same-origin", cache: "no-store" })
+  }
+  let response = await send()
+  if (response.status === 401 && retry) {
+    await response.body?.cancel()
+    refreshing ??= cookieFetch("auth/token/refresh/", { method: "POST" }, false)
+      .then(response => {
+        if (!response.ok && response.status !== 400 && response.status !== 401) throw new Error("We could not reconnect. Please try again.")
+        return response.ok
+      }).finally(() => { refreshing = null })
+    if (await refreshing) response = await send()
+    else response = new Response(JSON.stringify({ detail: "Your session expired. Please sign in again." }), { status: 401, headers: { "Content-Type": "application/json" } })
+  }
+  return response
+}
+
+export function getSession(): Promise<SessionUser | null> {
+  sessionLoading ??= cookieFetch("users/me/").then(async response => {
+    if (response.status === 401) return null
+    if (!response.ok) throw new Error("We could not check your session. Please try again.")
+    const payload = await response.json()
+    const user = payload.data ?? payload
+    if (!user?.id) throw new Error("Invalid session response.")
+    return user as SessionUser
+  }).finally(() => { sessionLoading = null })
+  return sessionLoading
+}
