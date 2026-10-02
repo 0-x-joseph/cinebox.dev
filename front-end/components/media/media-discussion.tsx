@@ -1,5 +1,7 @@
 "use client"
 
+import { getSession } from "@/lib/auth-session"
+
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
@@ -37,7 +39,7 @@ export function MediaDiscussion({ media }: { media: MediaDetail }) {
     async function identify() {
       const version = ++identityVersion
       try {
-        const signedIn = localStorage.getItem("access_token") || localStorage.getItem("refresh_token")
+        const signedIn = await getSession()
         const user = signedIn ? await usersApi.me() : null
         if (active && version === identityVersion) { setViewer(user?.username ?? null); setSessionError("") }
       } catch { if (active && version === identityVersion) { setViewer(null); setSessionError("We couldn’t verify your session. Sign in to join the conversation.") } }
