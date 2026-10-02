@@ -101,6 +101,16 @@ header when the front-end is not on that origin).
 `ENVIRONMENT` (`dev` / `stag` / `prod`) also labels the logs and sets their
 verbosity; see [Logging (Elastic Common Schema)](#logging-elastic-common-schema).
 
+Docker Compose forwards the frontend email-link URLs, social redirect/CSRF
+settings, `SESSION_COOKIE_SECURE`, MFA settings, and the passkey relying-party
+values through the shared backend environment. Set production values in `.env` and
+recreate the services after changing them; restarting a container does not reload
+its environment.
+
+`SESSION_COOKIE_SECURE` defaults to `true` and should stay that way outside local
+development: it governs the cookie that `POST /auth/session/` redeems, and
+lowering it lets that authority travel in clear.
+
 Mail is sent over SMTP (`EMAIL_*`); with `ACCOUNT_EMAIL_VERIFICATION=optional` a
 broken mail config only means the confirmation never arrives — login still works.
 
@@ -256,51 +266,135 @@ docker compose down -v              # stop and wipe volumes (fresh DB)
 
 # Authentication
 
-All routes are namespaced under `/api/v1/` and served by the `authentication` app.
+All routes are namespaced under `/api/v1/auth/` and served by the libraries:
 
-`django-allauth` owns the flows (email confirmation, password reset); `dj-rest-auth`
-exposes them as REST endpoints; tokens are **SimpleJWT** access/refresh pairs, not
-DRF's `authtoken` `key`.
+| Concern | Provided by |
+| --- | --- |
+| Login, logout, password change/reset, registration | `dj-rest-auth` |
+| TOTP + recovery codes | `dj-rest-auth.mfa` |
+| Passkeys (WebAuthn) | `dj-rest-auth.passkeys` |
+| Email confirmation, password-reset mails, OAuth2 flow | `django-allauth` |
 
 ```txt
 POST   /api/v1/auth/register/                    Create an account (sends a confirmation email)
 POST   /api/v1/auth/register/verify-email/       Confirm an address with the emailed key
 POST   /api/v1/auth/register/resend-email/       Send the confirmation email again
-POST   /api/v1/auth/token/                       {access, refresh}
+POST   /api/v1/auth/token/                       Sign in; sets the JWT cookies
+POST   /api/v1/auth/session/                     Redeem an allauth session for the JWT cookies
 POST   /api/v1/auth/token/refresh/               Rotate a refresh token
-POST   /api/v1/auth/token/verify/                Check a token
-POST   /api/v1/auth/logout/                      Blacklist a refresh token
+POST   /api/v1/auth/logout/                      Clear the JWT cookies
+POST   /api/v1/auth/password/change/             Change a password (requires the current one)
 POST   /api/v1/auth/password/reset/              Email a reset link
 POST   /api/v1/auth/password/reset/confirm/      Set a new password
 ```
 
-Send `Authorization: Bearer <access>` on authenticated requests.
-
-There is no `/api/v1/auth/user/` route: `UserDetailsView` is commented out in
-`apps/authentication/urls.py`, so profile reads and writes go through
-`/api/v1/users/...` instead.
-
 `ACCOUNT_LOGIN_METHODS` is `{username, email}`, so `POST /api/v1/auth/token/`
 takes either as `username`; the user model is `users.User` (UUID primary key).
+`ACCOUNT_EMAIL_VERIFICATION=mandatory` is enforced by `LoginSerializer` itself,
+so an unverified address cannot obtain tokens — the setting needs no extra code
+here.
+
+## Authentication is cookie-based
+
+`REST_AUTH["JWT_AUTH_HTTPONLY"] = True`, so a successful login **sets cookies**
+and the response body carries no token material at all:
+
+```txt
+Set-Cookie: access-token=…; HttpOnly; Secure; SameSite=Lax; Path=/
+Set-Cookie: refresh-token=…; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/
+200 {"data": {"user": {…}}}
+```
+
+Consequences for a client:
+
+- Send requests with `credentials: "include"`. A wildcard `Access-Control-Allow-Origin`
+  is rejected by browsers on credentialed requests, so `CORS_ALLOWED_ORIGINS` lists
+  the SPA origin explicitly and `CORS_ALLOW_CREDENTIALS` is on.
+- `cinebox.dev` and `api.cinebox.dev` are same-site, so `SameSite=Lax` cookies are
+  sent cross-origin without a shared `Domain=` attribute.
+- State-changing requests must send `X-CSRFToken`, matched against the `csrftoken`
+  cookie. `JWT_AUTH_COOKIE_USE_CSRF` turns that check on for cookie-authenticated
+  requests. Django also has to see `csrf.get_token()` called once, e.g. from a GET
+  endpoint, so the cookie exists.
+- `JWTCookieAuthentication` is first in `DEFAULT_AUTHENTICATION_CLASSES` but
+  prefers an `Authorization: Bearer` header when one is present, so the chat
+  WebSocket handshake (which sends the token in `Sec-WebSocket-Protocol`) is
+  unaffected.
+
+### The `csrftoken` cookie
+
+Cookie-authenticated writes need the double-submit token: the value of the
+`csrftoken` cookie echoed back in an `X-CSRFToken` header.
+
+```txt
+GET /api/v1/auth/mfa/status/            → 401, but sets csrftoken
+POST /api/v1/auth/mfa/totp/activate/    Cookie + X-CSRFToken  → 200
+POST /api/v1/auth/mfa/totp/activate/    Cookie, no header      → 403 "CSRF Failed"
+```
+
+A JSON API has no template to render the token into, and Django only emits that
+cookie when `get_token()` is called, so `CSRFTokenMiddleware` calls it on API
+responses. It is registered after `CsrfViewMiddleware` so Django still writes
+the cookie out on the way back. Nothing is weakened — the token is still
+unguessable and still enforced — but without that middleware every
+state-changing request fails with "CSRF cookie not set".
+
+Read it from `document.cookie`; the token is not `HttpOnly`, because the client
+has to send it.
+
 
 ## Email links
 
-allauth builds the links in its emails with `reverse()` and would otherwise serve its
-own HTML forms. Both are redirected to the frontend instead, carrying the key in the
-path for the SPA to POST back. `views.py` strips any trailing slash off the base before
-appending, so both shapes of setting work:
+`HEADLESS_FRONTEND_URLS` in `core/settings.py` sends allauth's email links directly
+to the SPA rather than backend views. It needs `"allauth.headless"` in
+`INSTALLED_APPS`; its API routes are not mounted, so it does not duplicate
+dj-rest-auth. **dj-rest-auth overrides the password-reset form and normally
+bypasses that mapping.** `FrontendPasswordResetSerializer` supplies a URL-generator
+hook that also reads `HEADLESS_FRONTEND_URLS`, using `password_reset_confirm` with
+separate `{uid}` and `{token}` placeholders.
 
 | Link in the email | Lands on | Then POST |
 | --- | --- | --- |
-| Confirmation | `$EMAIL_CONFIRM_REDIRECT_BASE_URL/<key>` | `register/verify-email/` with `{key}` |
-| Password reset | `$PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL/<uidb64>/<token>` | `password/reset/confirm/` with `{uid, token, new_password1, new_password2}` |
+| Confirmation | `$EMAIL_CONFIRM_REDIRECT_BASE_URL/{key}` | `register/verify-email/` with `{key}` |
+| Password reset | `$PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL/{uid}/{token}` | `password/reset/confirm/` with `{uid, token, new_password1, new_password2}` |
+| "Email already exists" | `$PASSWORD_RESET_REDIRECT_BASE_URL` | — |
+| Unknown account | `$SIGNUP_REDIRECT_BASE_URL` | — |
 
-Both base URLs are settings (default `http://localhost:3000/email/confirm/` and
-`http://localhost:3000/password-reset/confirm/`) — see `backend/.env.example`. The
-names allauth reverses while sending those emails (`account_confirm_email`,
-`account_email_verification_sent`, `password_reset_confirm`, `account_reset_password`,
-`account_reset_password_from_key`) are mounted in `apps/authentication/urls.py`;
-without them the flow ends in a 500.
+The REST reset email uses `/password-reset/confirm/{uid}/{token}`, matching the
+existing frontend page. The uid is the user's UUID hex (32 characters), not a
+base64-encoded ID; submit it unchanged with the token. Native allauth flows use
+the separate `account_reset_password_from_key` mapping and a combined
+`"<uid>-<token>"` key. That combined-key format is not the one emitted by
+`POST /api/v1/auth/password/reset/`.
+
+The redirect views in `apps/authentication/views/email.py` remain as a fallback: allauth
+reverses its own URLs for any name missing from the dict, and a blank base URL is
+dropped from the dict rather than emitting an empty URL that would resolve back to
+the backend. All four bases are settings — see `backend/.env.example`.
+
+### `FrontendPasswordResetSerializer` is a workaround, not a pattern
+
+`dj-rest-auth` owns the password-reset flow but assumes the confirmation page
+shares the API host: its default `url_generator` reverses the
+`password_reset_confirm` route and returns an API URL. It offers **no setting**
+for this — `PasswordResetSerializer.get_email_options()` is the only extension
+point, and the library never calls allauth's `get_frontend_url`. So the override
+supplies one that reads `HEADLESS_FRONTEND_URLS["password_reset_confirm"]`, and
+falls back to the library default when that mapping is unset.
+
+Remove it and the emailed link silently points at the API, so the SPA reset page
+becomes unreachable. `test_email_links.py::ResetUrlGeneratorWorkaroundTests`
+fails if it does. It is retired by either of:
+
+- **dj-rest-auth gaining native headless support**, routing its reset link through
+  allauth's `account_reset_password_from_key` like every other allauth email.
+  Worth checking on each upgrade — this is the upstream fix.
+- **Dropping dj-rest-auth's reset serializer** in favour of allauth's headless
+  reset flow, which removes the workaround rather than reimplementing it. This
+  changes the endpoint the frontend calls, so it is a coordinated change.
+
+Full rationale, with the call chain through the library, is in the module
+docstring at `apps/authentication/serializers/email.py`.
 
 `ACCOUNT_EMAIL_VERIFICATION` is `optional`: the confirmation email goes out but login
 is never blocked. Set it to `mandatory` to require a confirmed address.
@@ -312,6 +406,83 @@ so addresses are effectively case-insensitive and unique.
 > `lib/auth-api.ts`, the new email/reset pages) are in the patch
 > [FRONTEND_AUTH_E2E.patch](./FRONTEND_AUTH_E2E.patch).
 
+## Two-factor (TOTP)
+
+**Opt-in.** Nobody is required to enrol, and `/auth/token/` is unchanged for
+anyone who has not. Routes come from `dj_rest_auth.mfa`.
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `mfa/status/` | cookie | `mfa_enabled`, `created_at`, `last_used_at` |
+| `GET` | `mfa/totp/activate/` | cookie | `{secret, totp_url, qr_code_data_uri, activation_token}` |
+| `POST` | `mfa/totp/activate/` | cookie | `{activation_token, code}` → activates, returns recovery codes |
+| `POST` | `mfa/totp/deactivate/` | cookie | `{code}` → removes the device |
+| `POST` | `mfa/recovery-codes/` | cookie | `{codes}` — the unused set |
+| `POST` | `mfa/recovery-codes/regenerate/` | cookie | New codes; the previous set stops working |
+| `POST` | `mfa/verify/` | none | `{ephemeral_token, code}` → sets the JWT cookies |
+
+The login flow becomes two steps once a device exists:
+
+```txt
+POST /auth/token/  {username, password}
+  → 200 {"data": {"mfa_required": true, "ephemeral_token": "…"}}   no cookies set
+POST /auth/mfa/verify/  {ephemeral_token, "123456"}
+  → 200 Set-Cookie: access-token=…; refresh-token=…; {"data": {"user": {…}}}
+```
+
+The `ephemeral_token` stands in for the password step and expires after
+`MFA_EPHEMERAL_TOKEN_TIMEOUT` (default 300 s). A recovery code works once; a TOTP
+code is accepted for the current period and the one either side, to absorb clock
+skew. Deactivation and regeneration both require a valid code, so a session alone
+cannot remove a device.
+
+**One project override.** `apps/authentication/views/mfa.py` replaces the
+library's activation view, because that view signs its activation payload with
+`django.core.signing.dumps`, which JSON-encodes it — and a `UUID` primary key is
+not JSON-serializable, so the stock view returns `500` for this user model. The
+override stores the pk as a string and compares it back the same way, reusing the
+library's secret generation, `otpauth://` URI, QR rendering and code validation.
+
+
+## Passkeys (WebAuthn)
+
+Passwordless sign-in with Touch ID, Windows Hello, Android biometrics, or a
+hardware key. Routes come from `dj_rest_auth.passkeys` and are mounted under
+`/api/v1/auth/passkeys/`.
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `passkeys/register/begin/` `{name}` | cookie | Create-options for a new credential |
+| `POST` | `passkeys/register/complete/` `{credential, name}` | cookie | Store the verified credential |
+| `POST` | `passkeys/login/begin/` `{username\|email}` | none | Assertion options plus a `session_id` |
+| `POST` | `passkeys/login/complete/` `{credential, session_id}` | none | Verify, then set the JWT cookies |
+| `GET` | `passkeys/` | cookie | List the caller's credentials |
+| `GET`\|`PATCH`\|`DELETE` | `passkeys/{id}/` | cookie | Retrieve, rename, or delete one |
+
+`register/complete/` returns the initial recovery codes.
+
+### Relying-party configuration
+
+`PASSKEY_RP_ID` must be **equal to, or a registrable domain suffix of, the origin
+that runs the ceremony**. The SPA is served from `cinebox.dev`, so that is the
+value; `api.cinebox.dev` is a *parent* of that origin and would be rejected by the
+browser with `NotAllowedError`. The RP ID is independent of where the HTTP
+requests go, so the API may still live on a subdomain.
+
+Two consequences worth knowing:
+
+- **The value cannot be changed later.** Every enrolled credential is scoped to
+  the RP ID it was registered with, so switching hosts silently breaks all
+  existing passkeys.
+- **Local development needs `https` and `PASSKEY_RP_ID=localhost`.** WebAuthn
+  requires a secure context, and `localhost` is its own relying party.
+
+`PASSKEY_RP_ORIGINS` lists the origins permitted to complete a ceremony and must
+match the SPA exactly.
+
+
+---
+
 ## Breaking changes
 
 The previous hand-written auth views were removed in favour of the library
@@ -320,9 +491,14 @@ endpoints:
 | Before | Now |
 | --- | --- |
 | `POST /auth/register/` `{username, email, password}` → `{"messsage": "User created successfully"}` | `POST /auth/register/` `{username, email, password1, password2}` → `201 {access, refresh, user}` |
-| `POST /auth/token/` → `{access, refresh}` | unchanged, still `{access, refresh}` (now `401` with SimpleJWT's own message) |
+| `POST /auth/token/` → `{access, refresh}` | `POST /auth/token/` → **HTTP-only cookies**, with `{"user": …}` as the only body content |
 | `POST /auth/forgot-password/` | `POST /auth/password/reset/` |
 | `POST /auth/reset-password/` `{reset_token, password, confirm_password}` | `POST /auth/password/reset/confirm/` `{uid, token, new_password1, new_password2}` |
+| `POST /auth/token/` always returns `{access, refresh}` | **Returns `{mfa_required: true, ephemeral_token}` with no cookies — but only for a user who has enrolled 2FA.** Everyone else is unchanged. See [Two-factor](#two-factor-totp). |
+| — | `magic-link/request/`, `magic-link/verify/` removed; use **passkeys** for passwordless sign-in |
+| `POST /auth/social/token/`, `GET /auth/social/csrf/` | removed; `POST /auth/session/` exchanges allauth's session for the JWT cookies |
+| — | `password/change/` added; requires the current password |
+| — | `POST /auth/session/` added; **required** to finish a social login — see [Social login](#social-login-42-intra-google) |
 
 Register is the biggest one: it now **returns a usable token pair**, so a client that
 registered and then immediately called `/auth/token/` can drop that second round trip.
@@ -350,10 +526,23 @@ not that registration is broken.
 
 # Social login (42 Intra, Google)
 
-`django-allauth` drives the redirect; the tokens are the same SimpleJWT pair as
-password login. Provider: **42 Intra** (allauth ships no 42 provider, and 42
-publishes no OIDC discovery document, so it is a small hand-written one in
-`apps/authentication/providers.py`).
+OAuth2 is a **four-step** flow, and the fourth step is easy to miss:
+
+```txt
+1. GET  /social/<provider>/login/          redirect the browser to the IdP
+2. (the IdP)  GET /social/<provider>/login/callback/   allauth exchanges the code
+                                                    and starts a Django session
+3. redirect to the SPA with that session cookie, no JWT
+4. POST /auth/session/                     redeem the session for the JWT cookies
+```
+
+Skipping step 4 leaves the user authenticated at the provider but unauthenticated
+here — see [Flow](#flow) below and `POST /auth/session/`.
+
+`django-allauth` drives the redirect; the resulting tokens are the same SimpleJWT
+pair as password login, delivered as the same HTTP-only cookies. Provider:
+**42 Intra** (allauth ships no 42 provider, and 42 publishes no OIDC discovery
+document, so it is a small hand-written one in `apps/authentication/providers.py`).
 
 Register these exact URLs in each provider's console (the values shipped in
 `.env.example`, i.e. the front-end proxy paths):
@@ -382,27 +571,88 @@ social_login_failed` / `social_login_rejected`.
 ## Flow
 
 ```txt
-GET  /api/v1/auth/social/42/login/          302 to 42 (scope=public); also sets the CSRF cookie
+GET  /api/v1/auth/social/42/login/          302 to 42 (scope=public)
 GET  /api/v1/auth/social/42/login/callback/ 42's target: exchanges the code, starts a session,
                                              redirects to SOCIAL_LOGIN_REDIRECT_URL
 GET  /api/v1/auth/social/google/login/      302 to Google (scope=profile email)
 GET  /api/v1/auth/social/google/login/callback/  Google's target: same exchange
-POST /api/v1/auth/social/token/             session cookie -> {access, refresh}
-GET  /api/v1/auth/social/csrf/              (re)sets the CSRF cookie
+POST /api/v1/auth/session/             allauth session -> the JWT cookies
 ```
+
+The old `social/token/` and `social/csrf/` endpoints are gone; `POST
+/api/v1/auth/session/` replaces the former.
 
 `SOCIALACCOUNT_LOGIN_ON_GET` is on, so the login routes are plain `GET`s with no CSRF
 pre-flight. Steps for the client:
 
 1. Send the user to `GET /api/v1/auth/social/42/login/`.
 2. They authorise at 42 and land back on `SOCIAL_LOGIN_REDIRECT_URL`
-   (default `http://localhost:3000/login/?social=1`) with a Django session cookie
-   set. **No tokens are in the URL** — that would put them in nginx access logs,
-   proxy logs and browser history.
-3. `POST /api/v1/auth/social/token/` with `credentials: include` and the
-   `csrftoken` cookie echoed back in the `X-CSRFToken` header. The endpoint is
-   cookie-authorised, so DRF's `SessionAuthentication` enforces CSRF; without
-   the header it is a `403`.
+   (default `http://localhost:3000/login/?social=1`) carrying an **allauth Django
+   session cookie** and **no JWT**. **No tokens are in the URL** — that would put
+   them in nginx access logs, proxy logs and browser history.
+3. **Finish the login:** `POST /api/v1/auth/session/` with `credentials: "include"`
+   and the `csrftoken` cookie
+   ([above](#the-csrftoken-cookie)) echoed back in `X-CSRFToken`.
+
+Step 3 is not optional. Until it runs, the user has a session the API refuses to
+act on, so every other request is unauthenticated — the callback succeeded and the
+login still fails.
+
+The response body is identical to a password login (`{"user": …}`, no token
+material), so the client needs no separate code path for social authentication:
+
+```txt
+POST /api/v1/auth/session/          Cookie: sessionid + csrftoken, X-CSRFToken
+  → 200 Set-Cookie: access-token=…; refresh-token=…
+        {"data": {"user": {…}}}
+```
+
+It is safe to call more than once: a repeat exchange mints a fresh pair for the
+same user.
+
+### OAuth2 and the session cookie
+
+dj-rest-auth has no session→JWT exchange of its own. `LoginSerializer` takes only
+`username`/`password`, and `SESSION_LOGIN` merely controls whether login *creates*
+a session, never whether one can be *redeemed* — so with no bridge, a completed
+provider login produced a session the API would not act on:
+
+```txt
+POST /auth/token/   authenticated session, no password   → 400
+GET  /users/me/     session only                        → 401
+```
+
+`POST /auth/session/` (`apps/authentication/views/session.py`) is that bridge. It is
+a separate endpoint rather than a branch in `POST /auth/token/` on purpose: a login
+route that mints cookies when a password is supplied and does something else when
+one is absent is easy to reason about wrongly.
+
+The session cookie is ambient authority, so it is treated accordingly:
+
+- `SessionAuthentication` authenticates from it **and enforces CSRF**, so a
+  cross-site POST cannot spend someone's session. `POST` only, so a link or an
+  image cannot trigger it.
+- `SESSION_COOKIE_PATH = "/api/v1/auth/"` keeps it off every other endpoint,
+  which are authenticated by the JWT cookie alone.
+- `SESSION_COOKIE_SECURE` defaults to `true`; lower it only for local HTTP.
+- `REST_AUTH["USE_SESSION"]`/`["SESSION_LOGIN"]` stay `False` — they govern
+  dj-rest-auth's own login, and are not part of this path.
+
+A provider assertion is treated as a completed second factor: TOTP protects the
+*password*, so it still applies to `POST /auth/token/`, but a valid Google or 42
+login does not re-challenge it. That is a deliberate policy choice — change it if
+you want MFA to apply to every login method.
+
+| Method | Endpoint | Auth | Outcome |
+| --- | --- | --- | --- |
+| `POST` | `session/` | session cookie + `X-CSRFToken` | `200` sets the JWT cookies |
+| `POST` | `session/` | session cookie, no CSRF header | `403` — CSRF failed |
+| `POST` | `session/` | no session | `403` — not authenticated |
+| `GET` | `session/` | — | `405` — `POST` only, so a link cannot trigger it |
+
+`apps/authentication/tests/test_social_login.py::SessionExchangeTests` covers each
+row, and asserts the settings that make the endpoint safe
+(`SESSION_COOKIE_PATH`, `SESSION_COOKIE_SECURE`).
 
 ## Linking to an existing account
 
@@ -727,8 +977,8 @@ as emitted by the package.
 
 Daphne runs with `-v 0`, which disables its own access log: it writes
 Apache-style plain text directly to stdout, bypassing Python logging, so no
-formatter can make it ECS. [The access log](#on-the-access-log-eventtype-access)
-emits a richer event per request instead. Daphne's own logger records (the
+formatter can make it ECS. [The field reference](#field-reference) below documents
+the per-request access event emitted instead. Daphne's own logger records (the
 `daphne.*` names) do flow through this configuration as ECS.
 
 ## Reading the logs
@@ -936,7 +1186,9 @@ backend/
 ├── apps/
 │   ├── activity/        activity feed + event types
 │   ├── ai_gateway/      AI service client
-│   ├── authentication/  register, JWT, password reset, 42/Google social
+│   ├── authentication/  email-link routing + the 42/Google OAuth2 endpoints;
+│   │                    login/logout/reset/MFA/passkeys come from the libraries
+│   │                    (adapters/ views/ services/ serializers/ tests/)
 │   ├── chat/            conversations, messages, presence (Channels)
 │   ├── health/          /health, /live, /ready, /detailed
 │   ├── media/           movies, people, genres (TMDB-backed)
