@@ -17,8 +17,8 @@ function load(file) {
   cache.set(file, loaded)
   const code = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
   vm.runInNewContext(code, {
-    module: loaded, exports: loaded.exports, require: name => load(resolve(dirname(file), name + ".ts")),
-    URLSearchParams, URL, localStorage: { getItem: key => storage.get(key) ?? null },
+    module: loaded, exports: loaded.exports, require: name => load(name.startsWith("@/") ? resolve(name.slice(2) + ".ts") : resolve(dirname(file), name + ".ts")),
+    Headers, Response, document: { cookie: "csrftoken=test-csrf" }, URLSearchParams, URL, localStorage: { getItem: key => storage.get(key) ?? null },
     fetch: async (url, options = {}) => {
       requests.push({ url, ...options })
       assert(!url.includes("media/library") && !url.includes("media/reactions"), "Obsolete endpoint requested")
