@@ -21,6 +21,7 @@ from apps.authentication.views.email import (
     password_reset_from_key,
     password_reset_requested,
 )
+from apps.authentication.views.refresh import CookiesOnlyTokenRefreshView
 from apps.authentication.views.session import SessionLoginView
 from apps.authentication.views.social import (
     forty_two_callback,
@@ -55,6 +56,13 @@ urlpatterns = [
     path("token/", MFALoginView.as_view(), name="rest_login"),
     # Step 4 of the social flow: redeem the allauth session for the JWT cookies.
     path("session/", SessionLoginView.as_view(), name="rest_session_login"),
+    # Cookie rotation. dj_rest_auth.urls provides this too, but this project
+    # mounts routes individually so /auth/user/ stays unmounted.
+    path(
+        "token/refresh/",
+        CookiesOnlyTokenRefreshView.as_view(),
+        name="token_refresh",
+    ),
     path("logout/", LogoutView.as_view(), name="rest_logout"),
     path(
         "password/change/",

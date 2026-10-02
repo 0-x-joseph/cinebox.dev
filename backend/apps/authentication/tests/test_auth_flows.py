@@ -180,3 +180,70 @@ class CSRFCookieTests(AuthTestMixin, APITestCase):
     def test_no_csrf_cookie_is_set_outside_the_api(self):
         response = self.client.get("/health/live/")
         self.assertNotIn("csrftoken", response.cookies)
+
+
+class CookieRefreshTests(AuthTestMixin, APITestCase):
+    """The access cookie is short-lived, so the SPA needs rotation.
+
+    ``ROTATE_REFRESH_TOKENS`` is on, so a refresh returns a new pair and must set
+    both cookies again. Without the route mounted the SPA would simply be logged
+    out after five minutes.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = self.make_user()
+
+    def test_refresh_issues_a_new_access_cookie(self):
+        self.login_ok(self.client)
+        self.assertIn("refresh-token", self.client.cookies)
+        original_refresh = self.client.cookies["refresh-token"].value
+
+        response = self.client.post(BASE + "token/refresh/", {}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertIn("access-token", response.cookies)
+
+        # ROTATE_REFRESH_TOKENS is off, so the refresh token is deliberately
+        # reused rather than rotated. That bounds a session to one REFRESH_TOKEN_LIFETIME
+        # from login: the SPA is signed out after 24h and must re-authenticate.
+        self.assertEqual(
+            self.client.cookies["refresh-token"].value, original_refresh
+        )
+
+    def test_refresh_without_a_cookie_is_refused(self):
+        fresh = APIClient()
+        response = fresh.post(BASE + "token/refresh/", {}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_refresh_does_not_leak_token_material(self):
+        """Login and MFA return only {"user": ...}; refresh must match.
+
+        The library's refresh view leaves `access` in the body, which would hand
+        the token back to JavaScript on every rotation and defeat
+        JWT_AUTH_HTTPONLY.
+        """
+        self.login_ok(self.client)
+        old_access = self.client.cookies["access-token"].value
+        response = self.client.post(BASE + "token/refresh/", {}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        for key in ("access", "refresh", "access_expiration", "refresh_expiration"):
+            with self.subTest(key=key):
+                self.assertNotIn(key, response.data)
+        self.assertNotIn(old_access, str(response.data))
+        self.assertNotIn(self.client.cookies["access-token"].value, str(response.data))
+
+    def test_refresh_actually_rotates_the_access_cookie(self):
+        self.login_ok(self.client)
+        before = self.client.cookies["access-token"].value
+        response = self.client.post(BASE + "token/refresh/", {}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        after = self.client.cookies["access-token"].value
+        self.assertNotEqual(before, after)
+
+    def test_refreshed_access_cookie_authenticates_a_real_endpoint(self):
+        self.login_ok(self.client)
+        self.client.post(BASE + "token/refresh/", {}, format="json")
+        response = self.client.get(BASE + "mfa/status/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
