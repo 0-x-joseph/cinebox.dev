@@ -10,6 +10,7 @@ import { MovieTypeWheel } from "@/components/landing/movie-type-wheel"
 import { SpecularButton } from "@/components/landing/specular-button"
 import { StrokeText } from "@/components/landing/stroke-text"
 import { Button } from "@/components/ui/button"
+import { getSession, sessionChanged } from "@/lib/auth-session"
 import { authApi } from "@/lib/auth-api"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
@@ -19,15 +20,12 @@ import { HomeDashboard } from "./home-dashboard"
 type AuthState = "checking" | "guest" | "authenticated"
 type HomeVariant = "landing" | "home"
 
-function hasSession() {
-  return Boolean(localStorage.getItem("access_token") && localStorage.getItem("refresh_token"))
-}
-
 function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
   const router = useRouter()
   const menuRef = useRef<HTMLDivElement>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState("")
 
   useEffect(() => {
     if (!profileOpen) return
@@ -39,21 +37,18 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
   }, [profileOpen])
 
   const logout = async () => {
-    const refresh = localStorage.getItem("refresh_token")
-    const access = localStorage.getItem("access_token") ?? undefined
     setLoggingOut(true)
+    setLogoutError("")
     try {
-      if (refresh) await authApi.logout(refresh, access)
-    } catch {
-      // A local logout should still complete when the token is already expired.
-    } finally {
-      localStorage.removeItem("access_token")
-      localStorage.removeItem("refresh_token")
+      await authApi.logout()
+      sessionChanged()
       setProfileOpen(false)
       setLoggingOut(false)
       onLoggedOut()
       router.replace("/")
-    }
+    } catch {
+      setLogoutError("Could not sign out. Check your connection and try again.")
+    } finally { setLoggingOut(false) }
   }
 
   return (
@@ -70,6 +65,7 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
       </button>
       {profileOpen && (
         <div className="absolute right-0 mt-2 w-48 border border-white/15 bg-[#0b0d10] p-2 shadow-2xl">
+          {logoutError && <p role="alert" className="p-3 text-sm text-rose-300">{logoutError}</p>}
           <p className="px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/40">Your profile</p>
           <Link href="/watchlists" className="flex min-h-11 items-center px-3 text-sm text-white/75">My watchlists</Link>
           <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 hover:text-white"><UserRound className="h-4 w-4" /> Manage profile</Link>
@@ -93,10 +89,12 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
   const [homeMoviesReload, setHomeMoviesReload] = useState(0)
 
   useEffect(() => {
-    const syncSession = () => setAuthState(hasSession() ? "authenticated" : "guest")
+    let active = true
+    const syncSession = () => { void getSession().then(user => { if (active) setAuthState(user ? "authenticated" : "guest") }).catch(() => { if (active) setAuthState("guest") }) }
     syncSession()
+    window.addEventListener("auth-session-changed", syncSession)
     window.addEventListener("storage", syncSession)
-    return () => window.removeEventListener("storage", syncSession)
+    return () => { active = false; window.removeEventListener("storage", syncSession); window.removeEventListener("auth-session-changed", syncSession) }
   }, [])
 
   useEffect(() => {
