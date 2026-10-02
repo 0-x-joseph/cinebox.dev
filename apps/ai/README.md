@@ -162,7 +162,7 @@ Configuration is loaded from `.env` or system environment variables:
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinebox_ai` | PostgreSQL connection string |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection for rate limiting |
-| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
+| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars-min-len` | Shared symmetric secret for internal JWT authentication |
 | `PRIMARY_LLM_PROVIDER` | `gemini` | Primary LLM provider (`gemini` or `groq`) |
 | `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
 | `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
@@ -254,7 +254,7 @@ export async function fetchUserTasteProfile(userAccessToken: string) {
 
 ```bash
 curl -X GET 'http://127.0.0.1:8000/ai/analytics/users/me' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')"
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars-min-len\", algorithm=\"HS256\"))')"
 ```
 
 #### Expected Response JSON
@@ -391,7 +391,7 @@ curl -N -X POST 'http://localhost:8000/api/v1/ai/chat/' \
 ```bash
 curl -N -X POST 'http://127.0.0.1:8000/ai/chat' \
   -H 'Content-Type: application/json' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')" \
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars-min-len\", algorithm=\"HS256\"))')" \
   -d '{"user_id":"demo_user","message":"Recommend mind-bending science fiction about dreams"}'
 ```
 
