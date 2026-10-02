@@ -281,7 +281,7 @@ POST   /api/v1/auth/register/verify-email/       Confirm an address with the ema
 POST   /api/v1/auth/register/resend-email/       Send the confirmation email again
 POST   /api/v1/auth/token/                       Sign in; sets the JWT cookies
 POST   /api/v1/auth/session/                     Redeem an allauth session for the JWT cookies
-POST   /api/v1/auth/token/refresh/               Rotate a refresh token
+POST   /api/v1/auth/token/refresh/               New access cookie (no body token)
 POST   /api/v1/auth/logout/                      Clear the JWT cookies
 POST   /api/v1/auth/password/change/             Change a password (requires the current one)
 POST   /api/v1/auth/password/reset/              Email a reset link
@@ -320,6 +320,27 @@ Consequences for a client:
   prefers an `Authorization: Bearer` header when one is present, so the chat
   WebSocket handshake (which sends the token in `Sec-WebSocket-Protocol`) is
   unaffected.
+
+### Refreshing
+
+The access cookie lives 5 minutes, so the SPA must renew it:
+
+```txt
+POST /api/v1/auth/token/refresh/    no body; reads the refresh-token cookie
+  → 200 Set-Cookie: access-token=…   (and refresh-token, if rotated)
+        {}                            no token in the body
+```
+
+`ROTATE_REFRESH_TOKENS` is off, so the refresh token is reused rather than
+rotated. A session is therefore bounded by one `REFRESH_TOKEN_LIFETIME` (24 h)
+from login: after that the refresh cookie is dead and the user must sign in again.
+On a `401` from any request, call this once and retry; on a second `401`, send
+them to the login screen.
+
+The library's refresh view returns `access` in the body, which would hand the
+token back to JavaScript on every rotation;
+`CookiesOnlyTokenRefreshView` (`apps/authentication/views/refresh.py`) strips it
+so the response matches the login contract. Another documented workaround.
 
 ### The `csrftoken` cookie
 
@@ -395,6 +416,14 @@ fails if it does. It is retired by either of:
 
 Full rationale, with the call chain through the library, is in the module
 docstring at `apps/authentication/serializers/email.py`.
+
+### `CookiesOnlyTokenRefreshView` is a workaround too
+
+`POST /auth/token/refresh/` reads the refresh cookie and sets fresh cookies, but
+dj-rest-auth leaves `access` in the JSON body. That would undo
+`JWT_AUTH_HTTPONLY`, since every rotation would hand the token back to
+JavaScript. The override strips it so the response matches login's
+user-only contract. Retired when the library redacts its own refresh response.
 
 `ACCOUNT_EMAIL_VERIFICATION` is `optional`: the confirmation email goes out but login
 is never blocked. Set it to `mandatory` to require a confirmed address.
