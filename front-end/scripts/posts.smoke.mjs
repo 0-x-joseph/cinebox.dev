@@ -16,13 +16,13 @@ const offsets = [], sorts = [], errors = []
 let page
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" })
-  await context.addInitScript(() => { localStorage.setItem("access_token", "test-expired"); localStorage.setItem("refresh_token", "test-refresh") })
+  await context.addCookies([{ name: "csrftoken", value: "test-csrf", url: base }])
   async function routeApi(route) {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/\/$/, "")
     const send = (data, status = 200, pagination) => route.fulfill({ status, json: { success: status < 400, data: status < 400 ? data : null, errors: status < 400 ? null : data, ...(pagination ? { meta: { pagination } } : {}) } })
-    if (path.endsWith("/auth/token/refresh")) { refreshes++; await new Promise(resolve => setTimeout(resolve, 150)); return send({ access: "test-valid" }) }
-    if (req.headers().authorization === "Bearer test-expired") return send({}, 401)
+    if (path.endsWith("/auth/token/refresh")) { refreshes++; await new Promise(resolve => setTimeout(resolve, 150)); return send({}) }
     if (path.endsWith("/media/movies/550")) return send(movie)
+    if (refreshes === 0) return send({}, 401)
     if (path.endsWith("/users/me")) return send({ username: "taha", id: 1 })
     if (path.includes("/watchlist/toggle/")) return send({ in_watchlist: false })
     if (path.includes("/reactions/media/")) return send({ user_reaction: null })
@@ -151,7 +151,11 @@ try {
   await section.getByRole("button", { name: "Try again", exact: true }).waitFor(); failFeed = false
   await section.getByRole("button", { name: "Try again", exact: true }).click()
   await section.locator("#post-1").waitFor()
-  const guest = await browser.newContext(); await guest.route("**/backend/api/v1/**", routeApi)
+  const guest = await browser.newContext()
+  await guest.addCookies([{ name: "csrftoken", value: "test-csrf", url: base }])
+  await guest.route("**/backend/api/v1/**", routeApi)
+  await guest.route("**/backend/api/v1/users/me{,/**}", route => route.fulfill({ status: 401, json: { detail: "Guest" } }))
+  await guest.route("**/backend/api/v1/auth/token/refresh{,/**}", route => route.fulfill({ status: 401, json: { detail: "Guest" } }))
   const guestPage = await guest.newPage(); guestPage.on("pageerror", e => errors.push(e.message))
   await guestPage.goto(`${base}/media/movie/550`)
   await guestPage.getByRole("link", { name: "Join the conversation" }).waitFor()
