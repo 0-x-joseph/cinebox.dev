@@ -1,5 +1,7 @@
 "use client"
 
+import { getSession } from "@/lib/auth-session"
+
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -47,7 +49,7 @@ export function WatchlistDetail({ id }: { id: number }) {
     let cancelled = false
     async function load() {
       try {
-        const loggedIn = Boolean(localStorage.getItem("access_token") || localStorage.getItem("refresh_token"))
+        const loggedIn = Boolean(await getSession())
         const [detail, me] = await Promise.all([watchlistApi.detail(id), loggedIn ? usersApi.me() : Promise.resolve(null)])
         const [result, totals] = await Promise.all([
           me ? watchlistApi.items(id, page, search, status) : Promise.resolve({ results: detail.items.filter((item) => (!search || item.media_title.toLowerCase().includes(search.toLowerCase())) && (!status || item.status === status)), next: null }),
