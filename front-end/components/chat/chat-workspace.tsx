@@ -1,6 +1,8 @@
 "use client"
 
 import Link from "next/link"
+import StreamingText from "@/components/StreamingText"
+import ThinkingState from "@/components/ThinkingState"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowLeft, ArrowUp, Bot, Film, Maximize2, MessageCircle, Plus, Sparkles, Square, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,9 +14,6 @@ export interface ChatWorkspaceProps {
   conversations: ChatConversation[]
   active: ChatConversation | null
   busy: boolean
-  historyNotice?: string
-  historyLoading?: boolean
-  onRefreshHistory?: () => void
   error: string
   signedIn: boolean
   draft: string
@@ -29,7 +28,7 @@ export interface ChatWorkspaceProps {
 const emptyMessages: ChatMessage[] = []
 const suggestions = ["Find me a film for tonight", "A series worth getting hooked on", "Something like my favorite movie"]
 
-export function ChatWorkspace({ expanded = false, conversations, active, busy, error, historyNotice, historyLoading, onRefreshHistory, signedIn, draft, setDraft, onSend, onStop, onNew, onSelect, onClose }: ChatWorkspaceProps) {
+export function ChatWorkspace({ expanded = false, conversations, active, busy, error, signedIn, draft, setDraft, onSend, onStop, onNew, onSelect, onClose }: ChatWorkspaceProps) {
   const messages = active?.messages ?? emptyMessages
   const feed = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -50,8 +49,7 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
       <Link href="/home" className={styles.brand}>CineBox<span> / AI</span></Link>
       <Button onClick={() => { onNew(); setHistoryOpen(false); input.current?.focus() }} disabled={busy} className={styles.newChat}><Plus />New conversation</Button>
       <p className={styles.label}>YOUR CONVERSATIONS</p>
-      {historyLoading && <p role="status" className={styles.historyNotice}>Loading history…</p>}
-      {historyNotice && <p className={styles.historyNotice}>{historyNotice}<button onClick={onRefreshHistory} disabled={busy || historyLoading}>Retry history</button></p>}
+      <p className={styles.historyNotice}>Chats saved on this browser.</p>
       <nav aria-label="Chat history" className={styles.history}>
         {conversations.length === 0 && <p>Your conversations will appear here.</p>}
         {conversations.map((conversation) => <button key={conversation.id} disabled={busy} aria-current={conversation.id === active?.id ? "page" : undefined} onClick={() => { onSelect(conversation.id); setHistoryOpen(false) }}><MessageCircle size={15} /><span>{conversation.title}</span></button>)}
@@ -71,7 +69,11 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
         {messages.length === 0 ? <div className={styles.welcome}>
           <div className={styles.orb}><Sparkles size={32} /></div><p className={styles.label}>A LITTLE GUIDANCE. A GREAT NEXT WATCH.</p><h1>What are you<br />in the mood for?</h1><p>Find your next favorite film, explore a new series,<br className={styles.desktopBreak} /> or talk about the stories you love.</p>
           <div className={styles.suggestions}>{suggestions.map((text) => <button key={text} onClick={() => { setDraft(text); input.current?.focus() }}><Film size={16} /><span>{text}</span><ArrowUp size={14} /></button>)}</div>
-        </div> : <div className={styles.messages} aria-label="Conversation messages">{messages.map((message) => <article key={message.id} className={styles.message} data-role={message.role}><span className={styles.messageAuthor}>{message.role === "user" ? "You" : <><Sparkles size={13} />CineBox AI</>}</span><div>{message.content || (busy ? "Thinking…" : message.status === "stopped" ? "Response stopped." : "No response received.")}</div>{message.status && message.content && <p className={styles.messageNote}>{message.status === "stopped" ? "Response stopped." : "Response incomplete."}</p>}{!!message.sources?.length && <div className={styles.sources} aria-label="Source titles">{message.sources.map((source) => <Link key={`${source.content_type}-${source.tmdb_id}`} href={`/media/${source.content_type}/${source.tmdb_id}`}><Film size={13} />{source.title}</Link>)}</div>}</article>)}</div>}
+        </div> : <div className={styles.messages} aria-label="Conversation messages">{messages.map((message) => <article key={message.id} className={styles.message} data-role={message.role}><span className={styles.messageAuthor}>{message.role === "user" ? "You" : <><Sparkles size={13} />CineBox AI</>}</span>{message.role === "user" ? <div>{message.content}</div> : <>
+          {busy && message.id === messages.at(-1)?.id && <ThinkingState sourceCount={message.sources?.length} responding={!!message.content} />}
+          {message.content ? <StreamingText content={message.content} sources={message.sources} streaming={busy && message.id === messages.at(-1)?.id} /> : busy && message.id === messages.at(-1)?.id ? null : <p>{message.status === "stopped" ? "Response stopped." : "No response received."}</p>}
+          {message.status && message.content && <p className={styles.messageNote}>{message.status === "stopped" ? "Response stopped." : "Response incomplete."}</p>}
+        </>}</article>)}</div>}
       </div>
       <div className={styles.composerWrap}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
