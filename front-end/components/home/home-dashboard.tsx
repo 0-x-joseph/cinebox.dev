@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { Card } from "@/components/ui/card"
+import { ForYou } from "./for-you"
 import styles from "./home-dashboard.module.css"
 
 const href = (item: MediaItem) => `/media/${item.media_type || "movie"}/${item.tmdb_id}`
@@ -129,5 +130,6 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
       {hasMore && !searchError && <button disabled={searching} onClick={() => void search(undefined, page + 1)} className="mt-8 min-h-11 w-full border border-white/15 text-sm text-[#45f0d0] disabled:opacity-50">Load more results</button>}
     </section>}
 
+    {results === null && <ForYou />}
   </main>
 }
