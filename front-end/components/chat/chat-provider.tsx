@@ -40,15 +40,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let disposed = false
     let version = 0
-    let lastToken: string | null | undefined
     async function identify() {
-      const token = localStorage.getItem("access_token") || localStorage.getItem("refresh_token")
-      if (token === lastToken) return
-      lastToken = token
       const request = ++version
       setReady(false)
       try {
-        const user = token ? await usersApi.me() : null
+        const user = await usersApi.me()
         if (disposed || request !== version) return
         const id = user ? String(user.id) : null
         if (id !== currentOwner.current) {
@@ -70,10 +66,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }
     void identify()
     const changed = () => { void identify() }
+    window.addEventListener("auth-session-changed", changed)
     window.addEventListener("storage", changed)
     window.addEventListener("focus", changed)
-    const timer = window.setInterval(changed, 1500)
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener("storage", changed); window.removeEventListener("focus", changed) }
+    return () => { disposed = true; window.removeEventListener("storage", changed); window.removeEventListener("auth-session-changed", changed); window.removeEventListener("focus", changed) }
   }, [])
 
   useEffect(() => {
@@ -115,7 +111,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   async function send(text: string) {
     if (controller.current || !ready || !owner || !text.trim()) return
-    if (!localStorage.getItem("access_token") && !localStorage.getItem("refresh_token")) { setError("Sign in again to continue this conversation."); return }
+    if (!currentOwner.current) { setError("Sign in again to continue this conversation."); return }
     const account = owner
     const abort = new AbortController(); controller.current = abort
     const existing = conversations.find((item) => item.id === activeId)
