@@ -97,6 +97,8 @@ services:
     command: celery -A core worker -l info 
     environment: *backend-env
     restart: unless-stopped
+    volumes:
+      - backend_logs:/app/logs
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -114,6 +116,8 @@ services:
     command: celery -A core beat -l info
     environment: *backend-env
     restart: unless-stopped
+    volumes:
+      - beat_logs:/app/logs
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -380,6 +384,8 @@ services:
       - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
       - backend_logs:/logs/backend:ro
       - ai_logs:/logs/ai:ro
+      - worker_logs:/logs/worker:ro
+      - beat_logs:/logs/beat:ro
       - logstash_data:/usr/share/logstash/data
 
     environment:
@@ -409,6 +415,8 @@ volumes:
   elasticsearch_data:
   backend_logs:
   ai_logs:
+  worker_logs:
+  beat_logs:
   logstash_data:
 
 
