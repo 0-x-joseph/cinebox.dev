@@ -1,3 +1,5 @@
+import { cookieFetch, type SessionUser } from "@/lib/auth-session"
+
 // Keep browser requests same-origin so Next can proxy them to Django without CORS.
 const API_BASE = "/backend/api/v1"
 
@@ -26,8 +28,8 @@ export class AuthApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body: Record<string, string>, accessToken?: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { method: "POST", headers: { accept: "application/json", "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) }, body: JSON.stringify(body) })
+async function request<T>(path: string, body: Record<string, unknown>, retry = false): Promise<T> {
+  const response = await cookieFetch(path, { method: "POST", headers: { accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) }, retry)
   const raw: unknown = await response.json().catch(() => null)
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new AuthApiError({ detail: "We could not complete your request. Please try again." }, response.ok ? 502 : response.status)
   const data = raw as ApiEnvelope<T> & ApiError
@@ -36,19 +38,16 @@ async function request<T>(path: string, body: Record<string, string>, accessToke
 }
 
 export const authApi = {
-  login: async (username: string, password: string) => {
-    const tokens = await request<{ access: string; refresh: string }>("/auth/token/", { username, password })
-    if (!tokens.access || typeof tokens.access !== "string" || !tokens.refresh || typeof tokens.refresh !== "string") {
-      throw new Error("Sign-in returned an invalid response. Please try again.")
-    }
-    return tokens
-  },
+  login: (username: string, password: string) => request<LoginResult>("/auth/token/", { username, password }),
+  beginPasskey: (username: string) => request<PublicKeyCredentialRequestOptionsJSON & { session_id: string }>("/auth/passkeys/login/begin/", { username }),
+  completePasskey: (session_id: string, credential: PublicKeyCredentialJSON) => request<LoginResult>("/auth/passkeys/login/complete/", { session_id, credential }),
+  verifyMfa: (ephemeral_token: string, code: string) => request<LoginResult>("/auth/mfa/verify/", { ephemeral_token, code }),
   register: (username: string, email: string, password1: string, password2: string) => request<void>("/auth/register/", { username, email, password1, password2 }),
   resendEmail: (email: string) => request<{ detail?: string }>("/auth/register/resend-email/", { email }),
   verifyEmail: (key: string) => request<{ detail?: string }>("/auth/register/verify-email/", { key }),
   forgotPassword: (email: string) => request<{ detail?: string }>("/auth/password/reset/", { email }),
   resetPassword: (uid: string, token: string, new_password1: string, new_password2: string) => request<void>("/auth/password/reset/confirm/", { uid, token, new_password1, new_password2 }),
-  logout: (refresh: string, accessToken?: string) => request<void>("/auth/logout/", { refresh }, accessToken),
+  logout: () => request<void>("/auth/logout/", {}, true),
 }
 
 export type SocialProvider = "google" | "42"
@@ -57,24 +56,8 @@ export function socialLoginUrl(provider: SocialProvider) {
   return `${API_BASE}/auth/social/${provider}/login/`
 }
 
+export type LoginResult = { user?: Partial<SessionUser> & { pk?: string | number }; mfa_required?: boolean; ephemeral_token?: string }
+
 export async function exchangeSocialSession() {
-  const csrf = await fetch(`${API_BASE}/auth/social/csrf/`, { credentials: "same-origin", cache: "no-store" })
-  if (!csrf.ok) throw new Error("Could not prepare secure sign-in. Please try again.")
-  const cookie = document.cookie.split("; ").find((item) => item.startsWith("csrftoken="))
-  const csrfToken = cookie?.slice("csrftoken=".length)
-  if (!csrfToken) throw new Error("Please allow cookies to finish signing in.")
-  const response = await fetch(`${API_BASE}/auth/social/token/`, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { accept: "application/json", "Content-Type": "application/json", "X-CSRFToken": decodeURIComponent(csrfToken) },
-    body: "{}",
-    cache: "no-store",
-  })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error("Your social sign-in session could not be completed. Please try again.")
-  const tokens = result.data ?? result
-  if (typeof tokens.access !== "string" || !tokens.access || typeof tokens.refresh !== "string" || !tokens.refresh) {
-    throw new Error("Sign-in returned an invalid response. Please try again.")
-  }
-  return tokens as { access: string; refresh: string }
+  return request<LoginResult>("/auth/session/", {})
 }
