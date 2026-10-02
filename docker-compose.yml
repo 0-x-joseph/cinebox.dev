@@ -361,6 +361,8 @@ services:
 
     environment:
       ELASTICSEARCH_HOST: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
 
     ports:
       - "127.0.0.1:5601:5601"
@@ -380,7 +382,8 @@ services:
       - ai_logs:/logs/ai:ro
       - logstash_data:/usr/share/logstash/data
 
-
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
 
     ports:
       - "127.0.0.1:5000:5000"
