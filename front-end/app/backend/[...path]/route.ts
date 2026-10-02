@@ -3,7 +3,7 @@
       process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
     }
 
-    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN
+    const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN?.trim()
 
     type RouteContext = { params: Promise<{ path?: string[] }> }
 
@@ -45,11 +45,23 @@
         })
 
         const responseHeaders = new Headers(response.headers)
+
         if (cleanPath.startsWith("api/v1/auth/")) responseHeaders.set("cache-control", "no-store")
         // Preserve separate session/CSRF cookies across the OAuth browser redirects.
         responseHeaders.delete("set-cookie")
         for (const cookie of response.headers.getSetCookie()) {
-          responseHeaders.append("set-cookie", cookie)
+          // Scope backend cookies to this same-origin proxy, including refresh/logout.
+          const proxiedCookie = cookie.replace(/;\s*Path=([^;]*)/i, (_match, path: string) => `; Path=${path === "/" ? "/" : `/backend${path}`}`)
+          responseHeaders.append("set-cookie", proxiedCookie)
+          // Old releases set sessionid at /. Browsers send both paths, and
+          // Django selects the last duplicate (the stale root cookie), losing
+          // the OAuth state. Retire legacy paths when starting a fresh flow.
+          const startsSocialLogin = /^api\/v1\/auth\/social\/(google|42)\/login$/.test(cleanPath)
+          if (startsSocialLogin && /^sessionid=/i.test(cookie) && /;\s*Path=\/api\/v1\/auth\/?(?:;|$)/i.test(cookie)) {
+            for (const legacyPath of ["/", "/api/v1/auth/"]) {
+              responseHeaders.append("set-cookie", `sessionid=; Path=${legacyPath}; Max-Age=0; HttpOnly; SameSite=Lax`)
+            }
+          }
         }
         const socialNavigation = /^api\/v1\/auth\/social\/(google|42)\/login(?:\/callback)?$/.test(cleanPath)
         const callback = socialNavigation && cleanPath.endsWith("/callback")
