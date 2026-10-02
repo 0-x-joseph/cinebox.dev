@@ -17,7 +17,8 @@ and pagination in `meta.pagination`. Follower rows use `record.follower`;
 following rows use `record.following`. Pagination stays on the same-origin proxy.
 The existing authenticated request helper shares one token refresh across callers.
 
-The toggle endpoint requires a numeric user ID. The backend's
+The toggle endpoint accepts the user UUID returned by the backend. The client
+also supports legacy numeric IDs and encodes the ID as a path segment. The backend's
 `UserPublicSerializer` must include a read-only `id`, including nested social
 records. This change has been applied to the local backend source and running
 API container. Other deployments must include that serializer change and

@@ -39,9 +39,13 @@ export const socialApi = {
     }
     return false
   },
-  async toggle(userId: number) {
-    if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("This profile can’t be followed yet. Please refresh the page.")
-    const result = await authenticatedRequest<{ status: "followed" | "unfollowed" }>(`social/toggle-follow/${userId}`, { method: "POST" })
+  async toggle(userId: PublicProfile["id"]) {
+    // Django user IDs are UUIDs; retain support for older numeric IDs.
+    const validId = typeof userId === "string"
+      ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId) || /^[1-9]\d*$/.test(userId)
+      : Number.isSafeInteger(userId) && userId > 0
+    if (!validId) throw new Error("This profile can’t be followed yet. Please refresh the page.")
+    const result = await authenticatedRequest<{ status: "followed" | "unfollowed" }>(`social/toggle-follow/${encodeURIComponent(userId)}`, { method: "POST" })
     if (result?.status !== "followed" && result?.status !== "unfollowed") throw new Error("We couldn’t confirm the follow status. Please refresh it.")
     return result.status === "followed"
   },
