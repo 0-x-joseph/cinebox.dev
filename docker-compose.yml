@@ -94,11 +94,11 @@ services:
     
   worker:
     image: api
-    command: celery -A core worker -l info --concurrency=4
+    command: celery -A core worker -l info --concurrency=4 --logfile=/app/logs/worker.log
     environment: *backend-env
     restart: unless-stopped
     volumes:
-      - backend_logs:/app/logs 
+      - worker_logs:/app/logs 
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -113,7 +113,7 @@ services:
     
   beat:
     image: api
-    command: celery -A core beat -l info
+    command: celery -A core beat -l info --logfile=/app/logs/beat.log
     environment: *backend-env
     restart: unless-stopped
     volumes:
@@ -123,7 +123,8 @@ services:
         condition: service_completed_successfully
       redis-celery:
         condition: service_healthy
-
+    healthcheck:
+      disable: true
 
   backend-db:
     image: postgres:16-alpine
