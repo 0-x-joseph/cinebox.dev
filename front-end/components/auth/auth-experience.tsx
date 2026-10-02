@@ -9,12 +9,13 @@ import { ProviderIcon } from "@/components/auth/provider-icon"
 import { AuthField, replayErrorShake } from "@/components/auth/auth-field"
 import { AuthForm } from "@/components/ui/sign-in-1"
 import { GridMotion } from "@/components/ui/grid-motion"
-import { AuthApiError, authApi, exchangeSocialSession, socialLoginUrl, type SocialProvider } from "@/lib/auth-api"
+import { AuthApiError, authApi, exchangeSocialSession, socialLoginUrl, type SocialProvider, type LoginResult } from "@/lib/auth-api"
+import { getSession, sessionChanged } from "@/lib/auth-session"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
 import styles from "@/app/login/login.module.css"
 
-type Mode = "login" | "register" | "forgot" | "reset" | "resend" | "verify" | "pending"
+type Mode = "login" | "register" | "forgot" | "reset" | "resend" | "verify" | "pending" | "mfa"
 
 function returnPath() {
   const next = new URLSearchParams(window.location.search).get("next")
@@ -32,6 +33,8 @@ function friendlyError(error: unknown) {
 export function AuthExperience({ initialMode = "login", uid = "", token = "", verificationKey = "" }: { initialMode?: Mode; uid?: string; token?: string; verificationKey?: string }) {
   const router = useRouter()
   const [mode, setMode] = useState<Mode>(initialMode)
+  const [mfaToken, setMfaToken] = useState("")
+  const [mfaCode, setMfaCode] = useState("")
   const [username, setUsername] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -41,7 +44,7 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const [provider, setProvider] = useState<SocialProvider | null>(null)
-  const socialExchange = useRef<Promise<{ access: string; refresh: string }> | null>(null)
+  const socialExchange = useRef<Promise<LoginResult> | null>(null)
   const [success, setSuccess] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [attempt, setAttempt] = useState(0)
@@ -64,14 +67,14 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
         window.history.replaceState(null, "", "/login")
         return
       }
-      if (social === "callback") {
+      if (social === "callback" || social === "1") {
         setLoading(true)
         submitting.current = true
         socialExchange.current ??= exchangeSocialSession()
         void socialExchange.current.then((tokens) => {
           if (!active) return
-          localStorage.setItem("access_token", tokens.access)
-          localStorage.setItem("refresh_token", tokens.refresh)
+          if (!(tokens.user?.id ?? tokens.user?.pk)) throw new Error("Could not complete sign-in. Please try again.")
+          sessionChanged()
           const next = sessionStorage.getItem("social_return_path")
           sessionStorage.removeItem("social_return_path")
           window.history.replaceState(null, "", `/login${next ? `?next=${encodeURIComponent(next)}` : ""}`)
@@ -85,8 +88,9 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
         })
         return
       }
-      if (initialMode === "login" && localStorage.getItem("access_token") && localStorage.getItem("refresh_token")) {
-        router.replace(returnPath())
+      if (initialMode === "login") {
+        try { if (await getSession() && active) router.replace(returnPath()) }
+        catch { /* Keep sign-in available when the backend cannot restore a session. */ }
       }
     }
     void restoreSession()
@@ -109,10 +113,27 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
     window.location.assign(socialLoginUrl(selected))
   }
 
+  const signInWithPasskey = async () => {
+    if (submitting.current) return
+    if (!username.trim()) { setFieldErrors({ username: "Enter your username to use a passkey." }); document.getElementById("username")?.focus(); return }
+    if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) { setError("Passkeys are not supported in this browser. Please sign in with your password."); return }
+    submitting.current = true; setLoading(true); setError("")
+    try {
+      const options = await authApi.beginPasskey(username.trim())
+      const credential = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) }) as PublicKeyCredential | null
+      if (!credential) throw new Error("Passkey sign-in was cancelled. Please try again.")
+      const result = await authApi.completePasskey(options.session_id, credential.toJSON())
+      if (!(result.user?.id ?? result.user?.pk)) throw new Error("Could not complete passkey sign-in. Please try again.")
+      sessionChanged(); setSuccess(true)
+    } catch (caught) {
+      setError(caught instanceof DOMException && caught.name === "NotAllowedError" ? "Passkey sign-in was cancelled or timed out. Try again or use your password." : friendlyError(caught))
+    } finally { submitting.current = false; setLoading(false) }
+  }
+
   const changeMode = (nextMode: Mode) => {
     setRegistrationUncertain(false)
     setMode(nextMode); setMessage(""); setError(""); setFieldErrors({})
-    setPassword(""); setConfirmPassword("")
+    setPassword(""); setConfirmPassword(""); setMfaCode(""); setMfaToken("")
   }
 
   const clearError = (name: string) => {
@@ -133,6 +154,7 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
     if ((mode === "register" || mode === "reset") && (!confirmPassword || password !== confirmPassword)) invalid.confirmPassword = "Your passwords need to match."
     if (mode === "reset" && (!uid || !token)) { setError("This reset link is incomplete. Request a new password reset email."); return }
     if (mode === "verify" && !verificationKey) { setError("This verification link is incomplete. Request a new verification email."); return }
+    if (mode === "mfa" && !mfaCode.trim()) invalid.mfaCode = "Enter your authenticator or recovery code."
     setFieldErrors(invalid)
     setError("")
     setMessage("")
@@ -143,9 +165,14 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
     submitting.current = true
     setLoading(true); setMessage(""); setError("")
     try {
-      if (mode === "login") {
-        const tokens = await authApi.login(username.trim(), password)
-        localStorage.setItem("access_token", tokens.access); localStorage.setItem("refresh_token", tokens.refresh)
+      if (mode === "login" || mode === "mfa") {
+        const result = mode === "mfa" ? await authApi.verifyMfa(mfaToken, mfaCode.trim()) : await authApi.login(username.trim(), password)
+        if (result.mfa_required && result.ephemeral_token) {
+          setMfaToken(result.ephemeral_token); setMfaCode(""); setPassword(""); setMode("mfa")
+          return
+        }
+        if (!(result.user?.id ?? result.user?.pk)) throw new Error("Sign-in returned an invalid response. Please try again.")
+        sessionChanged()
         setSuccess(true); setMessage("Signed in successfully.")
       } else if (mode === "register") {
         await authApi.register(username.trim(), email.trim(), password, confirmPassword); changeMode("pending")
@@ -159,6 +186,11 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
         await authApi.resetPassword(uid, token, password, confirmPassword); changeMode("login"); setMessage("Password updated. You can sign in now.")
       }
     } catch (caught) {
+      if (mode === "login" && caught instanceof AuthApiError && /email.*not.*verified|e-mail.*not.*verified|email_not_verified/i.test(caught.message)) {
+        setRegistrationUncertain(true)
+        setError("Please verify your email before signing in. Check your inbox or request another verification email below.")
+        return
+      }
       if (mode === "verify" && caught instanceof AuthApiError && caught.status === 404) {
         setError("This verification link is invalid, expired, or already used. If you already verified your email, sign in. Otherwise, request a new verification email below.")
         return
@@ -181,7 +213,7 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
         return
       }
       if (caught instanceof AuthApiError) {
-        const fieldMap: Record<string, string> = { username: "username", email: "email", password: "password", password1: "password", password2: "confirmPassword", new_password1: "password", new_password2: "confirmPassword" }
+        const fieldMap: Record<string, string> = { code: "mfaCode", username: "username", email: "email", password: "password", password1: "password", password2: "confirmPassword", new_password1: "password", new_password2: "confirmPassword" }
         const mapped: Record<string, string> = {}
         const general: string[] = []
         for (const [key, message] of Object.entries(caught.fieldErrors)) {
@@ -198,10 +230,11 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
     } finally { submitting.current = false; setLoading(false) }
   }
 
-  const title = mode === "login" ? "Welcome back" : mode === "register" ? "Join CineBox" : mode === "pending" ? "Check your email" : mode === "resend" ? "Request verification email" : mode === "verify" ? "Verify your email" : mode === "forgot" ? "Find your way back" : "Create a new password"
-  const description = mode === "login" ? "Your next great watch is waiting." : mode === "register" ? "Build your personal movie universe." : mode === "pending" ? "Open the verification link in your inbox to confirm your account." : mode === "resend" ? "Enter your email to resend the verification link." : mode === "verify" ? "Confirm your email address to finish setting up your account." : mode === "forgot" ? "We will help you get back into your account." : "Choose a new password for your account."
+  const title = mode === "mfa" ? "Verify your sign-in" : mode === "login" ? "Welcome back" : mode === "register" ? "Join CineBox" : mode === "pending" ? "Check your email" : mode === "resend" ? "Request verification email" : mode === "verify" ? "Verify your email" : mode === "forgot" ? "Find your way back" : "Create a new password"
+  const description = mode === "mfa" ? "Enter the code from your authenticator app or an unused recovery code." : mode === "login" ? "Your next great watch is waiting." : mode === "register" ? "Build your personal movie universe." : mode === "pending" ? "Open the verification link in your inbox to confirm your account." : mode === "resend" ? "Enter your email to resend the verification link." : mode === "verify" ? "Confirm your email address to finish setting up your account." : mode === "forgot" ? "We will help you get back into your account." : "Choose a new password for your account."
   const content = (
     <div className="grid gap-5">
+      {mode === "mfa" && <AuthField id="mfaCode" name="code" label="Authentication code" value={mfaCode} onChange={event => { setMfaCode(event.target.value); clearError("mfaCode") }} autoComplete="one-time-code" required disabled={loading} error={fieldErrors.mfaCode} attempt={attempt} />}
       {mode === "pending" && <div role="status" className="rounded-xl border border-[#45f0d0]/20 bg-[#45f0d0]/10 p-4 text-sm leading-6 text-[#b8fff1]"><Mail className="mb-3 size-6" aria-hidden="true" /><p>Check your inbox at <strong className="break-all">{email}</strong> for your verification link.</p><p className="mt-2 text-white/60">If it does not arrive, check your spam folder or request another email below.</p></div>}
       {(mode === "login" || mode === "register") && <AuthField key="username" id="username" name="username" label="Username" value={username} onChange={(event) => { setUsername(event.target.value); clearError("username") }} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Your username" required disabled={loading} error={fieldErrors.username} attempt={attempt} />}
       {(mode === "register" || mode === "forgot" || mode === "resend") && <AuthField key="email" id="email" name="email" label="Email address" type="email" value={email} onChange={(event) => { setEmail(event.target.value); clearError("email") }} autoComplete="email" placeholder="you@example.com" required disabled={loading} error={fieldErrors.email} attempt={attempt} />}
@@ -219,7 +252,8 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
 
   if (success) return <main className={`${styles.page} relative flex min-h-screen items-center justify-center p-5 text-white`}><GridMotion items={posterItems} gradientColor="#122521" /><div className={`${styles.success} relative z-10 w-full max-w-sm text-center`}><div className={styles.successIcon}><Check /></div><h1 className="mt-7 text-3xl font-black">You are in.</h1><p className="mt-3 text-white/55">Returning to CineBox...</p><div className={styles.progress} /></div></main>
 
-  return <main className={`${styles.page} relative min-h-screen p-5 text-white md:p-8`}><GridMotion items={posterItems} gradientColor="#122521" /><Link href="/" className="relative z-10 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"><ArrowLeft className="h-4 w-4" /> Home</Link><div className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 pt-14 lg:grid-cols-[1fr_420px] lg:gap-24 lg:pt-0"><section className="hidden lg:block"><p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#45f0d0]">CineBox / personal cinema</p><h1 className="mt-7 max-w-xl text-6xl font-black leading-[0.96] tracking-tight">Find the films that stay with you.</h1><p className="mt-7 max-w-md text-lg leading-8 text-white/50">Keep your favorites close, discover something unexpected, and make every watch feel like an event.</p><div className="mt-14 flex items-center gap-3 text-sm text-white/35"><LockKeyhole className="h-4 w-4 text-[#45f0d0]" /> A quiet place for your movie life</div></section><AuthForm className={styles.form} logoSrc="/favicon.ico" logoAlt="CineBox" title={title} description={description} content={content} formProps={{ noValidate: true, "aria-busy": loading }} onSubmit={(event) => { event.preventDefault(); void run() }} primaryAction={{ label: loading ? (mode === "register" ? "Creating account…" : mode === "login" ? "Signing in…" : "Please wait…") : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset link" : (mode === "resend" || mode === "pending") ? "Resend verification email" : mode === "verify" ? "Verify email" : "Update password", icon: loading ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : mode === "forgot" ? <Mail className="mr-2 h-4 w-4" /> : <UserRound className="mr-2 h-4 w-4" />, onClick: run, disabled: loading }} secondaryActions={mode === "login" || mode === "register" ? [
+  return <main className={`${styles.page} relative min-h-screen p-5 text-white md:p-8`}><GridMotion items={posterItems} gradientColor="#122521" /><Link href="/" className="relative z-10 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"><ArrowLeft className="h-4 w-4" /> Home</Link><div className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 pt-14 lg:grid-cols-[1fr_420px] lg:gap-24 lg:pt-0"><section className="hidden lg:block"><p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#45f0d0]">CineBox / personal cinema</p><h1 className="mt-7 max-w-xl text-6xl font-black leading-[0.96] tracking-tight">Find the films that stay with you.</h1><p className="mt-7 max-w-md text-lg leading-8 text-white/50">Keep your favorites close, discover something unexpected, and make every watch feel like an event.</p><div className="mt-14 flex items-center gap-3 text-sm text-white/35"><LockKeyhole className="h-4 w-4 text-[#45f0d0]" /> A quiet place for your movie life</div></section><AuthForm className={styles.form} logoSrc="/favicon.ico" logoAlt="CineBox" title={title} description={description} content={content} formProps={{ noValidate: true, "aria-busy": loading }} onSubmit={(event) => { event.preventDefault(); void run() }} primaryAction={{ label: loading ? (mode === "register" ? "Creating account…" : mode === "login" ? "Signing in…" : "Please wait…") : mode === "mfa" ? "Verify sign-in" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset link" : (mode === "resend" || mode === "pending") ? "Resend verification email" : mode === "verify" ? "Verify email" : "Update password", icon: loading ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : mode === "forgot" ? <Mail className="mr-2 h-4 w-4" /> : <UserRound className="mr-2 h-4 w-4" />, onClick: run, disabled: loading }} secondaryActions={mode === "login" || mode === "register" ? [
+      ...(mode === "login" ? [{ label: "Sign in with a passkey", onClick: () => { void signInWithPasskey() } }] : []),
       { label: provider === "google" ? "Connecting to Google…" : "Continue with Google", icon: <ProviderIcon provider="google" />, onClick: () => startSocialLogin("google") },
       { label: provider === "42" ? "Connecting to 42…" : "Continue with 42", icon: <ProviderIcon provider="42" />, onClick: () => startSocialLogin("42") },
     ] : undefined} skipAction={mode === "login" ? { label: "Forgot password?", onClick: () => changeMode("forgot") } : { label: "Back to sign in", onClick: () => changeMode("login")} } footerContent={mode === "login" || mode === "register" ? <span>{mode === "login" ? "New to CineBox? " : "Already have an account? "}<button type="button" disabled={loading} className="font-medium text-[#45f0d0] underline-offset-4 hover:underline disabled:opacity-50" onClick={() => changeMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Create an account" : "Sign in"}</button></span> : <span>Your next favorite film starts here.</span>} /></div></main>
