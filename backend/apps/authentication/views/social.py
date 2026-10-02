@@ -1,21 +1,20 @@
+"""Social (42 Intra, Google) login endpoints.
+
+Only the OAuth2 redirect and callback live here; django-allauth owns the flow and
+ends a callback with a Django session. ``apps.authentication.views.session``
+exchanges that session for the JWT cookie pair, which is step 4 of the flow.
+"""
+
 from django.conf import settings
-from django.http import HttpResponseRedirect
-from django.views.decorators.csrf import ensure_csrf_cookie
 from allauth.socialaccount.providers.oauth2.views import (
     OAuth2CallbackView,
     OAuth2LoginView,
 )
-from rest_framework.authentication import SessionAuthentication
-from rest_framework.decorators import (
-    api_view,
-    authentication_classes,
-    permission_classes,
-)
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from requests.exceptions import RequestException
-from rest_framework import status
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.authentication.providers import (
     FortyTwoOAuth2Adapter,
@@ -48,7 +47,6 @@ def _provider_not_configured(provider_name, missing):
 def provider_login_view(login_view, provider_id, provider_name, env_keys):
     """A provider's login view, refusing to start without credentials."""
 
-    @ensure_csrf_cookie
     @api_view(["GET"])
     @permission_classes([AllowAny])
     def view(request):
@@ -132,74 +130,6 @@ google_callback = provider_callback_view(
     "Google",
     "/api/v1/auth/social/google/login/",
 )
-
-
-@ensure_csrf_cookie
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def csrf(request):
-    """Hand out a CSRF cookie for ``POST /auth/social/token/``."""
-    return Response({"detail": "CSRF cookie set."})
-
-
-@api_view(["POST"])
-@authentication_classes([SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def social_token_exchange(request):
-    user = request.user
-    refresh = RefreshToken.for_user(user)
-    return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
-
-
-def email_confirm_redirect(request, key):
-    base = settings.EMAIL_CONFIRM_REDIRECT_BASE_URL.rstrip("/")
-    return HttpResponseRedirect(f"{base}/{key}")
-
-
-def password_reset_confirm_redirect(request, uidb64, token):
-    base = settings.PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL.rstrip("/")
-    return HttpResponseRedirect(f"{base}/{uidb64}/{token}")
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def email_verification_sent(request):
-    return Response(
-        {
-            "status": "verification_sent",
-            "detail": (
-                "Check your inbox and POST the key from the link to "
-                "/api/v1/auth/register/verify-email/."
-            ),
-        }
-    )
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def password_reset_requested(request):
-    return Response(
-        {
-            "status": "password_reset_requested",
-            "detail": (
-                "POST email to /api/v1/auth/password/reset/ to receive a reset link."
-            ),
-        }
-    )
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def password_reset_from_key(request, uidb36, key):
-    return Response(
-        {
-            "status": "password_reset",
-            "detail": (
-                "POST uid, token, new_password1 and new_password2 to "
-                "/api/v1/auth/password/reset/confirm/ to set the new password."
-            ),
-        }
-    )
 
 
 @api_view(["GET"])

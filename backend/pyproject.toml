@@ -27,8 +27,17 @@ dependencies = [
     "channels-redis (>=4.3.0,<5.0.0)",
     "websockets (>=15.0,<16.0)",
     "drf-spectacular-websocket (>=1.3.1,<2.0.0)",
-    "django-allauth (>=65.19.4,<66.0.0)",
-    "dj-rest-auth[with-social] (>=7.2.0,<8.0.0)",
+    "django-allauth (>=65.19.5,<66.0.0)",
+    # PyPI ships only an sdist whose dj_rest_auth/passkeys/ contains .pyc files and
+    # no sources, so find_packages() drops the sub-app and it cannot be imported.
+    # main carries the real sources (commit "Add passkey/WebAuthn ..." #740), so
+    # track that revision until a release includes them.
+    "dj-rest-auth[with-mfa,with-passkeys,with-social] @ git+https://github.com/iMerica/dj-rest-auth.git@90082e3a4d257c053e5eef3f30f51cc7f55492ee",
+    # dj-rest-auth's `with-mfa` extra only pulls pyotp, and its TOTP activation view
+    # builds the QR image behind a bare `import qrcode` that degrades to an empty
+    # string on ImportError, so a missing dependency silently costs the QR code.
+    # It is declared here so enrolment cannot quietly lose it.
+    "qrcode (>=8.0.0,<9.0.0)",
     "django-cors-headers (>=4.9.0,<5.0.0)",
     "ecs-logging (>=2.3.0,<3.0.0)",
 ]
