@@ -19,8 +19,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const locks = useRef(new Set<string>())
   const refresh = useCallback(async () => {
     const version = ++generation.current
-    const session = localStorage.getItem("refresh_token")
-    if (!session && !localStorage.getItem("access_token")) { setData(null); setState("guest"); return }
     setState("loading")
     try {
       const result = await loadMediaLibrary(path)
@@ -36,8 +34,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     // The subscription also handles sign-out in another tab.
     const frame = requestAnimationFrame(() => void refresh())
     const update = () => void refresh()
+    window.addEventListener("auth-session-changed", update)
     window.addEventListener("storage", update)
-    return () => { cancelAnimationFrame(frame); invalidate(); window.removeEventListener("storage", update) }
+    return () => { cancelAnimationFrame(frame); invalidate(); window.removeEventListener("storage", update); window.removeEventListener("auth-session-changed", update) }
   }, [path, refresh, invalidate])
   async function run(key: string, action: () => Promise<unknown>) {
     if (locks.current.has(key)) return false
