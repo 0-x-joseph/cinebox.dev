@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { chatApi, decodeHistory, type ChatConversation, type ChatMessage } from "@/lib/chat-api"
 import { usersApi } from "@/lib/users-api"
@@ -9,16 +9,6 @@ import styles from "./chat.module.css"
 
 const Context = createContext<ChatWorkspaceProps | null>(null)
 const storageKey = (id: string) => `cinebox:chat:v1:${id}`
-function mergeHistory(local: ChatConversation[], remote: ChatConversation[]) {
-  const result = [...local]
-  for (const conversation of remote) {
-    const index = result.findIndex((item) => (item.serverId ?? item.id) === (conversation.serverId ?? conversation.id))
-    if (index < 0) result.push(conversation)
-    else if (result[index].messages.length < conversation.messages.length) result[index] = { ...conversation, id: result[index].id }
-  }
-  return result
-}
-
 export function ChatProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -29,12 +19,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [historyNotice, setHistoryNotice] = useState("")
-  const [historyLoading, setHistoryLoading] = useState(false)
   const currentOwner = useRef<string | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const historyVersion = useRef(0)
-  const historyLoaded = useRef<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -49,18 +35,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const id = user ? String(user.id) : null
         if (id !== currentOwner.current) {
           controller.current?.abort(); controller.current = null
-          historyVersion.current++; historyLoaded.current = null
           currentOwner.current = id
           let saved: ChatConversation[] = []
           if (id) { try { saved = decodeHistory(JSON.parse(localStorage.getItem(storageKey(id)) || "[]")) } catch { /* Unreadable cache does not block chat. */ } }
-          setConversations(saved); setActiveId(null); setDraft(""); setBusy(false); setError(""); setHistoryNotice(""); setHistoryLoading(false)
+          setConversations(saved); setActiveId(null); setDraft(""); setBusy(false); setError("")
           setOwner(id)
         }
         setReady(true)
       } catch {
         if (disposed || request !== version) return
         controller.current?.abort(); controller.current = null
-        currentOwner.current = null; historyVersion.current++; historyLoaded.current = null
+        currentOwner.current = null
         setOwner(null); setConversations([]); setActiveId(null); setBusy(false); setReady(true)
       }
     }
@@ -79,27 +64,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [owner, conversations])
 
   useEffect(() => () => controller.current?.abort(), [])
-
-  const refreshHistory = useCallback(async () => {
-    const account = currentOwner.current
-    if (!account || controller.current) return
-    const version = ++historyVersion.current
-    historyLoaded.current = account
-    setHistoryLoading(true); setHistoryNotice("")
-    try {
-      const remote = await chatApi.history()
-      if (version === historyVersion.current && account === currentOwner.current) setConversations((local) => mergeHistory(local, remote))
-    } catch (caught) {
-      if (version === historyVersion.current && account === currentOwner.current) setHistoryNotice(caught instanceof Error ? `${caught.message} Chats saved on this browser remain available.` : "Server history couldn’t load. Chats saved on this browser remain available.")
-    } finally { if (version === historyVersion.current) setHistoryLoading(false) }
-  }, [])
-
-  useEffect(() => {
-    if (ready && owner && (open || pathname === "/chat") && historyLoaded.current !== owner) {
-      const frame = requestAnimationFrame(() => void refreshHistory())
-      return () => cancelAnimationFrame(frame)
-    }
-  }, [ready, owner, open, pathname, refreshHistory])
 
   useEffect(() => {
     if (!open || pathname === "/chat") return
@@ -143,7 +107,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const props: ChatWorkspaceProps = {
     conversations: ready ? conversations : [], active: ready ? conversations.find((item) => item.id === activeId) ?? null : null,
-    busy, error, historyNotice, historyLoading, onRefreshHistory: () => void refreshHistory(), signedIn: ready && !!owner,
+    busy, error, signedIn: ready && !!owner,
     draft: ready ? draft : "", setDraft, onSend: (text) => void send(text), onStop: () => controller.current?.abort(),
     onNew: () => { if (!controller.current) { setActiveId(null); setDraft(""); setError("") } },
     onSelect: (id) => { if (!controller.current) { setActiveId(id); setDraft(""); setError("") } },
