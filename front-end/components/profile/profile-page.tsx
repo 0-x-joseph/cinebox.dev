@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ProfileError, usersApi, type UserProfile } from "@/lib/users-api"
+import { AccountSecurity } from "./account-security"
 import { ProfileEditor } from "./profile-editor"
 import styles from "./profile.module.css"
 import { SocialProfile } from "./social-profile"
@@ -58,6 +59,7 @@ function AccountProfile() {
     <Card className={styles.shell}><CardContent className={styles.shellContent}>
       <aside className={styles.sidebar}><p className={styles.eyebrow}>YOUR CINEBOX</p><h2>User profile<br /> management</h2><nav aria-label="Profile navigation">
         <Link href="#personal-info" className={styles.active}><UserRound size={18} /> Personal information</Link>
+        <Link href="#security"><ShieldCheck size={18} /> Account security</Link>
         <Link href="#privacy"><ShieldCheck size={18} /> Privacy & preferences</Link>
         {profile && <Link href={publicPath}><Globe2 size={18} /> Public profile <ArrowUpRight size={14} /></Link>}
         <Link href="/watchlists"><Globe2 size={18} /> My watchlists</Link>
@@ -66,7 +68,7 @@ function AccountProfile() {
       <div className={styles.main}>
         {state === "loading" && <div role="status" className={styles.loading}><div /><div /><div /><span className="sr-only">Loading profile…</span></div>}
         {state === "error" && <div className={styles.empty} role="alert"><UserRound size={32} /><h1>{error?.status === 401 ? "Your cinema is waiting." : "We couldn’t open this profile."}</h1><p>{error?.message}</p>{error?.status === 401 ? <Link href="/login?next=%2Fprofile" className={styles.primaryLink}>Sign in to continue</Link> : <Button onClick={() => { setState("loading"); setAttempt((value) => value + 1) }}>Try again</Button>}</div>}
-        {state === "ready" && profile && <ProfileEditor profile={profile} onSaved={setProfile} />}
+        {state === "ready" && profile && <><ProfileEditor profile={profile} onSaved={setProfile} /><AccountSecurity /></>}
       </div>
     </CardContent></Card>
     <footer className={styles.footer}><span>© {new Date().getFullYear()} CineBox</span><span>A little more you. A lot more cinema.</span></footer>
