@@ -5,16 +5,22 @@ const base = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const browser = await chromium.launch({ headless: true })
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
+  await context.addCookies([{ name: 'csrftoken', value: 'test-csrf', url: base }])
   const page = await context.newPage()
+  await page.route('**/backend/api/v1/users/me{,/**}', route => route.fulfill({ status: 401, json: { detail: 'Guest' } }))
   const calls = []
+  let loginResult = null
   let failure = null
   let failureStatus = 400
   await page.route('**/backend/api/v1/auth/**', async route => {
     const path = new URL(route.request().url()).pathname
+    if (path.includes('/token/refresh')) return route.fulfill({ status: 401, json: { detail: 'Guest' } })
     const body = route.request().postDataJSON()
+    assert.equal(route.request().headers()['x-csrftoken'], 'test-csrf')
+    assert.equal(route.request().headers().authorization, undefined)
     calls.push({ path, body })
     assert.equal(route.request().method(), 'POST')
-    await route.fulfill({ status: failure ? failureStatus : 200, json: failure || { data: { detail: 'OK' } } })
+    await route.fulfill({ status: failure ? failureStatus : 200, json: failure || (loginResult && (path.endsWith('/token/') || path.endsWith('/mfa/verify/')) ? { data: loginResult } : { data: { detail: 'OK' } }) })
   })
   const click = name => page.getByRole('button', { name, exact: true }).click()
   const status = text => page.getByRole('status').filter({ hasText: text }).waitFor()
@@ -121,6 +127,20 @@ try {
   failure = null
   await click('Resend verification email')
   await page.getByRole('heading', { name: 'Check your email' }).waitFor()
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username', { exact: true }).fill('cinefan')
+  await page.getByLabel('Password', { exact: true }).fill('Cinema-test-123!')
+  loginResult = { mfa_required: true, ephemeral_token: 'temporary-mfa-challenge' }
+  await click('Sign in')
+  await page.getByRole('heading', { name: 'Verify your sign-in' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'You are in.' }).count(), 0)
+  await page.getByLabel('Authentication code', { exact: true }).fill('123456')
+  loginResult = { user: { pk: 'cookie-user', username: 'cinefan' } }
+  await click('Verify sign-in')
+  await page.getByRole('heading', { name: 'You are in.' }).waitFor()
+  assert.deepEqual(calls.at(-1).body, { ephemeral_token: 'temporary-mfa-challenge', code: '123456' })
+  assert.equal(await page.evaluate(() => localStorage.getItem('access_token')), null)
+  assert.equal(await page.evaluate(() => localStorage.getItem('refresh_token')), null)
   console.log('PASS: registration, validation, resend, verification, reset emails, callback links, expired links, password errors, malformed login response, mobile layout')
 } finally {
   await browser.close()
