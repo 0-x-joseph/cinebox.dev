@@ -50,3 +50,7 @@
 @media (max-height: 760px) { .feature { padding-top: 20px; } .copy > p { margin-top: 10px; } .copy > div { margin-top: 12px; } .overview { font-size: 12px; line-height: 1.6; } .shelf > div:first-child h2 { display: none; } }
 @media (max-height: 600px) { .overview { display: none; } .feature { padding-top: 10px; } .eyebrow { font-size: 8px; } .title { font-size: 28px; -webkit-line-clamp: 1; } .rail { padding-top: 14px; } .film { flex-basis: 72px; } .shelf > div:first-child { margin-bottom: 0; } }
 @media (max-width: 640px) { .feature { padding-inline: 6%; } .copy { max-width: 100%; } .title { font-size: clamp(28px, 6vh, 48px); } .film { flex-basis: clamp(78px, 13vh, 112px); } }
+
+/* Keep the featured viewport, then allow scrolling into personalized picks. */
+.screen { height:auto; min-height:100dvh; overflow:clip; }
+.cinema { flex:none; height:calc(100svh - 80px); min-height:640px; }
