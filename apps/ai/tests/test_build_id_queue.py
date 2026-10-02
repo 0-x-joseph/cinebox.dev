@@ -10,6 +10,7 @@ from unittest.mock import patch, MagicMock
 import psycopg
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, validate_test_database
+from app.repositories.ingest_queue import IngestQueueRepository
 from scripts.build_id_queue import (
     stream_export_records,
     resolve_export_url,
@@ -27,6 +28,7 @@ class TestBuildIdQueue(unittest.TestCase):
         validate_test_database(db_url)
         cls.settings.database_url = db_url
         cls.conn = get_postgres_connection(cls.settings)
+        IngestQueueRepository(cls.conn).init_schema()
 
     @classmethod
     def tearDownClass(cls):

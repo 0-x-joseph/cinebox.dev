@@ -806,13 +806,13 @@ The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vecto
  make test-local
  ```
  
-The full test suite contains **172 tests** across unit and integration layers:
-- **Standard Execution (`make test`)**: Runs all 144 unit tests in ~4.5s (mocked dependencies; 28 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
-- **Full Database Suite**: Run against a dedicated test database (`cinebox_ai_test`) with `pgvector` enabled:
+The full test suite contains **178 tests** across unit and integration layers:
+- **Standard Execution (`make test`)**: Automatically bootstraps the test database (`cinebox_ai_test`), verifies extensions and schemas, and runs all unit and DB integration tests inside Docker:
   ```bash
-  docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
+  make test
   ```
-  *Result*: **172 passed, 0 failed, 0 skipped** (100% pass rate in ~6.2s). Note: Destructive integration tests enforce a safety guard via `validate_test_database()` refusing execution unless the database name ends in `_test`.
+  *Result*: **178 passed, 0 failed, 0 skipped** (100% pass rate in ~8.0s). Destructive integration tests enforce a safety guard via `validate_test_database()` refusing execution unless the database name ends in `_test`.
+- **Host Execution (`make test-local`)**: Runs the suite on the host Python virtual environment (skips live DB fixtures if PostgreSQL is not active on host).
  
  The test suite thoroughly covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
 

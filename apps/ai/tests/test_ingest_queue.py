@@ -16,6 +16,7 @@ class TestIngestQueueRepository(unittest.TestCase):
         validate_test_database(db_url)
         cls.settings.database_url = db_url
         cls.conn = get_postgres_connection(cls.settings)
+        IngestQueueRepository(cls.conn).init_schema()
         with cls.conn.cursor() as cur:
             cur.execute("CREATE TEMP TABLE test_ingest_queue (LIKE ingest_queue INCLUDING ALL);")
             cls.conn.commit()

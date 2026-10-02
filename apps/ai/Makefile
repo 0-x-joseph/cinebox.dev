@@ -63,8 +63,10 @@ logs:
 
 # Runs unit and integration tests inside the Docker container
 test:
+	@echo "Ensuring test database and schemas are initialized..."
+	@docker compose run --rm -v ./scripts:/app/scripts:ro -v ./app:/app/app:ro -v ./tests:/app/tests:ro ai-api python scripts/bootstrap_test_db.py
 	@echo "Running tests inside Docker container..."
-	docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
+	docker compose run --rm -v ./scripts:/app/scripts:ro -v ./app:/app/app:ro -v ./tests:/app/tests:ro -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
 
 # Runs unit and integration tests on host virtualenv
 test-local:
