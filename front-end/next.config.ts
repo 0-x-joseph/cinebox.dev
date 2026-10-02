@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Preserve Django API paths, including POST streams, without a 308 hop.
+  skipTrailingSlashRedirect: true,
   images: {
     remotePatterns: [
       {
