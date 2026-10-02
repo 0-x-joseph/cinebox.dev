@@ -6,10 +6,15 @@ const base = process.env.TEST_BASE_URL || "http://localhost:3000"
 try {
   const context = await browser.newContext()
   await context.addCookies([{ name: "csrftoken", value: "test-csrf", url: base }])
+  await context.addInitScript(() => {
+    const key = "cinebox:chat:v1:42"
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify([{ id: "old-conversation", serverId: "old-conversation", title: "Old chat", messages: [{ id: "old-user", role: "user", content: "Old chat" }, { id: "old-assistant", role: "assistant", content: "A saved answer" }] }]))
+  })
   const requests = []
   let fail = false, refreshes = 0, expired = false, signedOut = false
   await context.route("**/backend/api/v1/**", async (route) => {
     const request = route.request(), path = new URL(request.url()).pathname
+    if (path.includes("/ai/")) assert.equal(path, "/backend/api/v1/ai/chat/", "Chat must not call export or other AI endpoints")
     const send = (data) => route.fulfill({ json: { success: true, data } })
     if (signedOut) return route.fulfill({ status: 401, json: {} })
     if (path.includes("/auth/token/refresh")) { refreshes++; expired = false; return send({}) }
@@ -23,7 +28,6 @@ try {
       await new Promise(resolve => setTimeout(resolve, 650))
       return route.fulfill({ contentType: "text/event-stream", body: 'event: conversation_id\ndata: {"conversation_id":"conversation-1"}\n\nevent: sources\ndata: [{"tmdb_id":27205,"content_type":"movie","title":"Inception"}]\n\nevent: message\ndata: {"token":"Try Inception. "}\n\nevent: message\ndata: {"token":"It explores dreams."}\n\n' })
     }
-    if (path.includes("/ai/data/export")) return send({ conversations: [{ id: "old-conversation", messages: [{ role: "user", content: "Old chat" }, { role: "assistant", content: "A saved answer" }] }] })
     if (path.includes("/users/me")) return send({ id: 42, username: "tester" })
     return send([])
   })
