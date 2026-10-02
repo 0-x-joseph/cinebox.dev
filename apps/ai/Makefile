@@ -32,7 +32,7 @@ up-full:
 		echo "Please run 'make seed-download' first." >&2; \
 		exit 1; \
 	fi
-	@if [ -d data/pgdata ] && [ -n "$$(ls -A data/pgdata 2>/dev/null)" ]; then \
+	@if [ -d data/pgdata ] && ( [ ! -r data/pgdata ] || [ -n "$$(ls -A data/pgdata 2>/dev/null)" ] ); then \
 		echo "Warning: data/pgdata is not empty. PostgreSQL will not auto-restore the full seed into an existing database volume." >&2; \
 		echo "If you want a fresh database from the full seed, remove data/pgdata (e.g. 'rm -rf data/pgdata') and run 'make up-full'." >&2; \
 	fi
