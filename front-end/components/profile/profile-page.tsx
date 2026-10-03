@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { ArrowLeft, ArrowUpRight, Compass, Globe2, ShieldCheck, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
@@ -67,7 +69,7 @@ function AccountProfile() {
       </nav><div className={styles.sidebarNote}><span className={styles.noteIcon}>C.</span><p>Good films.<br />Better connections.</p><span>Make this little corner of cinema yours.</span></div></aside>
       <div className={styles.main}>
         {state === "loading" && <div role="status" className={styles.loading}><div /><div /><div /><span className="sr-only">Loading profile…</span></div>}
-        {state === "error" && <div className={styles.empty} role="alert"><UserRound size={32} /><h1>{error?.status === 401 ? "Your cinema is waiting." : "We couldn’t open this profile."}</h1><p>{error?.message}</p>{error?.status === 401 ? <Link href="/login?next=%2Fprofile" className={styles.primaryLink}>Sign in to continue</Link> : <Button onClick={() => { setState("loading"); setAttempt((value) => value + 1) }}>Try again</Button>}</div>}
+        {state === "error" && <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error?.status === 401 ? "Your cinema is waiting." : "We couldn’t open this profile."}</h1><p>{error?.message}</p>{error?.status === 401 ? <Link href="/login?next=%2Fprofile" className={styles.primaryLink}>Sign in to continue</Link> : <Button onClick={() => { setState("loading"); setAttempt((value) => value + 1) }}>Try again</Button>}</FeedbackAlert>}
         {state === "ready" && profile && <><ProfileEditor profile={profile} onSaved={setProfile} /><AccountSecurity /></>}
       </div>
     </CardContent></Card>
