@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request, Response, status
@@ -10,7 +11,7 @@ from app.api.routes.interactions import router as interactions_router
 from app.api.routes.data_transfer import router as data_transfer_router
 from app.api.routes.analytics import router as analytics_router
 from app.core.config import get_settings
-from app.core.db import get_postgres_connection
+from app.core.db import get_postgres_connection, close_connection_pool
 from app.core.logging import setup_logging
 from app.core.prometheus import PrometheusMetricsMiddleware, metrics_response
 from app.core.telemetry import TelemetryMiddleware
@@ -23,13 +24,26 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        with get_postgres_connection(settings) as conn:
-            CatalogRepository(conn).init_schema()
-            logger.info("Database schema initialized and verified.")
-    except Exception as e:
-        logger.warning(f"Could not auto-initialize schema on startup: {e}")
+    max_retries = 5
+    for attempt in range(1, max_retries + 1):
+        try:
+            with get_postgres_connection(settings) as conn:
+                CatalogRepository(conn).init_schema()
+                logger.info("Database schema initialized and verified.")
+                break
+        except Exception as e:
+            if attempt == max_retries:
+                logger.warning(
+                    f"Could not auto-initialize schema on startup after {max_retries} attempts: {e}"
+                )
+            else:
+                wait_time = 2 ** (attempt - 1)
+                logger.info(
+                    f"Database schema init attempt {attempt} failed ({e}), retrying in {wait_time}s..."
+                )
+                await asyncio.sleep(wait_time)
     yield
+    close_connection_pool()
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)

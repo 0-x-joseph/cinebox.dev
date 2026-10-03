@@ -1,4 +1,4 @@
-.PHONY: help up up-full dev down build logs test test-local bench dump-seed dump-seed-full seed-download shell
+.PHONY: help up up-full dev setup-dev clean-data down build logs test test-local bench dump-seed dump-seed-full seed-download shell
 
 # Default target
 all: up
@@ -8,6 +8,8 @@ help:
 	@echo "  make up             - Start all services in Docker with small catalog seed (6k)"
 	@echo "  make up-full        - Start all services in Docker with full catalog seed (32k)"
 	@echo "  make dev            - Hybrid dev: start DB + Redis in Docker, run API on host with hot-reload"
+	@echo "  make setup-dev      - Set up local Python virtualenv with CPU PyTorch and dev dependencies"
+	@echo "  make clean-data     - Reset local postgres data directory safely via ephemeral container"
 	@echo "  make down           - Stop all Docker containers"
 	@echo "  make build          - Rebuild the ai-api Docker container image"
 	@echo "  make logs           - Stream live logs from the ai-api container"
@@ -47,10 +49,26 @@ dev:
 	@echo "Starting CineBox AI API on http://127.0.0.1:8000 (hot-reload enabled)..."
 	PYTHONPATH=. .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
+# Sets up a local Python virtual environment with CPU PyTorch and dependencies
+setup-dev:
+	@echo "Creating local Python virtual environment in .venv..."
+	python3 -m venv .venv
+	@echo "Installing CPU PyTorch wheel and package dependencies..."
+	.venv/bin/pip install --upgrade pip
+	.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+	.venv/bin/pip install -e ".[dev]"
+	@echo "Local dev environment ready. Run 'make dev' to start."
+
 # Stops all Docker containers
 down:
 	@echo "Stopping Docker containers..."
 	docker compose down
+
+# Resets the local postgres data directory safely without requiring host root permissions
+clean-data: down
+	@echo "Purging data/pgdata using ephemeral Alpine container..."
+	docker run --rm -v "$$(pwd)/data/pgdata:/pgdata" alpine sh -c "rm -rf /pgdata/* /pgdata/.* 2>/dev/null || true"
+	@echo "Postgres data directory purged. Run 'make up' or 'make up-full' to re-initialize."
 
 # Builds or rebuilds the Docker image
 build:

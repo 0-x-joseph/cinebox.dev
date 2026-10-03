@@ -62,6 +62,15 @@ class ApiChatTests(unittest.TestCase):
     def test_chat_rate_limit_exceeded(self, mock_rate_limit):
         response = self.client.post("/ai/chat", json={"message": "hello"})
         self.assertEqual(response.status_code, 429)
+        self.assertIn("retry-after", response.headers)
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit")
+    def test_chat_rate_limit_emits_dynamic_retry_after(self, mock_rate_limit):
+        from app.services.rate_limiter import RateLimitResult
+        mock_rate_limit.return_value = RateLimitResult(False, 42)
+        response = self.client.post("/ai/chat", json={"message": "hello"})
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers.get("retry-after"), "42")
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     def test_chat_empty_message(self, mock_rate_limit):

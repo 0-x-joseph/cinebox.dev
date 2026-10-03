@@ -14,10 +14,11 @@ services:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./data/seed:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d cinebox_ai"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d cinebox_ai && psql -h 127.0.0.1 -U postgres -d cinebox_ai -c 'SELECT 1 FROM catalog_items LIMIT 1;'"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      start_period: 10s
     restart: unless-stopped
 
   redis:

@@ -29,7 +29,13 @@ import uuid
 from app.repositories.conversation import ConversationRepository
 from app.core.db import get_postgres_connection, DatabaseConfigError
 
-def get_conversation_repository() -> Generator[ConversationRepository, None, None]:
+def get_conversation_repository(
+    repository: CatalogRepository = Depends(get_repository),
+) -> Generator[ConversationRepository, None, None]:
+    if isinstance(repository, CatalogRepository) and hasattr(repository, "_connection"):
+        yield ConversationRepository(repository._connection)
+        return
+
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -75,10 +81,18 @@ async def chat(
     conv_repo: ConversationRepository = Depends(get_conversation_repository)
 ):
     # 1. Rate Limiting
-    if not rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60):
+    limit_result = rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60)
+    allowed = bool(limit_result[0]) if isinstance(limit_result, (tuple, list)) else bool(limit_result)
+    retry_after = (
+        limit_result[1]
+        if isinstance(limit_result, (tuple, list)) and len(limit_result) > 1
+        else 60
+    )
+    if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
         )
 
     # 2. Embed user query
