@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useEffect, useRef, useState } from "react"
 import { Check, Plus } from "lucide-react"
 import { allMyLists, watchlistApi, visibilityLabels, type Watchlist } from "@/lib/watchlist-api"
@@ -48,7 +50,7 @@ export function SaveDialog({ mediaId, title, onClose }: { mediaId: MediaId; titl
     <p className={styles.muted}>{title}</p>
     {loading ? <p role="status" className={styles.empty}>Loading your lists…</p> : <div className={styles.saveLists}>{lists.map((list) => <button key={list.id} type="button" disabled={busy || !!error} aria-pressed={selected.has(list.id)} onClick={() => void toggle(list)}><span><strong>{list.name}</strong><small>{visibilityLabels[list.visibility]}{list.is_default ? " · Default" : ""}</small></span><span className={styles.checkbox}>{selected.has(list.id) && <Check size={16} />}</span></button>)}</div>}
     {!loading && !lists.length && !error && <p className={styles.empty}>Create your first collection. Make it yours.</p>}
-    {error && <div role="alert" className={styles.error}>{error}<button className={styles.secondary} disabled={busy} onClick={() => { setError(""); setLoading(true); setAttempt((n) => n + 1) }}>Refresh lists</button></div>}
+    {error && <FeedbackAlert tone="error" >{error}<button className={styles.secondary} disabled={busy} onClick={() => { setError(""); setLoading(true); setAttempt((n) => n + 1) }}>Refresh lists</button></FeedbackAlert>}
     <div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setCreate(true)}><Plus size={16} /> New watchlist</button><button className={styles.primary} disabled={busy} onClick={onClose}>Done</button></div>
   </Dialog>
 }
