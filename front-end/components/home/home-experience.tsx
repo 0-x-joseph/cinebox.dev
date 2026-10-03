@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { LogOut, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -65,7 +67,7 @@ function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
       </button>
       {profileOpen && (
         <div className="absolute right-0 mt-2 w-48 border border-white/15 bg-[#0b0d10] p-2 shadow-2xl">
-          {logoutError && <p role="alert" className="p-3 text-sm text-rose-300">{logoutError}</p>}
+          {logoutError && <FeedbackAlert tone="error" >{logoutError}</FeedbackAlert>}
           <p className="px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/40">Your profile</p>
           <Link href="/watchlists" className="flex min-h-11 items-center px-3 text-sm text-white/75">My watchlists</Link>
           <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 hover:text-white"><UserRound className="h-4 w-4" /> Manage profile</Link>
