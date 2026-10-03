@@ -904,14 +904,18 @@ class CatalogRepository:
         release_date: str | None = None,
     ) -> None:
         """Dynamically store an external movie and its text embedding with concurrency protection."""
-        text_document = f"Title: {title} ({'Movie' if content_type == 'movie' else 'TV Show'})"
-        if release_date:
-            text_document += f"\nRelease Date: {release_date}"
+        parts = []
         if genre_ids:
             genre_names = [GENRE_MAP.get(gid) for gid in genre_ids if gid in GENRE_MAP]
             if genre_names:
-                text_document += f"\nGenres: {', '.join(genre_names)}"
-        text_document += f"\nOverview: {overview}"
+                parts.append(f"Genres: {', '.join(genre_names)}")
+        if overview:
+            parts.append(f"Overview: {overview}")
+        title_type = "Movie" if content_type == "movie" else "TV Show"
+        parts.append(f"Title: {title} ({title_type})")
+        if release_date:
+            parts.append(f"Release Date: {release_date}")
+        text_document = "\n".join(parts)
 
         self._connection.execute(
             """
