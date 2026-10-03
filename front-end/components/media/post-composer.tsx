@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import Link from "next/link"
 import { useId, useRef, useState } from "react"
 import { Globe2, LoaderCircle } from "lucide-react"
@@ -51,7 +53,7 @@ export function PostComposer({ mode = "create", initial, onSubmit, onSaved, onCa
       <Textarea id={`${id}-text`} data-post-composer={mode} value={text} onFocus={() => setFocused(true)} onChange={(event) => { setText(event.target.value); setError(null) }} placeholder={needsTitle ? mediaTitle ? `What’s your take on ${mediaTitle}?` : "What’s on your mind?" : "Post your reply"} required disabled={busy} autoFocus={mode !== "create"} rows={2} className={styles.composerInput} aria-invalid={tooLong || undefined} aria-describedby={needsTitle ? `${id}-hint` : undefined} />
       {needsTitle && <p id={`${id}-hint`} className={`${styles.composerHint} ${tooLong ? "text-destructive" : "text-muted-foreground"}`} hidden={!focused && !text}>{tooLong ? "First line is too long. Continue on a new line." : "First line = your title. Add a new line for more."}<span className="shrink-0 tabular-nums">{title.length}/300</span></p>}
       {(focused || text) && <p className="mb-3 flex items-center gap-1.5 text-xs font-medium text-primary"><Globe2 className="size-3.5" />{mode === "reply" ? "Your reply is public" : "Everyone can reply"}</p>}
-      {error && <div role="alert" className="mb-3 text-sm text-destructive"><p>{error.message}</p>{error instanceof ProfileError && error.status === 401 && <Link href={loginHref} className="inline-flex min-h-11 items-center underline">Sign in again</Link>}</div>}
+      {error && <FeedbackAlert tone="error" ><p>{error.message}</p>{error instanceof ProfileError && error.status === 401 && <Link href={loginHref} className="inline-flex min-h-11 items-center underline">Sign in again</Link>}</FeedbackAlert>}
       <div className={styles.composerFooter}>
         <span className="text-xs text-muted-foreground">{mode === "create" ? "Good films start conversations." : "Keep the conversation going."}</span>
         <div className="flex items-center gap-2">
