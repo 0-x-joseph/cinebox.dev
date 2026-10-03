@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { ArrowLeft, ArrowUpRight, Check, Compass, Globe2, LoaderCircle, Search, Settings2, Share2, UserPlus, Users, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
@@ -55,7 +57,7 @@ function Connections({ username, kind, onClose }: { username: string; kind: Conn
       <ul className={styles.memberList}>{users.map((user) => <li key={user.username}><Link href={`/users/${encodeURIComponent(user.username)}`} onClick={onClose}><Avatar user={user} small /><span><strong>{user.display_name || user.username}</strong><span>@{user.username}</span></span><ArrowUpRight size={17} /></Link></li>)}</ul>
       {!loading && !error && users.length === 0 && <div className={styles.empty}><Users size={30} /><h3>{kind === "followers" ? "A new circle starts here." : "There’s room for good company."}</h3><p>{kind === "followers" ? "When people follow this profile, they’ll appear here." : "The people this member follows will appear here."}</p></div>}
       {loading && <p role="status" className={styles.loading}><LoaderCircle className={styles.spin} size={20} /> Loading connections…</p>}
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
       {!loading && next !== null && <button className={styles.secondaryButton} onClick={() => { setLoading(true); setError(""); setPage(next); setAttempt((value) => value + 1) }}>{error ? "Try again" : "Load more"}</button>}
     </div>
   </dialog>
@@ -75,7 +77,9 @@ export function SocialProfile({ username }: { username: string }) {
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const mounted = useRef(true)
-  const [notice, setNotice] = useState("")
+  const [notice, setNoticeValue] = useState("")
+  const [noticeTone, setNoticeTone] = useState<"success" | "error" | "info">("info")
+  function setNotice(value: string, tone: "success" | "error" | "info" = "success") { setNoticeValue(value); setNoticeTone(tone) }
   const [connections, setConnections] = useState<ConnectionKind | null>(null)
   const [lookup, setLookup] = useState("")
   const own = viewer?.username === username
@@ -113,7 +117,7 @@ export function SocialProfile({ username }: { username: string }) {
     try {
       const [totals, relation] = await Promise.all([socialApi.counts(username), socialApi.isFollowing(viewer.username, username)])
       if (mounted.current) { setCounts(totals); setFollowing(relation); setRelationshipError(false) }
-    } catch { if (mounted.current) setNotice("We couldn’t refresh your connection. Please try again.") }
+    } catch { if (mounted.current) setNotice("We couldn’t refresh your connection. Please try again.", "error") }
     finally { lock.current = false; if (mounted.current) setPending(false) }
   }
 
@@ -127,10 +131,10 @@ export function SocialProfile({ username }: { username: string }) {
       setCounts((current) => current ? { ...current, followers: Math.max(0, current.followers + (result === following ? 0 : result ? 1 : -1)) } : current)
       setNotice(result ? `You’re now following @${username}.` : `You unfollowed @${username}.`)
       try { const totals = await socialApi.counts(username); if (mounted.current) setCounts(totals) }
-      catch { if (mounted.current) setNotice("Your connection was updated. Counts will refresh when you reopen this profile.") }
+      catch { if (mounted.current) setNotice("Your connection was updated. Counts will refresh when you reopen this profile.", "info") }
     } catch {
       // A toggle may have reached the server even if its response was lost. Recheck before another POST.
-      if (mounted.current) { setFollowing(null); setRelationshipError(true); setNotice("We couldn’t confirm that change. Refresh the connection before trying again.") }
+      if (mounted.current) { setFollowing(null); setRelationshipError(true); setNotice("We couldn’t confirm that change. Refresh the connection before trying again.", "error") }
     } finally { lock.current = false; if (mounted.current) setPending(false) }
   }
 
@@ -142,14 +146,14 @@ export function SocialProfile({ username }: { username: string }) {
 
   async function share() {
     try { await navigator.clipboard.writeText(window.location.href); setNotice("Profile link copied.") }
-    catch { setNotice("Copy the address from your browser to share this profile.") }
+    catch { setNotice("Copy the address from your browser to share this profile.", "info") }
   }
 
   return <main className={styles.page}>
     <header className={styles.header}><Link href="/home" className={styles.brand}>CineBox<span>.</span></Link><nav aria-label="Main navigation"><Link href="/discover"><Compass size={17} /> Discover</Link><Link href="/profile"><Settings2 size={17} /> My account</Link></nav></header>
     <div className={styles.container}>
       <div className={styles.topline}><Link href="/discover"><ArrowLeft size={15} /> Back to Discover</Link><span>THE CINEBOX COMMUNITY</span></div>
-      {loading ? <div className={styles.pageState} role="status"><LoaderCircle className={styles.spin} /> Loading profile…</div> : error ? <div className={styles.pageState} role="alert"><Users size={32} /><h1>{error instanceof ProfileError && error.status === 401 ? "Join the conversation." : "We couldn’t open this profile."}</h1><p>{error.message}</p>{error instanceof ProfileError && error.status === 401 ? <Link className={styles.primaryButton} href={`/login?next=${encodeURIComponent(`/users/${username}`)}`}>Sign in to continue</Link> : <button className={styles.secondaryButton} onClick={() => { setLoading(true); setError(null); setAttempt((n) => n + 1) }}>Try again</button>}</div> : privateProfile ? <div className={styles.pageState}><Users size={32} /><h1>This profile is private.</h1><p>This member is keeping their profile to themselves.</p><Link href="/discover" className={styles.secondaryButton}>Back to Discover</Link></div> : profile && <>
+      {loading ? <div className={styles.pageState} role="status"><LoaderCircle className={styles.spin} /> Loading profile…</div> : error ? <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error instanceof ProfileError && error.status === 401 ? "Join the conversation." : "We couldn’t open this profile."}</h1><p>{error.message}</p>{error instanceof ProfileError && error.status === 401 ? <Link className={styles.primaryButton} href={`/login?next=${encodeURIComponent(`/users/${username}`)}`}>Sign in to continue</Link> : <button className={styles.secondaryButton} onClick={() => { setLoading(true); setError(null); setAttempt((n) => n + 1) }}>Try again</button>}</FeedbackAlert> : privateProfile ? <div className={styles.pageState}><Users size={32} /><h1>This profile is private.</h1><p>This member is keeping their profile to themselves.</p><Link href="/discover" className={styles.secondaryButton}>Back to Discover</Link></div> : profile && <>
         <section className={styles.profile} aria-label="Member profile">
           <div className={styles.cover}><span className={styles.eyebrow}>A SHARED LOVE OF CINEMA</span><span className={styles.coverType} aria-hidden="true">Good films.<br /><i>Better company.</i></span><span className={styles.filmMark} aria-hidden="true">C.</span></div>
           <div className={styles.identity}>
@@ -158,11 +162,11 @@ export function SocialProfile({ username }: { username: string }) {
             {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
             <div className={styles.meta}><Globe2 size={14} /> {profile.timezone.replaceAll("_", " ")}{own && <><span>·</span><span>{viewer?.is_private ? "Private profile" : "Public profile"}</span></>}</div>
             <div className={styles.stats} aria-label="Social connections">{(["followers", "following"] as const).map((kind) => <button key={kind} onClick={() => setConnections(kind)} aria-label={`View ${kind}`}><strong>{counts ? counts[kind].toLocaleString() : "—"}</strong><span>{kind === "followers" ? "Followers" : "Following"}</span><ArrowUpRight size={14} /></button>)}{!counts && <button className={styles.countRetry} disabled={pending} onClick={() => void refreshSocial()}>Refresh counts</button>}</div>
-            <p role="status" className={styles.notice}>{notice}</p>
+            <FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert>
           </div>
         </section>
         <div className={styles.below}>
-          <section className={styles.community}><p className={styles.eyebrow}>PEOPLE MAKE IT BETTER</p><h2>A little more connected.</h2><p>Explore this member’s circle, or find someone whose next recommendation you don’t want to miss.</p><Link href={`/users/${encodeURIComponent(username)}/watchlists`} className={styles.secondaryButton}>Explore watchlists <ArrowUpRight size={16} /></Link><div className={styles.communityLinks}><button onClick={() => setConnections("followers")}><Users size={18} /><span>Meet the followers</span><ArrowUpRight size={16} /></button><button onClick={() => setConnections("following")}><UserPlus size={18} /><span>See who they follow</span><ArrowUpRight size={16} /></button></div></section>
+          <section className={styles.community}>{!own && <Link href={`/chat-user?to=${encodeURIComponent(username)}`} className={styles.primaryButton}>Send a message <ArrowUpRight size={16} /></Link>}<p className={styles.eyebrow}>PEOPLE MAKE IT BETTER</p><h2>A little more connected.</h2><p>Explore this member’s circle, or find someone whose next recommendation you don’t want to miss.</p><Link href={`/users/${encodeURIComponent(username)}/watchlists`} className={styles.secondaryButton}>Explore watchlists <ArrowUpRight size={16} /></Link><div className={styles.communityLinks}><button onClick={() => setConnections("followers")}><Users size={18} /><span>Meet the followers</span><ArrowUpRight size={16} /></button><button onClick={() => setConnections("following")}><UserPlus size={18} /><span>See who they follow</span><ArrowUpRight size={16} /></button></div></section>
           <aside className={styles.find}><p className={styles.eyebrow}>FIND YOUR PEOPLE</p><h2>Know their username?</h2><p>Open a member’s profile and make a connection.</p><form onSubmit={findMember}><label className="sr-only" htmlFor="member-username">Member username</label><div><Search size={17} /><input id="member-username" value={lookup} onChange={(event) => setLookup(event.target.value)} placeholder="@username" maxLength={150} required autoCapitalize="none" autoComplete="off" /><button aria-label="Find member" disabled={!lookup.trim().replace(/^@/, "")}><ArrowUpRight size={20} /></button></div></form></aside>
         </div>
       </>}
