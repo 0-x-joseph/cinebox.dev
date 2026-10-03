@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { getSession } from "@/lib/auth-session"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
@@ -27,7 +29,9 @@ export function WatchlistDetail({ id }: { id: number }) {
   const [guest, setGuest] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
-  const [notice, setNotice] = useState("")
+  const [notice, setNoticeValue] = useState("")
+  const [noticeTone, setNoticeTone] = useState<"success" | "error" | "info">("info")
+  function setNotice(value: string, tone: "success" | "error" | "info" = "success") { setNoticeValue(value); setNoticeTone(tone) }
   const [page, setPage] = useState(1)
   const [next, setNext] = useState(false)
   const [query, setQuery] = useState("")
@@ -70,26 +74,26 @@ export function WatchlistDetail({ id }: { id: number }) {
     if (lock.current) return
     lock.current = true; setBusy(true); setNotice("")
     try { await action(); await library.refresh(); setNotice(message); after?.(); reload() }
-    catch (caught) { setNotice(caught instanceof Error ? caught.message : "We couldn’t confirm that change. Refresh before trying again.") }
+    catch (caught) { setNotice(caught instanceof Error ? caught.message : "We couldn’t confirm that change. Refresh before trying again.", "error") }
     finally { lock.current = false; setBusy(false) }
   }
   function submit(event: FormEvent) { event.preventDefault(); setSearch(query.trim()); setStatus(""); reload() }
   async function openMove(item: WatchItem) {
     setMove(item); setDestinations(null); setDestination(""); setNotice("")
     try { const lists = await allMyLists(); setDestinations(lists.filter((list) => list.id !== id)) }
-    catch { setNotice("Your other lists couldn’t load. Close this dialog and try again.") }
+    catch { setNotice("Your other lists couldn’t load. Close this dialog and try again.", "error") }
   }
 
   return <main className={styles.page}><WatchHeader /><div className={styles.container}>
     <Link href="/watchlists" className={styles.back}><ArrowLeft size={15} /> All watchlists</Link>
-    {error && <div role="alert" className={styles.empty}><Bookmark size={36} /><h1>{error instanceof ProfileError && error.status === 403 ? "This collection is for a smaller circle." : "This collection couldn’t load."}</h1><p>{error.message}</p><button className={styles.secondary} onClick={() => reload()}>Try again</button><Link href={`/login?next=${encodeURIComponent(`/watchlists/${id}`)}`}>Sign in with another account</Link></div>}
+    {error && <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error instanceof ProfileError && error.status === 403 ? "This collection is for a smaller circle." : "This collection couldn’t load."}</h1><p>{error.message}</p><button className={styles.secondary} onClick={() => reload()}>Try again</button><Link href={`/login?next=${encodeURIComponent(`/watchlists/${id}`)}`}>Sign in with another account</Link></FeedbackAlert>}
     {list && !error && <>
       <section className={styles.hero}><div><div className={styles.badges}><VisibilityBadge list={list} />{list.is_default && <span className={styles.default}>Default watchlist</span>}</div><h1>{list.name}</h1><p>{list.description || "Good stories, kept for just the right moment."}</p><Link href={`/users/${encodeURIComponent(list.owner_username)}/watchlists`} className={styles.back}>Curated by @{list.owner_username} · {stats?.total ?? "—"} {stats?.total === 1 ? "title" : "titles"}</Link></div><div className={styles.heroActions}>
-        <button className={styles.secondary} onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); setNotice("Link copied. Viewers still need permission to open this list.") } catch { setNotice("Copy the address from your browser to share this list.") } }}><Share2 size={16} /> Share</button>
+        <button className={styles.secondary} onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); setNotice("Link copied. Viewers still need permission to open this list.") } catch { setNotice("Copy the address from your browser to share this list.", "info") } }}><Share2 size={16} /> Share</button>
         {owner && <><button className={styles.secondary} onClick={() => setEdit(true)} disabled={busy}><Settings2 size={16} /> Edit list</button><button className={styles.primary} disabled={busy} onClick={() => setAddTitles(true)}><Plus size={16} /> Add titles</button></>}
       </div></section>
       {owner && <div className={styles.heroActions}>{!list.is_default && <button className={styles.secondary} disabled={busy} onClick={() => void mutate(() => watchlistApi.setDefault(id), "This is now your default watchlist.")}><Bookmark size={15} /> Make default</button>}<button className={styles.secondary} disabled={busy || list.is_default} title={list.is_default ? "Choose another default list before deleting this one." : "Delete this watchlist"} onClick={() => setDeleteList(true)}><Trash2 size={15} /> Delete list</button>{list.is_default && <span className={styles.muted}>Your default watchlist.</span>}</div>}
-      <p role="status" className={styles.notice}>{notice}</p>
+      <FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert>
       <div className={styles.stats}>{(Object.keys(statusLabels) as WatchStatus[]).map((key) => <button key={key} aria-pressed={status === key} onClick={() => { setStatus(status === key ? "" : key); setSearch(""); setQuery(""); reload() }}><strong>{stats?.[key] ?? "—"}</strong><span>{statusLabels[key]}</span></button>)}</div>
       <div className={styles.toolbar}><form className={styles.search} onSubmit={submit}><Search size={17} /><input aria-label="Search titles in this watchlist" placeholder="Find a title in this collection…" value={query} onChange={(event) => setQuery(event.target.value)} /><button aria-label="Search titles"><ArrowRight size={17} /></button></form><button className={styles.secondary} onClick={() => { setStatus(""); setSearch(""); setQuery(""); reload() }}>All titles</button></div>
       {!loading && <div className={styles.posterGrid}>{items.map((item) => {
@@ -106,8 +110,8 @@ export function WatchlistDetail({ id }: { id: number }) {
   </div>
   {addTitles && <AddTitles listId={id} onClose={() => { setAddTitles(false); reload() }} />}
   {edit && list && <ListForm list={list} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); reload(); setNotice("Watchlist updated.") }} />}
-  {deleteList && list && <Dialog title={`Delete “${list.name}”?`} onClose={() => setDeleteList(false)} busy={busy}><p className={styles.muted}>This deletes the list and its saved entries. Titles saved in your other lists stay there.</p><p role="status" className={styles.notice}>{notice}</p><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setDeleteList(false)}>Keep list</button><button className={styles.danger} disabled={busy} onClick={() => void mutate(() => watchlistApi.remove(id), "Watchlist deleted.", () => { setDeleteList(false); router.replace("/watchlists") })}>Delete watchlist</button></div></Dialog>}
-  {remove && <Dialog title="Remove this title?" onClose={() => setRemove(null)} busy={busy}><p className={styles.muted}>Remove “{remove.media_title}” from this list? Other collections are unaffected.</p><p role="status" className={styles.notice}>{notice}</p><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setRemove(null)}>Keep title</button><button className={styles.danger} disabled={busy} onClick={() => void mutate(() => watchlistApi.removeItem(id, remove.media), "Title removed from this list.", () => setRemove(null))}>Remove title</button></div></Dialog>}
-  {move && <Dialog title="Move to another watchlist" onClose={() => setMove(null)} busy={busy}><p className={styles.muted}>{move.media_title} · Its watch status will be preserved.</p>{!destinations ? <p role="status">Loading your lists…</p> : destinations.length ? <label>Destination<select className={styles.select} aria-label="Destination watchlist" value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">Choose a watchlist</option>{destinations.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></label> : <p>Create another watchlist first.</p>}<p role="status" className={styles.notice}>{notice}</p><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setMove(null)}>Cancel</button><button className={styles.primary} disabled={!destination || busy} onClick={() => void mutate(() => watchlistApi.move(move.media, id, Number(destination)), "Title moved.", () => setMove(null))}>Move title</button></div></Dialog>}
+  {deleteList && list && <Dialog title={`Delete “${list.name}”?`} onClose={() => setDeleteList(false)} busy={busy}><p className={styles.muted}>This deletes the list and its saved entries. Titles saved in your other lists stay there.</p><FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setDeleteList(false)}>Keep list</button><button className={styles.danger} disabled={busy} onClick={() => void mutate(() => watchlistApi.remove(id), "Watchlist deleted.", () => { setDeleteList(false); router.replace("/watchlists") })}>Delete watchlist</button></div></Dialog>}
+  {remove && <Dialog title="Remove this title?" onClose={() => setRemove(null)} busy={busy}><p className={styles.muted}>Remove “{remove.media_title}” from this list? Other collections are unaffected.</p><FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setRemove(null)}>Keep title</button><button className={styles.danger} disabled={busy} onClick={() => void mutate(() => watchlistApi.removeItem(id, remove.media), "Title removed from this list.", () => setRemove(null))}>Remove title</button></div></Dialog>}
+  {move && <Dialog title="Move to another watchlist" onClose={() => setMove(null)} busy={busy}><p className={styles.muted}>{move.media_title} · Its watch status will be preserved.</p>{!destinations ? <p role="status">Loading your lists…</p> : destinations.length ? <label>Destination<select className={styles.select} aria-label="Destination watchlist" value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">Choose a watchlist</option>{destinations.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></label> : <p>Create another watchlist first.</p>}<FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert><div className={styles.formActions}><button className={styles.secondary} disabled={busy} onClick={() => setMove(null)}>Cancel</button><button className={styles.primary} disabled={!destination || busy} onClick={() => void mutate(() => watchlistApi.move(move.media, id, Number(destination)), "Title moved.", () => setMove(null))}>Move title</button></div></Dialog>}
   </main>
 }
