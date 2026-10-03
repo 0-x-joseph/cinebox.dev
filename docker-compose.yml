@@ -398,8 +398,24 @@ services:
     depends_on:
       elk-setup:
         condition: service_completed_successfully
-    
 
+
+  kibana-setup:
+    image: curlimages/curl:8.12.1
+    restart: "no"
+
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+
+    volumes:
+      - ./monitoring/elk/setup/kibana-setup.sh:/setup/kibana-setup.sh:ro
+      - ./monitoring/elk/kibana/cinebox.ndjson:/setup/cinebox.ndjson:ro
+
+    command: ["sh", "/setup/kibana-setup.sh"]
+
+    depends_on:
+      kibana:
+        condition: service_started
 
   
   logstash:
