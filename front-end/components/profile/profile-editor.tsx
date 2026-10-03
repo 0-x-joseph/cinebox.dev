@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { Camera, Check, LoaderCircle, ShieldCheck } from "lucide-react"
 import Image from "next/image"
 import { useEffect, useRef, useState, type FormEvent } from "react"
@@ -91,7 +93,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: UserProfile; onSa
             setPreview(previewRef.current); setAvatar(file); setMessage(""); setErrors((current) => ({ ...current, avatar: "" }))
           }} />
         </div>
-        {errors.avatar && <p role="alert" className={styles.error}>{errors.avatar}</p>}
+        {errors.avatar && <FeedbackAlert tone="error" >{errors.avatar}</FeedbackAlert>}
         <div className={styles.fields}>
           {([['display_name', 'Display name', 'Your name', 50], ['username', 'Username', 'Your username', 150], ['email', 'Email address', 'you@example.com', 254]] as const).map(([key, label, placeholder, maxLength]) => <label key={key} className={styles.field}>{label}<Input aria-label={label} name={key} type={key === 'email' ? 'email' : 'text'} autoComplete={key === 'display_name' ? 'nickname' : key} value={draft[key]} required={key !== 'display_name'} maxLength={maxLength} placeholder={placeholder} onChange={(event) => change(key, event.target.value)} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${key}-error` : undefined} />{errors[key] && <span id={`${key}-error`} className={styles.error}>{errors[key]}</span>}</label>)}
           <label className={styles.field}>Language<select value={draft.language} onChange={(event) => change("language", event.target.value)} aria-invalid={!!errors.language}><option value="en">English</option><option value="fr">French</option><option value="ar">Arabic</option>{!["en", "fr", "ar"].includes(draft.language) && <option>{draft.language}</option>}</select><span className={styles.hint}>Your preferred account language.</span>{errors.language && <span className={styles.error}>{errors.language}</span>}</label>
@@ -102,8 +104,8 @@ export function ProfileEditor({ profile, onSaved }: { profile: UserProfile; onSa
         </div>
         <section id="privacy" className={styles.privacy}><div className={styles.privacyTitle}><ShieldCheck size={21} /><h2>Profile privacy</h2></div><label className={styles.privacyOption}><span><strong>Private profile</strong><span>Keep your public profile hidden from other members.</span></span><input type="checkbox" role="switch" checked={draft.is_private} onChange={(event) => change("is_private", event.target.checked)} /></label>{errors.is_private && <p className={styles.error}>{errors.is_private}</p>}</section>
       </fieldset>
-      {errors.form && <p role="alert" className={styles.errorBanner}>{errors.form}</p>}
-      {message && <p role="status" className={styles.success}>{message}</p>}
+      {errors.form && <FeedbackAlert tone="error" >{errors.form}</FeedbackAlert>}
+      {message && <FeedbackAlert tone="success" >{message}</FeedbackAlert>}
       <div className={styles.actions}><p>Your story. Your space.</p><Button type="button" variant="outline" className="h-11 rounded-full px-5" disabled={!dirty || saving} onClick={reset}>Discard changes</Button><Button type="submit" className="h-11 rounded-full px-6" disabled={!dirty || saving}>{saving ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />} Save changes</Button></div>
     </form>
   )
