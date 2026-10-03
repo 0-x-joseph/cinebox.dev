@@ -9,7 +9,7 @@ services:
     ports:
       - "5432:5432"
     shm_size: 1g
-    command: postgres -c shared_buffers=512MB -c maintenance_work_mem=1GB
+    command: postgres -c shared_buffers=512MB -c maintenance_work_mem=1GB -c hnsw.ef_search=100
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./data/seed:/docker-entrypoint-initdb.d:ro
