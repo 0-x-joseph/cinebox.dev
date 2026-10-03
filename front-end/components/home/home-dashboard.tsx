@@ -1,11 +1,14 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { ArrowRight, ChevronLeft, ChevronRight, Film, LoaderCircle, Search, Star, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { Card } from "@/components/ui/card"
+import { ParallaxComponent } from "@/components/ui/parallax-scrolling"
 import { ForYou } from "./for-you"
 import styles from "./home-dashboard.module.css"
 
@@ -75,7 +78,7 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
     <header className="relative z-30 border-b border-white/10 bg-[#0d1315]/80">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3 lg:px-8">
         <Link href="/home" className="text-2xl font-black tracking-tight text-[#45f0d0]">CineBox<span className="text-white">.</span></Link>
-        <nav aria-label="Main navigation" className="flex flex-1 items-center gap-5 text-sm"><Link href="/home" aria-current="page" className="hidden text-[#45f0d0] sm:block">Home</Link><Link href="/discover" className="text-white/65 hover:text-white">Discover</Link><Link href="/watchlists" className="text-white/65 hover:text-white">Watchlists</Link></nav>
+        <nav aria-label="Main navigation" className="flex flex-1 items-center gap-5 text-sm"><Link href="/home" aria-current="page" className="hidden text-[#45f0d0] sm:block">Home</Link><Link href="/discover" className="text-white/65 hover:text-white">Discover</Link><Link href="/watchlists" className="text-white/65 hover:text-white">Watchlists</Link><Link href="/chat-user" className="text-white/65 hover:text-white">Messages</Link></nav>
         <form role="search" onSubmit={(event) => void search(event)} className="order-last flex w-full items-center rounded-lg border border-white/15 bg-black/20 focus-within:border-[#45f0d0]/70 lg:order-none lg:w-72">
           <input aria-label="Search movies and TV shows" placeholder="Find a film or series…" value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-white/35" />
           {(query || searched) && <button type="button" aria-label="Clear search" onClick={clearSearch} className="grid size-11 shrink-0 place-items-center text-white/50 hover:text-white"><X className="size-4" /></button>}
@@ -84,12 +87,12 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
         {profile}
       </div>
     </header>
-    {results === null ? <section className={styles.cinema} aria-label="Featured titles">
-      <div className={styles.backdrop} key={active ? `${active.media_type}-${active.tmdb_id}` : "empty"}>
+    {results === null ? <ParallaxComponent className={styles.cinema} aria-label="Featured titles">
+      <div className={styles.backdrop} data-parallax-layer="1">
         {backdropSrc && <Image src={backdropSrc} alt="" fill priority unoptimized sizes="100vw" className="object-cover object-[65%_30%]" />}
       </div>
-      <div className={styles.scrim} />
-      <div className={styles.feature}>
+      <div className={styles.scrim} data-parallax-layer="2" />
+      <div className={styles.feature} data-parallax-layer="3">
         {/* <p className={styles.eyebrow}><span /> YOUR NEXT OBSESSION</p> */}
         <div key={active?.title} className={styles.copy}>
           <h1 className={styles.title}>{active?.title || "Every story starts here."}</h1>
@@ -99,7 +102,7 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
           <div className="mt-6 flex flex-wrap gap-3"><Link href={active ? href(active) : "/discover"} className={styles.primary}>Explore title<ArrowRight className="size-4" /></Link><Link href="/watchlists" className={styles.secondary}>My watchlists</Link></div>
         </div>
       </div>
-      <div className={styles.shelf}>
+      <div className={styles.shelf} data-parallax-layer="4">
         <div className="mb-2 flex items-center justify-between gap-4 px-1"><div><p className={styles.eyebrow}>THE EVENING EDIT</p><h2 className="mt-1 text-sm text-white/65">Pick your next story.</h2></div><div className="flex gap-2"><button aria-label="Previous titles" onClick={() => scrollRail(-1)} className={styles.arrow}><ChevronLeft className="size-4" /></button><button aria-label="Next titles" onClick={() => scrollRail(1)} className={styles.arrow}><ChevronRight className="size-4" /></button></div></div>
         <div ref={rail} className={styles.rail} aria-label="Choose featured title"
           onPointerDown={(event) => { if (event.pointerType !== "mouse") return; drag.current = { x: event.clientX, scroll: event.currentTarget.scrollLeft, down: true, moved: false } }}
@@ -118,12 +121,12 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
           })}
         </div>
         {loading && <p role="status" className="flex items-center gap-2 py-5 text-sm text-white/60"><LoaderCircle className="size-4 animate-spin" />Loading films…</p>}
-        {error && <div role="alert" className="py-4 text-sm text-white/70">{error}<button onClick={retry} className="ml-3 min-h-11 text-[#45f0d0]">Try again</button></div>}
+        {error && <FeedbackAlert tone="error" >{error}<button onClick={retry} className="ml-3 min-h-11 text-[#45f0d0]">Try again</button></FeedbackAlert>}
         {!loading && !error && titles.length === 0 && <p className="py-5 text-sm text-white/60">No titles available right now.</p>}
       </div>
-    </section> : <section aria-label="Search results" className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-10 lg:px-8">
+    </ParallaxComponent> : <section aria-label="Search results" className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-10 lg:px-8">
       <div className="mb-8 flex items-center justify-between gap-4"><h1 className="break-words text-2xl font-semibold">Results for “{searched}”</h1><button onClick={clearSearch} className="shrink-0 text-sm text-[#45f0d0]">Back to featured</button></div>
-      {searchError && <div role="alert" className="mb-5 text-sm text-white/70"><p>{searchError}</p><button onClick={() => void search(undefined, results.length ? page + 1 : 1)} className="min-h-11 text-[#45f0d0]">Try again</button></div>}
+      {searchError && <FeedbackAlert tone="error" ><p>{searchError}</p><button onClick={() => void search(undefined, results.length ? page + 1 : 1)} className="min-h-11 text-[#45f0d0]">Try again</button></FeedbackAlert>}
       <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-4 lg:grid-cols-6">{results.map((item) => <Poster key={`${item.media_type}-${item.tmdb_id}`} item={item} />)}</div>
       {searching && <p role="status" className="flex items-center justify-center gap-3 py-16 text-white/60"><LoaderCircle className="size-5 animate-spin text-[#45f0d0]" />Searching titles…</p>}
       {!searching && !searchError && results.length === 0 && <p role="status" className="py-16 text-center text-white/50">No titles found. Try another title or a different spelling.</p>}
