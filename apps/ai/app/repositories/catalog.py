@@ -730,18 +730,36 @@ class CatalogRepository:
         seed_or_sql = " OR ".join(seed_clauses)
         cursor = self._connection.execute(
             f"""
-            SELECT AVG(poster_embedding) AS avg_embedding
+            SELECT poster_embedding
             FROM catalog_items
             WHERE ({seed_or_sql}) AND poster_embedding IS NOT NULL
             """,
             tuple(query_params)
         )
-        row = cursor.fetchone()
-        if not row or not row["avg_embedding"]:
+        rows = cursor.fetchall()
+        if not rows:
             # None of the seeds have poster embeddings; backfill with popular items
             return self.get_popular_items(limit=limit, offset=offset, exclude_keys=set(seeds))
             
-        avg_embedding_str = row["avg_embedding"]
+        import numpy as np
+        vectors = []
+        for r in rows:
+            raw = r["poster_embedding"]
+            if hasattr(raw, "tolist"):
+                vec = np.array(raw.tolist(), dtype=np.float32)
+            elif isinstance(raw, (list, tuple)):
+                vec = np.array(raw, dtype=np.float32)
+            elif isinstance(raw, str):
+                vec = np.fromstring(raw.strip("[]"), sep=",", dtype=np.float32)
+            else:
+                vec = np.array(raw, dtype=np.float32)
+            vectors.append(vec)
+
+        avg_vec = np.mean(vectors, axis=0)
+        norm = np.linalg.norm(avg_vec)
+        if norm > 0:
+            avg_vec = avg_vec / norm
+        avg_embedding_str = "[" + ",".join(str(float(x)) for x in avg_vec) + "]"
 
         # Find nearest neighbors to this average embedding
         # Exclude both exact composite keys and numeric seed IDs to prevent collisions
