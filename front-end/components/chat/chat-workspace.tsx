@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import Link from "next/link"
 import StreamingText from "@/components/StreamingText"
 import ThinkingState from "@/components/ThinkingState"
@@ -76,7 +78,7 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
         </>}</article>)}</div>}
       </div>
       <div className={styles.composerWrap}>
-        {error && <p role="alert" className={styles.error}>{error}</p>}
+        {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
         {!signedIn ? <div className={styles.signIn}><p>Sign in to talk with your movie companion.</p><Link href="/login?next=%2Fchat">Sign in to chat <ArrowUp size={15} /></Link></div> : <form className={styles.composer} onSubmit={submit}>
           <label className="sr-only" htmlFor={expanded ? "chat-full-input" : "chat-widget-input"}>Message CineBox AI</label>
           <textarea ref={input} id={expanded ? "chat-full-input" : "chat-widget-input"} placeholder="Ask about a film, a mood, a story…" value={draft} maxLength={10000} rows={2} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
