@@ -8,3 +8,7 @@
 @keyframes glow { to { background-position:-200% 0; } }
 @media(max-width:600px) { .section { padding-top:40px; }.heading>span { display:none; }.stage { height:355px; }.poster { width:200px; height:290px; margin-left:-100px; transform:translateX(calc(var(--offset) * 155px)) translateZ(calc(var(--distance) * -110px)) rotateY(calc(var(--offset) * -15deg)); }.overlay strong { font-size:25px; } }
 @media(prefers-reduced-motion:reduce) { .poster { transition:none; }.skeletons i { animation:none; } }
+
+/* Swiper owns the perspective and slide positioning. */
+.poster { position:relative; inset:auto; width:100%; height:100%; margin:0; transform:none; filter:none; border-radius:6px; transition:border-color 200ms; }
+.credit { display:block; width:fit-content; margin:24px auto 0; font-size:10px; color:#96aa9f; text-decoration:underline; text-underline-offset:3px; }
