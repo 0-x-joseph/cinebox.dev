@@ -1,5 +1,6 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { ArrowUpRight, Check, Copy } from "lucide-react"
@@ -51,6 +52,6 @@ export default function StreamingText({ content, sources = [], streaming = false
     {!!titles.size && <div className={styles.recommendations} aria-label="Recommended titles">{Array.from(titles.values()).map(source => <Link className={styles.card} key={`${source.content_type}:${source.tmdb_id}`} href={`/media/${source.content_type}/${source.tmdb_id}`} aria-label={source.title}>
       <MoviePoster type={source.content_type} id={source.tmdb_id} title={source.title} /><span className={styles.cardText}><small>{source.content_type === "movie" ? "FILM" : "TV SERIES"}</small><strong>{source.title}</strong><span>Explore on CineBox</span></span><ArrowUpRight size={16} aria-hidden />
     </Link>)}</div>}
-    {!streaming && content && <div className={styles.actions}><button type="button" onClick={copy} aria-label="Copy response">{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy response"}</button><span role="status">{copyError ? "Couldn’t copy. Select the text to copy it manually." : ""}</span></div>}
+    {!streaming && content && <div className={styles.actions}><button type="button" onClick={copy} aria-label="Copy response">{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy response"}</button>{copyError && <FeedbackAlert>Couldn’t copy. Select the text to copy it manually.</FeedbackAlert>}</div>}
   </div>
 }
