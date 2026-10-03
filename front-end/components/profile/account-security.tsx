@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import { cookieFetch } from "@/lib/auth-session"
@@ -69,8 +71,8 @@ export function AccountSecurity() {
 
   return <section id="security" aria-labelledby="security-title" className="grid gap-5 border-t border-white/10 p-6 md:p-10">
     <div><h2 id="security-title" className="text-xl font-semibold">Account security</h2><p className="mt-2 text-sm text-white/60">Manage your authenticator and passkeys.</p></div>
-    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-    {message && <p role="status" className="text-sm text-emerald-300">{message}</p>}
+    {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
+    {message && <FeedbackAlert tone="success" >{message}</FeedbackAlert>}
     <fieldset disabled={busy} className="grid gap-4">
       <legend className="mb-3 font-medium">Two-factor authentication</legend>
       {enabled === null ? <Button variant="outline" onClick={() => void run(reload)}>Reload security settings</Button> : <p className="text-sm text-white/60">{enabled ? "Your authenticator is enabled." : "Add a code from your authenticator app to password sign-in."}</p>}
