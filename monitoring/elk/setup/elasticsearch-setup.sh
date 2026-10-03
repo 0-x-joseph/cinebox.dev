@@ -55,4 +55,45 @@ curl --silent --show-error --fail \
   }' \
   http://elasticsearch:9200/_index_template/cinebox-logs-template
 
+
+
+echo "Registering the snapshot repository..."
+
+curl --silent --show-error --fail \
+  --user "elastic:${ELASTIC_PASSWORD}" \
+  --request PUT \
+  --header "Content-Type: application/json" \
+  --data '{
+    "type": "s3",
+    "settings": {
+      "bucket": "cinebox-elasticsearch-snapshots",
+      "client": "seaweed",
+      "base_path": "elasticsearch-archives"
+    }
+  }' \
+  http://elasticsearch:9200/_snapshot/cinebox-snapshots
+
+echo "Creating the daily log archive policy..."
+
+curl --silent --show-error --fail \
+  --user "elastic:${ELASTIC_PASSWORD}" \
+  --request PUT \
+  --header "Content-Type: application/json" \
+  --data '{
+    "schedule": "0 0 2 * * ?",
+    "name": "<cinebox-logs-{now/d}>",
+    "repository": "cinebox-snapshots",
+    "config": {
+      "indices": ["cinebox-logstash*"],
+      "include_global_state": false
+    },
+    "retention": {
+      "expire_after": "90d",
+      "min_count": 7,
+      "max_count": 90
+    }
+  }' \
+  http://elasticsearch:9200/_slm/policy/cinebox-daily-log-archive
+
+  
 echo "Elasticsearch setup completed."
