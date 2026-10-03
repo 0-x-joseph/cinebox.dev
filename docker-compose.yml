@@ -361,6 +361,25 @@ services:
       - "127.0.0.1:9200:9200"
 
 
+  elk-setup:
+    image: curlimages/curl:8.12.1
+    restart: no
+
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+
+    volumes:
+      - ./monitoring/elk/setup/elasticsearch-setup.sh:/setup/elasticsearch-setup.sh:ro
+
+    command: ["sh", "/setup/elasticsearch-setup.sh"]
+
+    depends_on:
+      - elasticsearch
+
+
+
+
   kibana:
     image: docker.elastic.co/kibana/kibana:9.1.4
     restart: unless-stopped
@@ -377,7 +396,9 @@ services:
       - "127.0.0.1:5601:5601"
 
     depends_on:
-      - elasticsearch
+      elk-setup:
+        condition: service_completed_successfully
+    
 
 
   
@@ -402,7 +423,8 @@ services:
       - "127.0.0.1:5000:5000"
 
     depends_on:
-      - elasticsearch
+      elk-setup:
+        condition: service_completed_successfully
 
 
 
