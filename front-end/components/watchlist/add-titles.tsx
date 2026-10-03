@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Check, Plus, Search } from "lucide-react"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
@@ -50,7 +52,7 @@ export function AddTitles({ listId, onClose }: { listId: number; onClose: () => 
   }
   return <Dialog title="Find your next great watch" onClose={onClose} busy={busy}>
     <form className={styles.search} onSubmit={submit}><Search size={16} /><input aria-label="Search movies and series" placeholder="Search movies and series…" value={query} onChange={(event) => setQuery(event.target.value)} /><button aria-label="Find titles" disabled={busy || !query.trim()}><Search size={17} /></button></form>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
     {loading ? <p role="status" className={styles.empty}>Looking for your next watch…</p> : <div className={styles.saveLists}>{items.map((item) => <button key={mediaKey(item)} disabled={busy || added.has(mediaKey(item))} onClick={() => void add(item)} aria-label={`${added.has(mediaKey(item)) ? "Added" : "Add"} ${item.title}`}><span><strong>{item.title}</strong><small>{item.media_type === "tv" ? "TV series" : "Movie"}{item.release_date ? ` · ${item.release_date.slice(0, 4)}` : ""}</small></span>{added.has(mediaKey(item)) ? <Check size={18} /> : <Plus size={18} />}</button>)}</div>}
     {!loading && !items.length && <p className={styles.empty}>{search ? "No matching titles. Try another search." : "Search for a film or series to add it directly to this collection."}</p>}
     {!loading && pages > 1 && <div className={styles.formActions}><button disabled={page === 1 || busy} className={styles.secondary} onClick={() => { setLoading(true); setPage((n) => n - 1) }}>Previous</button><button disabled={page >= pages || busy} className={styles.secondary} onClick={() => { setLoading(true); setPage((n) => n + 1) }}>Next results</button></div>}
