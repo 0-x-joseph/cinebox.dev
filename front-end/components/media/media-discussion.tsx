@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { getSession } from "@/lib/auth-session"
 
 import Link from "next/link"
@@ -97,11 +99,11 @@ export function MediaDiscussion({ media }: { media: MediaDetail }) {
       <div className={styles.composeArea}>
         {!sessionReady ? <p role="status" className="px-5 py-8 text-sm text-muted-foreground">Getting the conversation ready…</p> : viewer ? <PostComposer key={viewer} viewer={viewer} mediaTitle={media.title} loginHref={loginHref} onSubmit={(fields) => postsApi.create(media.id, fields)} onSaved={created} /> : <div className="flex items-start gap-3 px-4 py-5 sm:px-5"><span aria-hidden="true" className={styles.avatar}><MessageSquare className="size-5" /></span><div className="min-w-0 flex-1"><p className="text-lg text-muted-foreground">What’s your take?</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{sessionError || "Join the conversation with people who love a good story."}</p><Link href={loginHref} className="mt-4 inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground hover:opacity-90">Join the conversation</Link></div></div>}
       </div>
-      <p role="status" className={notice ? styles.notice : "sr-only"}>{notice}</p>
+      <FeedbackAlert tone="success" >{notice}</FeedbackAlert>
       {loading && posts.length === 0 && <div role="status" aria-label="Loading discussions" className="motion-safe:animate-pulse">{[0, 1, 2].map((i) => <div key={i} className="flex gap-3 border-b border-border p-5"><div className="size-10 shrink-0 rounded-full bg-muted" /><div className="flex-1 space-y-3"><div className="h-3 w-1/3 rounded bg-muted" /><div className="h-3 w-5/6 rounded bg-muted" /><div className="h-3 w-2/3 rounded bg-muted" /></div></div>)}<span className="sr-only">Loading discussions…</span></div>}
       {!loading && !error && posts.length === 0 && <div className="px-8 py-14 sm:px-16"><h3 className="text-2xl font-bold tracking-tight">The first take is yours.</h3><p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">That scene. That ending. That one detail. Start the conversation about {media.title}.</p>{viewer && <Button className="mt-6 min-h-11 rounded-full px-6 font-bold" onClick={focusComposer}>Write the first post</Button>}</div>}
       <div key={`${sort}:${sessionVersion}`}>{posts.map((post) => <PostThread key={post.id} post={post} viewer={viewer} loginHref={loginHref} onUpdate={(saved) => setPosts((current) => current.map((item) => item.id === saved.id ? saved : item))} />)}</div>
-      {error && <div role="alert" className="m-4 rounded-xl border border-destructive/30 p-4 text-sm"><p>{error}</p><Button variant="outline" className="mt-3 min-h-11 rounded-full" onClick={() => void load(posts.length === 0)}>Try again</Button></div>}
+      {error && <FeedbackAlert tone="error" ><p>{error}</p><Button variant="outline" className="mt-3 min-h-11 rounded-full" onClick={() => void load(posts.length === 0)}>Try again</Button></FeedbackAlert>}
       {hasMore && !error && <Button variant="ghost" className="min-h-14 w-full rounded-none text-primary" disabled={loading} onClick={() => void load(false)}>{loading ? "Loading more…" : "Load more discussions"}</Button>}
     </div>
     <aside className={styles.sidebar} aria-label="About this conversation">
