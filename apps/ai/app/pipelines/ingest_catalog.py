@@ -304,14 +304,12 @@ class CatalogIngestionPipeline:
             tmdb_id=tmdb_id,
             language=language,
         )
-        if apply_quality_gate:
-            validate_item_quality(details, content_type)
-
-        return normalize_catalog_item(
+        return normalize_and_validate_item(
             content_type=content_type,
             details=details,
             credits=credits,
             keywords=keywords,
+            apply_quality_gate=apply_quality_gate,
             cast_limit=cast_limit,
         )
 
@@ -385,6 +383,31 @@ def normalize_catalog_item(
         genre_ids=_extract_genre_ids(details.get("genres") or details.get("genre_ids")),
         people=_normalize_people(credits, cast_limit=cast_limit),
         keywords=_normalize_keywords(keywords),
+    )
+
+
+def normalize_and_validate_item(
+    *,
+    content_type: str,
+    details: dict[str, Any],
+    credits: dict[str, Any],
+    keywords: dict[str, Any],
+    apply_quality_gate: bool = False,
+    cast_limit: int = 15,
+) -> NormalizedCatalogItem:
+    """
+    Validates item against quality gate criteria if requested,
+    then converts TMDB payloads into NormalizedCatalogItem.
+    """
+    if apply_quality_gate:
+        validate_item_quality(details, content_type)
+
+    return normalize_catalog_item(
+        content_type=content_type,
+        details=details,
+        credits=credits,
+        keywords=keywords,
+        cast_limit=cast_limit,
     )
 
 
