@@ -45,7 +45,8 @@ export default function ScrollMorphHero({ onDone }: { onDone: () => void }) {
   }, [onDone])
   return <dialog ref={dialog} className={styles.overlay} aria-labelledby="intro-title" onCancel={event => { event.preventDefault(); onDone() }}>
     <div className={styles.glow} aria-hidden />
-    <header className={styles.header}><span>CineBox<span>.</span></span><button type="button" onClick={onDone} autoFocus>Skip intro <ArrowRight size={14} /></button></header>
+    <header className={styles.header}><span>CineBox<span>.</span></span>
+    </header>
     <div className={styles.stage} aria-hidden>{movieWallItems.slice(0,10).map((movie,index) => <div data-poster key={movie.title} className={styles.poster}><Image src={tmdbImage(movie.image, "w300") || movie.image} alt="" fill unoptimized sizes="(max-width:600px) 65px, 110px" loading={index<4?"eager":"lazy"} /><span>{movie.title}</span></div>)}</div>
     <div data-intro-title className={styles.title}><p>A WORLD OF STORIES</p><h1 id="intro-title">Your next<br /><em>great watch.</em></h1><span>Welcome to CineBox</span></div>
     <footer className={styles.footer}><span>FILMS · SERIES · YOUR PEOPLE</span><div><i /></div></footer>
