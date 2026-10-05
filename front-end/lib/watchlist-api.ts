@@ -7,6 +7,19 @@ export type Visibility = keyof typeof visibilityLabels
 export type WatchStatus = keyof typeof statusLabels
 export interface Watchlist { id: number; name: string; description: string | null; visibility: Visibility; owner_username: string; item_count?: number; is_default: boolean }
 export interface WatchItem { id: number; media: MediaId; media_title: string; media_poster: string | null; media_tmdb_id: number; media_type: "movie" | "tv"; status: WatchStatus }
+type WatchItemPayload = Omit<WatchItem, "media_tmdb_id" | "media_type"> & Partial<Pick<WatchItem, "media_tmdb_id" | "media_type">>
+
+// Django's watchlist serializer exposes Media's primary key: `{tmdb_id}_{movie|tv}`.
+export function normalizeWatchItem(item: WatchItemPayload): WatchItem {
+  const match = /^(\d+)_(movie|tv)$/.exec(String(item.media))
+  const tmdbId = item.media_tmdb_id ?? (match ? Number(match[1]) : undefined)
+  const mediaType = item.media_type ?? match?.[2]
+  if (!Number.isSafeInteger(tmdbId) || tmdbId! <= 0 || (mediaType !== "movie" && mediaType !== "tv")) {
+    throw new Error("This watchlist contains a title with missing media details. Please try again later.")
+  }
+  return { ...item, media_tmdb_id: tmdbId!, media_type: mediaType }
+}
+
 export interface WatchStats { total: number; plan_to_watch: number; watching: number; completed: number; dropped: number }
 export interface SavedState { in_watchlist: boolean; watchlist_id: number | null; status: WatchStatus | null }
 export interface Page<T> { results: T[]; next: string | null; count: number }
@@ -51,8 +64,14 @@ export const watchlistApi = {
   mine: async (page = 1) => pageOf(await watchRequest<Page<Watchlist>>(`mine?page=${page}`)),
   browse: async (kind: "public" | "trending") => pageOf(await watchRequest<Watchlist[]>(kind, { optionalAuth: true })),
   user: async (username: string, page = 1, q = "") => pageOf(await watchRequest<Page<Watchlist>>(`user/${encodeURIComponent(username)}${q ? "/search" : ""}?${query({ page, q })}`, { optionalAuth: true })),
-  detail: (id: number) => watchRequest<Watchlist & { items: WatchItem[] }>(String(id), { optionalAuth: true }),
-  items: async (id: number, page = 1, q = "", status = "") => pageOf(await watchRequest<Page<WatchItem>>(`${id}/${q ? "search" : "items"}?${query({ page, q, status: q ? undefined : status })}`)),
+  detail: async (id: number) => {
+    const detail = await watchRequest<Watchlist & { items: WatchItemPayload[] }>(String(id), { optionalAuth: true })
+    return { ...detail, items: detail.items.map(normalizeWatchItem) }
+  },
+  items: async (id: number, page = 1, q = "", status = "") => {
+    const result = pageOf(await watchRequest<Page<WatchItemPayload>>(`${id}/${q ? "search" : "items"}?${query({ page, q, status: q ? undefined : status })}`))
+    return { ...result, results: result.results.map(normalizeWatchItem) }
+  },
   stats: (id: number) => watchRequest<WatchStats>(`${id}/stats`),
   create: (username: string, fields: { name: string; description: string; visibility: Visibility }) => watchRequest<Watchlist>(`user/${encodeURIComponent(username)}`, { method: "POST", json: fields }),
   edit: (id: number, fields: { name: string; description: string; visibility: Visibility }) => watchRequest<Watchlist>(String(id), { method: "PATCH", json: fields }),
