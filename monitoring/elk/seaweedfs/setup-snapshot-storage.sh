@@ -1,4 +1,4 @@
-#!bin/sh
+#!/bin/sh
 set -eu
 
 echo "waiting for SeaweedFS..."
@@ -14,7 +14,7 @@ echo "Creating the Elasticsearch snapshot bucket if needed..."
 printf '%s\n' \
   "s3.bucket.create -name cinebox-elasticsearch-snapshots" \
   "exit" \
-  | weed shell -master=object-storage:9333
+  | weed shell -master=object-storage:9333 >/dev/null
 
 echo "Configuring the Elasticsearch snapshot identity..."
 
@@ -22,6 +22,6 @@ echo "Configuring the Elasticsearch snapshot identity..."
 printf '%s\n' \
   "s3.configure -user=elasticsearch-snapshots -actions=Read,Write,List,Tagging -buckets=cinebox-elasticsearch-snapshots -access_key=${ELASTIC_S3_ACCESS_KEY} -secret_key=${ELASTIC_S3_SECRET_KEY} -apply" \
   "exit" \
-  | weed shell -master=object-storage:9333
+  | weed shell -master=object-storage:9333 >/dev/null
 
 echo "SeaweedFS snapshot storage setup completed."
