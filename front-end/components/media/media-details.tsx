@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { ArrowLeft, ArrowUpRight, Film, Star } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
@@ -49,12 +51,10 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
       </header>
 
       {error ? (
-        <section className="mx-auto max-w-xl px-5 py-28 text-center" role="alert">
-          <Film className="mx-auto mb-6 text-[#45f0d0]" size={36} />
-          <h1 className="text-3xl font-bold">This title couldn’t load.</h1>
+        <FeedbackAlert tone="error" className="mx-auto my-16 max-w-xl" title={<h1>This title couldn’t load.</h1>}>
           <p className="mt-4 text-white/65">{error}</p>
           <button onClick={() => { setError(""); setAttempt((value) => value + 1) }} className="mt-8 min-h-11 rounded border border-[#45f0d0]/40 px-6 text-sm font-semibold text-[#45f0d0] hover:bg-[#45f0d0]/10">Try again</button>
-        </section>
+        </FeedbackAlert>
       ) : !detail ? (
         <section role="status" aria-label="Loading title details" className="mx-auto max-w-6xl px-5 py-16 motion-safe:animate-pulse md:px-8">
           <div className="h-64 rounded bg-white/5 md:h-96" />
@@ -90,7 +90,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
               </div>
             </div>
             <MediaActions key={`${mediaType}:${tmdbId}`} media={detail} />
-            {detail.extras_available === false && <p role="status" className="mt-6 text-sm text-white/65">Additional details are temporarily unavailable. <button className="min-h-11 text-[#45f0d0] underline" onClick={() => setAttempt((value) => value + 1)}>Retry extra details</button></p>}
+            {detail.extras_available === false && <FeedbackAlert tone="info" className="mt-6">Additional details are temporarily unavailable. <button className="min-h-11 text-[#45f0d0] underline" onClick={() => setAttempt((value) => value + 1)}>Retry extra details</button></FeedbackAlert>}
 
             <div className="mt-10 grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
               <aside aria-label="Rating and release information" className="order-2 md:order-1 md:row-span-2">

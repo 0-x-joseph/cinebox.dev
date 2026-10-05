@@ -1,5 +1,7 @@
+import { cookieFetch } from "@/lib/auth-session"
+
 export interface PublicProfile {
-  id: number
+  id: string | number
   username: string
   display_name: string
   avatar: string | null
@@ -10,7 +12,6 @@ export interface PublicProfile {
 }
 
 export interface UserProfile extends PublicProfile {
-  id: number
   email: string
   first_name: string
   last_name: string
@@ -26,43 +27,11 @@ export class ProfileError extends Error {
   }
 }
 
-let refreshing: Promise<string> | null = null
-
-async function refreshAccess() {
-  const refresh = localStorage.getItem("refresh_token")
-  if (!refresh) throw new ProfileError(401, "Please sign in to continue.")
-  const response = await fetch("/backend/api/v1/auth/token/refresh", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
-  })
-  const payload = await response.json().catch(() => null)
-  const tokens = payload?.data ?? payload
-  if (localStorage.getItem("refresh_token") !== refresh) throw new ProfileError(401, "Your session changed. Please sign in again.")
-  if (!response.ok || typeof tokens?.access !== "string") {
-    if (response.status === 401 || response.status === 400) {
-      localStorage.removeItem("access_token")
-      localStorage.removeItem("refresh_token")
-      throw new ProfileError(401, "Your session expired. Please sign in again.")
-    }
-    throw new ProfileError(response.status, "We couldn’t reconnect. Please try again.")
-  }
-  localStorage.setItem("access_token", tokens.access)
-  if (typeof tokens.refresh === "string") localStorage.setItem("refresh_token", tokens.refresh)
-  return tokens.access as string
-}
-
 export async function authenticatedRequest<T>(path: string, options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: FormData; json?: Record<string, unknown>; optionalAuth?: boolean } = {}): Promise<T | null> {
-  let access = localStorage.getItem("access_token")
-  if (!access && !localStorage.getItem("refresh_token") && !options.optionalAuth) throw new ProfileError(401, "Please sign in to continue.")
-  const send = () => fetch(`/backend/api/v1/${path}`, {
-    method: options.method ?? "GET", body: options.json ? JSON.stringify(options.json) : options.body, cache: "no-store",
-    headers: { Accept: "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(options.json ? { "Content-Type": "application/json" } : {}) },
+  const response = await cookieFetch(path, {
+    method: options.method ?? "GET", body: options.json ? JSON.stringify(options.json) : options.body,
+    headers: { Accept: "application/json", ...(options.json ? { "Content-Type": "application/json" } : {}) },
   })
-  let response = await send()
-  if (response.status === 401) {
-    refreshing ??= refreshAccess().finally(() => { refreshing = null })
-    access = await refreshing
-    response = await send()
-  }
   if (response.status === 204) return null
   const payload = await response.json().catch(() => null)
   if (!response.ok || payload?.success === false) {
@@ -101,20 +70,8 @@ export const usersApi = {
 
 // Streaming callers need the raw body rather than JSON parsing.
 export async function authenticatedStream(path: string, json: Record<string, unknown>, signal: AbortSignal) {
-  let access = localStorage.getItem("access_token")
-  if (!access && !localStorage.getItem("refresh_token")) throw new ProfileError(401, "Sign in to chat with CineBox AI.")
-  // DRF negotiates its JSON renderer before the view returns the SSE stream.
-  const send = () => fetch(`/backend/api/v1/${path}`, {
-    method: "POST", signal, cache: "no-store", body: JSON.stringify(json),
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream, application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+  return cookieFetch(path, {
+    method: "POST", signal, body: JSON.stringify(json),
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream, application/json" },
   })
-  let response = await send()
-  if (response.status === 401) {
-    await response.body?.cancel()
-    refreshing ??= refreshAccess().finally(() => { refreshing = null })
-    access = await refreshing
-    signal.throwIfAborted()
-    response = await send()
-  }
-  return response
 }

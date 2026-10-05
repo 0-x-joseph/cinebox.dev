@@ -1,20 +1,24 @@
 // PLAYWRIGHT_MODULE=/path/to/playwright node scripts/social.smoke.mjs
 import assert from "node:assert/strict"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? `${process.env.PLAYWRIGHT_MODULE}/index.mjs` : "playwright")
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true })
+const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}) })
 const base = process.env.TEST_BASE_URL || "http://localhost:3000"
-const member = { id: 2, username: "amira", display_name: "Amira Bennani", avatar: null, bio: "One more episode. One more conversation.\nCollecting stories that stay with me.", timezone: "Africa/Casablanca", followers_count: 21, following_count: 8 }
-const me = { ...member, id: 1, username: "taha", display_name: "Taha Raouf", email: "test@example.com", is_private: false, language: "en" }
+const member = { id: "91b8c9d2-7f61-4c37-a922-1af2631ea805", username: "amira", display_name: "Amira Bennani", avatar: null, bio: "One more episode. One more conversation.\nCollecting stories that stay with me.", timezone: "Africa/Casablanca", followers_count: 21, following_count: 8 }
+const me = { ...member, id: "db6d5166-fc91-467e-bba1-b008c8d4efef", username: "taha", display_name: "Taha Raouf", email: "test@example.com", is_private: false, language: "en" }
 let followed = false, posts = 0, refreshes = 0, failToggle = false, failList = false
 const pages = []
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" })
-  await context.addInitScript(() => { localStorage.setItem("access_token", "test-expired"); localStorage.setItem("refresh_token", "test-refresh") })
+  await context.addCookies([{ name: "csrftoken", value: "test-csrf", url: base }])
   await context.route("**/backend/api/v1/**", async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname.replace(/\/$/, "")
     const reply = (data, status = 200) => route.fulfill({ status, json: data.results ? { success: status < 400, data: data.results, meta: { pagination: { count: data.count, next: data.next } } } : { success: status < 400, data } })
-    if (path.endsWith("/auth/token/refresh")) { refreshes++; return reply({ access: "test-valid" }) }
-    if (request.headers().authorization !== "Bearer test-valid") return reply({}, 401)
+    if (path.endsWith("/auth/token/refresh")) { refreshes++; return reply({}) }
+    if (refreshes === 0) return reply({}, 401)
+    if (path.endsWith("/auth/mfa/status")) return reply({ mfa_enabled: false })
+    if (path.endsWith("/auth/passkeys")) return reply([])
     if (path.endsWith("/media/library")) return reply({ saved: [], reactions: [] })
     if (path.endsWith("/users/me")) return reply(me)
     if (path.endsWith("/users/hidden")) return route.fulfill({ status: 204 })
@@ -22,7 +26,7 @@ try {
     if (path.endsWith("/users/amira")) return reply(member)
     if (path.endsWith("/count")) return reply(path.includes("/followers/") ? { followers: 21 + Number(followed) } : { following: 8 })
     if (path.includes("/toggle-follow/")) {
-      assert.equal(request.method(), "POST"); assert(path.endsWith("/2")); posts++
+      assert.equal(request.method(), "POST"); assert(path.endsWith(`/${member.id}`)); assert.equal(request.headers()["x-csrftoken"], "test-csrf"); posts++
       followed = !followed
       if (failToggle) { failToggle = false; return route.abort("failed") }
       await new Promise(resolve => setTimeout(resolve, 150))
@@ -82,9 +86,9 @@ try {
     await page.setViewportSize({ width, height: 1000 })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}px`)
   }
-  await page.screenshot({ path: "/private/tmp/cinebox-social-desktop.png", fullPage: true })
+  await page.screenshot({ path: join(tmpdir(), "cinebox-social-desktop.png"), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: "/private/tmp/cinebox-social-mobile.png", fullPage: true })
+  await page.screenshot({ path: join(tmpdir(), "cinebox-social-mobile.png"), fullPage: true })
   await page.getByLabel("Member username").fill("@missing")
   await page.getByRole("button", { name: "Find member" }).click()
   await page.getByText("This profile couldn’t be found.").waitFor()

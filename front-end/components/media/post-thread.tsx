@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import Link from "next/link"
 import { useRef, useState } from "react"
 import { ArrowBigDown, ArrowBigUp, ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
@@ -75,7 +77,7 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
 
           </div>
         </>}
-        {error && <p role="alert" className="mt-2 text-sm text-destructive">{error.message} {error instanceof ProfileError && error.status === 401 && <Link href={loginHref} className="underline">Sign in</Link>}</p>}
+        {error && <FeedbackAlert tone="error" >{error.message} {error instanceof ProfileError && error.status === 401 && <Link href={loginHref} className="underline">Sign in</Link>}</FeedbackAlert>}
       </div>
     </div>
     {(mode === "reply" || mode === "edit") && <div className={styles.inlineComposer}>
@@ -116,11 +118,11 @@ export function PostThread({ post, viewer, loginHref, onUpdate }: { post: Post; 
   const authors = new Map([post, ...replies].map((item) => [item.id, item.is_deleted ? null : item.author_username]))
   return <div className="min-w-0 border-b border-border last:border-b-0">
     <PostItem post={post} viewer={viewer} loginHref={loginHref} onUpdate={updated} onReply={replied} disabled={loading} />
-    <p role="status" className="sr-only">{notice}</p>
+    <FeedbackAlert tone="success" >{notice}</FeedbackAlert>
     {(post.replies_count > 0 || open) && <Button variant="ghost" className="mb-2 ml-14 min-h-11 rounded-full text-xs text-primary sm:ml-16" aria-expanded={open} aria-controls={`thread-${post.id}`} disabled={loading} onClick={() => { if (open) setOpen(false); else void load() }}>{open ? <ChevronUp /> : <ChevronDown />}{loading ? "Loading replies…" : open ? "Hide replies" : `View ${post.replies_count} ${post.replies_count === 1 ? "reply" : "replies"}`}</Button>}
     {open && <div id={`thread-${post.id}`} className={styles.thread} aria-label="Replies" aria-busy={loading}>
       {loading && <p role="status" className="px-4 py-4 text-sm text-muted-foreground">Loading conversation…</p>}
-      {error && <div role="alert" className="px-4 py-3 text-sm text-destructive">{error}<Button variant="ghost" className="ml-2 min-h-11" onClick={() => void load()}>Retry replies</Button></div>}
+      {error && <FeedbackAlert tone="error" >{error}<Button variant="ghost" className="ml-2 min-h-11" onClick={() => void load()}>Retry replies</Button></FeedbackAlert>}
       {!loading && replies.map((reply) => <div key={reply.id} className="border-t border-border/50"><PostItem post={reply} viewer={viewer} loginHref={loginHref} onUpdate={updated} onReply={replied} parentName={reply.parent === null ? null : authors.get(reply.parent)} /></div>)}
       {!loading && !error && replies.length === 0 && <p className="px-4 py-4 text-sm text-muted-foreground">No replies yet. Add your perspective.</p>}
     </div>}

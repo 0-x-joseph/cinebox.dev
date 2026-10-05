@@ -1,7 +1,7 @@
 // PLAYWRIGHT_MODULE=/path/to/playwright node scripts/profile.smoke.mjs
 import assert from "node:assert/strict"
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? `${process.env.PLAYWRIGHT_MODULE}/index.mjs` : "playwright")
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true })
+const browser = await chromium.launch({ ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}), headless: true })
 const base = process.env.TEST_BASE_URL || "http://localhost:3000"
 const profile = { id: 1, username: "taha", display_name: "Taha Raouf", email: "taha@example.com", first_name: "Taha", last_name: "Raouf", bio: "Somewhere between a great thriller and one more episode. Always looking for the next film that stays with me.", avatar: null, timezone: "Africa/Casablanca", language: "en", is_private: false, is_verified: true, followers_count: 128, following_count: 64, created_at: "2026-09-01T12:00:00Z" }
 let refreshes = 0
@@ -9,21 +9,18 @@ let patches = 0
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=", "base64")
 try {
   const context = await browser.newContext()
-  await context.addInitScript(() => {
-    if (!localStorage.getItem("access_token")) {
-      localStorage.setItem("access_token", "test-expired")
-      localStorage.setItem("refresh_token", "test-refresh")
-    }
-  })
+  await context.addCookies([{ name: "csrftoken", value: "test-csrf", url: base }])
   await context.route("**/backend/api/v1/auth/token/refresh/**", route => {
     refreshes++
-    return route.fulfill({ json: { data: { access: "test-valid" } } })
+    return route.fulfill({ json: { data: {} } })
   })
+  await context.route("**/backend/api/v1/auth/mfa/status{,/**}", route => route.fulfill({ json: { data: { mfa_enabled: false } } }))
+  await context.route("**/backend/api/v1/auth/passkeys{,/**}", route => route.fulfill({ json: { data: [] } }))
   await context.route("**/backend/media/avatars/test.png", route => route.fulfill({ contentType: "image/png", body: photo }))
   await context.route("**/backend/api/v1/users/**", async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/\/$/, "")
-    if (req.headers().authorization !== "Bearer test-valid") return route.fulfill({ status: 401, json: { detail: "Expired" } })
+    if (refreshes === 0) return route.fulfill({ status: 401, json: { detail: "Expired" } })
     if (path.endsWith("/hidden")) return route.fulfill({ status: 204 })
     if (path.endsWith("/missing")) return route.fulfill({ status: 404, json: { message: "Not found" } })
     if (req.method() === "PATCH") {
@@ -45,8 +42,6 @@ try {
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   await page.goto(`${base}/profile`)
-  await page.getByRole("dialog", { name: "Welcome to CineBox" }).waitFor()
-  await page.getByRole("button", { name: /Skip intro/ }).click()
   await page.getByLabel("Display name", { exact: true }).waitFor()
   assert.equal(await page.getByLabel("Display name", { exact: true }).inputValue(), "Taha Raouf")
   assert.equal(refreshes, 1)
@@ -60,7 +55,7 @@ try {
     await page.setViewportSize({ width, height: 1100 })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}px`)
   }
-  await page.screenshot({ path: "/private/tmp/cinebox-profile-desktop.png", fullPage: true })
+  await page.screenshot({ path: "/tmp/cinebox-profile-desktop.png", fullPage: true })
   await page.getByLabel("Display name", { exact: true }).fill("Taha at CineBox")
   await page.getByRole("button", { name: "Save changes", exact: true }).click()
   await page.getByText("Your changes are saved.", { exact: true }).waitFor()
@@ -68,7 +63,6 @@ try {
   assert.equal(patches, 1)
   await page.reload()
   await page.getByLabel("Display name", { exact: true }).waitFor()
-  assert.equal(await page.getByRole("dialog", { name: "Welcome to CineBox" }).count(), 0)
   assert.equal(await page.getByLabel("Display name", { exact: true }).inputValue(), "Taha at CineBox")
   await page.getByLabel("Username", { exact: true }).fill("taken-name")
   await page.getByRole("button", { name: "Save changes", exact: true }).click()
@@ -90,7 +84,7 @@ try {
   await page.getByText("Your changes are saved.", { exact: true }).waitFor()
   assert.equal(profile.is_private, true)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: "/private/tmp/cinebox-profile-mobile.png", fullPage: true })
+  await page.screenshot({ path: "/tmp/cinebox-profile-mobile.png", fullPage: true })
   await page.getByRole("link", { name: "Public profile", exact: true }).click()
   await page.getByRole("heading", { name: "Taha at CineBox", exact: true }).waitFor()
   assert.equal(await page.getByText("taha@example.com").count(), 0)
@@ -104,5 +98,5 @@ try {
   await guestPage.getByRole("link", { name: "Sign in to continue" }).waitFor()
   assert.equal(await guestPage.getByRole("dialog").count(), 0)
   assert.deepEqual(errors, [])
-  console.log("PASS: token refresh, profile load/save/persistence, avatar upload/validation, privacy update, validation/discard, public/private/missing profiles, guest access, responsive widths, intro once and reduced motion.")
+  console.log("PASS: token refresh, profile load/save/persistence, avatar upload/validation, privacy update, validation/discard, public/private/missing profiles, guest access, responsive widths, cookie sessions and reduced motion.")
 } finally { await browser.close() }

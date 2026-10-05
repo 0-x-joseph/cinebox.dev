@@ -11,7 +11,10 @@ const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH
 const created = []
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" })
-  await context.addInitScript(({ access, refresh }) => { localStorage.setItem("access_token", access); localStorage.setItem("refresh_token", refresh) }, users.owner)
+  await context.addCookies([
+    { name: "access-token", value: users.owner.access, url: base, httpOnly: true },
+    { name: "refresh-token", value: users.owner.refresh, domain: new URL(base).hostname, path: "/backend/api/v1/auth/", httpOnly: true },
+  ])
   // All library, watchlist, reaction and privacy requests use the real API.
   // Only upstream TMDB metadata is deterministic.
   await context.route(`**/backend/api/v1/media/movies/${media.tmdb_id}`, route => route.fulfill({ json: { success: true, data: media } }))

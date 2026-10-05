@@ -60,3 +60,17 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
 ```
 
 It checks session refresh, sorting/pagination, single-field title/body mapping, keyboard submission, creating/editing/deleting, nested replies, optimistic likes and rollback, downvotes, long-post expansion, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
+
+
+### Google and 42 sign-in
+
+The login and registration forms start OAuth through `/backend/api/v1/auth/social/{google|42}/login/`. The backend keeps provider secrets, validates OAuth state, and establishes the session. The frontend proxy preserves redirects and separate session/CSRF cookies, then routes completed callbacks to `/login?social=callback`. The login page fetches a CSRF cookie and exchanges the session at `/auth/social/token/`, saving the returned tokens using the existing password-login storage convention.
+
+Backend setup:
+
+- Set real Google and 42 client credentials from the same provider applications where you register the callback URLs. After editing the backend `.env`, recreate the API container to load the new values; restarting an existing container does not update its environment.
+- Register the exact callback URI emitted by each login endpoint with its provider. For local development, use `http://localhost:3000/backend/api/v1/auth/social/google/login/callback/` for Google and `http://localhost:3000/backend/api/v1/auth/social/42/login/callback/` for 42, including the trailing slash.
+- Route callbacks through the frontend `/backend/` proxy so it can finish sign-in and retain cookies on the frontend host. Keep backend CSRF trusted origins consistent with the frontend origin, and use HTTPS with secure cookies in production.
+- Use `localhost` consistently during local development; do not mix it with `127.0.0.1`. Start sign-in from the CineBox buttons so the backend creates the OAuth session and state before authorization.
+
+Run `TEST_BASE_URL=http://localhost:3000 node scripts/auth-social.smoke.mjs` against the running frontend. This browser test covers buttons, mobile overflow, provider navigation, cancellation, incomplete registration, CSRF headers, session-exchange failure/success, token storage and the return destination with mocked provider/token responses. Actual provider consent requires valid backend credentials and a real account.

@@ -2,8 +2,9 @@
 
 import { ArrowUpRight, Film, UserRound } from "lucide-react"
 import Image from "next/image"
-import Link from "next/link"
 import { useState } from "react"
+
+import { MediaRecommendations } from "./media-recommendations"
 
 import type { MediaDetail, MediaType, ProviderOffers } from "@/lib/media-api"
 
@@ -86,19 +87,7 @@ export function MediaExtras({ detail }: { detail: MediaDetail }) {
         <p className="mt-1 text-sm font-medium sm:text-lg">{trailer.name}</p>
       </section>}
 
-      {!!detail.recommendations?.length && <section aria-labelledby="recommendations-heading">
-        <h2 id="recommendations-heading" className={sectionHeading}>Keep exploring</h2>
-        <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4">
-          {detail.recommendations.map((item) => <li key={`${item.media_type}-${item.tmdb_id}`}>
-            <Link href={`/media/${item.media_type}/${item.tmdb_id}`} className="group block" aria-label={`View ${item.title} details`}>
-              <span className="relative mb-3 grid aspect-[2/3] place-items-center overflow-hidden rounded border border-white/10 bg-[#172020] transition group-hover:border-[#45f0d0]/60"><Film className="text-white/25" />
-                {item.poster_path && <Image src={item.poster_path} alt="" fill unoptimized sizes="(min-width: 768px) 200px, 50vw" className="object-cover" onError={(event) => { event.currentTarget.style.opacity = "0" }} />}
-              </span>
-              <span className="text-sm font-medium text-white/80 group-hover:text-[#45f0d0]">{item.title}</span>
-            </Link>
-          </li>)}
-        </ul>
-      </section>}
+      <MediaRecommendations key={`${detail.media_type}:${detail.tmdb_id}`} mediaType={detail.media_type} tmdbId={detail.tmdb_id} />
     </div>
   )
 }

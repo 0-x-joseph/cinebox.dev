@@ -1,4 +1,4 @@
-import { authenticatedRequest, authenticatedStream, ProfileError } from "./users-api"
+import { authenticatedStream, ProfileError } from "./users-api"
 import { readServerEvents } from "./sse"
 
 export interface ChatSource { tmdb_id: number; content_type: "movie" | "tv"; title: string }
@@ -12,7 +12,7 @@ export function chatSources(value: unknown): ChatSource[] {
 export function decodeHistory(payload: unknown): ChatConversation[] {
   const root = record(payload) && "data" in payload ? payload.data : payload
   const rows = Array.isArray(root) ? root : record(root) ? root.conversations : null
-  if (!Array.isArray(rows)) throw new Error("Server history is unavailable in this format. Your chats on this browser are still available.")
+  if (!Array.isArray(rows)) throw new Error("Saved chat history is unavailable in this format.")
   return rows.map((row, index) => {
     if (!record(row)) throw new Error("The chat history response couldn’t be read.")
     const id = row.conversation_id ?? row.id
@@ -26,9 +26,6 @@ export function decodeHistory(payload: unknown): ChatConversation[] {
 }
 
 export const chatApi = {
-  async history() {
-    return decodeHistory(await authenticatedRequest<unknown>("ai/data/export/?data_type=all&format=json"))
-  },
   async send(message: string, conversationId: string | undefined, signal: AbortSignal, callbacks: { conversation: (id: string) => void; token: (token: string) => void; sources: (sources: ChatSource[]) => void }) {
     const response = await authenticatedStream("ai/chat/", { message, ...(conversationId ? { conversation_id: conversationId } : {}) }, signal)
     if (!response.ok) {

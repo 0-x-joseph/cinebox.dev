@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Preserve Django API paths, including POST streams, without a 308 hop.
+  skipTrailingSlashRedirect: true,
+  async rewrites() {
+    const origin = (process.env.BACKEND_WS_ORIGIN || process.env.BACKEND_ORIGIN)?.replace(/\/$/, "")
+    return origin ? [{ source: "/ws/:path*", destination: `${origin}/ws/:path*/` }] : []
+  },
   images: {
     remotePatterns: [
       {

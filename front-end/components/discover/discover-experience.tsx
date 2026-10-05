@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { ArrowLeft, LoaderCircle, Search, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -257,7 +259,7 @@ export function DiscoverExperience() {
           </div>
         </div>
 
-        {error && <p role="alert" className="mt-5 border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+        {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
         <div className="relative mt-10 min-h-96">
           {updating && <div className="absolute inset-0 z-10 grid place-items-center bg-black/55"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div>}
           {masonryItems.length > 0 && <MediaMasonry items={masonryItems} />}

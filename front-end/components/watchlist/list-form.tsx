@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useRef, useState, type FormEvent } from "react"
 import { Globe2, LockKeyhole, Users } from "lucide-react"
 import { usersApi } from "@/lib/users-api"
@@ -37,7 +39,7 @@ export function ListForm({ list, onSaved, onClose }: { list?: Watchlist; onSaved
           return <label key={value} data-selected={visibility === value}><Icon size={19} /><span><strong>{visibilityLabels[value]}</strong><small>{value === "private" ? "Just you. Your own little collection." : value === "public" ? "Anyone, including people without an account." : "You and people who follow you."}</small></span><input type="radio" name="visibility" value={value} checked={visibility === value} onChange={() => setVisibility(value)} /></label>
         })}</fieldset>
       </fieldset>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
       <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={onClose} disabled={busy}>Cancel</button><button className={styles.primary} disabled={busy || !name.trim()}>{busy ? "Saving…" : list ? "Save changes" : "Create watchlist"}</button></div>
     </form>
   </Dialog>

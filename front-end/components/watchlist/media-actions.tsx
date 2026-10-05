@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { Bookmark, ThumbsDown, ThumbsUp } from "lucide-react"
 import { useRef, useState } from "react"
 import Link from "next/link"
@@ -46,8 +48,8 @@ export function MediaActions({ media }: { media: MediaItem }) {
         return <button key={kind} type="button" title={`${label} ${media.title}`} aria-label={`${label} ${media.title}`} aria-pressed={selected} aria-haspopup={kind === "save" ? "dialog" : undefined} disabled={busy || library.state === "loading" || !!error} onClick={() => void act(kind)}><Icon size={18} fill={selected ? "currentColor" : "none"} /><span>{label}</span></button>
       })}
     </div>
-    {(error || library.state === "error") && <p role="alert" className={styles.actionError}>{error || "Your library couldn’t load."} <button onClick={async () => { await library.refresh(); setError("") }}>Refresh</button></p>}
-    <p className={styles.actionMessage} role="status">{message}</p>
+    {(error || library.state === "error") && <FeedbackAlert tone="error" >{error || "Your library couldn’t load."} <button onClick={async () => { await library.refresh(); setError("") }}>Refresh</button></FeedbackAlert>}
+    <FeedbackAlert tone="success" >{message}</FeedbackAlert>
     {dialog !== null && <SaveDialog mediaId={dialog} title={media.title} onClose={() => setDialog(null)} />}
     {guest && <Dialog title="Keep your next great watch close." onClose={() => setGuest(false)}><p className={styles.muted}>Sign in to save titles, create watchlists and remember what you like.</p><Link className={styles.primary} href={`/login?next=${encodeURIComponent(`/media/${media.media_type}/${media.tmdb_id}`)}`}>Sign in to continue</Link></Dialog>}
   </div>
