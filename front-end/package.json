@@ -20,6 +20,7 @@
     "ogl": "^1.0.11",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "recharts": "^3.8.0",
     "shadcn": "^4.19.1",
     "swiper": "^14.3.0",
     "tailwind-merge": "^3.6.0",
