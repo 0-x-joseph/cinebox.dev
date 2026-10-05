@@ -87,6 +87,33 @@ x-backend-env: &backend-env
   EMAIL_USE_TLS: "true"
   EMAIL_USE_SSL: "false"
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@cinebox.dev}
+  # Storage (SeaweedFS S3 gateway). These must stay distinct:
+  # SEAWEEDFS_ENDPOINT is the Docker-internal address Django uses for API calls,
+  # while SEAWEEDFS_ASSET_HOST is the browser-facing host that storage.url()
+  # puts into rendered HTML. Handing a browser the internal endpoint produces
+  # asset URLs it cannot resolve.
+  AWS_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:-cinebox}
+  AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:-change-me}
+  AWS_STORAGE_BUCKET_NAME: ${SEAWEEDFS_BUCKET:-cinebox-media}
+  # boto3 refuses to build a client without a region, so this needs a value.
+  AWS_S3_REGION_NAME: ${SEAWEEDFS_REGION:-us-east-1}
+  SEAWEEDFS_ENDPOINT: ${SEAWEEDFS_ENDPOINT_URL:-http://seaweedfs:8333}
+  # Bare host, no scheme: django-storages builds "<protocol>//<domain>/<key>".
+  # This is what storage.url() returns, i.e. every {% static %} in rendered HTML.
+  # Served same-origin so web fonts load without CORS; nginx proxies /static/ to
+  # the S3 gateway. Local only until s3.cinebox.dev has an ingress and a
+  # certificate -- nothing resolves it today.
+  SEAWEEDFS_ASSET_HOST: ${SEAWEEDFS_ASSET_HOST:-localhost}
+  # Browser-reachable S3 origin, used ONLY for signing presigned URLs. Unlike
+  # SEAWEEDFS_ENDPOINT above, localhost IS correct here for containers too:
+  # this value never leaves the Django process except inside a signed URL, and
+  # it is the browser -- not the container -- that requests it. SigV4 signs the
+  # `host` header, so signing against the internal `seaweedfs` name produces URLs
+  # that fail with SignatureDoesNotMatch in any real browser.
+  SEAWEEDFS_PUBLIC_URL: ${SEAWEEDFS_PUBLIC_URL:-http://localhost:8333}
+  # GDPR export retention, and the lifetime of an opt-in presigned download URL.
+  GDPR_EXPORT_TTL_HOURS: ${GDPR_EXPORT_TTL_HOURS:-1}
+  GDPR_PRESIGNED_URL_TTL: ${GDPR_PRESIGNED_URL_TTL:-3600}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
@@ -95,10 +122,18 @@ services:
       context: .
       dockerfile: ./docker/Dockerfile
     image: api
-    command: python manage.py migrate --noinput
+    # Runs after migrate so the bucket exists and carries its public-read policy
+    # before anything can try to serve an avatar or a static asset. SeaweedFS's
+    # config-file `policies` array does NOT grant anonymous reads, so this step
+    # is required, not decorative.
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py bootstrap_bucket_policy"
     environment: *backend-env
     depends_on:
       db:
+        condition: service_healthy
+      seaweedfs:
         condition: service_healthy
 
   api:
@@ -110,13 +145,15 @@ services:
     command: >-
       sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application"
     environment: *backend-env
-    volumes:
-      - staticfiles:/app/staticfiles
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # collectstatic writes through the S3 storage backend on every start, so the
+      # api container cannot boot until the gateway is accepting requests.
+      seaweedfs:
+        condition: service_healthy
       redis-celery:
         condition: service_healthy
       redis-cache:
@@ -146,9 +183,11 @@ services:
       - "443:443"
     volumes:
       - certs:/etc/nginx/certs
-      - staticfiles:/var/www/static:ro
     depends_on:
       api:
+        condition: service_healthy
+      # /static/ is proxied to the S3 gateway, so nginx needs it resolvable.
+      seaweedfs:
         condition: service_healthy
 
   worker:
@@ -158,6 +197,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # The GDPR export task uploads to S3, so the worker needs the gateway.
+      seaweedfs:
+        condition: service_healthy
       redis-celery:
         condition: service_healthy
 
@@ -168,6 +210,41 @@ services:
     depends_on:
       redis-celery:
         condition: service_healthy
+
+  # S3-compatible object storage. Avatars and collected static files are served
+  # from https://s3.cinebox.dev (nginx fronts this service); GDPR exports stay
+  # private and are only ever read through a presigned URL.
+  #
+  # The s3.json config is baked into the image rather than mounted: SeaweedFS
+  # defaults to `defaultEffect: Allow` (an open bucket) when no config file is
+  # readable, so a missing or mistyped mount would silently expose everything.
+  seaweedfs:
+    build:
+      context: ./docker/seaweedfs
+      dockerfile: ./Dockerfile
+    image: seaweedfs
+    # The image's entrypoint already execs /usr/bin/weed, so this must NOT start
+    # with a redundant "weed" (that becomes `weed weed server` and exits 2).
+    command: >
+      server -dir=/data -s3
+      -s3.config=/etc/seaweedfs/s3.json
+      -s3.externalUrl=https://s3.cinebox.dev
+    volumes:
+      - seaweedfs-data:/data
+    ports:
+      # ONLY the S3 gateway is published. The filer (8888) is deliberately NOT
+      # exposed: probing showed it serves every object to an anonymous caller,
+      # ignoring the per-object ACL, including private GDPR exports. Every read
+      # must go through the gateway, which does enforce the bucket policy.
+      - "8333:8333"
+      # Master web UI (cluster/volume/filer status). Local inspection only --
+      # do not publish this in production, it is an admin console.
+      - "127.0.0.1:9333:9333"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9333/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   db:
     image: postgres:16-alpine
@@ -214,9 +291,66 @@ services:
       timeout: 3s
       retries: 10
 
+  # # 1. SeaweedFS Master Node
+  # master:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "9333:9333"
+  #   command: "master -ip=master"
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:9333/cluster/status"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+  #
+  # # 2. SeaweedFS Volume Node
+  # volume:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8080:8080"
+  #   command: "volume -mserver=master:9333 -port=8080"
+  #   depends_on:
+  #     master:
+  #       condition: service_healthy
+  #
+  # # 3. SeaweedFS Filer Node (REQUIRED by the S3 Gateway)
+  # filer:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8888:8888"
+  #     - "18888:18888"
+  #   command: "filer -master=master:9333"
+  #   depends_on:
+  #     master:
+  #       condition: service_healthy
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8888/"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+  #
+  # # 4. SeaweedFS S3 API Gateway (Fixed flags to talk to filer)
+  # s3:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8333:8333"
+  #   command: "s3 -filer=filer:8888 -ip=s3 -port=8333 -config=/etc/seaweedfs/s3.config"
+  #   volumes:
+  #     - ./s3.config:/etc/seaweedfs/s3.config
+  #   depends_on:
+  #     filer:
+  #       condition: service_healthy
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-I", "http://localhost:8333/"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+
+
 volumes:
   pgdata:
   redis-celery-data:
-  staticfiles:
   redis-channel-data:
   certs:
+  seaweedfs-data:
+

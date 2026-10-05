@@ -143,3 +143,4 @@ agy.session
 en.subject.pdf
 staticfiles
 *.patch
+s3.config
