@@ -56,6 +56,7 @@ services:
              daphne -b 0.0.0.0 -p 8000 core.asgi:application"
     volumes:
       - staticfiles:/app/staticfiles
+      - backend_logs:/app/logs
     environment: *backend-env 
     depends_on:
       migrate:
@@ -93,9 +94,11 @@ services:
     
   worker:
     image: api
-    command: celery -A core worker -l info 
+    command: celery -A core worker -l info --concurrency=4 --logfile=/app/logs/worker.log
     environment: *backend-env
     restart: unless-stopped
+    volumes:
+      - worker_logs:/app/logs 
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -110,15 +113,18 @@ services:
     
   beat:
     image: api
-    command: celery -A core beat -l info
+    command: celery -A core beat -l info --logfile=/app/logs/beat.log
     environment: *backend-env
     restart: unless-stopped
+    volumes:
+      - beat_logs:/app/logs
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis-celery:
         condition: service_healthy
-
+    healthcheck:
+      disable: true
 
   backend-db:
     image: postgres:16-alpine
@@ -183,6 +189,23 @@ services:
     volumes:
       - object_storage_data:/data
 
+
+  seaweed-setup:
+    image: chrislusf/seaweedfs
+    restart: "no"
+
+    entrypoint: ["/bin/sh", "/setup/setup-snapshot-storage.sh"]
+
+    environment:
+      ELASTIC_S3_ACCESS_KEY: ${ELASTIC_S3_ACCESS_KEY}
+      ELASTIC_S3_SECRET_KEY: ${ELASTIC_S3_SECRET_KEY}
+
+    volumes:
+      - ./monitoring/elk/seaweedfs/setup-snapshot-storage.sh:/setup/setup-snapshot-storage.sh:ro
+
+    depends_on:
+      - object-storage
+
   
   ai-db:
     image: pgvector/pgvector:pg16
@@ -214,6 +237,8 @@ services:
       context: ./apps/ai
       dockerfile: ./Dockerfile
     environment: *ai-env
+    volumes:
+      - ai_logs:/app/data/logs
     depends_on:
       ai-db:
         condition: service_healthy
@@ -254,7 +279,7 @@ services:
       - "127.0.0.1:9090:9090"
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.2.2
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -334,6 +359,121 @@ services:
     secrets:
       - discord_webhook_url
 
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.1.4
+    restart: unless-stopped
+
+    environment:
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - xpack.security.http.ssl.enabled=false
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - ELASTIC_S3_ACCESS_KEY=${ELASTIC_S3_ACCESS_KEY}
+      - ELASTIC_S3_SECRET_KEY=${ELASTIC_S3_SECRET_KEY}
+    
+    entrypoint: ["/bin/sh", "/usr/local/bin/s3-entrypoint.sh"]
+
+    volumes:
+      -  elasticsearch_data:/usr/share/elasticsearch/data
+      - ./monitoring/elk/elasticsearch/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      - ./monitoring/elk/elasticsearch/s3-entrypoint.sh:/usr/local/bin/s3-entrypoint.sh:ro
+
+    ports:
+      - "127.0.0.1:9200:9200"
+    
+    depends_on:
+      seaweed-setup:
+        condition: service_completed_successfully 
+
+
+  elk-setup:
+    image: curlimages/curl:8.12.1
+    restart: no
+
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+
+    volumes:
+      - ./monitoring/elk/setup/elasticsearch-setup.sh:/setup/elasticsearch-setup.sh:ro
+
+    command: ["sh", "/setup/elasticsearch-setup.sh"]
+
+    depends_on:
+      - elasticsearch
+
+
+
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.1.4
+    restart: unless-stopped
+
+    environment:
+      ELASTICSEARCH_HOST: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_SECURITY_ENCRYPTION_KEY}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_SAVED_OBJECTS_ENCRYPTION_KEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_REPORTING_ENCRYPTION_KEY}
+
+    ports:
+      - "127.0.0.1:5601:5601"
+
+    depends_on:
+      elk-setup:
+        condition: service_completed_successfully
+
+
+  kibana-setup:
+    image: curlimages/curl:8.12.1
+    restart: "no"
+
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+
+    volumes:
+      - ./monitoring/elk/setup/kibana-setup.sh:/setup/kibana-setup.sh:ro
+      - ./monitoring/elk/kibana/cinebox.ndjson:/setup/cinebox.ndjson:ro
+
+    command: ["sh", "/setup/kibana-setup.sh"]
+
+    depends_on:
+      kibana:
+        condition: service_started
+
+  
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.1.4
+    restart: unless-stopped
+
+    volumes:
+      - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - backend_logs:/logs/backend:ro
+      - ai_logs:/logs/ai:ro
+      - worker_logs:/logs/worker:ro
+      - beat_logs:/logs/beat:ro
+      - logstash_data:/usr/share/logstash/data
+      
+
+    environment:
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    depends_on:
+      elk-setup:
+        condition: service_completed_successfully
+
+
+
+
+
+
 volumes:
   pgdata:
   redis-celery-data:
@@ -344,6 +484,12 @@ volumes:
   redis-channel-data: 
   staticfiles:
   object_storage_data:
+  elasticsearch_data:
+  backend_logs:
+  ai_logs:
+  worker_logs:
+  beat_logs:
+  logstash_data:
 
 
 secrets:

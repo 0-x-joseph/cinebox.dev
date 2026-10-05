@@ -13,3 +13,4 @@ apps/ai/data/seed-full/
 data/
 .secrets/*
 .secrets
+.vscode/
