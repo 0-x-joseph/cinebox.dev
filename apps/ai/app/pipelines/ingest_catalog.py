@@ -313,6 +313,51 @@ class CatalogIngestionPipeline:
             cast_limit=cast_limit,
         )
 
+    def _fetch_item_payloads_sync(
+        self,
+        *,
+        content_type: str,
+        tmdb_id: int,
+        language: str,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        payload = self._tmdb_client.get_json_sync(
+            f"/{content_type}/{tmdb_id}",
+            params={
+                "language": language,
+                "append_to_response": "credits,keywords",
+            },
+        )
+        credits = payload.get("credits") if isinstance(payload.get("credits"), dict) else {}
+        keywords = payload.get("keywords") if isinstance(payload.get("keywords"), dict) else {}
+        return payload, credits, keywords
+
+    def fetch_single_item_sync(
+        self,
+        *,
+        content_type: str,
+        tmdb_id: int,
+        language: str = "en-US",
+        cast_limit: int = 15,
+        apply_quality_gate: bool = False,
+    ) -> NormalizedCatalogItem:
+        """
+        Synchronously fetches a single catalog item in 1 TMDB API request with append_to_response.
+        Optionally validates against quality gate criteria before normalizing.
+        """
+        details, credits, keywords = self._fetch_item_payloads_sync(
+            content_type=content_type,
+            tmdb_id=tmdb_id,
+            language=language,
+        )
+        return normalize_and_validate_item(
+            content_type=content_type,
+            details=details,
+            credits=credits,
+            keywords=keywords,
+            apply_quality_gate=apply_quality_gate,
+            cast_limit=cast_limit,
+        )
+
     def _validate_content_type(self, content_type: str) -> None:
         if content_type not in CONTENT_TYPES:
             raise ValueError(f"Unsupported content type: {content_type}")
