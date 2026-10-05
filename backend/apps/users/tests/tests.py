@@ -82,7 +82,40 @@ class MeAPITests(APIAuthMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertEqual(self.user.followers_count, 0)
-        self.assertFalse(self.user.is_verified)
+        # is_verified is derived from allauth, not a writable column, so the
+        # PATCH value is ignored and the flag still reflects email state.
+        response = self.client.get(self.me_url)
+        self.assertFalse(response.data["is_verified"])
+
+    def test_is_verified_reflects_email_verification(self):
+        from allauth.account.models import EmailAddress
+
+        self._auth(self.user)
+        response = self.client.get(self.me_url)
+        self.assertFalse(response.data["is_verified"])
+
+        EmailAddress.objects.create(
+            user=self.user, email=self.user.email, verified=True, primary=True
+        )
+        response = self.client.get(self.me_url)
+        self.assertTrue(response.data["is_verified"])
+
+    def test_is_verified_cannot_be_set_by_patch(self):
+        self._auth(self.user)
+        response = self.client.patch(
+            self.me_url, {"is_verified": True}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = self.client.get(self.me_url)
+        self.assertFalse(response.data["is_verified"])
+
+    def test_first_and_last_name_absent_from_response(self):
+        # AbstractUser columns, never populated by any code path. Kept in the
+        # database but no longer part of the API shape.
+        self._auth(self.user)
+        response = self.client.get(self.me_url)
+        self.assertNotIn("first_name", response.data)
+        self.assertNotIn("last_name", response.data)
 
     def test_me_patch_invalid_data(self):
         self._auth(self.user)

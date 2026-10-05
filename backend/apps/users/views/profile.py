@@ -1,41 +1,22 @@
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.exceptions import status
 from rest_framework.mixins import Response
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
-from drf_spectacular.utils import (
-    OpenApiExample,
-    OpenApiParameter,
-    OpenApiResponse,
-    extend_schema,
+from apps.users.avatar import delete_avatar, store_avatar
+from apps.users.docs import (
+    avatar_delete_schema,
+    avatar_upload_schema,
+    get_user_schema,
+    me_get_schema,
+    me_patch_schema,
 )
-from ..models import User
-from ..serializers import UserMeSerializer, UserPublicSerializer
+from apps.users.serializers import UserMeSerializer
 from apps.users import services
 
-USERS_TAG = ["Users"]
 
-
-@extend_schema(
-    methods=["GET"],
-    tags=USERS_TAG,
-    summary="Get current user profile",
-    description="Returns the authenticated user's full profile.",
-    responses={200: UserMeSerializer},
-)
-@extend_schema(
-    methods=["PATCH"],
-    tags=USERS_TAG,
-    summary="Update current user profile",
-    description=(
-        "Partially updates the authenticated user's editable profile fields. "
-        "Read-only fields such as id, email, is_verified and the counters are ignored."
-    ),
-    request=UserMeSerializer,
-    responses={
-        200: OpenApiResponse(description="User updated successfully"),
-        400: OpenApiResponse(description="Validation error"),
-    },
-)
+@me_get_schema
+@me_patch_schema
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def me(request):
@@ -55,27 +36,29 @@ def me(request):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-@extend_schema(
-    tags=USERS_TAG,
-    summary="Get a public user profile",
-    description=(
-        "Returns a user's public profile. Private accounts respond with 204 and no body."
-    ),
-    parameters=[
-        OpenApiParameter(
-            "username",
-            type=str,
-            location=OpenApiParameter.PATH,
-            description="Username of the account to look up",
-            examples=[OpenApiExample("alice", value="alice")],
-        ),
-    ],
-    responses={
-        200: UserPublicSerializer,
-        204: OpenApiResponse(description="The account is private"),
-        404: OpenApiResponse(description="No account found with this username"),
-    },
-)
+@avatar_upload_schema
+@avatar_delete_schema
+@api_view(["POST", "DELETE"])
+@parser_classes([MultiPartParser, FormParser])
+@permission_classes([IsAuthenticated])
+def avatar(request):
+    """Store or clear the caller's avatar."""
+    if request.method == "DELETE":
+        delete_avatar(request.user)
+    else:
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"file": ["No file was uploaded."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        store_avatar(upload, request.user)
+
+    services.invalidate_user_profile(request.user.username)
+    return Response(UserMeSerializer(request.user).data, status=status.HTTP_200_OK)
+
+
+@get_user_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_user(request, username):
