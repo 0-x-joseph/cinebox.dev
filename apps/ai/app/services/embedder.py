@@ -96,6 +96,15 @@ class CatalogEmbedder:
         )
         return embeddings.tolist()
 
+    def is_vision_model_loaded(self) -> bool:
+        """Returns True if the CLIP vision model is already loaded in memory."""
+        return self._vision_model is not None
+
+    def load_vision_model(self) -> None:
+        """Loads the vision model into memory if not already loaded."""
+        if self._vision_model is None:
+            self._vision_model = SentenceTransformer(self._vision_model_name)
+
     def generate_poster_embeddings(
         self, images: list, normalize_embeddings: bool = True
     ) -> list[list[float]]:
@@ -106,8 +115,7 @@ class CatalogEmbedder:
         if not images:
             return []
 
-        if self._vision_model is None:
-            self._vision_model = SentenceTransformer(self._vision_model_name)
+        self.load_vision_model()
 
         embeddings = self._vision_model.encode(
             images, show_progress_bar=False, normalize_embeddings=normalize_embeddings

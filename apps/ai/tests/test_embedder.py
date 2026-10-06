@@ -20,7 +20,10 @@ class CatalogEmbedderLifecycleTests(unittest.TestCase):
         )
 
         transformer_cls.assert_called_once_with("text-model")
+        self.assertFalse(embedder.is_vision_model_loaded())
+
         result = embedder.generate_poster_embeddings([object()])
+        self.assertTrue(embedder.is_vision_model_loaded())
         self.assertEqual(len(result[0]), 512)
         self.assertEqual(
             transformer_cls.call_args_list[1].args,
@@ -28,6 +31,26 @@ class CatalogEmbedderLifecycleTests(unittest.TestCase):
         )
 
         embedder.generate_poster_embeddings([object()])
+        self.assertEqual(transformer_cls.call_count, 2)
+
+    @patch("app.services.embedder.SentenceTransformer")
+    def test_explicit_load_vision_model(self, transformer_cls):
+        text_model = MagicMock()
+        vision_model = MagicMock()
+        transformer_cls.side_effect = [text_model, vision_model]
+
+        embedder = CatalogEmbedder(
+            text_model_name="text-model",
+            vision_model_name="vision-model",
+        )
+        self.assertFalse(embedder.is_vision_model_loaded())
+
+        embedder.load_vision_model()
+        self.assertTrue(embedder.is_vision_model_loaded())
+        self.assertEqual(transformer_cls.call_count, 2)
+
+        # Idempotent call
+        embedder.load_vision_model()
         self.assertEqual(transformer_cls.call_count, 2)
 
 
