@@ -951,6 +951,32 @@ class CatalogRepository:
                 )
         self._connection.commit()
 
+    def has_people(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item has any cast/crew associated with it in catalog_item_people."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_item_people
+            WHERE catalog_tmdb_id = %s AND content_type = %s
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
+    def has_poster_embedding(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item has a stored visual poster embedding."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_items
+            WHERE tmdb_id = %s AND content_type = %s AND poster_embedding IS NOT NULL
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
     def recommend_by_profile_embedding(
         self,
         user_interacted_items: list[dict],
