@@ -977,6 +977,146 @@ class CatalogRepository:
         )
         return cursor.fetchone() is not None
 
+    def insert_jit_full_item(
+        self,
+        item: NormalizedCatalogItem,
+        text_document: str | None = None,
+        text_embedding: list[float] | None = None,
+        poster_embedding: list[float] | None = None,
+        embedding_version: int = 1,
+        poster_embedding_version: int = 1,
+    ) -> None:
+        """
+        Dynamically and idempotently insert or update a catalog item and its related
+        genres, people, and keywords without destructive deletions or deadlocks.
+        Uses COALESCE to merge missing attributes into existing rows.
+        """
+        self._connection.execute(
+            """
+            INSERT INTO catalog_items (
+                tmdb_id,
+                content_type,
+                title,
+                original_title,
+                overview,
+                original_language,
+                release_date,
+                vote_average,
+                vote_count,
+                popularity,
+                adult,
+                poster_path,
+                backdrop_path,
+                text_document,
+                text_embedding,
+                embedding_version,
+                poster_embedding,
+                poster_embedding_version
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s::vector, %s, %s::vector, %s
+            )
+            ON CONFLICT (tmdb_id, content_type) DO UPDATE SET
+                title = COALESCE(EXCLUDED.title, catalog_items.title),
+                original_title = COALESCE(EXCLUDED.original_title, catalog_items.original_title),
+                overview = COALESCE(EXCLUDED.overview, catalog_items.overview),
+                original_language = COALESCE(EXCLUDED.original_language, catalog_items.original_language),
+                release_date = COALESCE(EXCLUDED.release_date, catalog_items.release_date),
+                vote_average = COALESCE(EXCLUDED.vote_average, catalog_items.vote_average),
+                vote_count = COALESCE(EXCLUDED.vote_count, catalog_items.vote_count),
+                popularity = COALESCE(EXCLUDED.popularity, catalog_items.popularity),
+                poster_path = COALESCE(EXCLUDED.poster_path, catalog_items.poster_path),
+                backdrop_path = COALESCE(EXCLUDED.backdrop_path, catalog_items.backdrop_path),
+                text_document = COALESCE(EXCLUDED.text_document, catalog_items.text_document),
+                text_embedding = COALESCE(EXCLUDED.text_embedding, catalog_items.text_embedding),
+                embedding_version = COALESCE(EXCLUDED.embedding_version, catalog_items.embedding_version),
+                poster_embedding = COALESCE(EXCLUDED.poster_embedding, catalog_items.poster_embedding),
+                poster_embedding_version = COALESCE(EXCLUDED.poster_embedding_version, catalog_items.poster_embedding_version);
+            """,
+            (
+                item.tmdb_id,
+                item.content_type,
+                item.title,
+                item.original_title,
+                item.overview,
+                item.original_language,
+                item.release_date,
+                item.vote_average,
+                item.vote_count,
+                item.popularity,
+                int(item.adult),
+                item.poster_path,
+                item.backdrop_path,
+                text_document,
+                text_embedding,
+                embedding_version if text_embedding is not None else None,
+                poster_embedding,
+                poster_embedding_version if poster_embedding is not None else None,
+            ),
+        )
+
+        if item.genre_ids:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (catalog_tmdb_id, content_type, genre_id) DO NOTHING;
+                """,
+                [(item.tmdb_id, item.content_type, gid) for gid in item.genre_ids],
+            )
+
+        if item.people:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_people (
+                    catalog_tmdb_id,
+                    content_type,
+                    person_tmdb_id,
+                    person_name,
+                    role_type,
+                    character_name,
+                    credit_order
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (catalog_tmdb_id, content_type, person_tmdb_id, role_type) DO NOTHING;
+                """,
+                [
+                    (
+                        item.tmdb_id,
+                        item.content_type,
+                        p.person_tmdb_id,
+                        p.person_name,
+                        p.role_type,
+                        p.character_name or "",
+                        p.credit_order,
+                    )
+                    for p in item.people
+                ],
+            )
+
+        if item.keywords:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_keywords (
+                    catalog_tmdb_id,
+                    content_type,
+                    keyword_tmdb_id,
+                    keyword_name
+                ) VALUES (%s, %s, %s, %s)
+                ON CONFLICT (catalog_tmdb_id, content_type, keyword_tmdb_id) DO NOTHING;
+                """,
+                [
+                    (
+                        item.tmdb_id,
+                        item.content_type,
+                        k.keyword_tmdb_id,
+                        k.keyword_name,
+                    )
+                    for k in item.keywords
+                ],
+            )
+
+        self._connection.commit()
+
     def recommend_by_profile_embedding(
         self,
         user_interacted_items: list[dict],
