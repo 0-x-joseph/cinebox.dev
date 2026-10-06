@@ -1,42 +1,39 @@
 """JWT authentication for WebSocket connections.
 
-The access token travels in the ``Sec-WebSocket-Protocol`` header, never in
-the query string: query strings end up verbatim in proxy access logs, which
-would leak tokens. Two client formats are accepted::
-
-    Sec-WebSocket-Protocol: jwt, <access_token>
-    Sec-WebSocket-Protocol: jwt.<access_token>
-
-Any ``?token=`` / ``?access…`` query parameter is rejected outright (the
-value is never logged).
+The access token travels in the ``access-token`` HttpOnly cookie -- the same
+cookie the REST API uses -- never in the handshake itself. Browsers attach
+cookies to the WebSocket upgrade automatically, so JavaScript never touches the
+token, and there is nothing to leak into logs.
 """
 
 import logging
+from http.cookies import SimpleCookie
 from ipaddress import ip_address
 
 from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
+from dj_rest_auth.app_settings import api_settings
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 
 logger = logging.getLogger("trans")
 
-WS_AUTH_SUBPROTOCOL = "jwt"
-
 CLOSE_UNAUTHORIZED = 4401
 
 
-def extract_ws_token(subprotocols) -> tuple[str | None, bool]:
-    protos = [p for p in (subprotocols or []) if isinstance(p, str)]
-    offered = WS_AUTH_SUBPROTOCOL in protos
-    if offered:
-        idx = protos.index(WS_AUTH_SUBPROTOCOL)
-        if idx + 1 < len(protos) and protos[idx + 1] != WS_AUTH_SUBPROTOCOL:
-            return protos[idx + 1], True
-    for proto in protos:
-        if proto.startswith(WS_AUTH_SUBPROTOCOL + ".") and len(proto) > 4:
-            return proto[4:], True
-    return None, offered
+def extract_ws_token(scope) -> str | None:
+    raw = _header(scope, b"cookie")
+    if not raw:
+        return None
+    try:
+        jar = SimpleCookie(raw)
+    except Exception:
+        return None
+    morsel = jar.get(api_settings.JWT_AUTH_COOKIE)
+    if morsel is None:
+        return None
+    token = morsel.value.strip()
+    return token or None
 
 
 def _query_has_credentials(query_string: bytes) -> bool:
@@ -88,7 +85,7 @@ def _get_user(token: str):
 
 
 class JWTAuthMiddleware:
-    """Resolves ``scope["user"]`` from the subprotocol JWT, else closes 4401."""
+    """Resolves ``scope["user"]`` from the cookie JWT, else closes 4401."""
 
     def __init__(self, inner):
         self.inner = inner
@@ -108,11 +105,10 @@ class JWTAuthMiddleware:
             await self._reject(receive, send)
             return
 
-        token, _offered = extract_ws_token(scope.get("subprotocols"))
-        user = await _get_user(token) if token else None
+        user = await _get_user(extract_ws_token(scope))
         if user is None:
             logger.info(
-                "websocket auth rejected: missing or invalid token",
+                "websocket auth rejected: missing or invalid cookie",
                 extra={"client.ip": _client_ip(scope)},
             )
             await self._reject(receive, send)
@@ -138,7 +134,6 @@ def JWTAuthMiddlewareStack(inner):
 
 __all__ = [
     "CLOSE_UNAUTHORIZED",
-    "WS_AUTH_SUBPROTOCOL",
     "JWTAuthMiddleware",
     "JWTAuthMiddlewareStack",
     "extract_ws_token",

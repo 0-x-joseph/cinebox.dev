@@ -96,35 +96,41 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
     async def make_direct(self):
         return await sync_to_async(ChatService.create_direct)(self.alice, self.bob)
 
-    def auth_subprotocols(self, token):
-        return ["jwt", token]
+    def cookie_headers(self, token):
+        from dj_rest_auth.app_settings import api_settings
+
+        return [(b"cookie", f"{api_settings.JWT_AUTH_COOKIE}={token}".encode())]
 
 
 class ChatConsumerTests(CommunicatorTestCase):
-    async def test_connect_ok_selects_jwt_subprotocol(self):
+    async def test_connect_ok_via_cookie(self):
         conv, _ = await self.make_direct()
         comm = self.track(
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         connected, subprotocol = await comm.connect()
         self.assertTrue(connected)
-        self.assertEqual(subprotocol, "jwt")
+        # Nothing is negotiated: auth arrived via the HttpOnly cookie.
+        self.assertIsNone(subprotocol)
 
-    async def test_connect_compact_token_format(self):
+    async def test_connect_subprotocol_token_ignored(self):
+        # A bearer token in the handshake must NOT authenticate, even when
+        # valid: accepting it would put the secret back in JavaScript memory.
         conv, _ = await self.make_direct()
         comm = self.track(
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=[f"jwt.{self.alice_token}"],
+                subprotocols=["jwt", self.alice_token],
             )
         )
-        connected, _ = await comm.connect()
-        self.assertTrue(connected)
+        connected, code = await comm.connect()
+        self.assertFalse(connected)
+        self.assertEqual(code, 4401)
 
     async def test_connect_no_auth_rejected(self):
         conv, _ = await self.make_direct()
@@ -139,7 +145,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=["jwt", "not.a.token"],
+                headers=self.cookie_headers("not.a.token"),
             )
         )
         connected, code = await comm.connect()
@@ -152,7 +158,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/?token={self.alice_token}",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         connected, code = await comm.connect()
@@ -165,8 +171,8 @@ class ChatConsumerTests(CommunicatorTestCase):
             _BaseCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                headers=[(b"origin", b"https://evil.example")],
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=[(b"origin", b"https://evil.example")]
+                + self.cookie_headers(self.alice_token),
             )
         )
         connected, _ = await comm.connect()
@@ -179,7 +185,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(
+                headers=self.cookie_headers(
                     str(AccessToken.for_user(self.carl))
                 ),
             )
@@ -193,7 +199,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 "/ws/chat/999999/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         connected, code = await comm.connect()
@@ -206,14 +212,14 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         bob_comm = self.track(
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.bob_token),
+                headers=self.cookie_headers(self.bob_token),
             )
         )
         self.assertTrue((await alice_comm.connect())[0])
@@ -240,7 +246,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         self.assertTrue((await comm.connect())[0])
@@ -258,7 +264,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         self.assertTrue((await comm.connect())[0])
@@ -274,7 +280,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.bob_token),
+                headers=self.cookie_headers(self.bob_token),
             )
         )
         self.assertTrue((await bob_comm.connect())[0])
@@ -293,21 +299,21 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         bob_comm = self.track(
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(self.bob_token),
+                headers=self.cookie_headers(self.bob_token),
             )
         )
         carl_comm = self.track(
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                subprotocols=self.auth_subprotocols(
+                headers=self.cookie_headers(
                     str(AccessToken.for_user(self.carl))
                 ),
             )
@@ -330,14 +336,14 @@ class PresenceConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 "/ws/presence/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         bob_comm = self.track(
             WebsocketCommunicator(
                 application,
                 "/ws/presence/",
-                subprotocols=self.auth_subprotocols(self.bob_token),
+                headers=self.cookie_headers(self.bob_token),
             )
         )
         self.assertTrue((await alice_comm.connect())[0])
@@ -367,7 +373,7 @@ class PresenceConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 "/ws/presence/",
-                subprotocols=self.auth_subprotocols(self.alice_token),
+                headers=self.cookie_headers(self.alice_token),
             )
         )
         self.assertTrue((await comm.connect())[0])
