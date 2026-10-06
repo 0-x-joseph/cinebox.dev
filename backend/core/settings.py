@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "storages",
     "corsheaders",
     "django_prometheus",
     "drf_spectacular_websocket",
@@ -89,6 +90,7 @@ INSTALLED_APPS = [
     "apps.posts",
     "apps.chat",
     "apps.authentication",
+    "apps.gdpr",
 ]
 
 SITE_ID = 1
@@ -158,7 +160,9 @@ REST_AUTH = {
     # this value, so changing it later invalidates all existing passkeys.
     "PASSKEY_RP_ID": env.str("PASSKEY_RP_ID", default="cinebox.dev"),
     "PASSKEY_RP_NAME": env.str("PASSKEY_RP_NAME", default="Cinebox"),
-    "PASSKEY_RP_ORIGINS": env.list("PASSKEY_RP_ORIGINS", default=["https://cinebox.dev"]),
+    "PASSKEY_RP_ORIGINS": env.list(
+        "PASSKEY_RP_ORIGINS", default=["https://cinebox.dev"]
+    ),
 }
 
 EMAIL_CONFIRM_REDIRECT_BASE_URL = env.str(
@@ -339,9 +343,11 @@ TEMPLATES = [
 WSGI_APPLICATION = "core.wsgi.application"
 ASGI_APPLICATION = "core.asgi.application"
 
-# Swagger/Redoc assets are collected here and served by nginx (see
-# docker/nginx/nginx.conf `location /static/`). The sidecar packages
-# (drf-spectacular + drf-spectacular-websocket) reference them from there.
+# Swagger/Redoc/Admin assets. collectstatic writes them through the "staticfiles"
+# storage backend (SeaweedFS), so STATIC_ROOT is only a local staging directory and
+# nothing is served from it; nginx proxies /static/ to the S3 gateway instead. It
+# still has to exist because the Docker image creates and chowns it for the
+# collectstatic step, and Django refuses to collect if the target is missing.
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Channel layer: the Celery broker Redis (noeviction — a dropped pubsub
@@ -447,6 +453,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
+# Relative on purpose. It keeps {% static %} output same-origin (the API host),
+# so assets go through the nginx /static/ location which proxies them to the S3
+# gateway. An absolute value here would not help: drf-spectacular's "SIDECAR"
+# mode calls the staticfiles storage's url(), which uses AWS_S3_URL instead.
 STATIC_URL = "static/"
 
 # Rest Framework DRF
@@ -510,6 +520,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.ai_gateway.tasks.drain_outbox",
         "schedule": 10.0,
     },
+    # GDPR exports are short-lived, so the sweep runs often enough that an
+    # expired object is not left sitting in the bucket.
+    "purge-expired-gdpr-exports": {
+        "task": "apps.gdpr.tasks.purge_expired_exports",
+        "schedule": 300.0,
+    },
 }
 
 LOG_LEVEL = "DEBUG"
@@ -543,8 +559,6 @@ LOGGING = {
         "request_context": {"()": "core.logging.RequestContextFilter"},
     },
     "handlers": {
-        # stdout is what a container log shipper reads, so it carries the same
-        # JSON as the file rather than a human-readable line.
         "console": {
             "level": LOG_LEVEL,
             "class": "logging.StreamHandler",
@@ -602,3 +616,64 @@ CORS_ALLOWED_ORIGINS = [
 ]
 # Required for the JWT cookies to travel on cross-origin requests.
 CORS_ALLOW_CREDENTIALS = True
+
+# Object storage (SeaweedFS, S3-compatible)
+AWS_ACCESS_KEY_ID = env.str(
+    "AWS_ACCESS_KEY_ID", default=env.str("SEAWEEDFS_ACCESS_KEY", default="")
+)
+AWS_SECRET_ACCESS_KEY = env.str(
+    "AWS_SECRET_ACCESS_KEY", default=env.str("SEAWEEDFS_SECRET_KEY", default="")
+)
+AWS_STORAGE_BUCKET_NAME = env.str(
+    "AWS_STORAGE_BUCKET_NAME",
+    default=env.str("SEAWEEDFS_BUCKET", default="cinebox-media"),
+)
+AWS_S3_REGION_NAME = env.str(
+    "AWS_S3_REGION_NAME", default=env.str("SEAWEEDFS_REGION", default="us-east-1")
+)
+AWS_S3_ENDPOINT_URL = env.str(
+    "SEAWEEDFS_ENDPOINT",
+    default=env.str("SEAWEEDFS_ENDPOINT_URL", default="http://localhost:8333"),
+)
+SEAWEEDFS_PUBLIC_URL = env.str("SEAWEEDFS_PUBLIC_URL", default="http://localhost:8333")
+AWS_S3_CUSTOM_DOMAIN = env.str("SEAWEEDFS_ASSET_HOST", default="localhost")
+AWS_S3_URL_PROTOCOL = "https:"
+
+# GDPR export
+GDPR_EXPORT_TTL_HOURS = env.int("GDPR_EXPORT_TTL_HOURS", default=1)
+GDPR_PRESIGNED_URL_TTL = env.int("GDPR_PRESIGNED_URL_TTL", default=3600)
+AWS_QUERYSTRING_AUTH = False
+
+_S3 = {
+    "bucket_name": AWS_STORAGE_BUCKET_NAME,
+    "region_name": AWS_S3_REGION_NAME,
+    "endpoint_url": AWS_S3_ENDPOINT_URL,
+    "addressing_style": "path",
+    "signature_version": "s3v4",
+}
+
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {**_S3, "location": "avatars", "file_overwrite": False},
+    },
+    "staticfiles": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            **_S3,
+            "location": "static",
+            "querystring_auth": False,
+            "file_overwrite": True,
+        },
+    },
+    # GDPR exports
+    "gdpr_exports": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            **_S3,
+            "location": "gdpr-private-data",
+            "querystring_auth": True,
+            "querystring_expire": 3600,
+        },
+    },
+}

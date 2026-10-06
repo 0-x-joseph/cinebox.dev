@@ -434,3 +434,192 @@ class ProxyViewTests(TestCase):
         self.assertIn("X-Internal-Auth", headers)
         self.assertTrue(len(headers["X-Internal-Auth"]) > 20)
 
+
+    @mock.patch("httpx.Client.request")
+    def test_json_post_forwards_parsed_body(self, mock_request):
+        """JSON goes through request.data, re-serialized by httpx."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertNotIn("content", kwargs)
+
+    @mock.patch("httpx.Client.request")
+    def test_json_with_charset_uses_parsed_body(self, mock_request):
+        """request.content_type keeps parameters ("; charset=utf-8"), so an
+        exact == comparison would misroute this to the raw branch."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            '{"hello": "world"}',
+            content_type="application/json; charset=utf-8",
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertNotIn("content", kwargs)
+
+    @mock.patch("httpx.Client.request")
+    def test_json_array_is_forwarded(self, mock_request):
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        payload = [{"role": "user", "content": "hi"}]
+        request = self.factory.post(
+            "/api/ai/recommend/trending/", payload, format="json"
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_request.call_args.kwargs["json"], payload)
+
+    @mock.patch("httpx.Client.request")
+    def test_multipart_forwards_raw_bytes_identical(self, mock_request):
+        """Non-JSON stays byte-identical, boundary included."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            {
+                "file": SimpleUploadedFile(
+                    "a.csv", b"a,b\n1,2\n", content_type="text/csv"
+                )
+            },
+            format="multipart",
+        )
+        raw_before = request.body
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertNotIn("json", kwargs)
+        self.assertEqual(kwargs["content"], raw_before)
+        headers = kwargs["headers"]
+        self.assertIn("boundary=", headers["Content-Type"])
+
+    def test_previously_parsed_stream_still_fails(self):
+        """Documents the limit of parsed-body forwarding: if ANOTHER wrapper
+        already consumed the stream (e.g. middleware parsing first), the view's
+        own request.data raises RawPostDataException for JSON just like
+        request.body would, and the project's exception handler turns it into
+        a 500. The json= branch only rescues the case where .data was parsed on
+        the SAME request object (served from cache). If the consumed-stream
+        symptom appears in production, the fix belongs wherever the first parse
+        happens -- not here."""
+        from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+        from rest_framework.request import Request
+
+        wsgi_request = self.factory.post(
+            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+        )
+        # Simulate an upstream parser touch on the same underlying request.
+        _ = Request(
+            wsgi_request, parsers=[JSONParser(), MultiPartParser(), FormParser()]
+        ).data
+        response = ai_proxy_view(wsgi_request, path="recommend/trending/")
+        self.assertEqual(response.status_code, 500)
+
+    @mock.patch("httpx.Client.request")
+    def test_empty_json_body_forwards_empty_object(self, mock_request):
+        """DRF parses an empty JSON body to {} rather than raising, so it is
+        forwarded as an empty object with no behavior change vs raw bytes."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            "",
+            content_type="application/json",
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_request.call_args.kwargs["json"], {})
+
+    @mock.patch("httpx.Client.request")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_upstream_failure_logs_path_and_error(self, mock_logger, mock_request):
+        """A 502 without a server-side log is unactionable: connection refused
+        and malformed bodies look identical. The proxy must log the exception
+        with the endpoint that failed."""
+        # NOTE: assertLogs cannot be used here -- settings disable all logging
+        # under test (logging.disable(CRITICAL)), so the logger is mocked.
+        mock_request.side_effect = ConnectionError("refused")
+
+        request = self.factory.post(
+            "/api/ai/recommend/by-covers/",
+            {"items": [{"tmdb_id": 969681, "content_type": "movie"}]},
+            format="json",
+        )
+        response = ai_proxy_view(request, path="recommend/by-covers/")
+
+        self.assertEqual(response.status_code, 502)
+        mock_logger.error.assert_called_once()
+        args, kwargs = mock_logger.error.call_args
+        self.assertEqual(args[0], "AI service proxy error")
+        self.assertTrue(kwargs.get("exc_info"))
+        self.assertEqual(kwargs["extra"]["ai_gateway.path"], "recommend/by-covers")
+        self.assertEqual(kwargs["extra"]["ai_gateway.method"], "POST")
+
+
+class ChatRelayTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = User.objects.create_user(username="bob", password="pw12345")
+
+    def _authed(self, request):
+        force_authenticate(request, user=self.user)
+        return request
+
+    @mock.patch("apps.ai_gateway.views.httpx.Client")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_midstream_failure_is_logged(self, mock_logger, mock_client):
+        """Once streaming starts the status is committed, so logging is the
+        only diagnostic a mid-stream upstream failure gets."""
+        mock_client.return_value.__enter__.return_value.stream.side_effect = (
+            ConnectionError("reset")
+        )
+
+        from apps.ai_gateway.views import ai_chat_relay
+
+        request = self._authed(
+            self.factory.post(
+                "/api/ai/chat/", {"message": "hi"}, format="json"
+            )
+        )
+        response = ai_chat_relay(request)
+        with self.assertRaises(ConnectionError):
+            b"".join(response.streaming_content)
+        mock_logger.error.assert_called_once()
+        args, kwargs = mock_logger.error.call_args
+        self.assertEqual(args[0], "AI chat relay stream failed")
+        self.assertTrue(kwargs.get("exc_info"))

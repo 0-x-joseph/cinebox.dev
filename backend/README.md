@@ -206,8 +206,9 @@ The full stack is defined in `docker-compose.yml` (run from `backend/`):
 | `nginx` | built from `docker/nginx/` | TLS-terminating reverse proxy, ports `80`/`443` — the only entrypoint |
 | `api` | `api` (built from `docker/Dockerfile`) | Django API behind nginx, served by Daphne (ASGI) |
 | `worker` / `beat` | `api` | Celery delivery worker + 10 s outbox drain tick |
-| `migrate` | `api` | One-shot `migrate`; `api`/`worker` start only after it exits 0 |
+| `migrate` | `api` | One-shot `migrate` + `bootstrap_bucket_policy`; `api`/`worker` start only after it exits 0 |
 | `db` | `postgres:16-alpine` | PostgreSQL (used when `DB_HOST` is set) |
+| `seaweedfs` | built from `docker/seaweedfs/` | S3-compatible object storage: avatars, collected static files, GDPR exports |
 | `redis-celery` | `redis:7-alpine` | Celery broker (`noeviction` + AOF) |
 | `redis-channels` | `redis:7-alpine` | Django Channels layer — chat fan-out, group membership (`noeviction`) |
 | `redis-cache` | `redis:7-alpine` | Django cache (`allkeys-lru`, ephemeral) |
@@ -230,6 +231,53 @@ need overriding per environment: `AI_SERVICE_URL`, `CELERY_BROKER_URL`,
 
 On first boot nginx generates a self-signed cert; mount real certs at
 `/etc/nginx/certs/tls.crt` + `tls.key` (see `nginx/entrypoint.sh`).
+
+`api` runs `collectstatic` on start, which writes through the S3 storage backend,
+so it waits on `seaweedfs` being healthy. Object storage is therefore a **hard
+dependency of api start-up** — if the gateway is unreachable, the container
+cannot boot.
+
+## Object storage (SeaweedFS)
+
+Avatars, collected static files and GDPR exports all live in SeaweedFS. Three
+storage aliases in `STORAGES` (`core/settings.py`), distinguished by bucket
+prefix, so a private prefix cannot be reached by accident:
+
+| Alias | Prefix | Access |
+|---|---|---|
+| `default` | `avatars/` | public read — avatars appear in the public profile serializer |
+| `staticfiles` | `static/` | public read — collected assets |
+| `gdpr_exports` | `gdpr-private-data/` | **private**; presigned URLs and the authenticated download only |
+
+`s3.json` is **baked into the seaweedfs image** rather than mounted. SeaweedFS
+opens the gateway with `defaultEffect: Allow` when it cannot read a config file,
+so a missing mount would leave every avatar and personal export world-readable.
+
+Public read is granted by `manage.py bootstrap_bucket_policy` (run by the
+`migrate` service), **not** by the `policies` array in `s3.json` — that array is
+inert for anonymous reads; only a real bucket policy opened them in testing.
+
+### Never proxy the filer
+
+SeaweedFS exposes two HTTP surfaces: the **S3 gateway** (8333) and the **filer**
+(8888). Only the gateway evaluates the bucket policy. The filer was measured
+serving every object to an anonymous caller with HTTP 200 — including a private
+GDPR export — because it ignores per-object ACLs. The filer port is therefore not
+published in `docker-compose.yml`, and the nginx locations proxy to 8333.
+
+The bucket name is duplicated between `docker/nginx/nginx.conf` and
+`AWS_STORAGE_BUCKET_NAME`, because nginx cannot read Django settings. Changing
+one without the other 404s the affected files.
+
+### Local hosts
+
+`SEAWEEDFS_ASSET_HOST` defaults to `localhost`, so `{% static %}` and
+`storage.url()` render same-origin and no CORS rule is needed (web fonts require
+one cross-origin). `s3.cinebox.dev` has no ingress or certificate yet, so nothing
+resolves it; switch to it once both exist. `SEAWEEDFS_PUBLIC_URL` /
+`SEAWEEDFS_ASSET_HOST` must be a **bare host** — django-storages builds
+`<protocol>//<domain>/<key>` and a value containing `https://` yields
+`https://https://…`.
 
 ## Container user
 
@@ -747,10 +795,144 @@ DRF `LimitOffsetPagination`, `PAGE_SIZE=20`; the renderer hoists `count`/`next`/
 # Users
 
 ```txt
-GET   /api/v1/users/me/            The authenticated user's own profile
-PATCH /api/v1/users/me/            Update it
-GET   /api/v1/users/<username>/    A user's public profile
+GET    /api/v1/users/me/              The authenticated user's own profile
+PATCH  /api/v1/users/me/              Update it
+POST   /api/v1/users/me/avatar/       Upload an avatar (multipart, field `file`)
+DELETE /api/v1/users/me/avatar/       Remove the stored avatar
+GET    /api/v1/users/<username>/      A user's public profile
 ```
+
+### Avatars
+
+`avatar` is **read-only** on both serializers. It used to be writable on
+`PATCH /users/me/`, which let a client point its own profile at any URL; uploads
+now go through the endpoint above.
+
+Avatars are stored in object storage under `avatars/<user uuid>/<random>.<ext>`
+and served from `/avatars/<user uuid>/<random>.<ext>` on the API host
+(`nginx` proxies that prefix to the S3 gateway). The random component means a
+replaced avatar always gets a new URL, so a cached one cannot be served
+mistakenly for the new image.
+
+The upload is **decoded and re-encoded before storage** — the stored bytes are
+not what the client sent. That is what discards EXIF, which routinely carries GPS
+coordinates, and it also means a file renamed to `.png` is rejected unless its
+bytes really are a PNG. SVG is refused outright (it can carry script) and so is
+anything over 5 MB or 4096×4096.
+
+Only the storage **key** is kept on the user (`avatar_key`); the public URL is
+derived on read. The legacy `avatar` URL column is kept and still renders when
+`avatar_key` is empty, so avatars copied in from a Google or 42 profile are
+untouched.
+
+Both endpoints invalidate the cached public profile, which otherwise holds a
+stale avatar URL for `PROFILE_TTL` (300 s).
+
+# GDPR data export
+
+A user can request a machine-readable copy of their personal data
+([Art. 15](https://gdpr-info.eu/art-15-gdpr/), Art. 20).
+
+```txt
+GET    /api/v1/gdpr/                    List the caller's exports
+POST   /api/v1/gdpr/                    Request one (202, queued)
+GET    /api/v1/gdpr/<uuid>/             Status
+GET    /api/v1/gdpr/<uuid>/download/    Stream the archive
+POST   /api/v1/gdpr/<uuid>/link/        Email a presigned URL (202, queued)
+DELETE /api/v1/gdpr/<uuid>/revoke/      Delete it now
+```
+
+Generation is asynchronous: `POST` returns `202` with a `pending` row and a Celery
+task collects the data, gzips it, and uploads it to the private
+`gdpr-private-data/` prefix. Poll the status endpoint until it reports `ready`;
+`202` means still building, `409` means it failed, `410` means it expired.
+
+The archive is gzipped JSON — one file with a `schema_version` and a `data`
+object keyed by section (profile, emails, connected_accounts,
+linked_login_count, two_factor_devices, activity, posts, messages,
+notifications, connections, watchlists, preferences, reactions).
+
+Section and field names are deliberately neutral product language, not backend
+model names (e.g. `connections`, not `social_graph`; `votes`, not `post_votes`),
+and pure internals are dropped outright (`avatar_key`, post tree `path`/`depth`).
+Export files leave our perimeter, so their schema must not mirror it 1:1.
+`apps/gdpr/tests.py::test_no_internal_names_leak_into_export_keys` pins this.
+
+### Access control
+
+Two independent gates, and the export id is **not** a capability on its own:
+
+- every queryset is scoped to `request.user`, so another user's id returns `404`
+- `SessionAuthentication` requires the caller's session **and** enforces CSRF
+
+A presigned URL is also available, because a file only a browser can fetch is
+awkward for some users. **That URL is a bearer capability** — whoever holds it can
+read the export until it expires. It is therefore opt-in per request, never
+issued automatically, short-lived (`GDPR_PRESIGNED_URL_TTL`, default 1 h) — and
+it is **emailed, never returned in a response**. `POST .../link/` answers `202`
+and queues a Celery task that generates the URL at send time (so the TTL
+countdown starts when the email is composed, not when the button was tapped)
+and mails it to the account address. SMTP failure retries with backoff without
+touching the export itself. The task re-checks the export is still `ready` and
+unexpired before sending — between the request and the worker running, it may
+have expired or been revoked, in which case nothing is sent. An account with no
+email address on file gets `409` instead of a queued task.
+
+`gdpr-private-data/` is deliberately absent from the bucket's public-read policy,
+and the SeaweedFS *filer* — which ignores per-object ACLs and was measured serving
+private exports to an anonymous caller — is not published in `docker-compose.yml`.
+Both matter; neither alone is sufficient.
+
+### Audit trail
+
+Every action on personal data leaves an `Activity` row (`apps/activity`), written
+with the same `log_with_req` / `log` service functions the rest of the codebase
+uses — views log with the request (capturing IP, user agent, session), tasks log
+with the user:
+
+| Action | Event | Where |
+|---|---|---|
+| export requested | `export_requested` | `POST /gdpr/` |
+| archive downloaded | `export_downloaded` | `GET /gdpr/<uuid>/download/` |
+| link email queued | `export_link_requested` | `POST /gdpr/<uuid>/link/` |
+| link email sent | `export_link_emailed` | delivery task |
+| link email failed (retries exhausted) | `export_link_failed` | delivery task |
+| build failed (retries exhausted) | `export_build_failed` | build task |
+| export revoked | `export_revoked` | `DELETE /gdpr/<uuid>/revoke/` |
+
+List/status reads intentionally log nothing — polling must not flood the trail —
+as do validation rejections (404/409/410) and skipped task paths (expired,
+revoked, or missing rows): no personal data moves in any of those cases.
+Properties carry only `export.id`; the presigned URL and email content never
+touch the audit row.
+
+### Retention
+
+`GDPR_EXPORT_TTL_HOURS` (default 1) is stamped on the row when the user asks,
+not when the build finishes, so the clock cannot be extended by a slow build. A
+beat task (`purge-expired-exports`, every 5 minutes) deletes the **stored
+object** as well as the row — a row marked expired while the file sits in the
+bucket is exactly the leak this feature exists to prevent.
+
+### What is excluded
+
+- **Secrets.** TOTP `secret`, OAuth access/refresh tokens, the password hash, and
+  JWT identifiers are stripped. `linked_login_count` records *that* token rows
+  exist without exporting them.
+- **Other people's data.** Chat messages are filtered to `sender=user` even in a
+  shared conversation. Notifications carry the actor's username, not their
+  profile. `Block.reason` is a note written *about* someone else and is dropped.
+- **Soft-deleted posts** are included with `body` set to `null`: the row is still
+  the user's data, but the retracted text is not republished.
+- **`ai_gateway.Interaction`** is AI-training data derived from activity rather
+  than user-facing personal data, and carries a `CharField user_id` instead of a
+  real FK — a naive sweep would both over- and under-collect. Revisit if that
+  policy changes.
+
+Extending the collector to a new model is a deliberate policy decision, not a
+mechanical one: decide per model whether the rows are the user's data, whether
+anyone else's is entangled, and whether anything has to be blanked rather than
+dropped.
 
 ---
 
@@ -1219,6 +1401,7 @@ backend/
 │   │                    login/logout/reset/MFA/passkeys come from the libraries
 │   │                    (adapters/ views/ services/ serializers/ tests/)
 │   ├── chat/            conversations, messages, presence (Channels)
+│   ├── gdpr/            personal-data export (collect, Celery task, download)
 │   ├── health/          /health, /live, /ready, /detailed
 │   ├── media/           movies, people, genres (TMDB-backed)
 │   ├── notifications/   per-user notifications
@@ -1226,10 +1409,11 @@ backend/
 │   ├── preferences/     user preferences
 │   ├── reactions/       reactions
 │   ├── social/          follow / block
-│   ├── users/           profiles (AUTH_USER_MODEL = users.User)
+│   ├── users/           profiles (AUTH_USER_MODEL = users.User) + avatars
 │   └── watchlists/      watchlists
 ├── core/                settings, urls, asgi, celery, renderers, exceptions,
-│                        logging (ECS formatter + request context)
+│                        logging (ECS formatter + request context),
+│                        cache.py, storage.py (object-storage helpers)
 ├── docker/              Dockerfile + nginx config
 ├── .env.example
 ├── docker-compose.yml

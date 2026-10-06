@@ -51,4 +51,5 @@ urlpatterns = [
     path(f"api/{api_version}/preferences/", include("apps.preferences.urls")),
     path(f"api/{api_version}/posts/", include("apps.posts.urls")),
     path(f"api/{api_version}/chat/", include("apps.chat.urls")),
+    path(f"api/{api_version}/gdpr/", include("apps.gdpr.urls")),
 ]
