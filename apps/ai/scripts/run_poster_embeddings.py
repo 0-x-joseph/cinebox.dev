@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.services.embedder import CatalogEmbedder
+from app.services.poster import download_or_load_poster, poster_cache_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,53 +26,6 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger("cinebox.poster-embed")
-
-
-def poster_cache_path(posters_dir: str, content_type: str, tmdb_id: int) -> str:
-    """Return a collision-safe cache path across TMDB movie and TV namespaces."""
-    return os.path.join(posters_dir, f"{content_type}_{tmdb_id}.jpg")
-
-
-def download_or_load_poster(
-    item: dict[str, Any],
-    posters_dir: str,
-    image_size: str = "w342",
-) -> tuple[dict[str, Any], Image.Image | None, str | None]:
-    tmdb_id = item["tmdb_id"]
-    content_type = item["content_type"]
-    poster_path = item["poster_path"]
-
-    save_path = poster_cache_path(posters_dir, content_type, tmdb_id)
-
-    # 1. Try local cache
-    if os.path.exists(save_path):
-        try:
-            image = Image.open(save_path).convert("RGB")
-            return (item, image, None)
-        except Exception as e:
-            logger.warning(f"Cached image corrupted at {save_path}, re-downloading: {e}")
-
-    # 2. Download from TMDB (with retry for transient network errors)
-    url = f"https://image.tmdb.org/t/p/{image_size}{poster_path}"
-    last_err = None
-    for attempt in range(3):
-        try:
-            response = httpx.get(url, timeout=15.0)
-            if response.status_code == 404:
-                return (item, None, "TMDB 404 poster not found")
-            response.raise_for_status()
-
-            os.makedirs(os.path.dirname(save_path), exist_ok=True)
-            with open(save_path, "wb") as f:
-                f.write(response.content)
-
-            image = Image.open(BytesIO(response.content)).convert("RGB")
-            return (item, image, None)
-        except Exception as e:
-            last_err = e
-            if attempt < 2:
-                time.sleep(1.0)
-    return (item, None, f"Download failed: {last_err}")
 
 
 def parse_args() -> argparse.Namespace:
