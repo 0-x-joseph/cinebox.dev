@@ -436,6 +436,21 @@ class CatalogRepository:
         )
         self._connection.commit()
 
+    def update_poster_embedding(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        poster_embedding: list[float],
+        version: int = 1,
+    ) -> None:
+        """Helper to update an item's poster embedding for deferred visual ingestion."""
+        self.update_item_poster_embedding(
+            tmdb_id=tmdb_id,
+            content_type=content_type,
+            poster_embedding=poster_embedding,
+            version=version,
+        )
+
     def mark_poster_embedding_failed(
         self, tmdb_id: int, content_type: str, error: str
     ) -> None:
