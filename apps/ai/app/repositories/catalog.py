@@ -966,6 +966,19 @@ class CatalogRepository:
                 )
         self._connection.commit()
 
+    def item_exists(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item exists in the catalog_items table."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_items
+            WHERE tmdb_id = %s AND content_type = %s
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
     def has_people(self, tmdb_id: int, content_type: str) -> bool:
         """Checks whether the catalog item has any cast/crew associated with it in catalog_item_people."""
         cursor = self._connection.execute(
