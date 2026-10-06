@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from functools import lru_cache
 import time
 from typing import Any
 
@@ -164,3 +165,12 @@ class TMDBClient:
                 request_params[key] = value
 
         return request_params
+
+
+@lru_cache(maxsize=1)
+def get_tmdb_client() -> TMDBClient:
+    """Return a cached singleton instance of TMDBClient."""
+    from app.core.config import get_settings
+
+    return TMDBClient(get_settings())
+

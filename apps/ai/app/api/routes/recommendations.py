@@ -9,9 +9,12 @@ from typing import Any, Literal
 from app.core.auth import get_current_user_id
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.core.tmdb import get_tmdb_client
+from app.pipelines.ingest_catalog import CatalogIngestionPipeline
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
 from app.services.embedder import CatalogEmbedder
+from app.services.jit_catalog import JitCatalogService
 from app.services.recommender import HybridRecommenderService
 
 router = APIRouter(prefix="/ai/recommend", tags=["recommendations"])
@@ -36,6 +39,20 @@ def get_repository() -> Generator[CatalogRepository, None, None]:
     finally:
         if connection is not None:
             connection.close()
+
+
+def get_jit_service(
+    repository: CatalogRepository = Depends(get_repository),
+    embedder: CatalogEmbedder = Depends(get_embedder),
+) -> JitCatalogService:
+    settings = get_settings()
+    pipeline = CatalogIngestionPipeline(get_tmdb_client())
+    return JitCatalogService(
+        repository=repository,
+        pipeline=pipeline,
+        embedder=embedder,
+        settings=settings,
+    )
 
 
 def get_recommender_service() -> Generator[HybridRecommenderService, None, None]:
@@ -149,7 +166,10 @@ def recommend_by_cast(
     limit: int = Query(default=10, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
+    jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
+    jit_service.ensure_item(req.tmdb_id, req.content_type, require_people=True)
+
     try:
         results = repository.recommend_by_cast(
             req.tmdb_id,
