@@ -25,7 +25,6 @@ from apps.chat.exceptions import (
     InvalidMessageError,
     NotParticipantError,
 )
-from apps.chat.middleware import WS_AUTH_SUBPROTOCOL
 from apps.chat.services import (
     ChatService,
     ConversationAccessService,
@@ -40,11 +39,6 @@ CLOSE_NOT_FOUND = 4404
 
 CHAT_GROUP = "chat_{conversation_id}"
 PRESENCE_GROUP = "presence"
-
-
-def _subprotocol(scope) -> str | None:
-    offered = scope.get("subprotocols") or []
-    return WS_AUTH_SUBPROTOCOL if WS_AUTH_SUBPROTOCOL in offered else None
 
 
 def _json_default(value):
@@ -99,7 +93,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
         self.conversation_id = conversation_id
         self.group_name = CHAT_GROUP.format(conversation_id=conversation_id)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self.accept(subprotocol=_subprotocol(self.scope))
+        # No subprotocol is ever selected: auth arrives via the HttpOnly cookie,
+        # so there is nothing to negotiate.
+        await self.accept()
 
     async def disconnect(self, code):
         group = getattr(self, "group_name", None)
@@ -193,7 +189,7 @@ class PresenceConsumer(AsyncWebsocketConsumer):
             await self.close(code=CLOSE_UNAUTHORIZED)
             return
         await self.channel_layer.group_add(PRESENCE_GROUP, self.channel_name)
-        await self.accept(subprotocol=_subprotocol(self.scope))
+        await self.accept()
         became_online = await database_sync_to_async(PresenceService.connect)(user)
         if became_online:
             await self.channel_layer.group_send(

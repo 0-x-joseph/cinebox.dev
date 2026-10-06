@@ -366,7 +366,7 @@ Consequences for a client:
   endpoint, so the cookie exists.
 - `JWTCookieAuthentication` is first in `DEFAULT_AUTHENTICATION_CLASSES` but
   prefers an `Authorization: Bearer` header when one is present, so the chat
-  WebSocket handshake (which sends the token in `Sec-WebSocket-Protocol`) is
+    WebSocket handshake (which authenticates via the HttpOnly cookie) is
   unaffected.
 
 ### Refreshing
@@ -1051,17 +1051,18 @@ ws://…/ws/presence/                  Online/offline events + heartbeat
 
 ## WebSocket authentication
 
-The access token travels in the `Sec-WebSocket-Protocol` header, never in the
-query string (query strings end up in proxy access logs, which would leak
-tokens). Two formats are accepted:
+The access token travels in the `access-token` HttpOnly cookie — the same cookie
+as the REST API — never in the handshake itself: browsers attach cookies to the
+upgrade automatically, so JavaScript never touches the token and there is nothing
+to leak into logs. A `?token=` query parameter is rejected with close code `4401`
+(as are missing/invalid cookies), as are bearer tokens offered via
+`Sec-WebSocket-Protocol` (accepting them would put the secret back in
+JavaScript-reachable memory). No subprotocol is negotiated.
 
-```txt
-Sec-WebSocket-Protocol: jwt, <access_token>
-Sec-WebSocket-Protocol: jwt.<access_token>
-```
-
-The server replies selecting the `jwt` subprotocol. A `?token=` query parameter
-is rejected with close code `4401` (as are missing/invalid tokens).
+Cross-site hijacking is stopped by `AllowedHostsOriginValidator` plus the
+cookie's `SameSite=Lax` (withheld on cross-site handshakes, which are never
+top-level navigations). Use `wss://` in production — plain `ws://` would send
+the cookie in cleartext.
 
 ## Frames
 
