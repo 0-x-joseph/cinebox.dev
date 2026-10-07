@@ -6,6 +6,8 @@ import { LibraryProvider } from "@/components/watchlist/library-provider";
 import { ChatProvider } from "@/components/chat/chat-provider";
 import { CineboxIntro } from "@/components/landing/cinebox-intro";
 
+import { AppNavigation } from "@/components/navigation/app-navigation";
+
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
   subsets: ["latin"],
@@ -39,7 +41,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <LibraryProvider><ChatProvider><CineboxIntro>{children}</CineboxIntro></ChatProvider></LibraryProvider>
+          <LibraryProvider><ChatProvider><CineboxIntro><AppNavigation>{children}</AppNavigation></CineboxIntro></ChatProvider></LibraryProvider>
         </ThemeProvider>
       </body>
     </html>
