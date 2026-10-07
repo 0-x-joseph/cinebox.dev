@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from collections.abc import Generator
 from functools import lru_cache
 import inspect
+import time
 import psycopg
 from pydantic import BaseModel, Field
 from typing import Any, Literal
@@ -86,6 +87,7 @@ class RecommendationRequest(BaseModel):
 class ItemIdentifier(BaseModel):
     tmdb_id: int = Field(..., gt=0)
     content_type: Literal["movie", "tv"] = "movie"
+    poster_path: str | None = None
 
 
 class ByCoversRequest(BaseModel):
@@ -194,9 +196,11 @@ def recommend_by_cast(
 @router.post("/by-covers", response_model=RecommendationResponse)
 def recommend_by_covers(
     req: ByCoversRequest,
+    background_tasks: BackgroundTasks,
     limit: int = Query(default=10, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
+    jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
     if not (1 <= len(req.items) <= 3):
         raise HTTPException(
@@ -209,5 +213,38 @@ def recommend_by_covers(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Seed items must be distinct",
         )
+
+    # Time-budgeted visual JIT:
+    # If vision model is cold, immediately offloads to BackgroundTasks without blocking.
+    # If vision model is warm, synchronously embeds within configured budget.
+    start_time = time.monotonic()
+    budget_s = getattr(jit_service._settings, "jit_covers_budget_s", 1.5)
+
+    for item in req.items:
+        if not repository.has_poster_embedding(item.tmdb_id, item.content_type):
+            poster_path = getattr(item, "poster_path", None)
+            if not poster_path:
+                ingested = jit_service.ensure_item(item.tmdb_id, item.content_type)
+                if ingested:
+                    poster_path = ingested.poster_path
+                else:
+                    row = repository._connection.execute(
+                        "SELECT poster_path FROM catalog_items WHERE tmdb_id = %s AND content_type = %s",
+                        (item.tmdb_id, item.content_type),
+                    ).fetchone()
+                    if row:
+                        poster_path = row.get("poster_path")
+
+            elapsed = time.monotonic() - start_time
+            remaining_budget = max(0.0, budget_s - elapsed)
+
+            jit_service.ensure_poster_embedding(
+                tmdb_id=item.tmdb_id,
+                content_type=item.content_type,
+                poster_path=poster_path,
+                background_tasks=background_tasks,
+                time_budget_s=remaining_budget,
+            )
+
     results = repository.recommend_by_covers(seed_tuples, limit=limit, offset=offset)
     return RecommendationResponse(results=results, source="content-based")
