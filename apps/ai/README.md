@@ -162,7 +162,7 @@ Configuration is loaded from `.env` or system environment variables:
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinebox_ai` | PostgreSQL connection string |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection for rate limiting |
-| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
+| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars-min-len` | Shared symmetric secret for internal JWT authentication |
 | `PRIMARY_LLM_PROVIDER` | `gemini` | Primary LLM provider (`gemini` or `groq`) |
 | `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
 | `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
@@ -254,7 +254,7 @@ export async function fetchUserTasteProfile(userAccessToken: string) {
 
 ```bash
 curl -X GET 'http://127.0.0.1:8000/ai/analytics/users/me' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')"
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars-min-len\", algorithm=\"HS256\"))')"
 ```
 
 #### Expected Response JSON
@@ -391,7 +391,7 @@ curl -N -X POST 'http://localhost:8000/api/v1/ai/chat/' \
 ```bash
 curl -N -X POST 'http://127.0.0.1:8000/ai/chat' \
   -H 'Content-Type: application/json' \
-  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')" \
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars-min-len\", algorithm=\"HS256\"))')" \
   -d '{"user_id":"demo_user","message":"Recommend mind-bending science fiction about dreams"}'
 ```
 
@@ -542,6 +542,30 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-covers?limit=5' \
   -H 'Content-Type: application/json' \
   -d '{"items":[{"tmdb_id":27205,"content_type":"movie"},{"tmdb_id":603,"content_type":"movie"},{"tmdb_id":157336,"content_type":"movie"}]}'
 ```
+
+#### 8.3.5 Just-In-Time (JIT) On-Demand Ingestion & Fallbacks
+
+For titles missing from our catalog (or partially ingested without credits/posters), CineBox uses on-the-fly resolution:
+
+1. **Cast & Crew (`/by-cast`) Synchronous JIT**:
+   - Single TMDB query using `append_to_response=credits,keywords` via persistent HTTP client.
+   - Text document formulation & 384-d semantic embedding generation.
+   - Idempotent `insert_jit_full_item` with `COALESCE` updates and non-destructive child row insertion (`catalog_item_people`, `genres`, `keywords`).
+   - If TMDB is unavailable, falls back gracefully to genre-popular or popularity backfills.
+
+2. **Visual Covers (`/by-covers`) Time-Boxed JIT & CLIP Protection**:
+   - **Cold Start Protection**: Loading the `clip-ViT-B-32` vision model consumes ~600 MB of RAM and ~3.0s cold-start latency. In the synchronous request path, the vision model is **never loaded if cold**.
+   - **Deferred Background Tasks**: If CLIP is cold or an item's poster is missing, the request returns the existing centroid or popularity fallback immediately, while scheduling poster download and visual embedding generation via FastAPI `BackgroundTasks`. The background worker uses an independent database connection lifecycle and in-flight deduplication.
+   - **Warm Latency Budget**: When the vision model is warm, synchronous poster download is bounded by `jit_poster_download_timeout_s` (0.8s) within an overall request budget of `jit_covers_budget_s` (1.5s).
+
+3. **JIT Configuration Knobs**:
+
+| Environment Variable | Default | Purpose & Trade-offs |
+| :--- | :---: | :--- |
+| `JIT_POSTER_DOWNLOAD_TIMEOUT_S` | `0.8` | Timeout (seconds) for synchronous poster downloads when vision model is warm. |
+| `JIT_COVERS_BUDGET_S` | `1.5` | Strict overall time budget (seconds) allocated for JIT cover resolution before falling back. |
+| `JIT_WARMUP_VISION_MODEL_ON_STARTUP` | `false` | When `false`, saves ~600 MB RAM at boot; when `true`, preloads CLIP during startup to avoid first-request deferred jobs. |
+| `JIT_RATE_LIMIT_PER_MINUTE` | `30` | Per-client IP rate limit enforced across JIT recommendation endpoints via Redis fixed window. |
 
 ---
 

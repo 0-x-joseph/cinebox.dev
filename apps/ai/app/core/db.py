@@ -10,8 +10,74 @@ from app.core.config import Settings
 logger = logging.getLogger("cinebox.db")
 
 
+try:
+    from psycopg_pool import ConnectionPool
+except ImportError:
+    ConnectionPool = None
+
+
 class DatabaseConfigError(ValueError):
     """Raised when the database configuration is invalid."""
+
+
+class PooledConnectionWrapper:
+    """Proxy around psycopg connection to return it to the pool on close()."""
+
+    def __init__(self, conn: psycopg.Connection, pool: ConnectionPool) -> None:
+        self._conn = conn
+        self._pool = pool
+        self._returned = False
+
+    def close(self) -> None:
+        if not self._returned:
+            self._returned = True
+            try:
+                self._pool.putconn(self._conn)
+            except Exception:
+                pass
+
+    def __enter__(self) -> psycopg.Connection:
+        return self._conn
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn, name)
+
+
+_POOL: ConnectionPool | None = None
+
+
+def get_connection_pool(settings: Settings) -> ConnectionPool | None:
+    """Return or initialize the singleton connection pool if psycopg_pool is available."""
+    global _POOL
+    if ConnectionPool is None:
+        return None
+    if _POOL is None or getattr(_POOL, "closed", False):
+        try:
+            _POOL = ConnectionPool(
+                settings.database_url,
+                min_size=2,
+                max_size=10,
+                kwargs={"row_factory": dict_row},
+                open=True,
+            )
+        except Exception as e:
+            logger.warning(f"Could not initialize connection pool: {e}. Falling back to unpooled connections.")
+            return None
+    return _POOL
+
+
+def close_connection_pool() -> None:
+    """Gracefully close the global connection pool."""
+    global _POOL
+    if _POOL is not None and not getattr(_POOL, "closed", False):
+        try:
+            _POOL.close()
+        except Exception:
+            pass
+        _POOL = None
 
 
 def apply_connection_settings(connection: psycopg.Connection, settings: Settings) -> None:
@@ -37,6 +103,15 @@ def get_postgres_connection(settings: Settings) -> psycopg.Connection:
     prefix = "postgresql://"
     if not database_url.startswith(prefix):
         raise DatabaseConfigError("database_url must use postgresql://")
+
+    pool = get_connection_pool(settings)
+    if pool is not None:
+        try:
+            conn = pool.getconn()
+            apply_connection_settings(conn, settings)
+            return PooledConnectionWrapper(conn, pool)
+        except Exception as e:
+            logger.warning(f"Failed to get connection from pool: {e}. Falling back to direct connection.")
 
     connection = psycopg.connect(database_url, row_factory=dict_row)
     apply_connection_settings(connection, settings)

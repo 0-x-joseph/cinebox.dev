@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import csv
 import io
 import json
@@ -12,6 +13,8 @@ from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
 from app.services.embedder import GENRE_MAP
 from app.services.rate_limiter import RateLimiter
+
+logger = logging.getLogger("cinebox.analytics")
 
 
 class AnalyticsService:
@@ -34,13 +37,28 @@ class AnalyticsService:
         end_year: int | None = None,
         min_votes: int = 0,
     ) -> dict[str, Any]:
-        """Fetch catalog metrics (genres, release trends, popularity leaders)."""
-        return self.catalog_repo.get_catalog_analytics(
+        """Fetch catalog metrics (genres, release trends, popularity leaders) with Redis caching."""
+        cache_key = f"cache:analytics:catalog:{content_type or 'all'}:{start_year or 'none'}:{end_year or 'none'}:{min_votes}"
+        try:
+            cached = self.rate_limiter.redis.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception as e:
+            logger.debug(f"Redis cache lookup failed for analytics: {e}")
+
+        data = self.catalog_repo.get_catalog_analytics(
             content_type=content_type,
             start_year=start_year,
             end_year=end_year,
             min_votes=min_votes,
         )
+
+        try:
+            self.rate_limiter.redis.set(cache_key, json.dumps(data), ex=300)
+        except Exception as e:
+            logger.debug(f"Redis cache store failed for analytics: {e}")
+
+        return data
 
     def export_catalog_analytics(
         self,

@@ -51,17 +51,17 @@ class CatalogEmbedder:
         """
         parts = []
         
-        title_type = "Movie" if item.content_type == "movie" else "TV Show"
-        parts.append(f"Title: {item.title} ({title_type})")
-        if item.release_date:
-            parts.append(f"Release Date: {item.release_date}")
-            
         genres = [GENRE_MAP.get(gid) for gid in item.genre_ids if gid in GENRE_MAP]
         if genres:
             parts.append(f"Genres: {', '.join(genres)}")
             
-        parts.append(f"Overview: {item.overview}")
+        if item.overview:
+            parts.append(f"Overview: {item.overview}")
         
+        if item.keywords:
+            keywords = [k.keyword_name for k in item.keywords[:10]]
+            parts.append(f"Keywords: {', '.join(keywords)}")
+
         # Extract director and top cast
         directors = [p.person_name for p in item.people if p.role_type == "crew" and p.character_name == "Director"]
         if directors:
@@ -72,9 +72,11 @@ class CatalogEmbedder:
         if top_cast:
             parts.append(f"Cast: {', '.join(top_cast)}")
             
-        if item.keywords:
-            keywords = [k.keyword_name for k in item.keywords[:10]]
-            parts.append(f"Keywords: {', '.join(keywords)}")
+        # Place title and release date at the end to prevent lexical title dominance
+        title_type = "Movie" if item.content_type == "movie" else "TV Show"
+        parts.append(f"Title: {item.title} ({title_type})")
+        if item.release_date:
+            parts.append(f"Release Date: {item.release_date}")
             
         return "\n".join(parts)
 
@@ -94,6 +96,15 @@ class CatalogEmbedder:
         )
         return embeddings.tolist()
 
+    def is_vision_model_loaded(self) -> bool:
+        """Returns True if the CLIP vision model is already loaded in memory."""
+        return self._vision_model is not None
+
+    def load_vision_model(self) -> None:
+        """Loads the vision model into memory if not already loaded."""
+        if self._vision_model is None:
+            self._vision_model = SentenceTransformer(self._vision_model_name)
+
     def generate_poster_embeddings(
         self, images: list, normalize_embeddings: bool = True
     ) -> list[list[float]]:
@@ -104,8 +115,7 @@ class CatalogEmbedder:
         if not images:
             return []
 
-        if self._vision_model is None:
-            self._vision_model = SentenceTransformer(self._vision_model_name)
+        self.load_vision_model()
 
         embeddings = self._vision_model.encode(
             images, show_progress_bar=False, normalize_embeddings=normalize_embeddings

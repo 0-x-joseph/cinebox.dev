@@ -436,6 +436,21 @@ class CatalogRepository:
         )
         self._connection.commit()
 
+    def update_poster_embedding(
+        self,
+        tmdb_id: int,
+        content_type: str,
+        poster_embedding: list[float],
+        version: int = 1,
+    ) -> None:
+        """Helper to update an item's poster embedding for deferred visual ingestion."""
+        self.update_item_poster_embedding(
+            tmdb_id=tmdb_id,
+            content_type=content_type,
+            poster_embedding=poster_embedding,
+            version=version,
+        )
+
     def mark_poster_embedding_failed(
         self, tmdb_id: int, content_type: str, error: str
     ) -> None:
@@ -730,18 +745,36 @@ class CatalogRepository:
         seed_or_sql = " OR ".join(seed_clauses)
         cursor = self._connection.execute(
             f"""
-            SELECT AVG(poster_embedding) AS avg_embedding
+            SELECT poster_embedding
             FROM catalog_items
             WHERE ({seed_or_sql}) AND poster_embedding IS NOT NULL
             """,
             tuple(query_params)
         )
-        row = cursor.fetchone()
-        if not row or not row["avg_embedding"]:
+        rows = cursor.fetchall()
+        if not rows:
             # None of the seeds have poster embeddings; backfill with popular items
             return self.get_popular_items(limit=limit, offset=offset, exclude_keys=set(seeds))
             
-        avg_embedding_str = row["avg_embedding"]
+        import numpy as np
+        vectors = []
+        for r in rows:
+            raw = r["poster_embedding"]
+            if hasattr(raw, "tolist"):
+                vec = np.array(raw.tolist(), dtype=np.float32)
+            elif isinstance(raw, (list, tuple)):
+                vec = np.array(raw, dtype=np.float32)
+            elif isinstance(raw, str):
+                vec = np.fromstring(raw.strip("[]"), sep=",", dtype=np.float32)
+            else:
+                vec = np.array(raw, dtype=np.float32)
+            vectors.append(vec)
+
+        avg_vec = np.mean(vectors, axis=0)
+        norm = np.linalg.norm(avg_vec)
+        if norm > 0:
+            avg_vec = avg_vec / norm
+        avg_embedding_str = "[" + ",".join(str(float(x)) for x in avg_vec) + "]"
 
         # Find nearest neighbors to this average embedding
         # Exclude both exact composite keys and numeric seed IDs to prevent collisions
@@ -886,14 +919,18 @@ class CatalogRepository:
         release_date: str | None = None,
     ) -> None:
         """Dynamically store an external movie and its text embedding with concurrency protection."""
-        text_document = f"Title: {title} ({'Movie' if content_type == 'movie' else 'TV Show'})"
-        if release_date:
-            text_document += f"\nRelease Date: {release_date}"
+        parts = []
         if genre_ids:
             genre_names = [GENRE_MAP.get(gid) for gid in genre_ids if gid in GENRE_MAP]
             if genre_names:
-                text_document += f"\nGenres: {', '.join(genre_names)}"
-        text_document += f"\nOverview: {overview}"
+                parts.append(f"Genres: {', '.join(genre_names)}")
+        if overview:
+            parts.append(f"Overview: {overview}")
+        title_type = "Movie" if content_type == "movie" else "TV Show"
+        parts.append(f"Title: {title} ({title_type})")
+        if release_date:
+            parts.append(f"Release Date: {release_date}")
+        text_document = "\n".join(parts)
 
         self._connection.execute(
             """
@@ -927,6 +964,185 @@ class CatalogRepository:
                     """,
                     (tmdb_id, content_type, gid),
                 )
+        self._connection.commit()
+
+    def item_exists(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item exists in the catalog_items table."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_items
+            WHERE tmdb_id = %s AND content_type = %s
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
+    def has_people(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item has any cast/crew associated with it in catalog_item_people."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_item_people
+            WHERE catalog_tmdb_id = %s AND content_type = %s
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
+    def has_poster_embedding(self, tmdb_id: int, content_type: str) -> bool:
+        """Checks whether the catalog item has a stored visual poster embedding."""
+        cursor = self._connection.execute(
+            """
+            SELECT 1
+            FROM catalog_items
+            WHERE tmdb_id = %s AND content_type = %s AND poster_embedding IS NOT NULL
+            LIMIT 1;
+            """,
+            (tmdb_id, content_type),
+        )
+        return cursor.fetchone() is not None
+
+    def insert_jit_full_item(
+        self,
+        item: NormalizedCatalogItem,
+        text_document: str | None = None,
+        text_embedding: list[float] | None = None,
+        poster_embedding: list[float] | None = None,
+        embedding_version: int = 1,
+        poster_embedding_version: int = 1,
+    ) -> None:
+        """
+        Dynamically and idempotently insert or update a catalog item and its related
+        genres, people, and keywords without destructive deletions or deadlocks.
+        Uses COALESCE to merge missing attributes into existing rows.
+        """
+        self._connection.execute(
+            """
+            INSERT INTO catalog_items (
+                tmdb_id,
+                content_type,
+                title,
+                original_title,
+                overview,
+                original_language,
+                release_date,
+                vote_average,
+                vote_count,
+                popularity,
+                adult,
+                poster_path,
+                backdrop_path,
+                text_document,
+                text_embedding,
+                embedding_version,
+                poster_embedding,
+                poster_embedding_version
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s::vector, %s, %s::vector, %s
+            )
+            ON CONFLICT (tmdb_id, content_type) DO UPDATE SET
+                title = COALESCE(EXCLUDED.title, catalog_items.title),
+                original_title = COALESCE(EXCLUDED.original_title, catalog_items.original_title),
+                overview = COALESCE(EXCLUDED.overview, catalog_items.overview),
+                original_language = COALESCE(EXCLUDED.original_language, catalog_items.original_language),
+                release_date = COALESCE(EXCLUDED.release_date, catalog_items.release_date),
+                vote_average = COALESCE(EXCLUDED.vote_average, catalog_items.vote_average),
+                vote_count = COALESCE(EXCLUDED.vote_count, catalog_items.vote_count),
+                popularity = COALESCE(EXCLUDED.popularity, catalog_items.popularity),
+                poster_path = COALESCE(EXCLUDED.poster_path, catalog_items.poster_path),
+                backdrop_path = COALESCE(EXCLUDED.backdrop_path, catalog_items.backdrop_path),
+                text_document = COALESCE(EXCLUDED.text_document, catalog_items.text_document),
+                text_embedding = COALESCE(EXCLUDED.text_embedding, catalog_items.text_embedding),
+                embedding_version = COALESCE(EXCLUDED.embedding_version, catalog_items.embedding_version),
+                poster_embedding = COALESCE(EXCLUDED.poster_embedding, catalog_items.poster_embedding),
+                poster_embedding_version = COALESCE(EXCLUDED.poster_embedding_version, catalog_items.poster_embedding_version);
+            """,
+            (
+                item.tmdb_id,
+                item.content_type,
+                item.title,
+                item.original_title,
+                item.overview,
+                item.original_language,
+                item.release_date,
+                item.vote_average,
+                item.vote_count,
+                item.popularity,
+                int(item.adult),
+                item.poster_path,
+                item.backdrop_path,
+                text_document,
+                text_embedding,
+                embedding_version if text_embedding is not None else None,
+                poster_embedding,
+                poster_embedding_version if poster_embedding is not None else None,
+            ),
+        )
+
+        if item.genre_ids:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_genres (catalog_tmdb_id, content_type, genre_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT DO NOTHING;
+                """,
+                [(item.tmdb_id, item.content_type, gid) for gid in item.genre_ids],
+            )
+
+        if item.people:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_people (
+                    catalog_tmdb_id,
+                    content_type,
+                    person_tmdb_id,
+                    person_name,
+                    role_type,
+                    character_name,
+                    credit_order
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT DO NOTHING;
+                """,
+                [
+                    (
+                        item.tmdb_id,
+                        item.content_type,
+                        p.person_tmdb_id,
+                        p.person_name,
+                        p.role_type,
+                        p.character_name or "",
+                        p.credit_order,
+                    )
+                    for p in item.people
+                ],
+            )
+
+        if item.keywords:
+            self._connection.cursor().executemany(
+                """
+                INSERT INTO catalog_item_keywords (
+                    catalog_tmdb_id,
+                    content_type,
+                    keyword_tmdb_id,
+                    keyword_name
+                ) VALUES (%s, %s, %s, %s)
+                ON CONFLICT DO NOTHING;
+                """,
+                [
+                    (
+                        item.tmdb_id,
+                        item.content_type,
+                        k.keyword_tmdb_id,
+                        k.keyword_name,
+                    )
+                    for k in item.keywords
+                ],
+            )
+
         self._connection.commit()
 
     def recommend_by_profile_embedding(

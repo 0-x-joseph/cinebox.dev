@@ -311,6 +311,9 @@ class JitRecommendationsTests(unittest.TestCase):
 class JitApiIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.mock_repo = MagicMock()
+        self.mock_repo.item_exists.return_value = True
+        self.mock_repo.has_people.return_value = True
+        self.mock_repo.has_poster_embedding.return_value = True
         self.mock_embedder = DummyEmbedder()
         app.dependency_overrides[get_repository] = lambda: self.mock_repo
         app.dependency_overrides[get_embedder] = lambda: self.mock_embedder
@@ -388,3 +391,41 @@ class JitApiIntegrationTests(unittest.TestCase):
             offset=0,
             fallback_genre_ids=[28],
         )
+
+    def test_api_by_cast_triggers_jit_for_missing_item(self) -> None:
+        from app.api.routes.recommendations import get_jit_service
+
+        mock_jit = MagicMock()
+        app.dependency_overrides[get_jit_service] = lambda: mock_jit
+
+        self.mock_repo.recommend_by_cast.return_value = []
+        payload = {"tmdb_id": 99999, "content_type": "movie"}
+        response = self.client.post("/ai/recommend/by-cast", json=payload)
+        self.assertEqual(response.status_code, 200)
+
+        mock_jit.ensure_item.assert_called_once_with(99999, "movie", require_people=True)
+
+    def test_api_by_covers_triggers_visual_jit(self) -> None:
+        from app.api.routes.recommendations import get_jit_service
+
+        mock_jit = MagicMock()
+        mock_jit._settings.jit_covers_budget_s = 1.5
+        app.dependency_overrides[get_jit_service] = lambda: mock_jit
+
+        self.mock_repo.has_poster_embedding.return_value = False
+        self.mock_repo.recommend_by_covers.return_value = []
+
+        payload = {
+            "items": [
+                {
+                    "tmdb_id": 99999,
+                    "content_type": "movie",
+                    "poster_path": "/cover.jpg",
+                }
+            ]
+        }
+        response = self.client.post("/ai/recommend/by-covers", json=payload)
+        self.assertEqual(response.status_code, 200)
+
+        mock_jit.ensure_poster_embedding.assert_called_once()
+

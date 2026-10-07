@@ -36,6 +36,23 @@ class TestRateLimiter(unittest.TestCase):
         allowed = broken_limiter.check_rate_limit("u_broken", max_requests=1)
         self.assertTrue(allowed)
 
+    def test_rate_limiter_returns_retry_after_and_unpacks(self):
+        user_id = "test_user_retry"
+        for _ in range(3):
+            res = self.rate_limiter.check_rate_limit(user_id, max_requests=3, window_seconds=60)
+            self.assertTrue(res)
+
+        # Exceeded
+        res = self.rate_limiter.check_rate_limit(user_id, max_requests=3, window_seconds=60)
+        self.assertFalse(res)
+        self.assertGreater(res.retry_after, 0)
+        self.assertLessEqual(res.retry_after, 60)
+
+        # Unpacking works as a 2-tuple
+        allowed, retry_after = res
+        self.assertFalse(allowed)
+        self.assertEqual(retry_after, res.retry_after)
+
 
 if __name__ == "__main__":
     unittest.main()
