@@ -6,8 +6,9 @@ import Link from "next/link"
 import StreamingText from "@/components/StreamingText"
 import ThinkingState from "@/components/ThinkingState"
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { ArrowLeft, ArrowUp, Bot, Film, Maximize2, MessageCircle, Plus, Sparkles, Square, X } from "lucide-react"
+import { ArrowLeft, ArrowUp, Film, Maximize2, MessageCircle, Plus, Sparkles, Square, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ChatAvatar } from "./chat-avatar"
 import styles from "./chat.module.css"
 
 import type { ChatMessage, ChatConversation } from "@/lib/chat-api"
@@ -60,7 +61,7 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
     </aside>}
     <section className={styles.chat} aria-label="CineBox AI chat">
       <header className={styles.header}>
-        <div className={styles.identity}><span className={styles.botIcon}><Sparkles size={17} /></span><div><strong>CineBox AI</strong><p>Your movie companion</p></div></div>
+        <div className={styles.identity}><ChatAvatar /><div><strong>CineBox AI</strong><p>Your movie companion</p></div></div>
         <div className={styles.controls}>
           {expanded && <Button variant="ghost" className={styles.mobileHistory} aria-expanded={historyOpen} aria-label="Toggle conversation history" onClick={() => setHistoryOpen(!historyOpen)}><MessageCircle /></Button>}
           {!expanded && <><Button variant="ghost" size="icon" aria-label="New conversation" disabled={busy} onClick={onNew}><Plus /></Button><Link href="/chat" aria-label="Expand chat" className={styles.iconButton}><Maximize2 size={16} /></Link><Button variant="ghost" size="icon" aria-label="Close chat" onClick={onClose}><X /></Button></>}
@@ -69,9 +70,9 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
       </header>
       <div ref={feed} className={styles.feed} onScroll={(event) => { const el = event.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
         {messages.length === 0 ? <div className={styles.welcome}>
-          <div className={styles.orb}><Sparkles size={32} /></div><p className={styles.label}>A LITTLE GUIDANCE. A GREAT NEXT WATCH.</p><h1>What are you<br />in the mood for?</h1><p>Find your next favorite film, explore a new series,<br className={styles.desktopBreak} /> or talk about the stories you love.</p>
+          <ChatAvatar size="lg" className="mb-6" /><p className={styles.label}>A LITTLE GUIDANCE. A GREAT NEXT WATCH.</p><h1>What are you<br />in the mood for?</h1><p>Find your next favorite film, explore a new series,<br className={styles.desktopBreak} /> or talk about the stories you love.</p>
           <div className={styles.suggestions}>{suggestions.map((text) => <button key={text} onClick={() => { setDraft(text); input.current?.focus() }}><Film size={16} /><span>{text}</span><ArrowUp size={14} /></button>)}</div>
-        </div> : <div className={styles.messages} aria-label="Conversation messages">{messages.map((message) => <article key={message.id} className={styles.message} data-role={message.role}><span className={styles.messageAuthor}>{message.role === "user" ? "You" : <><Sparkles size={13} />CineBox AI</>}</span>{message.role === "user" ? <div>{message.content}</div> : <>
+        </div> : <div className={styles.messages} aria-label="Conversation messages">{messages.map((message) => <article key={message.id} className={styles.message} data-role={message.role}><span className={styles.messageAuthor}>{message.role === "user" ? "You" : <><ChatAvatar blinking={false} />CineBox AI</>}</span>{message.role === "user" ? <div>{message.content}</div> : <>
           {busy && message.id === messages.at(-1)?.id && <ThinkingState sourceCount={message.sources?.length} responding={!!message.content} />}
           {message.content ? <StreamingText content={message.content} sources={message.sources} streaming={busy && message.id === messages.at(-1)?.id} /> : busy && message.id === messages.at(-1)?.id ? null : <p>{message.status === "stopped" ? "Response stopped." : "No response received."}</p>}
           {message.status && message.content && <p className={styles.messageNote}>{message.status === "stopped" ? "Response stopped." : "Response incomplete."}</p>}
@@ -92,5 +93,5 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
 }
 
 export function ChatLauncher({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return <button className={styles.launcher} onClick={onClick} aria-label={open ? "Close CineBox AI" : "Open CineBox AI"} aria-expanded={open} aria-controls="cinebox-chat-widget">{open ? <X size={22} /> : <Bot size={25} />}<span>Ask CineBox</span></button>
+  return <button className={styles.launcher} onClick={onClick} aria-label={open ? "Close CineBox AI" : "Open CineBox AI"} aria-expanded={open} aria-controls="cinebox-chat-widget">{open ? <X size={22} /> : <ChatAvatar />}<span>Ask CineBox</span></button>
 }
