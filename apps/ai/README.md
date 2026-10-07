@@ -543,6 +543,30 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-covers?limit=5' \
   -d '{"items":[{"tmdb_id":27205,"content_type":"movie"},{"tmdb_id":603,"content_type":"movie"},{"tmdb_id":157336,"content_type":"movie"}]}'
 ```
 
+#### 8.3.5 Just-In-Time (JIT) On-Demand Ingestion & Fallbacks
+
+For titles missing from our catalog (or partially ingested without credits/posters), CineBox uses on-the-fly resolution:
+
+1. **Cast & Crew (`/by-cast`) Synchronous JIT**:
+   - Single TMDB query using `append_to_response=credits,keywords` via persistent HTTP client.
+   - Text document formulation & 384-d semantic embedding generation.
+   - Idempotent `insert_jit_full_item` with `COALESCE` updates and non-destructive child row insertion (`catalog_item_people`, `genres`, `keywords`).
+   - If TMDB is unavailable, falls back gracefully to genre-popular or popularity backfills.
+
+2. **Visual Covers (`/by-covers`) Time-Boxed JIT & CLIP Protection**:
+   - **Cold Start Protection**: Loading the `clip-ViT-B-32` vision model consumes ~600 MB of RAM and ~3.0s cold-start latency. In the synchronous request path, the vision model is **never loaded if cold**.
+   - **Deferred Background Tasks**: If CLIP is cold or an item's poster is missing, the request returns the existing centroid or popularity fallback immediately, while scheduling poster download and visual embedding generation via FastAPI `BackgroundTasks`. The background worker uses an independent database connection lifecycle and in-flight deduplication.
+   - **Warm Latency Budget**: When the vision model is warm, synchronous poster download is bounded by `jit_poster_download_timeout_s` (0.8s) within an overall request budget of `jit_covers_budget_s` (1.5s).
+
+3. **JIT Configuration Knobs**:
+
+| Environment Variable | Default | Purpose & Trade-offs |
+| :--- | :---: | :--- |
+| `JIT_POSTER_DOWNLOAD_TIMEOUT_S` | `0.8` | Timeout (seconds) for synchronous poster downloads when vision model is warm. |
+| `JIT_COVERS_BUDGET_S` | `1.5` | Strict overall time budget (seconds) allocated for JIT cover resolution before falling back. |
+| `JIT_WARMUP_VISION_MODEL_ON_STARTUP` | `false` | When `false`, saves ~600 MB RAM at boot; when `true`, preloads CLIP during startup to avoid first-request deferred jobs. |
+| `JIT_RATE_LIMIT_PER_MINUTE` | `30` | Per-client IP rate limit enforced across JIT recommendation endpoints via Redis fixed window. |
+
 ---
 
 ### 8.4 Catalog & Operational Analytics
