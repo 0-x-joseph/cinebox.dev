@@ -1,6 +1,7 @@
 from apps.social.models import Follow
 from apps.social.serializers import FollowSerializer
 from django.contrib.auth import get_user_model
+from django.db import transaction
 
 from core.cache import CACHE_VERSION, cache_delete, cached
 
@@ -9,6 +10,7 @@ User = get_user_model()
 FOLLOW_LIST_TTL = 300
 
 
+@transaction.atomic
 def follow_user(follower, target_user):
     follow_obj, created = Follow.objects.get_or_create(
         follower=follower, following=target_user
