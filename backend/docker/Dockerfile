@@ -27,8 +27,8 @@ USER app:app
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5)"
+# This image is shared by api, worker, beat and migrate. Their role-specific
+# health checks live in docker-compose.yml; Celery services do not serve HTTP.
 
 # -v 0 disables Daphne's plain-text access log; the app emits an ECS access
 CMD ["daphne", "-v", "0", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
