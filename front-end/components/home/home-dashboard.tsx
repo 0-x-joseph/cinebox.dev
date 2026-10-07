@@ -2,10 +2,10 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
-import { ArrowRight, ChevronLeft, ChevronRight, Film, LoaderCircle, Search, Star, X } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight, Film, LoaderCircle, Star } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { Card } from "@/components/ui/card"
 import { ParallaxComponent } from "@/components/ui/parallax-scrolling"
@@ -14,26 +14,7 @@ import styles from "./home-dashboard.module.css"
 
 const href = (item: MediaItem) => `/media/${item.media_type || "movie"}/${item.tmdb_id}`
 
-function Poster({ item }: { item: MediaItem }) {
-  return <Link href={href(item)} className="group min-w-0 rounded-lg outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#45f0d0]">
-    <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-white/10 bg-[#141d22] transition duration-300 group-hover:-translate-y-1 group-hover:border-[#45f0d0]/70">
-      {item.poster_path ? <Image src={item.poster_path} alt={`${item.title} poster`} fill sizes="(max-width: 640px) 44vw, (max-width: 1024px) 23vw, 15vw" className="object-cover" /> : <Film className="absolute inset-0 m-auto size-9 text-white/25" />}
-      {!!item.vote_average && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/80 px-2 py-1 text-xs"><Star className="size-3 fill-[#45f0d0] text-[#45f0d0]" />{item.vote_average.toFixed(1)}<span className="sr-only"> out of 10 on TMDB</span></span>}
-    </div>
-    <h3 className="mt-3 truncate text-sm font-medium text-white/90 group-hover:text-[#45f0d0]">{item.title}</h3>
-    <p className="mt-1 text-xs text-white/45">{item.release_date?.slice(0, 4) || "Date TBA"} <span className="px-1">·</span> {item.media_type === "tv" ? "Series" : "Film"}</p>
-  </Link>
-}
-
-export function HomeDashboard({ featured, movies, loading, error, retry, profile }: { featured: MediaItem | null; movies: MediaItem[]; loading: boolean; error: string; retry: () => void; profile: ReactNode }) {
-  const [query, setQuery] = useState("")
-  const [searched, setSearched] = useState("")
-  const [results, setResults] = useState<MediaItem[] | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [searchError, setSearchError] = useState("")
-  const [hasMore, setHasMore] = useState(false)
-  const [page, setPage] = useState(1)
-  const requestId = useRef(0)
+export function HomeDashboard({ featured, movies, loading, error, retry }: { featured: MediaItem | null; movies: MediaItem[]; loading: boolean; error: string; retry: () => void }) {
   const rail = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<MediaItem | null>(null)
   const titles = [...new Map([...(featured ? [featured] : []), ...movies].map((item) => [`${item.media_type}-${item.tmdb_id}`, item])).values()]
@@ -54,40 +35,9 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
     rail.current?.scrollBy({ left: direction * rail.current.clientWidth * .7, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })
   }
 
-  function clearSearch() {
-    requestId.current++; setQuery(""); setSearched(""); setResults(null); setSearchError(""); setSearching(false); setHasMore(false)
-  }
-  async function search(event?: FormEvent, nextPage = 1) {
-    event?.preventDefault()
-    const value = nextPage === 1 ? query.trim() : searched
-    if (!value) { clearSearch(); return }
-    const id = ++requestId.current
-    setSearching(true); setSearchError(""); setSearched(value)
-    if (nextPage === 1) { setResults([]); setHasMore(false) }
-    try {
-      const data = await mediaApi.search(value, { page: nextPage })
-      if (id !== requestId.current) return
-      setResults((current) => [...new Map([...(nextPage === 1 ? [] : current ?? []), ...data.results].map((item) => [`${item.media_type}-${item.tmdb_id}`, item])).values()])
-      setPage(nextPage); setHasMore(nextPage < data.total_pages)
-    } catch (caught) {
-      if (id === requestId.current) setSearchError(caught instanceof Error ? caught.message : "Search couldn’t load. Please try again.")
-    } finally { if (id === requestId.current) setSearching(false) }
-  }
-
   return <main className={`${styles.screen} bg-[#090d0e] text-[#f1f5f4] selection:bg-[#45f0d0] selection:text-black`}>
-    <header className="relative z-30 border-b border-white/10 bg-[#0d1315]/80">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3 lg:px-8">
-        <Link href="/home" className="text-2xl font-black tracking-tight text-[#45f0d0]">CineBox<span className="text-white">.</span></Link>
-        <nav aria-label="Main navigation" className="flex flex-1 items-center gap-5 text-sm"><Link href="/home" aria-current="page" className="hidden text-[#45f0d0] sm:block">Home</Link><Link href="/discover" className="text-white/65 hover:text-white">Discover</Link><Link href="/watchlists" className="text-white/65 hover:text-white">Watchlists</Link><Link href="/chat-user" className="text-white/65 hover:text-white">Messages</Link></nav>
-        <form role="search" onSubmit={(event) => void search(event)} className="order-last flex w-full items-center rounded-lg border border-white/15 bg-black/20 focus-within:border-[#45f0d0]/70 lg:order-none lg:w-72">
-          <input aria-label="Search movies and TV shows" placeholder="Find a film or series…" value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-white/35" />
-          {(query || searched) && <button type="button" aria-label="Clear search" onClick={clearSearch} className="grid size-11 shrink-0 place-items-center text-white/50 hover:text-white"><X className="size-4" /></button>}
-          <button type="submit" aria-label="Search" className="grid size-11 shrink-0 place-items-center text-[#45f0d0]"><Search className="size-4" /></button>
-        </form>
-        {profile}
-      </div>
-    </header>
-    {results === null ? <ParallaxComponent className={styles.cinema} aria-label="Featured titles">
+
+    <ParallaxComponent className={styles.cinema} aria-label="Featured titles">
       <div className={styles.backdrop} data-parallax-layer="1">
         {backdropSrc && <Image src={backdropSrc} alt="" fill priority unoptimized sizes="100vw" className="object-cover object-[65%_30%]" />}
       </div>
@@ -124,15 +74,8 @@ export function HomeDashboard({ featured, movies, loading, error, retry, profile
         {error && <FeedbackAlert tone="error" >{error}<button onClick={retry} className="ml-3 min-h-11 text-[#45f0d0]">Try again</button></FeedbackAlert>}
         {!loading && !error && titles.length === 0 && <p className="py-5 text-sm text-white/60">No titles available right now.</p>}
       </div>
-    </ParallaxComponent> : <section aria-label="Search results" className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-10 lg:px-8">
-      <div className="mb-8 flex items-center justify-between gap-4"><h1 className="break-words text-2xl font-semibold">Results for “{searched}”</h1><button onClick={clearSearch} className="shrink-0 text-sm text-[#45f0d0]">Back to featured</button></div>
-      {searchError && <FeedbackAlert tone="error" ><p>{searchError}</p><button onClick={() => void search(undefined, results.length ? page + 1 : 1)} className="min-h-11 text-[#45f0d0]">Try again</button></FeedbackAlert>}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-4 lg:grid-cols-6">{results.map((item) => <Poster key={`${item.media_type}-${item.tmdb_id}`} item={item} />)}</div>
-      {searching && <p role="status" className="flex items-center justify-center gap-3 py-16 text-white/60"><LoaderCircle className="size-5 animate-spin text-[#45f0d0]" />Searching titles…</p>}
-      {!searching && !searchError && results.length === 0 && <p role="status" className="py-16 text-center text-white/50">No titles found. Try another title or a different spelling.</p>}
-      {hasMore && !searchError && <button disabled={searching} onClick={() => void search(undefined, page + 1)} className="mt-8 min-h-11 w-full border border-white/15 text-sm text-[#45f0d0] disabled:opacity-50">Load more results</button>}
-    </section>}
+    </ParallaxComponent>
 
-    {results === null && <ForYou />}
+    <ForYou />
   </main>
 }
