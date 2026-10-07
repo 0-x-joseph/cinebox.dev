@@ -2,10 +2,10 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
-import { ArrowLeft, LoaderCircle, Search, UserRound } from "lucide-react"
-import Link from "next/link"
+import { LoaderCircle } from "lucide-react"
+
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { mediaApi, type Genre, type Genres, type MediaDetail, type MediaItem, type MediaPage, type MediaType } from "@/lib/media-api"
 
@@ -57,18 +57,17 @@ const loadMediaPages = async (
   return collected
 }
 
-export function DiscoverExperience() {
+export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: string }) {
   const router = useRouter()
   const [trending, setTrending] = useState<MediaItem[]>([])
   const [movies, setMovies] = useState<MediaItem[]>([])
   const [tv, setTv] = useState<MediaItem[]>([])
   const [genres, setGenres] = useState<Genres>({ movies: [], tv: [] })
-  const [results, setResults] = useState<MediaItem[] | null>(null)
+  const [results, setResults] = useState<MediaItem[] | null>(initialQuery ? [] : null)
   const [filter, setFilter] = useState<Filter>("all")
   const [activeGenre, setActiveGenre] = useState<number | null>(null)
-  const [query, setQuery] = useState("")
   const [loading, setLoading] = useState(true)
-  const [updating, setUpdating] = useState(false)
+  const [updating, setUpdating] = useState(!!initialQuery)
   const [error, setError] = useState("")
   const detailCache = useRef(new Map<string, MediaDetail>())
 
@@ -95,6 +94,16 @@ export function DiscoverExperience() {
       })
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    if (!initialQuery) return
+    let cancelled = false
+    loadMediaPages((params) => filter === "movie" ? mediaApi.searchMovies(initialQuery, params) : filter === "tv" ? mediaApi.searchTv(initialQuery, params) : mediaApi.search(initialQuery, params), {}, 3)
+      .then((items) => { if (!cancelled) setResults(items) })
+      .catch(() => { if (!cancelled) setError("Search is unavailable. Please try again.") })
+      .finally(() => { if (!cancelled) setUpdating(false) })
+    return () => { cancelled = true }
+  }, [initialQuery, filter])
 
   const visibleGenres = useMemo(() => {
     if (filter === "movie") return genres.movies
@@ -136,33 +145,11 @@ export function DiscoverExperience() {
     return uniqueMedia(matches)
   }
 
-  const search = async (event: FormEvent) => {
-    event.preventDefault()
-    const value = query.trim()
-    if (!value) {
-      setResults(null)
-      return
-    }
-    setUpdating(true)
-    setError("")
-    setActiveGenre(null)
-    try {
-      const searchLoader = filter === "movie"
-        ? (params: Record<string, string | number>) => mediaApi.searchMovies(value, params)
-        : filter === "tv"
-          ? (params: Record<string, string | number>) => mediaApi.searchTv(value, params)
-          : (params: Record<string, string | number>) => mediaApi.search(value, params)
-      setResults(await loadMediaPages(searchLoader, {}, 3))
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Search is unavailable.")
-    } finally {
-      setUpdating(false)
-    }
-  }
-
   const chooseFilter = (next: Filter) => {
+    if (next === filter) return
     setFilter(next)
-    setResults(null)
+    setResults(initialQuery ? [] : null)
+    setUpdating(!!initialQuery)
     setActiveGenre(null)
   }
 
@@ -209,23 +196,6 @@ export function DiscoverExperience() {
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-black text-white">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-black/80 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-20 max-w-[1280px] items-center gap-4 px-5 py-3 md:px-8">
-          <Link href="/" title="Back to CineBox" aria-label="Back to CineBox" className="grid h-10 w-10 shrink-0 place-items-center border border-white/15 text-white/70 transition hover:border-[#45f0d0]/60 hover:text-[#45f0d0]">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <Link href="/" className="shrink-0 text-xl font-black text-[#45f0d0] md:text-2xl">CineBox</Link>
-          <form onSubmit={search} className="ml-auto flex min-w-0 flex-1 items-center border border-white/15 bg-white/[0.04] sm:max-w-md">
-            <Search className="ml-3 h-4 w-4 shrink-0 text-white/35" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm text-white outline-none placeholder:text-white/30" placeholder="Search movies and TV" aria-label="Search movies and TV" />
-            <button type="submit" disabled={updating} title="Search" aria-label="Search" className="grid h-10 w-10 shrink-0 place-items-center text-[#45f0d0] disabled:opacity-40">
-              {updating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-            </button>
-          </form>
-          <Link href="/watchlists" className="text-xs font-medium text-[#45f0d0]">Watchlists</Link>
-          <Link href="/profile" aria-label="Your profile" className="grid h-10 w-10 shrink-0 place-items-center border border-white/15 text-[#45f0d0]"><UserRound size={18} /></Link>
-        </div>
-      </header>
 
       <StaggeredGenreMenu
         genres={visibleGenres}
@@ -237,10 +207,10 @@ export function DiscoverExperience() {
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-[1280px] px-5 pt-12 md:px-8 md:pt-16">
           <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Live from CineBox API</p>
-          <h1 className="mt-3 text-4xl font-black md:text-6xl">Discover what is moving now.</h1>
+          <h1 className="mt-3 text-4xl font-black md:text-6xl">{initialQuery ? `Results for “${initialQuery}”` : "Discover what is moving now."}</h1>
         </div>
         <div className="h-[500px] md:h-[590px]">
-          {loading ? <div className="grid h-full place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div> : circularItems.length > 0 ? (
+          {loading || updating ? <div className="grid h-full place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div> : circularItems.length > 0 ? (
             <CircularGallery onSelect={(index) => router.push(circularItems[index].href)} items={circularItems} bend={2} borderRadius={0.045} textColor="#ffffff" font="700 30px sans-serif" scrollSpeed={2} scrollEase={0.06} />
           ) : <div className="grid h-full place-items-center text-white/45">No media is available right now.</div>}
         </div>

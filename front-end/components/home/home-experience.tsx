@@ -1,19 +1,19 @@
 "use client"
 
-import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
-import { LogOut, UserRound } from "lucide-react"
-import Link from "next/link"
+
+
+
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { DriftWall } from "@/components/landing/drift-wall"
 import { MovieTypeWheel } from "@/components/landing/movie-type-wheel"
 import { SpecularButton } from "@/components/landing/specular-button"
 import { StrokeText } from "@/components/landing/stroke-text"
-import { Button } from "@/components/ui/button"
-import { getSession, sessionChanged } from "@/lib/auth-session"
-import { authApi } from "@/lib/auth-api"
+
+import { getSession } from "@/lib/auth-session"
+
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
@@ -22,64 +22,6 @@ import { HomeDashboard } from "./home-dashboard"
 type AuthState = "checking" | "guest" | "authenticated"
 type HomeVariant = "landing" | "home"
 
-function ProfileMenu({ onLoggedOut }: { onLoggedOut: () => void }) {
-  const router = useRouter()
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [profileOpen, setProfileOpen] = useState(false)
-  const [loggingOut, setLoggingOut] = useState(false)
-  const [logoutError, setLogoutError] = useState("")
-
-  useEffect(() => {
-    if (!profileOpen) return
-    const closeMenu = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setProfileOpen(false)
-    }
-    window.addEventListener("pointerdown", closeMenu)
-    return () => window.removeEventListener("pointerdown", closeMenu)
-  }, [profileOpen])
-
-  const logout = async () => {
-    setLoggingOut(true)
-    setLogoutError("")
-    try {
-      await authApi.logout()
-      sessionChanged()
-      setProfileOpen(false)
-      setLoggingOut(false)
-      onLoggedOut()
-      router.replace("/")
-    } catch {
-      setLogoutError("Could not sign out. Check your connection and try again.")
-    } finally { setLoggingOut(false) }
-  }
-
-  return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        title="Open profile menu"
-        aria-label="Open profile menu"
-        aria-expanded={profileOpen}
-        onClick={() => setProfileOpen((open) => !open)}
-        className="grid h-10 w-10 place-items-center border border-[#45f0d0]/50 bg-[#45f0d0]/10 text-[#45f0d0] transition hover:bg-[#45f0d0]/20"
-      >
-        <UserRound className="h-5 w-5" />
-      </button>
-      {profileOpen && (
-        <div className="absolute right-0 mt-2 w-48 border border-white/15 bg-[#0b0d10] p-2 shadow-2xl">
-          {logoutError && <FeedbackAlert tone="error" >{logoutError}</FeedbackAlert>}
-          <p className="px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/40">Your profile</p>
-          <Link href="/watchlists" className="flex min-h-11 items-center px-3 text-sm text-white/75">My watchlists</Link>
-          <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 hover:text-white"><UserRound className="h-4 w-4" /> Manage profile</Link>
-          <button type="button" disabled={loggingOut} onClick={() => void logout()} className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-white/75 transition hover:bg-white/5 hover:text-white disabled:opacity-50">
-            <LogOut className="h-4 w-4" />
-            {loggingOut ? "Signing out..." : "Sign out"}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
 
 export function HomeExperience({ variant }: { variant: HomeVariant }) {
   const router = useRouter()
@@ -192,15 +134,6 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
           <div className="pointer-events-none absolute inset-0 z-[3] bg-[radial-gradient(circle_at_center,_transparent_0%,transparent_46%,rgba(0,0,0,0.28)_100%)]" />
           <MovieTypeWheel />
 
-          <header className="absolute left-0 right-0 top-0 z-20 mx-auto flex w-full max-w-[1280px] items-center justify-between px-6 pt-6 md:px-8">
-            <Link href="/" className="text-3xl font-black text-[#45f0d0]">CineBox</Link>
-            <nav className="hidden items-center gap-6 text-sm text-white/80 md:flex">
-              <Link href="/discover" className="transition hover:text-white">Discover</Link>
-              {!authenticated && <Link href="/login" className="transition hover:text-white">Log in</Link>}
-              {!authenticated && <Button onClick={() => router.push("/login")} className="rounded-full bg-[#1de8c4] px-5 text-[#031018] hover:bg-[#45f0d0]">Join for free</Button>}
-              {authenticated && <ProfileMenu onLoggedOut={() => setAuthState("guest")} />}
-            </nav>
-          </header>
 
           <div className="pointer-events-none relative z-10 flex flex-col items-center justify-center px-6 text-center">
             <p className="mb-4 text-sm font-semibold uppercase tracking-[0.28em] text-[#45f0d0]">Action · Drama · Sci-Fi · Horror · Comedy</p>
@@ -243,5 +176,5 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     return <main className="min-h-screen bg-black" aria-label="Redirecting to login" />
   }
 
-  return <HomeDashboard featured={trendingMovie} movies={homeMovies} loading={homeMoviesLoading} error={homeMoviesError} retry={retryHomeMovies} profile={<ProfileMenu onLoggedOut={() => setAuthState("guest")} />} />
+  return <HomeDashboard featured={trendingMovie} movies={homeMovies} loading={homeMoviesLoading} error={homeMoviesError} retry={retryHomeMovies} />
 }

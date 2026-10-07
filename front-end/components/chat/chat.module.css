@@ -1,6 +1,6 @@
 .workspace { --chat-accent:#45f0d0; color:#eaf2ef; background:#090e10; font-size:14px; }
 .workspace :is(button,a,textarea):focus-visible,.launcher:focus-visible { outline:2px solid #45f0d0; outline-offset:3px; }
-.expanded { height:100dvh; display:grid; grid-template-columns:260px minmax(0,1fr); }
+.expanded { height:calc(100dvh - var(--app-nav-height, 0px)); display:grid; grid-template-columns:260px minmax(0,1fr); }
 .compact { height:min(610px,calc(100dvh - 110px)); width:min(410px,calc(100vw - 32px)); border:1px solid #ffffff24; border-radius:20px; overflow:hidden; box-shadow:0 24px 90px #0009; }
 .chat { display:flex; flex-direction:column; min-height:0; height:100%; min-width:0; background:radial-gradient(ellipse at 50% 30%,#18352e55,transparent 65%),#090e10; }
 .sidebar { background:#090c0e; padding:30px 18px 20px; border-right:1px solid #ffffff12; display:flex; flex-direction:column; min-height:0; }

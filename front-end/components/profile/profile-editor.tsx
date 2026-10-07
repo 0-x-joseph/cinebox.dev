@@ -59,18 +59,25 @@ export function ProfileEditor({ profile, onSaved }: { profile: UserProfile; onSa
     setSaving(true); setErrors({}); setMessage("")
     const body = new FormData()
     for (const key of editable) if (draft[key] !== baseline[key]) body.append(key, String(draft[key]))
-    if (avatar) body.append("avatar", avatar)
     try {
-      await usersApi.update(body)
+      if ([...body.keys()].length) await usersApi.update(body)
+      // The profile serializer no longer accepts avatar uploads.
+      if (avatar) await usersApi.uploadAvatar(avatar)
       setBaseline(draft); setAvatar(null)
       onSaved(draft)
       setMessage("Your changes are saved.")
       try {
         const fresh = await usersApi.me()
-        if (fresh) { setBaseline(fresh); setDraft(fresh); onSaved(fresh) }
+        if (fresh) {
+          setBaseline(fresh); setDraft(fresh); onSaved(fresh)
+          if (previewRef.current) URL.revokeObjectURL(previewRef.current)
+          previewRef.current = undefined
+          setPreview(undefined)
+          if (fileRef.current) fileRef.current.value = ""
+        }
       } catch { setMessage("Your changes are saved. Refresh later to see the latest profile.") }
     } catch (error) {
-      setErrors(error instanceof ProfileError ? { ...error.fields, form: error.message } : { form: "We couldn’t save your changes. Please try again." })
+      setErrors(error instanceof ProfileError ? { ...error.fields, avatar: error.fields.file || error.fields.avatar || "", form: error.message } : { form: "We couldn’t save your changes. Please try again." })
     } finally { setSaving(false) }
   }
 

@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
-import { ArrowLeft, ArrowUpRight, Check, Compass, Globe2, LoaderCircle, Search, Settings2, Share2, UserPlus, Users, X } from "lucide-react"
+import { ArrowLeft, ArrowUpRight, Check, Globe2, LoaderCircle, Search, Settings2, Share2, UserPlus, Users, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -150,7 +150,7 @@ export function SocialProfile({ username }: { username: string }) {
   }
 
   return <main className={styles.page}>
-    <header className={styles.header}><Link href="/home" className={styles.brand}>CineBox<span>.</span></Link><nav aria-label="Main navigation"><Link href="/discover"><Compass size={17} /> Discover</Link><Link href="/profile"><Settings2 size={17} /> My account</Link></nav></header>
+
     <div className={styles.container}>
       <div className={styles.topline}><Link href="/discover"><ArrowLeft size={15} /> Back to Discover</Link><span>THE CINEBOX COMMUNITY</span></div>
       {loading ? <div className={styles.pageState} role="status"><LoaderCircle className={styles.spin} /> Loading profile…</div> : error ? <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error instanceof ProfileError && error.status === 401 ? "Join the conversation." : "We couldn’t open this profile."}</h1><p>{error.message}</p>{error instanceof ProfileError && error.status === 401 ? <Link className={styles.primaryButton} href={`/login?next=${encodeURIComponent(`/users/${username}`)}`}>Sign in to continue</Link> : <button className={styles.secondaryButton} onClick={() => { setLoading(true); setError(null); setAttempt((n) => n + 1) }}>Try again</button>}</FeedbackAlert> : privateProfile ? <div className={styles.pageState}><Users size={32} /><h1>This profile is private.</h1><p>This member is keeping their profile to themselves.</p><Link href="/discover" className={styles.secondaryButton}>Back to Discover</Link></div> : profile && <>

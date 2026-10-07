@@ -6,7 +6,11 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async rewrites() {
     const origin = (process.env.BACKEND_WS_ORIGIN || process.env.BACKEND_ORIGIN)?.replace(/\/$/, "")
-    return origin ? [{ source: "/ws/:path*", destination: `${origin}/ws/:path*/` }] : []
+    const assets = process.env.BACKEND_ORIGIN?.replace(/\/$/, "")
+    return [
+      ...(origin ? [{ source: "/ws/:path*", destination: `${origin}/ws/:path*/` }] : []),
+      ...(assets ? ["avatars", "static"].map((prefix) => ({ source: `/${prefix}/:path*`, destination: `${assets}/${prefix}/:path*` })) : []),
+    ]
   },
   images: {
     remotePatterns: [

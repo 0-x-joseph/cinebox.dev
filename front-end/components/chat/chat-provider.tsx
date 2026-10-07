@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { chatApi, decodeHistory, type ChatConversation, type ChatMessage } from "@/lib/chat-api"
 import { usersApi } from "@/lib/users-api"
 import { ChatLauncher, ChatWorkspace, type ChatWorkspaceProps } from "./chat-workspace"
@@ -11,6 +11,7 @@ const Context = createContext<ChatWorkspaceProps | null>(null)
 const storageKey = (id: string) => `cinebox:chat:v1:${id}`
 export function ChatProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [owner, setOwner] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -113,7 +114,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     onSelect: (id) => { if (!controller.current) { setActiveId(id); setDraft(""); setError("") } },
     onClose: () => setOpen(false),
   }
-  return <Context.Provider value={props}>{children}{pathname !== "/chat" && <>{open && <div ref={panel} id="cinebox-chat-widget" role="dialog" aria-label="CineBox AI assistant" className={styles.widget}><ChatWorkspace {...props} /></div>}<ChatLauncher open={open} onClick={() => setOpen((value) => !value)} /></>}</Context.Provider>
+  return <Context.Provider value={props}>{children}{pathname !== "/chat" && <>{open && ready && !!owner && <div ref={panel} id="cinebox-chat-widget" role="dialog" aria-label="CineBox AI assistant" className={styles.widget}><ChatWorkspace {...props} /></div>}<ChatLauncher open={open} onClick={() => { if (!ready || !owner) { router.push("/login?next=%2Fchat"); return }; setOpen((value) => !value) }} /></>}</Context.Provider>
 }
 
 export function ChatPage() {

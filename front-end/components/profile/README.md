@@ -84,3 +84,25 @@ the frontend running. It uses isolated browser contexts and mock profile data,
 and covers refresh, load/save, validation/discard, public/private/missing states,
 guest access, responsive widths and intro behavior. Screenshots are saved to
 `/private/tmp/cinebox-profile-desktop.png` and `cinebox-profile-mobile.png`.
+
+## Personal analytics delivery
+
+Analytics reads `ai/analytics/users/me/` using session cookies and refreshes every
+15 seconds while visible, and when the tab regains focus. Django records normal
+media, reaction, review, and watchlist actions in its activity outbox. Celery Beat
+dispatches pending interactions to the worker, which imports them into AI. Do not
+duplicate these events by posting them again from the frontend.
+
+With separate local Docker projects, both the backend API and **worker** need
+`AI_SERVICE_URL=http://ai-api:8000` and access to the external `ai_default` network.
+Configuring only the API lets analytics load but leaves its data empty. Check
+worker delivery errors and undelivered `Interaction` rows; exhausted retries need
+to be replayed after connectivity is restored.
+
+The analytics dashboard uses the shared shadcn Card and Button components, with
+shadcn Chart/Recharts for activity, format, rating, and decade distributions.
+Chart data is all-time: weekday/time-of-day controls change grouping, not a date
+filter. Charts expose tooltips and expandable data tables; format counts remain
+visible in the legend. The dashboard keeps empty distributions empty and respects
+reduced motion. Run `node scripts/profile-analytics.smoke.mjs` against the dev server
+to check responsive layouts, chart controls, refresh, and session/error states.

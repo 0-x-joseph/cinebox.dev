@@ -12,9 +12,6 @@ import { useLibrary } from "./library-provider"
 import { ListForm } from "./list-form"
 import styles from "./watchlist.module.css"
 
-export function WatchHeader() {
-  return <header className={styles.header}><Link href="/home" className={styles.brand}>CineBox.</Link><nav aria-label="Main navigation"><Link href="/discover">Discover</Link><Link href="/watchlists">Watchlists</Link><Link href="/profile">My account</Link></nav></header>
-}
 export function VisibilityBadge({ list }: { list: Watchlist }) {
   const Icon = list.visibility === "private" ? LockKeyhole : list.visibility === "public" ? Globe2 : Users
   return <span><Icon size={13} />{visibilityLabels[list.visibility]}</span>
@@ -52,7 +49,7 @@ export function WatchlistLibrary({ username }: { username?: string }) {
   function reset() { setLoading(true); setError(null); setPage(1); setLists([]); setAttempt((n) => n + 1) }
   function submit(event: FormEvent) { event.preventDefault(); reset(); setSearch(query.trim()); setAttempt((n) => n + 1) }
   const visible = !username && tab !== "mine" && query.trim() ? lists.filter((list) => `${list.name} ${list.description} ${list.owner_username}`.toLowerCase().includes(query.toLowerCase().trim())) : lists
-  return <main className={styles.page}><WatchHeader /><div className={styles.container}>
+  return <main className={styles.page}><div className={styles.container}>
     <section className={styles.hero}><div><p className={styles.eyebrow}>{username ? `CURATED BY @${username}` : "YOUR NEXT GREAT WATCH STARTS HERE"}</p><h1>{username ? "Their stories, collected." : "A good film is worth saving."}</h1><p>{username ? "Explore the collections this member shares with you." : "The ones you’ve been meaning to watch. The collections only you could make. Keep them all in one place."}</p></div>{!username && <button className={styles.primary} onClick={() => setCreate(true)}><Plus size={17} /> New watchlist</button>}</section>
     {!username && <div className={styles.tabs} aria-label="Watchlist collection"><button aria-pressed={tab === "mine"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("mine") }}>My watchlists</button><button aria-pressed={tab === "public"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("public") }}>Community</button><button aria-pressed={tab === "trending"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("trending") }}>Trending this week</button></div>}
     <div className={styles.toolbar}><form className={styles.search} onSubmit={submit}><Search size={17} /><input aria-label="Search watchlists" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a collection…" /><button aria-label="Search lists"><ArrowRight size={18} /></button></form><span className={styles.muted}>{username || tab === "mine" ? "Made personal. Shared on your terms." : "Collections from the CineBox community"}</span></div>

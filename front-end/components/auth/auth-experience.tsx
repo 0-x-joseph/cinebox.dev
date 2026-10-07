@@ -21,7 +21,7 @@ type Mode = "login" | "register" | "forgot" | "reset" | "resend" | "verify" | "p
 
 function returnPath() {
   const next = new URLSearchParams(window.location.search).get("next")
-  return next && /^(?:\/profile|\/watchlists(?:\/\d+)?|\/media\/(?:movie|tv)\/\d+|\/users\/[^/?#\\]+(?:\/watchlists)?)$/.test(next) ? next : "/home"
+  return next && /^(?:\/home|\/chat|\/chat-user|\/profile(?:\/analytics)?|\/watchlists(?:\/\d+)?|\/media\/(?:movie|tv)\/\d+|\/users\/[^/?#\\]+(?:\/watchlists)?)$/.test(next) ? next : "/home"
 }
 
 

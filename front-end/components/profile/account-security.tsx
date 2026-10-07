@@ -69,7 +69,7 @@ export function AccountSecurity() {
     await reload(); setName(""); setMessage("Passkey added. You can use it to sign in.")
   }
 
-  return <section id="security" aria-labelledby="security-title" className="grid gap-5 border-t border-white/10 p-6 md:p-10">
+  return <section id="security" aria-labelledby="security-title" className="grid gap-5 p-6 md:p-10">
     <div><h2 id="security-title" className="text-xl font-semibold">Account security</h2><p className="mt-2 text-sm text-white/60">Manage your authenticator and passkeys.</p></div>
     {error && <FeedbackAlert tone="error" >{error}</FeedbackAlert>}
     {message && <FeedbackAlert tone="success" >{message}</FeedbackAlert>}

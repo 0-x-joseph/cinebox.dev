@@ -57,12 +57,19 @@ export function avatarUrl(value: string | null) {
   try {
     const url = new URL(value, "http://localhost:8000")
     if (!["http:", "https:"].includes(url.protocol)) return undefined
+    if (url.pathname.startsWith("/avatars/")) return `${url.pathname}${url.search}`
     if (["localhost", "127.0.0.1"].includes(url.hostname)) return `/backend${url.pathname}`
     return url.href
   } catch { return undefined }
 }
 
 export const usersApi = {
+  uploadAvatar: (file: File) => {
+    const body = new FormData()
+    body.append("file", file)
+    return authenticatedRequest<{ avatar: string }>("users/me/avatar/", { method: "POST", body })
+  },
+  removeAvatar: () => authenticatedRequest("users/me/avatar/", { method: "DELETE" }),
   me: () => authenticatedRequest<UserProfile>("users/me"),
   public: (username: string) => authenticatedRequest<PublicProfile>(`users/${encodeURIComponent(username)}`),
   update: (body: FormData) => authenticatedRequest<{ message: string }>("users/me", { method: "PATCH", body }),
