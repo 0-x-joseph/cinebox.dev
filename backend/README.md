@@ -1020,13 +1020,115 @@ above curls. Metrics are on `django_prometheus` at the site root (`/metrics`).
 Endpoints:
 
 ```txt
-GET  /api/v1/notifications/<username>/           List a user's own notifications (paginated)
-POST /api/v1/notifications/toggle-read/          Mark/unmark a notification as read
+GET  /api/v1/notifications/?page=1               My inbox (20 per page, newest first)
+GET  /api/v1/notifications/unread-count/         My visible unread count
+POST /api/v1/notifications/<id>/read/            Mark one notification read
+POST /api/v1/notifications/read-all/             Mark my visible inbox read
 ```
 
-`POST /api/v1/notifications/toggle-read/` accepts a JSON body `{"id": <notification_id>}` and
-toggles the `read` state of the given notification. Only the recipient may modify their own
-notifications.
+All endpoints authenticate with the existing cookie/JWT flow. Writes require
+the CSRF header when using cookies. No username or recipient id is needed:
+the inbox is always scoped to the caller, and another user's notification id
+returns `404`. Mark-read and read-all are idempotent; retries cannot make an
+item unread again. Read-all returns `{"updated": <number>}` and unread-count
+returns `{"unread_count": <number>}` inside the standard `data` envelope.
+
+For compatibility, `GET /notifications/<username>/` still works for the caller's
+own username. `POST /notifications/toggle-read/` still accepts `{"id": <id>}`,
+but now **sets read to true rather than toggling**. New clients should use the
+routes above.
+
+### Self-contained notification data
+
+Notifications contain current information, not navigation links or copies of
+post text. The existing actor and generic target relations are expanded into
+small, explicit summaries:
+
+```json
+{
+  "id": 42,
+  "event_type": "reply",
+  "read": false,
+  "timestamp": "2026-10-07T12:30:00Z",
+  "actor": {
+    "id": "user-uuid",
+    "username": "alice",
+    "display_name": "Alice",
+    "avatar": "https://localhost/avatars/alice/avatar.png"
+  },
+  "subject": {
+    "kind": "post",
+    "id": 123,
+    "available": true,
+    "root_id": 100,
+    "parent_id": 110,
+    "title": "",
+    "excerpt": "I noticed the same detail in the final scene…",
+    "is_deleted": false,
+    "media": {
+      "tmdb_id": 550,
+      "media_type": "movie",
+      "title": "Fight Club",
+      "poster_path": null
+    }
+  }
+}
+```
+
+A follow's subject has `kind: "user"`, its UUID, `available`, and a `profile`
+with the same small identity fields as `actor`. Avatar and poster URLs are image
+references only; `target_url` has been removed. Emails, full profiles, tree
+paths, ranking data and database content-type identifiers are not exposed.
+
+Actor names/avatars and post summaries reflect edits immediately. Excerpts are
+plain text, capped at 240 characters. Soft-deleted posts have `title` and
+`excerpt` set to `null`; permanently removed or unsupported targets have
+`available: false` and only their kind/id. Blocked actors are hidden from both
+the inbox and unread count, even if blocking happened after the alert was made.
+
+Pagination runs in the database before targets are batch-loaded, including
+post/media joins. The old cache of the entire serialized inbox is gone so
+deleted text and stale read flags cannot linger for five minutes. In HTTP
+responses, the list is in `data` and pagination is in `meta.pagination`.
+
+### Signal-based triggers
+
+`apps/notifications/signals.py`, registered by `NotificationsConfig.ready()`,
+calls the shared `notify()` service:
+
+| Event type | Trigger | Recipient |
+|---|---|---|
+| `follow` | New follow | User being followed |
+| `like` | New upvote or downvote switched to upvote | Post author |
+| `reply` | New reply | Immediate parent author |
+| `mention` | `@username` in a post/reply title or body | Mentioned user |
+
+Mentions use exact usernames, ignore email-address matches, and are bounded to
+50 unique usernames per save. Edits only notify newly added mentions. Mentioning
+a reply's recipient does not create an extra alert. Self-actions, inactive
+recipients and blocked pairs are suppressed. Tree-metadata saves do not notify.
+
+The database enforces one alert per actor/recipient/event/target. Re-following,
+re-liking or resaving the same content does not flood the inbox. Creation takes
+place in the action's transaction, so a rollback also removes its notification.
+Migration `notifications.0004_rich_notifications` normalizes legacy event types
+and retains the newest historical duplicate before adding that constraint;
+discarded duplicate rows cannot be restored by reversing the migration.
+
+### Delivery and retention
+
+This follows the signals + REST approach: notifications are stored in-app,
+not emailed or pushed over WebSocket. A client can poll unread-count every 30
+seconds while signed in and visible, and fetch the paginated inbox when opened.
+
+Celery Beat runs `apps.notifications.tasks.purge_read_notifications` nightly at
+03:00 in its configured timezone (UTC by default). It deletes read notifications
+whose creation timestamp is older than `NOTIFICATION_READ_RETENTION_DAYS`
+(default 90); unread notifications remain. Deletions are bounded to 10,000 per
+run, in batches of 1,000. A larger backlog is handled by subsequent runs.
+
+Notifications are registered in Django Admin. OpenAPI definitions live in
+`apps/notifications/docs.py` alongside the app's backend contract.
 
 ---
 
