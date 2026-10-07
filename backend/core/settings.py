@@ -47,7 +47,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
 
 # Application definition
-INSTALLED_APPS = [
+DJANGO_APPS = [
     "daphne",
     "django.contrib.sites",
     "django.contrib.admin",
@@ -56,6 +56,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+]
+
+THIRD_PARTY_APPS = [
     "storages",
     "corsheaders",
     "django_prometheus",
@@ -77,6 +80,9 @@ INSTALLED_APPS = [
     "dj_rest_auth.mfa",
     "dj_rest_auth.passkeys",
     "channels",
+]
+
+PROJECT_APPS = [
     "apps.users",
     "apps.media",
     "apps.activity",
@@ -92,6 +98,8 @@ INSTALLED_APPS = [
     "apps.authentication",
     "apps.gdpr",
 ]
+
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
 
 SITE_ID = 1
 
