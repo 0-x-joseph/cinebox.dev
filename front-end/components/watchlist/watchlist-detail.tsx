@@ -12,7 +12,7 @@ import { ArrowLeft, ArrowRight, Bookmark, Film, Plus, Search, Settings2, Share2,
 import { ProfileError, usersApi } from "@/lib/users-api"
 import { tmdbImage } from "@/lib/media-api"
 import { allMyLists, statusLabels, watchlistApi, type WatchItem, type Watchlist, type WatchStats, type WatchStatus } from "@/lib/watchlist-api"
-import { WatchHeader, VisibilityBadge } from "./watchlist-library"
+import { VisibilityBadge } from "./watchlist-library"
 import { AddTitles } from "./add-titles"
 import { ListForm } from "./list-form"
 import { Dialog } from "./dialog"
@@ -84,7 +84,7 @@ export function WatchlistDetail({ id }: { id: number }) {
     catch { setNotice("Your other lists couldn’t load. Close this dialog and try again.", "error") }
   }
 
-  return <main className={styles.page}><WatchHeader /><div className={styles.container}>
+  return <main className={styles.page}><div className={styles.container}>
     <Link href="/watchlists" className={styles.back}><ArrowLeft size={15} /> All watchlists</Link>
     {error && <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error instanceof ProfileError && error.status === 403 ? "This collection is for a smaller circle." : "This collection couldn’t load."}</h1><p>{error.message}</p><button className={styles.secondary} onClick={() => reload()}>Try again</button><Link href={`/login?next=${encodeURIComponent(`/watchlists/${id}`)}`}>Sign in with another account</Link></FeedbackAlert>}
     {list && !error && <>
