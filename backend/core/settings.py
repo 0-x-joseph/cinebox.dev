@@ -17,6 +17,7 @@ import os
 import socket
 import sys
 import logging
+from celery.schedules import crontab
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -135,7 +136,11 @@ REST_AUTH = {
     "JWT_AUTH_COOKIE": "access-token",
     "JWT_AUTH_REFRESH_COOKIE": "refresh-token",
     "JWT_AUTH_REFRESH_COOKIE_PATH": "/api/v1/auth/",
-    "JWT_AUTH_SECURE": True,
+    # Secure by default. Browsers never send Secure cookies over plain HTTP to
+    # an IP (unlike localhost, which is a secure context), so local LAN testing
+    # over http://<lan-ip>:3000 needs JWT_AUTH_SECURE=false in .env. The default
+    # stays True: never disable this for a public host.
+    "JWT_AUTH_SECURE": env.bool("JWT_AUTH_SECURE", default=True),
     "JWT_AUTH_SAMESITE": "Lax",
     # Cookies make requests state-changing, so the double-submit CSRF cookie has
     # to be read and checked alongside them.
@@ -523,6 +528,10 @@ CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379
 CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_TASK_TIME_LIMIT = 60
 
+NOTIFICATION_READ_RETENTION_DAYS = env.int(
+    "NOTIFICATION_READ_RETENTION_DAYS", default=90
+)
+
 CELERY_BEAT_SCHEDULE = {
     "drain-ai-outbox": {
         "task": "apps.ai_gateway.tasks.drain_outbox",
@@ -533,6 +542,10 @@ CELERY_BEAT_SCHEDULE = {
     "purge-expired-gdpr-exports": {
         "task": "apps.gdpr.tasks.purge_expired_exports",
         "schedule": 300.0,
+    },
+    "purge-old-read-notifications": {
+        "task": "apps.notifications.tasks.purge_read_notifications",
+        "schedule": crontab(hour=3, minute=0),
     },
 }
 
