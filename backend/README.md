@@ -237,6 +237,36 @@ so it waits on `seaweedfs` being healthy. Object storage is therefore a **hard
 dependency of api start-up** — if the gateway is unreachable, the container
 cannot boot.
 
+## Service health checks
+
+The Python image is shared by the API, Celery worker, Beat and migration job.
+Health checks are defined per service in Compose rather than inherited from the
+image: only the API listens on port 8000. Previously worker/Beat inherited its
+HTTP readiness probe, giving `ConnectionRefusedError` and `unhealthy` despite
+successfully scheduling and executing tasks.
+
+| Service | Probe |
+|---|---|
+| `api` | HTTP `/api/v1/health/ready/` inside the API container |
+| `worker` | Celery control ping addressed to `celery@<this container's hostname>` |
+| `beat` | Live PID, scheduler heartbeat no older than 90 seconds, and Redis broker ping |
+| `migrate` | Exit code of the one-shot job; no HTTP health check |
+
+Beat uses `core.beat.HeartbeatScheduler`, extending Celery's persistent
+scheduler. It updates `/tmp/celerybeat-heartbeat` after each completed tick;
+`--max-interval=30` bounds the sleep between ticks even when no task is due.
+`python -m core.beat` checks this heartbeat, `/tmp/celerybeat.pid`, and broker
+connectivity. This catches a stalled scheduler that a PID-only check would miss.
+Worker/Beat have a 60-second startup grace period and three retry attempts.
+
+To run the probes manually:
+
+```bash
+docker compose exec worker sh -c 'celery -A core inspect ping --timeout=5 --destination="celery@$HOSTNAME"'
+docker compose exec beat python -m core.beat
+docker compose ps api worker beat
+```
+
 ## Object storage (SeaweedFS)
 
 Avatars, collected static files and GDPR exports all live in SeaweedFS. Three
