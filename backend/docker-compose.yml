@@ -114,6 +114,8 @@ x-backend-env: &backend-env
   # GDPR export retention, and the lifetime of an opt-in presigned download URL.
   GDPR_EXPORT_TTL_HOURS: ${GDPR_EXPORT_TTL_HOURS:-1}
   GDPR_PRESIGNED_URL_TTL: ${GDPR_PRESIGNED_URL_TTL:-3600}
+  # Read-notification retention; unread items are preserved.
+  NOTIFICATION_READ_RETENTION_DAYS: ${NOTIFICATION_READ_RETENTION_DAYS:-90}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
@@ -145,6 +147,12 @@ services:
     command: >-
       sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application"
     environment: *backend-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -194,6 +202,14 @@ services:
     image: api
     command: celery -A core worker -l info
     environment: *backend-env
+    healthcheck:
+      # Target this container, not any worker that happens to answer. $$ defers
+      # HOSTNAME expansion to the container rather than Compose on the host.
+      test: ["CMD-SHELL", "celery -A core inspect ping --timeout=5 --destination=\"celery@$$HOSTNAME\""]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      retries: 3
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -205,8 +221,21 @@ services:
 
   beat:
     image: api
-    command: celery -A core beat -l info
+    command: >-
+      celery -A core beat -l info
+      --scheduler core.beat.HeartbeatScheduler
+      --pidfile=/tmp/celerybeat.pid
+      --schedule=/tmp/celerybeat-schedule
+      --max-interval=30
     environment: *backend-env
+    healthcheck:
+      # Beat has no inspect/ping API. Check its PID, recent scheduler progress,
+      # and broker connectivity instead of probing a nonexistent HTTP port.
+      test: ["CMD", "python", "-m", "core.beat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
     depends_on:
       redis-celery:
         condition: service_healthy
@@ -353,4 +382,3 @@ volumes:
   redis-channel-data:
   certs:
   seaweedfs-data:
-
