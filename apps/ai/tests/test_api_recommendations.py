@@ -24,6 +24,16 @@ class MockCatalogRepository:
             return [{"tmdb_id": 4, "content_type": "movie", "title": "Movie 4", "score": 0.95, "reason": "similar cover art style"}]
         return []
 
+    def item_exists(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
+    def has_people(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
+    def has_poster_embedding(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
+
 
 class ApiRecommendationsTests(unittest.TestCase):
     def setUp(self):
