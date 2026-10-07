@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
-import { ArrowLeft, ArrowUpRight, Film, Star } from "lucide-react"
+import { ArrowUpRight, Film, Star } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useEffect, useState } from "react"
@@ -43,12 +43,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
 
   return (
     <main className="min-h-screen bg-[#090d0e] text-[#f1f5f4] selection:bg-[#45f0d0] selection:text-black">
-      <header className="relative z-10 border-b border-white/10 bg-[#090d0e]/90">
-        <nav aria-label="Main navigation" className="mx-auto flex h-20 max-w-6xl items-center justify-between px-5 md:px-8">
-          <Link href="/" className="text-2xl font-black tracking-tight text-[#45f0d0]">CineBox<span className="text-white">.</span></Link>
-          <Link href="/discover" className="flex min-h-11 items-center gap-2 text-sm text-white/75 transition hover:text-[#45f0d0]"><ArrowLeft size={16} /> Back to Discover</Link>
-        </nav>
-      </header>
+
 
       {error ? (
         <FeedbackAlert tone="error" className="mx-auto my-16 max-w-xl" title={<h1>This title couldn’t load.</h1>}>
