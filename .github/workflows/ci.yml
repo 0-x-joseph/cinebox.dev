@@ -1,14 +1,16 @@
-name: ft_transcendence CI
+name: Cinebox CI
 
 on:
-  push:
-    branches: 
-      - main
-
   pull_request:
     branches: 
       - main
 
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   backend-lint:
@@ -32,29 +34,8 @@ jobs:
         working-directory: backend
         run: ruff check .
 
-  ai-lint:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-
-      - name: Install Ruff
-        run: pip install ruff
-
-      - name: Lint AI
-        working-directory: apps/ai
-        run: ruff check .
-
 
   backend-security:
-    needs: [backend-lint]
     runs-on: ubuntu-latest
 
     steps:
@@ -84,10 +65,27 @@ jobs:
           poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashes
           pip-audit -r /tmp/backend-reqs.txt
 
-  
+  ai-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Ruff
+        run: pip install ruff
+
+      - name: Lint AI
+        working-directory: apps/ai
+        run: ruff check .
 
   ai-security:
-    needs: [ai-lint]
     runs-on: ubuntu-latest
 
     steps:
@@ -116,7 +114,6 @@ jobs:
 
    
   compose-test:
-    needs: [backend-lint, ai-lint]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
