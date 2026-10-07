@@ -65,4 +65,27 @@ class RateLimiter:
             TelemetryCollector.get_instance().record_rate_limit_bypass()
             return RateLimitResult(True, 0)
 
+    def check_jit_rate_limit(
+        self, client_ip: str, max_requests: int = 30, window_seconds: int = 60
+    ) -> RateLimitResult:
+        """
+        Check if the given client_ip has exceeded the JIT rate limit.
+        Fails open if Redis is unreachable.
+        """
+        key = f"rate_limit:jit:{client_ip}"
+        try:
+            current = self.redis.incr(key)
+            if current == 1:
+                self.redis.expire(key, window_seconds)
+            ttl = self.redis.ttl(key)
+            retry_after = max(int(ttl), 0) if ttl is not None and ttl > 0 else window_seconds
+            return RateLimitResult(current <= max_requests, retry_after)
+        except Exception as e:
+            logger.warning(
+                f"Redis unavailable during JIT rate limit check for IP '{client_ip}': {e}. Failing open."
+            )
+            TelemetryCollector.get_instance().record_rate_limit_bypass()
+            return RateLimitResult(True, 0)
+
+
 

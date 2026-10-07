@@ -4,6 +4,9 @@ import logging
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 
+from starlette.middleware.base import BaseHTTPMiddleware
+from typing import Callable
+
 from app.api.health import router as health_router
 from app.api.routes.recommendations import router as recommendations_router
 from app.api.routes.chat import router as chat_router
@@ -16,10 +19,12 @@ from app.core.logging import setup_logging
 from app.core.prometheus import PrometheusMetricsMiddleware, metrics_response
 from app.core.telemetry import TelemetryMiddleware
 from app.repositories.catalog import CatalogRepository
+from app.services.rate_limiter import RateLimiter
 
 setup_logging()
 logger = logging.getLogger("cinebox.api")
 settings = get_settings()
+rate_limiter = RateLimiter(settings)
 
 
 @asynccontextmanager
@@ -42,13 +47,51 @@ async def lifespan(app: FastAPI):
                     f"Database schema init attempt {attempt} failed ({e}), retrying in {wait_time}s..."
                 )
                 await asyncio.sleep(wait_time)
+
+    # Optional vision model pre-warmup if explicitly configured
+    if getattr(settings, "jit_warmup_vision_model_on_startup", False):
+        try:
+            from app.api.routes.recommendations import get_embedder
+
+            logger.info("Warming up CLIP vision model during lifespan startup...")
+            get_embedder().load_vision_model()
+            logger.info("CLIP vision model warmed up successfully.")
+        except Exception as e:
+            logger.warning(f"Failed to warmup CLIP vision model during startup: {e}")
+
     yield
     close_connection_pool()
+
+
+class JitRateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        if request.method == "POST" and request.url.path in (
+            "/ai/recommend/by-cast",
+            "/ai/recommend/by-covers",
+            "/ai/recommend/by-description",
+        ):
+            client_ip = (
+                request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                or (request.client.host if request.client else "127.0.0.1")
+            )
+            limit_res = rate_limiter.check_jit_rate_limit(
+                client_ip=client_ip,
+                max_requests=settings.jit_rate_limit_per_minute,
+                window_seconds=60,
+            )
+            if not limit_res.allowed:
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={"detail": "Too many recommendation requests. Please retry later."},
+                    headers={"Retry-After": str(limit_res.retry_after)},
+                )
+        return await call_next(request)
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
 app.add_middleware(PrometheusMetricsMiddleware)
 app.add_middleware(TelemetryMiddleware)
+app.add_middleware(JitRateLimitMiddleware)
 
 
 @app.get("/metrics", include_in_schema=False)
