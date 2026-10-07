@@ -10,6 +10,7 @@ import { sessionChanged } from "@/lib/auth-session"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ProfileError, usersApi, type UserProfile } from "@/lib/users-api"
+import { DataExports } from "./data-exports"
 import { AccountSecurity } from "./account-security"
 import { ProfileEditor } from "./profile-editor"
 import styles from "./profile.module.css"
@@ -42,7 +43,7 @@ function AccountProfile() {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState<ProfileError | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<"personal" | "security">("personal")
+  const [section, setSection] = useState<"personal" | "security" | "exports">("personal")
   useEffect(() => {
     let cancelled = false
     const load = usersApi.me()
@@ -63,6 +64,7 @@ function AccountProfile() {
         <button type="button" aria-pressed={section === "personal"} aria-controls="personal-panel" className={section === "personal" ? styles.active : undefined} onClick={() => setSection("personal")}><UserRound size={18} /> Personal information</button>
         <button type="button" aria-pressed={section === "security"} aria-controls="security-panel" className={section === "security" ? styles.active : undefined} onClick={() => setSection("security")}><ShieldCheck size={18} /> Account security</button>
         <button type="button" onClick={() => { setSection("personal"); requestAnimationFrame(() => document.getElementById("privacy")?.scrollIntoView({ block: "center" })) }}><ShieldCheck size={18} /> Privacy & preferences</button>
+        <button type="button" aria-pressed={section === "exports"} aria-controls="exports-panel" className={section === "exports" ? styles.active : undefined} onClick={() => setSection("exports")}><ShieldCheck size={18} /> Personal data export</button>
         {profile && <Link href={publicPath}><Globe2 size={18} /> Public profile <ArrowUpRight size={14} /></Link>}
         <Link href="/profile/analytics"><ChartNoAxesCombined size={18} /> Analytics</Link>
         <Link href="/watchlists"><Globe2 size={18} /> My watchlists</Link>
@@ -72,7 +74,7 @@ function AccountProfile() {
       <div className={styles.main}>
         {state === "loading" && <div role="status" className={styles.loading}><div /><div /><div /><span className="sr-only">Loading profile…</span></div>}
         {state === "error" && <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error?.status === 401 ? "Your cinema is waiting." : "We couldn’t open this profile."}</h1><p>{error?.message}</p>{error?.status === 401 ? <Link href="/login?next=%2Fprofile" className={styles.primaryLink}>Sign in to continue</Link> : <Button onClick={() => { setState("loading"); setAttempt((value) => value + 1) }}>Try again</Button>}</FeedbackAlert>}
-        {state === "ready" && profile && <><div id="personal-panel" hidden={section !== "personal"}><ProfileEditor profile={profile} onSaved={setProfile} /></div><div id="security-panel" hidden={section !== "security"}>{section === "security" && <AccountSecurity />}</div></>}
+        {state === "ready" && profile && <><div id="personal-panel" hidden={section !== "personal"}><ProfileEditor profile={profile} onSaved={setProfile} /></div><div id="security-panel" hidden={section !== "security"}>{section === "security" && <AccountSecurity />}</div><div id="exports-panel" hidden={section !== "exports"}>{section === "exports" && <DataExports />}</div></>}
       </div>
     </div></div>
     <footer className={styles.footer}><span>© {new Date().getFullYear()} CineBox</span><span>A little more you. A lot more cinema.</span></footer>
