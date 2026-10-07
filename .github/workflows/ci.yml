@@ -126,7 +126,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependencies-path: front-end/package-lock.json
+          cache-dependency-path: front-end/package-lock.json
       
       - name: Install frontend dependencies
         working-directory: front-end
@@ -134,7 +134,7 @@ jobs:
 
       - name: Lint frontend
         working-directory: front-end
-        run: npm lint
+        run: npm run lint
 
       - name: Build frontend
         working-directory: front-end
