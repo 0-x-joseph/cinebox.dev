@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { Activity, ArrowLeft, ArrowUpRight, Bookmark, ChartNoAxesCombined, Clock, Compass, Eye, Film, Heart, RefreshCw, Search, Sparkles, Star, ThumbsDown, Trash2 } from "lucide-react"
+import { Activity, ArrowUpRight, Bookmark, ChartNoAxesCombined, Clock, Compass, Eye, Film, Heart, RefreshCw, Search, Sparkles, Star, ThumbsDown, Trash2 } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Pie, PieChart, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -135,7 +135,7 @@ export function ProfileAnalytics() {
       document.removeEventListener("visibilitychange", refreshVisible)
     }
   }, [attempt])
-  return <main className={`dark ${styles.page}`}><header className={styles.header}><Link href="/home" className={styles.brand}>CineBox<span>.</span></Link><Link href="/profile"><ArrowLeft size={16} /> Back to profile</Link></header><div className={styles.container}><div className={styles.heading}><div><p className={styles.eyebrow}>YOUR PERSONAL CINEMA JOURNAL</p><h1>A little more <span>you.</span></h1><p className={styles.muted}>Your stories, your taste, your cinema habits. All in one place.</p></div><div className={styles.headingActions}><span className={styles.period}>All time</span><Button variant="outline" onClick={() => { setState({}); setAttempt(value => value + 1) }} disabled={!state.data && !state.error}><RefreshCw size={15} />Refresh analytics</Button></div></div>
+  return <main className={`dark ${styles.page}`}><div className={styles.container}><div className={styles.heading}><div><p className={styles.eyebrow}>YOUR PERSONAL CINEMA JOURNAL</p><h1>A little more <span>you.</span></h1><p className={styles.muted}>Your stories, your taste, your cinema habits. All in one place.</p></div><div className={styles.headingActions}><span className={styles.period}>All time</span><Button variant="outline" onClick={() => { setState({}); setAttempt(value => value + 1) }} disabled={!state.data && !state.error}><RefreshCw size={15} />Refresh analytics</Button></div></div>
       {state.error ? <div role="alert" className={styles.card}><h2>{state.error.message}</h2>{state.error.status === 401 ? <Link href="/login?next=%2Fprofile%2Fanalytics">Sign in to continue →</Link> : <button onClick={() => { setState({}); setAttempt(value => value + 1) }}>Try again</button>}</div> : state.data ? <Dashboard data={state.data} /> : <div role="status" className={styles.loading}><span>Loading your analytics…</span><div className={styles.skeletonGrid}>{Array.from({ length: 7 }, (_, index) => <div key={index} />)}</div></div>}
     </div></main>
 }
