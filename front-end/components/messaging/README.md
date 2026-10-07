@@ -25,17 +25,33 @@ The check beside outgoing messages means the server echoed a persisted message.
 
 Browser sockets use same-origin `/ws/chat/{id}/` and `/ws/presence/`. Next.js
 rewrites proxy upgrades to `BACKEND_WS_ORIGIN`, falling back to `BACKEND_ORIGIN`.
-Local `.env` uses `BACKEND_WS_ORIGIN=http://127.0.0.1:8000` so the server-side proxy
-reaches nginx without a self-signed TLS certificate. Restart Next.js after changing
-this configuration. In deployment, configure a reachable backend origin and ensure
-the outer reverse proxy forwards WebSocket Upgrade/Connection headers.
+For the local HTTPS backend, set `BACKEND_WS_ORIGIN=https://localhost`.
+The development script sets `NODE_EXTRA_CA_CERTS` before Node starts, defaulting
+to `./certificates/backend-tls.crt`. An explicitly set path overrides the default.
+Copy the public certificate from your running backend nginx container:
 
-The backend chat middleware now also accepts its existing HttpOnly `access-token`
-cookie, but only for an Origin exactly listed in `CSRF_TRUSTED_ORIGINS`. The outer
-AllowedHostsOriginValidator still applies. Existing JWT subprotocol authentication
-continues to work. Tokens are never read by browser JavaScript or placed in URLs.
-Deploy the backend middleware change with this frontend. Restart the API after
-building it and include the frontend origin in the trusted origin configuration.
+```sh
+mkdir -p certificates
+docker cp backend-nginx-1:/etc/nginx/certs/tls.crt certificates/backend-tls.crt
+npm run dev
+```
+
+Adjust the container name if necessary. Re-copy this certificate when the backend
+`certs` volume is recreated, then restart Next.js. The local certificate is ignored
+by Git; never copy the private key. Node reads extra certificates at process startup,
+so setting this variable inside `.env` is insufficient. TLS verification stays enabled
+for the WebSocket proxy. A missing or outdated certificate can cause
+`DEPTH_ZERO_SELF_SIGNED_CERT` during upgrades.
+
+In deployment, configure a reachable backend origin with a trusted certificate and
+ensure the outer reverse proxy forwards WebSocket Upgrade/Connection headers.
+
+The backend authenticates sockets exclusively with the HttpOnly `access-token`
+cookie. Subprotocol tokens are ignored and no subprotocol is negotiated;
+query-string credentials are rejected. The Origin allowlist and `SameSite=Lax`
+protect against cross-site socket hijacking. Include the frontend origin in the
+backend's trusted-origin configuration. Browser sockets use `new WebSocket(url)`:
+JavaScript never reads or forwards the token.
 
 A presence heartbeat is sent every 25 seconds. Connections retry with bounded
 backoff and reuse the shared session-refresh flow if a handshake fails. Reopening
