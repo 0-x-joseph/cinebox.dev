@@ -5,14 +5,16 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: cinesphere_ai
+      POSTGRES_DB: cinebox_ai
     ports:
       - "5432:5432"
+    shm_size: 1g
+    command: postgres -c shared_buffers=512MB -c maintenance_work_mem=1GB
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./data/seed:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d cinesphere_ai"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cinebox_ai"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -37,9 +39,9 @@ services:
     container_name: ai-api
     
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinesphere_ai
+      DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinebox_ai
       REDIS_URL: redis://redis:6379/0
-      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-cinesphere-dev-secret-key-32chars}
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-cinebox-dev-secret-key-32chars}
       PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}

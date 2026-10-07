@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.telemetry import TelemetryCollector
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
+from app.services.embedder import GENRE_MAP
 from app.services.rate_limiter import RateLimiter
 
 
@@ -158,3 +159,116 @@ class AnalyticsService:
             "interaction_summary": ops["interactions"],
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
+
+    def get_user_profile_analytics(self, user_id: str) -> dict[str, Any]:
+        """
+        Synthesize personal taste profile metrics for a specific user:
+        genre affinity, rating distribution, decade breakdown, activity counters,
+        and rule-based taste persona/archetype.
+        """
+        activity = self.interaction_repo.get_user_activity_summary(user_id)
+        raw_genres = self.interaction_repo.get_user_genre_affinity(user_id, limit=10)
+        genre_affinity = []
+        for g in raw_genres:
+            gid = g["genre_id"]
+            genre_name = GENRE_MAP.get(gid, f"Genre {gid}")
+            genre_affinity.append(
+                {
+                    "genre_id": gid,
+                    "genre_name": genre_name,
+                    "affinity_score": g["affinity_score"],
+                    "share_percentage": g["share_percentage"],
+                }
+            )
+
+        rating_dist = self.interaction_repo.get_user_rating_distribution(user_id)
+        decades = self.interaction_repo.get_user_decade_breakdown(user_id, limit=10)
+        content_types = self.interaction_repo.get_user_content_type_breakdown(user_id)
+        critic_profile = self.interaction_repo.get_user_critic_divergence(user_id)
+        temporal_patterns = self.interaction_repo.get_user_temporal_patterns(user_id)
+        engagement = self._compute_engagement_metrics(activity)
+
+        top_genre = genre_affinity[0]["genre_name"] if genre_affinity else None
+        taste_persona = self._determine_taste_persona(top_genre, activity["total_events"])
+
+        return {
+            "user_id": user_id,
+            "taste_persona": taste_persona,
+            "top_genre": top_genre,
+            "critic_profile": critic_profile,
+            "content_type_breakdown": content_types,
+            "temporal_patterns": temporal_patterns,
+            "engagement_metrics": engagement,
+            "activity_summary": activity,
+            "genre_affinity": genre_affinity,
+            "rating_distribution": rating_dist,
+            "decade_breakdown": decades,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    @staticmethod
+    def _compute_engagement_metrics(activity: dict[str, Any]) -> dict[str, Any]:
+        """Derive engagement rates, discovery funnel, and sentiment scores."""
+        total_views = activity.get("total_views", 0)
+        total_searches = activity.get("total_searches", 0)
+        total_watchlist = activity.get("total_watchlist", 0)
+        total_watchlist_removed = activity.get("total_watchlist_removed", 0)
+        total_likes = activity.get("total_likes", 0)
+        total_dislikes = activity.get("total_dislikes", 0)
+        total_ratings = activity.get("total_ratings", 0)
+
+        # Discovery ratio: views generated per search
+        discovery_ratio = round(total_views / max(1, total_searches), 2) if total_searches > 0 else None
+
+        # Watchlist retention: percentage of added items that remain unremoved
+        if total_watchlist > 0:
+            net_watchlist = max(0, total_watchlist - total_watchlist_removed)
+            watchlist_retention_rate = round((net_watchlist / total_watchlist) * 100.0, 1)
+        else:
+            watchlist_retention_rate = None
+
+        # Sentiment approval: likes / (likes + dislikes)
+        total_reactions = total_likes + total_dislikes
+        if total_reactions > 0:
+            sentiment_approval_rate = round((total_likes / total_reactions) * 100.0, 1)
+        else:
+            sentiment_approval_rate = None
+
+        # Rating completion rate: ratings submitted per viewed title
+        if total_views > 0:
+            rating_rate = round((total_ratings / total_views) * 100.0, 1)
+        else:
+            rating_rate = None
+
+        return {
+            "discovery_ratio": discovery_ratio,
+            "watchlist_retention_rate": watchlist_retention_rate,
+            "sentiment_approval_rate": sentiment_approval_rate,
+            "rating_completion_rate": rating_rate,
+        }
+
+    @staticmethod
+    def _determine_taste_persona(top_genre: str | None, total_events: int) -> str:
+        """Assign intuitive, rule-based archetype from user's primary taste signal."""
+        if total_events == 0 or not top_genre:
+            return "Curious Newcomer"
+        archetype_map = {
+            "Drama": "Dramatic Cinephile",
+            "Science Fiction": "Sci-Fi Visionary",
+            "Action": "Adrenaline Enthusiast",
+            "Animation": "Animation Connoisseur",
+            "Horror": "Midnight Screamer",
+            "Crime": "Noir Investigator",
+            "Comedy": "Joy Seeker",
+            "Thriller": "Suspense Seeker",
+            "Romance": "Hopeless Romantic",
+            "Adventure": "Epic Voyager",
+            "Fantasy": "Mythic Dreamer",
+            "Documentary": "Truth Seeker",
+            "Mystery": "Puzzle Solver",
+            "War": "History Chronicler",
+            "Western": "Frontier Wanderer",
+            "Music": "Rhythm Enthusiast",
+            "Family": "Family Curator",
+        }
+        return archetype_map.get(top_genre, f"{top_genre} Explorer")

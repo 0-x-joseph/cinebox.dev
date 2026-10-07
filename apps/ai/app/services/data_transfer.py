@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from app.repositories.conversation import ConversationRepository
-from app.repositories.interaction import InteractionRepository
+from app.repositories.interaction import InteractionRepository, ALL_VALID_ACTIONS
 
-VALID_ACTIONS = {"view", "like", "dislike", "watchlist", "rate"}
+VALID_ACTIONS = set(ALL_VALID_ACTIONS)
 VALID_ROLES = {"user", "assistant", "system"}
 VALID_CONTENT_TYPES = {"movie", "tv"}
 

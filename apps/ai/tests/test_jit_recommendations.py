@@ -13,10 +13,11 @@ from app.pipelines.ingest_catalog import (
     NormalizedCatalogItem,
     NormalizedPerson,
 )
+from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
 
 
-TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
+TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai_test")
 
 
 def is_postgres_available() -> bool:
@@ -41,6 +42,7 @@ class DummyEmbedder:
 @unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
 class JitRecommendationsTests(unittest.TestCase):
     def setUp(self) -> None:
+        validate_test_database(TEST_DB_URL)
         self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
         self.connection.execute(
             "DROP TABLE IF EXISTS interactions, catalog_item_keywords, catalog_item_people, catalog_item_genres, catalog_items CASCADE"
@@ -167,6 +169,35 @@ class JitRecommendationsTests(unittest.TestCase):
         )
         genres = [row["genre_id"] for row in g_cur.fetchall()]
         self.assertEqual(genres, [18, 28])
+
+    def test_overview_first_query_formulation(self) -> None:
+        """Query vector is formulated from Genres and Overview without prepending Title."""
+        recorded_texts = []
+
+        class RecordingEmbedder:
+            def generate_text_embeddings(self, texts: list[str]) -> list[list[float]]:
+                recorded_texts.extend(texts)
+                return [[0.1] * 384 for _ in texts]
+
+        rec_embedder = RecordingEmbedder()
+        self.repository.recommend_by_description(
+            tmdb_id=999888,
+            content_type="movie",
+            limit=5,
+            offset=0,
+            fallback_title="Evil Title That Should Not Be In Query",
+            fallback_overview="A suspenseful narrative about a remote cabin in the woods.",
+            fallback_genre_ids=[27, 53],
+            embedder=rec_embedder,
+        )
+        self.assertEqual(len(recorded_texts), 1)
+        query_doc = recorded_texts[0]
+        # Must include genres and overview
+        self.assertIn("Genres: Horror, Thriller", query_doc)
+        self.assertIn("Overview: A suspenseful narrative about a remote cabin in the woods.", query_doc)
+        # Must NOT include the title token
+        self.assertNotIn("Evil Title That Should Not Be In Query", query_doc)
+        self.assertNotIn("Title:", query_doc)
 
     def test_jit_idempotent_ingest(self) -> None:
         """Calling ingest_jit_item multiple times on the same item does not crash or duplicate."""

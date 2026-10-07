@@ -8,6 +8,7 @@ __pycache__
 data/pgdata/
 data/posters/
 data/seed/
+data/seed-full/
 notebooks/
 .pytest_cache
 .coverage

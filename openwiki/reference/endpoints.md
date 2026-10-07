@@ -29,7 +29,7 @@ so changing it moves the whole API surface at once.
 
 ## What the generated OpenAPI document actually covers
 
-`venv/bin/python manage.py spectacular --validate --file /tmp/schema.yaml` exits `0` and emits a structurally valid
+`poetry run python manage.py spectacular --validate --file /tmp/schema.yaml` exits `0` and emits a structurally valid
 document with **32 paths**, but along the way it logs 47 errors across **9 unique views** and leaves their payloads
 undescribed. The cause is uniform: `@extend_schema` is used only in `media/views.py`, `reviews/views.py`,
 `reviews/serializers.py`, and `users/views/{auth,profile}.py`. Three apps never use it, so every one of their `@api_view`

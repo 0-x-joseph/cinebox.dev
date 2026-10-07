@@ -1,6 +1,6 @@
 # AI Service — Exploration & Analysis Notebooks
 
-This directory contains Jupyter notebooks used during the development of the CineSphere AI service. 
+This directory contains Jupyter notebooks used during the development of the CineBox AI service. 
 
 Rather than relying on rules of thumb or untested assumptions, we use these notebooks to:
 1. **Audit and sanity-check data**: verify catalog distributions, metadata completeness, and recommendation quality against real titles.
@@ -37,6 +37,7 @@ Make sure your local Postgres/pgvector container is running (`docker compose up 
 | **`03_jit_fallback_similarity_threshold.ipynb`** | Latency profiling & JIT threshold | Measures CPU text embedding (~30ms) vs CLIP (~118ms+), and establishes an empirical 0.45 similarity cutoff for un-ingested TMDB titles. |
 | **`04_analytics_query_prototyping.ipynb`** | User profile analytics | Prototypes and benchmarks SQL queries for user genre affinity, rating histograms, and taste archetypes (<1ms latency). |
 | **`05_lexical_bias_mitigation.ipynb`** | Dense embedding lexical bias | Diagnoses title-token dominance in bi-encoders, demonstrates failure of simple thresholding, and validates overview-first query embedding and overview length floors. |
+| **`06_user_taste_analytics_dashboard.ipynb`** | User taste profile dashboard | Visual 6-panel verification of multi-dimensional user taste analytics, critic divergence vs TMDB consensus, and sub-5ms aggregation performance across contrasting user archetypes. |
 
 ---
 

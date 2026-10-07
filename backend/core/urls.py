@@ -27,6 +27,7 @@ from drf_spectacular.views import (
 api_version = getattr(settings, "API_VERSION", "v1")
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("", include("django_prometheus.urls")),
     path(f"api/{api_version}/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         f"api/{api_version}/docs/",
@@ -38,10 +39,15 @@ urlpatterns = [
         SpectacularRedocView.as_view(url_name="schema"),
         name="redoc",
     ),
-    path(f"api/{api_version}/", include("users.urls")),
-    path(f"api/{api_version}/media/", include("media.urls")),
-    path(f"api/{api_version}/reviews/", include("reviews.urls")),
-    path(f"api/{api_version}/social/", include("social.urls")),
-    path(f"api/{api_version}/ai/", include("ai_gateway.urls")),
-    path(f"api/{api_version}/notifications/", include("notifications.urls")),
+    path(f"api/{api_version}/", include("apps.users.urls")),
+    path(f"api/{api_version}/media/", include("apps.media.urls")),
+    path(f"api/{api_version}/social/", include("apps.social.urls")),
+    path(f"api/{api_version}/ai/", include("apps.ai_gateway.urls")),
+    path(f"api/{api_version}/notifications/", include("apps.notifications.urls")),
+    path(f"api/{api_version}/health/", include("apps.health.urls")),
+    path(f"api/{api_version}/watchlist/", include("apps.watchlists.urls")),
+    path(f"api/{api_version}/reactions/", include("apps.reactions.urls")),
+    path(f"api/{api_version}/preferences/", include("apps.preferences.urls")),
+    path(f"api/{api_version}/posts/", include("apps.posts.urls")),
+    path(f"api/{api_version}/chat/", include("apps.chat.urls")),
 ]

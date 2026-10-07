@@ -12,9 +12,9 @@ Every app ships a single `tests.py` containing `Test`/`APITestCase` classes.
 
 ```bash
 cd backend
-venv/bin/python manage.py test                       # 188 tests, ~45 s, OK
-venv/bin/python manage.py test <app>                 # one app
-venv/bin/python manage.py test <app>.<module>.<Class>[.<method>]
+poetry run python manage.py test                       # 188 tests, ~45 s, OK
+poetry run python manage.py test <app>                 # one app
+poetry run python manage.py test <app>.<module>.<Class>[.<method>]
 ```
 
 The suite uses SQLite's default in-memory test database, so running it never touches `backend/db.sqlite3`.
@@ -27,7 +27,7 @@ type-check, or `makemigrations --check` job either. Running tests is entirely a 
 in this wiki about "what the tests guarantee" as a statement about what *would* be checked, not what *is* checked on every
 change.
 
-One consequence worth knowing: `venv/bin/python manage.py makemigrations --check --dry-run` currently **reports pending
+One consequence worth knowing: `poetry run python manage.py makemigrations --check --dry-run` currently **reports pending
 work** — `social/migrations/0003_alter_follow_follower_alter_follow_following.py` — because
 `backend/social/models.py` declares `related_name="following_relations"` /
 `"follower_relations"` while `backend/social/migrations/0002_…`
@@ -46,7 +46,7 @@ inline:
 
 ```bash
 cd backend
-ALLOWED_HOSTS=example.com DEBUG=False venv/bin/python manage.py test users.tests.MeAPITests   # verified: 6 tests, OK
+ALLOWED_HOSTS=example.com DEBUG=False poetry run python manage.py test users.tests.MeAPITests   # verified: 6 tests, OK
 ```
 
 That command is also the evidence that **the suite does not require `testserver` in `ALLOWED_HOSTS`**: Django's
@@ -131,18 +131,18 @@ Be explicit about this when reasoning about confidence:
 
 | Change area | Narrowest command |
 |---|---|
-| Response envelope, pagination hoisting, `meta` merging | `venv/bin/python manage.py test core` |
-| Any auth, token, reset, or profile endpoint | `venv/bin/python manage.py test users` |
-| TMDB client params, mapping, caching, search/discover envelopes | `venv/bin/python manage.py test media` |
-| Review CRUD, ownership, rating validation, review pagination | `venv/bin/python manage.py test reviews` |
-| Follow/unfollow, follower lists, denormalised counters | `venv/bin/python manage.py test social` |
-| `log_with_req` context/session/user capture | `venv/bin/python manage.py test activity` |
-| Notification records, list, read toggle | `venv/bin/python manage.py test notifications` |
-| Activity → outbox mapping, validation, delivery, drain grouping | `venv/bin/python manage.py test ai_gateway` |
-| Celery settings, beat schedule, broker keys | `venv/bin/python manage.py test ai_gateway.tests.TaskTests` plus a manual worker start |
-| Migrations or model constraints | `venv/bin/python manage.py makemigrations --check --dry-run` (currently non-zero for `social`) |
-| OpenAPI surface after adding a route, serializer, or view | `venv/bin/python manage.py spectacular --validate --file /tmp/schema.yaml` — exits `0` and writes 32 paths, but logs 47 errors / 9 unique views for the undescribed `social`, `notifications`, and `ai_gateway` function views. It is not a test and gates nothing; use it to see whether a route reached the schema at all. |
-| Anything spanning apps | `venv/bin/python manage.py test` (full suite, ~45 s) |
+| Response envelope, pagination hoisting, `meta` merging | `poetry run python manage.py test core` |
+| Any auth, token, reset, or profile endpoint | `poetry run python manage.py test users` |
+| TMDB client params, mapping, caching, search/discover envelopes | `poetry run python manage.py test media` |
+| Review CRUD, ownership, rating validation, review pagination | `poetry run python manage.py test reviews` |
+| Follow/unfollow, follower lists, denormalised counters | `poetry run python manage.py test social` |
+| `log_with_req` context/session/user capture | `poetry run python manage.py test activity` |
+| Notification records, list, read toggle | `poetry run python manage.py test notifications` |
+| Activity → outbox mapping, validation, delivery, drain grouping | `poetry run python manage.py test ai_gateway` |
+| Celery settings, beat schedule, broker keys | `poetry run python manage.py test ai_gateway.tests.TaskTests` plus a manual worker start |
+| Migrations or model constraints | `poetry run python manage.py makemigrations --check --dry-run` (currently non-zero for `social`) |
+| OpenAPI surface after adding a route, serializer, or view | `poetry run python manage.py spectacular --validate --file /tmp/schema.yaml` — exits `0` and writes 32 paths, but logs 47 errors / 9 unique views for the undescribed `social`, `notifications`, and `ai_gateway` function views. It is not a test and gates nothing; use it to see whether a route reached the schema at all. |
+| Anything spanning apps | `poetry run python manage.py test` (full suite, ~45 s) |
 
 `social`, `reviews`, and `notifications` are the slowest suites per test because each creates users through the password
 hasher; `media`, `core`, and `ai_gateway` are fast. Prefer the narrowest suite when iterating, and the full suite before

@@ -169,10 +169,10 @@ the access token's survival after logout is asserted anywhere — those behaviou
 
 ```bash
 cd backend
-venv/bin/python manage.py test users.tests.TokenAPITests
-venv/bin/python manage.py test users.tests.LogoutAPITests
-venv/bin/python manage.py test users.tests.PasswordResetAPITests
-venv/bin/python manage.py test users                # whole app, 411 lines / 35 tests
+poetry run python manage.py test users.tests.TokenAPITests
+poetry run python manage.py test users.tests.LogoutAPITests
+poetry run python manage.py test users.tests.PasswordResetAPITests
+poetry run python manage.py test users                # whole app, 411 lines / 35 tests
 ```
 
 ## Extension points

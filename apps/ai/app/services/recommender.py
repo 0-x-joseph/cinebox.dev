@@ -101,6 +101,7 @@ class HybridRecommenderService:
                 "tmdb_id": item["tmdb_id"],
                 "content_type": item["content_type"],
                 "title": item["title"],
+                "poster_path": item.get("poster_path"),
                 "content_score": float(item.get("score", 0.0)),
                 "cf_score": 0.0,
                 "reason": item.get("reason", "Based on your watch history"),
@@ -116,12 +117,15 @@ class HybridRecommenderService:
                     "tmdb_id": item["tmdb_id"],
                     "content_type": item["content_type"],
                     "title": item["title"],
+                    "poster_path": item.get("poster_path"),
                     "content_score": 0.0,
                     "cf_score": float(item.get("score", 0.0)),
                     "reason": item.get("reason", f"Users who enjoyed {item.get('seed_title', 'movies')} also liked this"),
                 }
             else:
                 candidate_pool[key]["cf_score"] = float(item.get("score", 0.0))
+                if not candidate_pool[key].get("poster_path"):
+                    candidate_pool[key]["poster_path"] = item.get("poster_path")
                 # Prioritize CF reason if behavior signal is strong enough
                 if alpha_behavior >= 0.35:
                     candidate_pool[key]["reason"] = item.get("reason", candidate_pool[key]["reason"])
@@ -138,6 +142,7 @@ class HybridRecommenderService:
                     "tmdb_id": candidate["tmdb_id"],
                     "content_type": candidate["content_type"],
                     "title": candidate["title"],
+                    "poster_path": candidate.get("poster_path"),
                     "score": round(final_score, 4),
                     "reason": candidate["reason"],
                 }

@@ -84,8 +84,8 @@ There is no cross-service integration test. The closest checks are:
 
 ```bash
 cd backend
-venv/bin/python manage.py test ai_gateway.tests.TaskTests     # asserts the exact payload sent to /ai/data/import
-venv/bin/python manage.py test ai_gateway                     # mapper, serializer, signal, tasks
+poetry run python manage.py test ai_gateway.tests.TaskTests     # asserts the exact payload sent to /ai/data/import
+poetry run python manage.py test ai_gateway                     # mapper, serializer, signal, tasks
 ```
 
 `TaskTests` patches `bulk_forward_interactions`, so it pins the payload shape but not the handshake. To verify the

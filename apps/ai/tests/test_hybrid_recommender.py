@@ -18,7 +18,7 @@ class HybridRecommenderServiceTests(unittest.TestCase):
         self.mock_interaction_repo.get_user_interactions.return_value = []
         self.mock_interaction_repo.get_user_interacted_keys.return_value = set()
         self.mock_catalog_repo.get_popular_items.return_value = [
-            {"tmdb_id": 10, "content_type": "movie", "title": "Popular Movie", "score": 0.9, "reason": "Popular on CineSphere"}
+            {"tmdb_id": 10, "content_type": "movie", "title": "Popular Movie", "score": 0.9, "reason": "Popular on CineBox"}
         ]
 
         response = self.service.recommend_for_you("user-cold", limit=5, offset=0)

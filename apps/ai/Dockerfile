@@ -57,6 +57,9 @@ COPY --chown=appuser:appuser pyproject.toml ./
 # Install package in editable mode without reinstalling dependencies
 RUN pip install --no-cache-dir --no-deps -e .
 
+# Create logs directory owned by appuser
+RUN mkdir -p /app/data/logs && chown -R appuser:appuser /app/data
+
 USER appuser
 
 EXPOSE 8001

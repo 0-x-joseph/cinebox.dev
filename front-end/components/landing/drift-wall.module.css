@@ -1,0 +1,129 @@
+.driftWall {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  perspective: var(--dw-perspective, 1200px);
+  perspective-origin: 50% 50%;
+  --dw-tile-w: 170px;
+  --dw-tile-h: 255px;
+  --dw-gap: 18px;
+  --dw-radius: 8px;
+  --dw-lift: 64px;
+  --dw-dim: 0.55;
+  --dw-gray: 0;
+  --dw-overlay: #05070b;
+  --dw-edge: 40%;
+  -webkit-mask-image:
+    radial-gradient(ellipse 82% 82% at 50% 46%, #000 var(--dw-edge), transparent 100%),
+    linear-gradient(to top, #000 var(--dw-edge), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 82% 82% at 50% 46%, #000 var(--dw-edge), transparent 100%),
+    linear-gradient(to top, #000 var(--dw-edge), transparent 100%);
+  mask-composite: intersect;
+}
+
+.plane {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: row;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.col {
+  position: relative;
+  width: calc(var(--dw-tile-w) + var(--dw-gap));
+  transform-style: preserve-3d;
+}
+
+.track {
+  display: flex;
+  flex-direction: column;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: calc(var(--dw-tile-h) + var(--dw-gap));
+  flex: 0 0 auto;
+  outline: none;
+  transform-style: preserve-3d;
+}
+
+.inner {
+  position: absolute;
+  inset: calc(var(--dw-gap) / 2);
+  display: block;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: var(--dw-radius);
+  background: #0c1118;
+  box-shadow: 0 22px 70px -28px rgb(0 0 0 / 80%);
+  opacity: var(--dw-dim);
+  pointer-events: none;
+  transform: translateZ(0);
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(var(--dw-gray)) saturate(0.95);
+  user-select: none;
+  transition: filter 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-user-drag: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 0%, rgb(5 7 11 / 28%) 55%, rgb(5 7 11 / 82%) 100%),
+    var(--dw-overlay);
+  opacity: 0.44;
+  pointer-events: none;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.active .inner {
+  opacity: 1;
+  box-shadow: 0 24px 70px -18px rgb(0 0 0 / 82%);
+  transform: translateZ(var(--dw-lift));
+}
+
+.active .image {
+  filter: grayscale(0) saturate(1.08);
+}
+
+.active .overlay {
+  opacity: 0.08;
+}
+
+@media (max-width: 640px) {
+  .driftWall {
+    --dw-tile-w: 126px;
+    --dw-tile-h: 189px;
+    --dw-gap: 14px;
+    --dw-lift: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plane,
+  .track {
+    will-change: auto;
+  }
+}

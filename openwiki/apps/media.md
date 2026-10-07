@@ -229,9 +229,9 @@ The suite never performs a real network call and never asserts the rendered enve
 
 ```bash
 cd backend
-venv/bin/python manage.py test media                    # whole app
-venv/bin/python manage.py test media.tests.MediaServiceTests      # mapping and caching
-venv/bin/python manage.py test media.tests.MediaAPITests          # endpoint contracts
+poetry run python manage.py test media                    # whole app
+poetry run python manage.py test media.tests.MediaServiceTests      # mapping and caching
+poetry run python manage.py test media.tests.MediaAPITests          # endpoint contracts
 ```
 
 `TMDB_API_KEY` and `TMDB_BASE_URL` must be present in the environment for Django to import settings at all; a live TMDB

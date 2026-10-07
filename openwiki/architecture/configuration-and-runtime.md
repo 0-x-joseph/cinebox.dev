@@ -10,7 +10,7 @@ tags: [configuration, settings, environment, celery, runtime, bootstrap]
 Everything here lives in `backend/core/settings.py`,
 `backend/core/celery.py`, `backend/core/asgi.py`,
 `backend/core/wsgi.py`, `backend/manage.py`,
-`backend/requirements.txt`, and `backend/.env.example`.
+`backend/pyproject.toml` (`poetry.lock` pins the resolved tree), and `backend/.env.example`.
 The README's setup section is authoritative for *intent* but diverges from the code in several places that will bite you;
 each divergence is recorded below with its source anchor.
 
@@ -59,7 +59,7 @@ DATABASES = {
 
 The PostgreSQL configuration exists only as a commented-out block that reads the `DB_*` variables. The README claims
 "requires PostgreSQL connection, falls back to sqlite" and lists PostgreSQL in the requirements and tech stack;
-**the code has no PostgreSQL path at all**. `psycopg` and `psycopg-binary` are in `requirements.txt` but unused while
+**the code has no PostgreSQL path at all**. `psycopg` and `psycopg-binary` are in `pyproject.toml` but unused while
 this block is commented out. Tests run against the SQLite test database, which Django creates and destroys per run.
 
 ## Celery wiring
@@ -91,21 +91,14 @@ Three things to know before touching this:
 `CELERY_TASK_TIME_LIMIT = 60` bounds each task; `deliver_user_batch` also declares `max_retries=MAX_ATTEMPTS` (5) and
 retries with `30 * 2**retries` seconds of countdown.
 
-## Dependency-manifest drift
+## Dependency manifest
 
-`pip install -r requirements.txt` as documented in the README is **not sufficient to run the Celery worker**:
+Dependencies are declared in `backend/pyproject.toml` and pinned in `backend/poetry.lock`; install with `poetry install`.
+The manifest includes `celery[redis]`, so the worker/beat commands below work out of the box — the old
+`requirements.txt`-era gap (Celery importable at startup but uninstallable from the manifest) is closed. A stale
+`backend/requirements.txt` may still exist in the tree; it is not consumed by anything and should be ignored.
 
-- `requirements.txt` lists neither `celery` nor `redis` (nor `kombu`/`billiard`), yet `core/celery.py` imports
-  `celery.Celery`, `core/__init__.py` imports `core.celery`, and every Django process therefore imports Celery at
-  startup.
-- The checked-in local `backend/venv/` does have them installed (`celery 5.6.3`, `kombu 5.6.2`, `redis 8.1.0`), which is
-  why the application works locally and why the gap is easy to miss.
-- This also means a `manage.py` invocation in an environment built only from `requirements.txt` fails immediately: importing
-  `core.settings` first executes `core/__init__.py`, which imports `core.celery`, which imports `celery`.
-
-If you add a Celery-adjacent dependency, update `requirements.txt`; it is the only manifest in the repository.
-
-Two further mismatches between the manifest and the code are worth knowing before you touch `requirements.txt`:
+Two mismatches between the manifest and the code are worth knowing before you touch `pyproject.toml`:
 
 - `pillow==12.2.0` is load-bearing for a single field: `users.User.avatar` is the project's only `ImageField`, and Django's
   `fields.E210` system check fails without Pillow. Removing the entry breaks `manage.py` startup rather than merely degrading
@@ -157,32 +150,31 @@ Two claims in `backend/README.md` that the tree does not support:
 
 ```bash
 cd backend
-python -m venv venv && venv/bin/pip install -r requirements.txt
-# add celery if you intend to run the worker or beat (not in requirements.txt)
+poetry install
 cp .env.example .env    # then fill SECRET_KEY, ALLOWED_HOSTS, TMDB_API_KEY, TMDB_BASE_URL
-venv/bin/python manage.py migrate
-venv/bin/python manage.py runserver          # or: venv/bin/uvicorn core.asgi:application --reload
+poetry run python manage.py migrate
+poetry run python manage.py runserver          # or: poetry run uvicorn core.asgi:application --reload
 ```
 
 Worker + scheduler (separate processes, both need `CELERY_BROKER_URL` pointing at a reachable Redis):
 
 ```bash
-venv/bin/celery -A core worker -l info
-venv/bin/celery -A core beat -l info
+poetry run celery -A core worker -l info
+poetry run celery -A core beat -l info
 ```
 
 ## Validation
 
 ```bash
-cd backend && venv/bin/python manage.py check          # settings and app wiring
-cd backend && venv/bin/python manage.py test core      # settings-adjacent behaviour
+cd backend && poetry run python manage.py check          # settings and app wiring
+cd backend && poetry run python manage.py test core      # settings-adjacent behaviour
 ```
 
 To prove a settings override takes effect without touching `.env`, export it inline — this is also how the test-suite
 independence from `ALLOWED_HOSTS` was verified:
 
 ```bash
-cd backend && ALLOWED_HOSTS=example.com DEBUG=False venv/bin/python manage.py test users.tests.MeAPITests
+cd backend && ALLOWED_HOSTS=example.com DEBUG=False poetry run python manage.py test users.tests.MeAPITests
 ```
 
 That command passes (6 tests). Django's test environment appends `testserver` to `ALLOWED_HOSTS` itself, so a green test

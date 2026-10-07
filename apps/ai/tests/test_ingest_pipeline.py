@@ -33,14 +33,12 @@ class FakeTMDBClient:
                 "poster_path": "/poster.jpg",
                 "backdrop_path": "/backdrop.jpg",
                 "genre_ids": [18, 53],
+                "credits": {
+                    "crew": [{"id": 7467, "name": "David Fincher", "job": "Director"}],
+                    "cast": [{"id": 819, "name": "Edward Norton", "character": "Narrator", "order": 0}],
+                },
+                "keywords": {"keywords": [{"id": 825, "name": "support group"}]},
             }
-        if path == "/movie/550/credits":
-            return {
-                "crew": [{"id": 7467, "name": "David Fincher", "job": "Director"}],
-                "cast": [{"id": 819, "name": "Edward Norton", "character": "Narrator", "order": 0}],
-            }
-        if path == "/movie/550/keywords":
-            return {"keywords": [{"id": 825, "name": "support group"}]}
         if path == "/tv/1399":
             return {
                 "id": 1399,
@@ -55,11 +53,9 @@ class FakeTMDBClient:
                 "poster_path": "/poster.jpg",
                 "backdrop_path": "/backdrop.jpg",
                 "genre_ids": [10765, 18],
+                "credits": {"crew": [], "cast": []},
+                "keywords": {"results": [{"id": 1462, "name": "kingdom"}]},
             }
-        if path == "/tv/1399/credits":
-            return {"crew": [], "cast": []}
-        if path == "/tv/1399/keywords":
-            return {"results": [{"id": 1462, "name": "kingdom"}]}
 
         raise AssertionError(f"Unexpected TMDB path: {path}")
 
@@ -76,7 +72,14 @@ class CatalogIngestionPipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(items[0].title, "Fight Club")
         self.assertEqual(
             client.paths,
-            ["/movie/popular", "/movie/550", "/movie/550/credits", "/movie/550/keywords"],
+            ["/movie/popular", "/movie/550"],
+        )
+        self.assertEqual(
+            client.requests[1],
+            (
+                "/movie/550",
+                {"language": "en-US", "append_to_response": "credits,keywords"},
+            ),
         )
 
     async def test_ingest_popular_rejects_unsupported_content_type(self) -> None:

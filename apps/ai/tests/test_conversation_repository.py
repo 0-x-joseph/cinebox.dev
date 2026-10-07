@@ -3,10 +3,11 @@ import psycopg
 from psycopg.rows import dict_row
 import unittest
 
+from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
 from app.repositories.conversation import ConversationRepository
 
-TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
+TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai_test")
 
 def is_postgres_available():
     try:
@@ -19,6 +20,7 @@ def is_postgres_available():
 @unittest.skipUnless(is_postgres_available(), "PostgreSQL is not running on localhost")
 class ConversationRepositoryTests(unittest.TestCase):
     def setUp(self) -> None:
+        validate_test_database(TEST_DB_URL)
         self.connection = psycopg.connect(TEST_DB_URL, row_factory=dict_row)
         self.connection.execute("DROP TABLE IF EXISTS conversations CASCADE")
         # Reuse init_schema to create the tables

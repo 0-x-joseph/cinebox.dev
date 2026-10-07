@@ -59,6 +59,25 @@ class ApiInteractionsTests(unittest.TestCase):
             action="rate",
             rating_value=9.5,
         )
+    def test_record_analytics_actions_success(self):
+        self.mock_repo.record_interaction.return_value = 44
+        payload = {
+            "tmdb_id": 550,
+            "content_type": "movie",
+            "action": "search_query",
+        }
+        response = self.client.post("/ai/interactions", json=payload)
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["interaction_id"], 44)
+        self.mock_repo.record_interaction.assert_called_once_with(
+            user_id="user-123",
+            tmdb_id=550,
+            content_type="movie",
+            action="search_query",
+            rating_value=None,
+        )
 
     def test_record_interaction_invalid_action(self):
         payload = {

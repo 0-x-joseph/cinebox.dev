@@ -1,33 +1,51 @@
-# CineSphere AI Service
+# CineBox AI Service
 
 ## 1. Overview
 
-CineSphere AI is an independent, microservice-based AI recommendation and conversational RAG engine. It owns a curated PostgreSQL catalog with `pgvector` embeddings and provides:
+CineBox AI is an independent, microservice-based AI recommendation and conversational RAG engine. It owns a curated PostgreSQL catalog with `pgvector` embeddings and provides:
 - **Four Recommendation Strategies**: Semantic description similarity, cast/director graph overlap, visual poster embedding similarity, and personalized hybrid recommendations.
 - **Just-In-Time (JIT) Text Vectorization**: On-demand embedding fallback for external TMDB titles not pre-ingested into the local database, with cascaded popularity backfill.
 - **Grounded Conversational RAG**: Streaming multi-turn movie/TV chat with automated search expansion, candidate re-ranking, and grounded source citations.
-- **User Analytics & Data Transfer**: Aggregated catalog analytics, user taste archetypes, and multi-format GDPR data export/import.
+- **User Profile Taste Analytics**: Deep multi-dimensional taste profiling (archetypes, critic divergence, genre affinity, format preferences, temporal habits, and engagement funnels).
+- **Catalog Analytics & Data Transfer**: Aggregated catalog trends, operational telemetry, and multi-format GDPR data export/import.
 
-The service runs entirely containerized on Docker, pre-seeded with 6,284 curated titles, with CPU-optimized PyTorch inference and offline-baked SentenceTransformer weights.
+The service runs entirely containerized on Docker, supporting two deployment scales:
+- **Small Catalog Seed (Default, `make up`)**: 6,284 curated titles (~15 MB compressed seed), cold-starting in ~5 seconds for rapid local development and automated CI.
+- **Full Production Catalog (`make up-full`)**: 32,671 titles (19,054 movies, 13,617 TV series) with 100% text embedding coverage and 100% poster embedding coverage (32,250 / 32,250 titles with poster paths), indexed with HNSW for sub-3ms similarity search at scale.
 
 ---
 
 ## 2. Quickstart — 30-Second Cold Start
 
-To run the complete AI stack (FastAPI API, PostgreSQL with pgvector, and Redis):
+### Option A: Standard Quickstart (Small Catalog Seed — 6.3K Titles)
+
+To run the complete AI stack with the fast-booting small baseline catalog:
 
 ```bash
 # 1. From the apps/ai directory, create your environment file
 cp .env.example .env
 
-# 2. Start all services in Docker
+# 2. Start all services in Docker (cold starts in ~5 seconds)
 make up
 ```
 
 The API will be live at `http://localhost:8000`.
 
+### Option B: Full Production Catalog Deployment (32.6K Titles)
+
+To start the service pre-loaded with the full 32.6K title catalog and HNSW indexes:
+
+```bash
+# 1. Download the full catalog seed asset (URL provided in releases)
+export SEED_FULL_URL="https://github.com/..."
+make seed-download
+
+# 2. Start all services using the full seed override
+make up-full
+```
+
 ### What happens automatically on first boot:
-1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the complete baseline catalog from `data/seed/cinesphere_seed.sql.gz` in ~5 seconds.
+1. **Zero-Configuration Pre-Seeding**: PostgreSQL detects that `./data/pgdata` is empty and automatically restores the catalog from `data/seed/cinebox_seed.sql.gz` (or `data/seed-full/` in full mode).
 2. **Pre-Baked Model Weights**: The `ai-api` container starts with `all-MiniLM-L6-v2` weights baked directly into the image. It starts in <2 seconds with zero network downloads and no Hugging Face rate limits.
 3. **Healthchecks**: Services start in dependency order (`ai-db` & `redis` healthy $\to$ `ai-api` starts).
 
@@ -45,34 +63,81 @@ The `Makefile` wraps common Docker and development commands:
 
 | Command | Purpose |
 | :--- | :--- |
-| `make up` | Start full Docker stack (API on port 8000, PostgreSQL on 5432, Redis on 6379) |
+| `make up` | Start full Docker stack with small 6.3k seed (API: 8000, DB: 5432, Redis: 6379) |
+| `make up-full` | Start full Docker stack with 32.6k catalog seed override |
 | `make down` | Stop all Docker containers |
 | `make dev` | Hybrid mode: runs DB & Redis in Docker, and starts FastAPI on host with hot-reload |
 | `make build` | Rebuild the `ai-api` Docker container image |
 | `make logs` | Follow live container logs from `ai-api` |
-| `make test` | Run the complete 117-test suite inside the Docker container |
+| `make test` | Run automated test suite inside Docker (172 tests total: 144 unit tests, 28 DB integration tests) |
 | `make test-local` | Run tests on host Python via `.venv` |
-| `make dump-seed` | Re-export current database state to `data/seed/cinesphere_seed.sql.gz` |
+| `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
+| `make dump-seed` | Re-export small baseline catalog to `data/seed/cinebox_seed.sql.gz` |
+| `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinebox_seed_full.sql.gz` |
+| `make seed-download` | Fetch full catalog seed from `SEED_FULL_URL` into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
 ---
 
 ## 4. Architecture & Service Topology
 
+CineBox supports two calling architectures: the **Current Gateway Architecture** (used by the web frontend and mobile clients) and the **Direct Microservice Architecture** (used for isolated local AI service development and testing).
+
+### A. Current System Architecture (Frontend Integration via Django Gateway)
+
+In the complete application stack, frontend clients (Next.js / Browser) **never** call the internal FastAPI service directly on port 8000. Instead, all client requests pass through the **Django API Gateway** at `/api/v1/ai/...`.
+
 ```text
-Host / API Gateway (:8000)
-         │
-         ▼
-┌──────────────────┐
-│      ai-api      │  FastAPI (Python 3.11, CPU-optimized SentenceTransformers)
-└────┬────────┬────┘
-     │        │
-     ▼        ▼
-┌─────────┐ ┌─────────┐
-│  ai-db  │ │  redis  │
-└─────────┘ └─────────┘
-PostgreSQL 16   Redis 7
-+ pgvector      Rate limiting
+┌───────────────────────────┐
+│ Next.js Frontend Client   │
+│ (http://localhost:3000)   │
+└─────────────┬─────────────┘
+              │ 1. HTTP + Standard User Bearer JWT (Authorization: Bearer <token>)
+              ▼
+┌───────────────────────────┐
+│ Django API Gateway        │  • Validates frontend user JWT / Session
+│ (:8000 /api/v1/ai/...)    │  • Mints short-lived internal JWT (X-Internal-Auth)
+└─────────────┬─────────────┘  • Relays live SSE token stream for /chat/
+              │                • Proxies recommendations, analytics & interactions
+              │ 2. Internal HTTP + X-Internal-Auth (HS256)
+              ▼
+┌───────────────────────────┐
+│ FastAPI AI Service        │  ai-api (Python 3.11, CPU SentenceTransformers)
+│ (:8000 /ai/...)           │  Vector search, RAG chat, taste profile synthesis
+└───────┬───────────┬───────┘
+        │           │
+        ▼           ▼
+   ┌─────────┐ ┌─────────┐
+   │  ai-db  │ │  redis  │
+   └─────────┘ └─────────┘
+  PostgreSQL 16   Redis 7
+   + pgvector    Rate limits
+```
+
+**Key Frontend Advantages:**
+- **Single Host & Auth**: Frontend talks only to the Django backend (`/api/v1/...`).
+- **Zero Secrets**: Frontend never touches `AI_SERVICE_SECRET` or mints internal tokens.
+- **Streaming Relay**: Chat queries stream token-by-token via Server-Sent Events (SSE) seamlessly through Django.
+
+### B. Direct Microservice Architecture (Isolated AI Dev & Standalone Testing)
+
+Used during isolated AI service development, unit/integration testing, and service-to-service automation:
+
+```text
+┌───────────────────────────┐
+│ Developer / Test Runner   │
+│ (curl / pytest / Postman) │
+└─────────────┬─────────────┘
+              │ Direct HTTP + X-Internal-Auth: <token>
+              ▼
+┌───────────────────────────┐
+│ FastAPI AI Service        │  ai-api (:8000 /ai/...)
+└───────┬───────────┬───────┘
+        │           │
+        ▼           ▼
+   ┌─────────┐ ┌─────────┐
+   │  ai-db  │ │  redis  │
+   └─────────┘ └─────────┘
 ```
 
 | Container | Image | Port | Description |
@@ -89,43 +154,281 @@ Configuration is loaded from `.env` or system environment variables:
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinesphere_ai` | PostgreSQL connection string |
+| `DATABASE_URL` | `postgresql://postgres:postgres@ai-db:5432/cinebox_ai` | PostgreSQL connection string |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection for rate limiting |
-| `AI_SERVICE_SECRET` | `cinesphere-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
+| `AI_SERVICE_SECRET` | `cinebox-dev-secret-key-32chars` | Shared symmetric secret for internal JWT authentication |
 | `PRIMARY_LLM_PROVIDER` | `gemini` | Primary LLM provider (`gemini` or `groq`) |
 | `GEMINI_API_KEY` | - | Google Gemini API key for conversational RAG |
 | `GROQ_API_KEY` | - | Groq API key for vendor-redundant chat fallback |
 | `TMDB_API_KEY` | - | Optional TMDB key (only needed for manual catalog scraping jobs) |
+| `HNSW_EF_SEARCH` | `100` | Connection-level HNSW search accuracy knob (`hnsw.ef_search`) |
+| `HNSW_ITERATIVE_SCAN` | `relaxed_order` | pgvector 0.8+ iterative scan mode for post-filtered vector queries |
 
 ---
 
-## 6. Authentication Contract
+## 6. Authentication & Security Contract
 
-Service-to-service communication between the backend gateway and the AI service is secured via short-lived internal JWT tokens passed in the `X-Internal-Auth` HTTP header.
+### Calling Convention 1: Current Architecture (Frontend via Django Gateway)
+
+Web and mobile clients authenticate against the Django API using standard user credentials:
+- **Header**: `Authorization: Bearer <user_access_token>`
+- **No Shared Secret on Frontend**: Frontend code **never** manages `AI_SERVICE_SECRET`.
+- **Automatic Identity Translation**: The Django gateway extracts `request.user.id`, verifies permissions, mints an internal HS256 JWT, injects `X-Internal-Auth`, and forwards the call.
+- **Unauthenticated Handling**: Protected endpoints return `401 Unauthorized` (`{"detail": "Authentication required for this AI endpoint"}`) when called without a valid user token. Public endpoints do not require an authorization header.
+
+### Calling Convention 2: Direct Architecture (Internal AI Microservice)
+
+Direct calls to the containerized FastAPI service (`http://localhost:8000/ai/...`) require the internal JWT header:
+- **Header**: `X-Internal-Auth: <internal_jwt>`
 - **Algorithm**: HS256 signed with `AI_SERVICE_SECRET`.
-- **Payload**: Requires `sub` (or `user_id`), `iss` ("cinesphere-backend"), and a valid expiration timestamp (`exp`).
-- Unauthenticated requests to user-scoped routes (`/ai/interactions`, `/ai/recommend/for-you`, `/ai/chat`, `/ai/data/*`) return `401 Unauthorized`.
-- Recommendation routes (`/ai/recommend/by-description`, `/by-cast`, `/by-covers`) and health checks remain public.
+- **Claims**:
+  - `sub`: User UUID or string identifier (e.g. `"550e8400-e29b-41d4-a716-446655440000"`).
+  - `iss`: `"cinebox-backend"`.
+  - `exp`: UNIX expiration timestamp (e.g. +60 seconds).
+- **Public vs Protected Routes**:
+  - **Protected** (`401 Unauthorized` without token): `/ai/analytics/users/me`, `/ai/recommend/for-you`, `/ai/chat`, `/ai/interactions`, `/ai/data/export`, `/ai/data/import`.
+  - **Public** (no auth required): `/ai/recommend/by-description`, `/ai/recommend/by-cast`, `/ai/recommend/by-covers`, `/ai/analytics/catalog`, `/ai/analytics/catalog/export`, `/ai/analytics/operations`, `/ai/analytics/overview`, `/ai/health`, `/health/live`.
 
 ---
 
-## 7. All API Endpoints
+## 7. Endpoint Quick Reference (Side-by-Side Comparison)
 
+| Category | Endpoint Name | Method | Gateway Route (Current Frontend Architecture) | Direct Route (Isolated AI Microservice) | Auth Required |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| **User Analytics** | Personal Taste Profile | `GET` | `/api/v1/ai/analytics/users/me/` | `/ai/analytics/users/me` | Bearer (User) / Internal JWT |
+| **Conversational RAG**| Streaming Chat (SSE) | `POST` | `/api/v1/ai/chat/` | `/ai/chat` | Bearer (User) / Internal JWT |
+| **Recommendations** | Personalized For-You | `GET` | `/api/v1/ai/recommend/for-you/` | `/ai/recommend/for-you` | Bearer (User) / Internal JWT |
+| | By Description Similarity | `POST` | `/api/v1/ai/recommend/by-description/` | `/ai/recommend/by-description` | Public |
+| | By Cast & Crew Overlap | `POST` | `/api/v1/ai/recommend/by-cast/` | `/ai/recommend/by-cast` | Public |
+| | By Cover Art Vectors | `POST` | `/api/v1/ai/recommend/by-covers/` | `/ai/recommend/by-covers` | Public |
+| **Catalog Analytics** | Catalog Trends & Stats | `GET` | `/api/v1/ai/analytics/catalog/` | `/ai/analytics/catalog` | Public |
+| | Export Catalog CSV/JSON | `GET` | `/api/v1/ai/analytics/catalog/export/` | `/ai/analytics/catalog/export` | Public |
+| | Operational Telemetry | `GET` | `/api/v1/ai/analytics/operations/` | `/ai/analytics/operations` | Public |
+| | Dashboard Overview | `GET` | `/api/v1/ai/analytics/overview/` | `/ai/analytics/overview` | Public |
+| **Interactions** | Ingest Activity Signal | `POST` | `/api/v1/ai/interactions/` | `/ai/interactions` | Bearer (User) / Internal JWT |
+| **Data Transfer** | Export User History | `GET` | `/api/v1/ai/data/export/` | `/ai/data/export` | Bearer (User) / Internal JWT |
+| | Import User History | `POST` | `/api/v1/ai/data/import/` | `/ai/data/import` | Bearer (User) / Internal JWT |
+| **Health** | System & Dependency Health| `GET` | `/api/v1/ai/health/` | `/ai/health` | Public |
+| | Container Liveness Probe | `GET` | — | `/health/live` | Public |
 
-The examples below use `http://127.0.0.1:8000`. Values in recommendation and analytics responses depend on the current catalog and interaction history.
+---
 
-### Recommendations
+## 8. Dual API Integration Guide
 
-#### Personalized hybrid recommendations
+### 8.1 User Profile Taste Analytics
 
-`GET /ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716-446655440000&limit=10&offset=0`
+Synthesizes multi-dimensional taste profile metrics for the authenticated user: rule-based persona archetype, critic divergence against catalog consensus, top genre affinities, rating distribution histogram, release decade breakdown, format preference donut (movie vs TV), temporal viewing habits, and engagement funnel metrics.
 
-Returns popular fallback, content-based, or hybrid results according to user history and platform-wide interaction sufficiency.
+#### Current Architecture (Frontend via Django Gateway)
+- **URL**: `GET /api/v1/ai/analytics/users/me/`
+- **Headers**: `Authorization: Bearer <user_access_token>`
 
 ```bash
-curl 'http://127.0.0.1:8000/ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716-446655440000&limit=10&offset=0'
+curl -X GET 'http://localhost:8000/api/v1/ai/analytics/users/me/' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN'
 ```
 
+**Frontend JavaScript / TypeScript Example:**
+```typescript
+export async function fetchUserTasteProfile(userAccessToken: string) {
+  const res = await fetch('/api/v1/ai/analytics/users/me/', {
+    headers: {
+      'Authorization': `Bearer ${userAccessToken}`,
+      'Accept': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error(`Analytics request failed: ${res.status}`);
+  return await res.json();
+}
+```
+
+#### Direct Architecture (Internal AI Microservice)
+- **URL**: `GET http://127.0.0.1:8000/ai/analytics/users/me`
+- **Headers**: `X-Internal-Auth: <internal_hmac_jwt>`
+
+```bash
+curl -X GET 'http://127.0.0.1:8000/ai/analytics/users/me' \
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')"
+```
+
+#### Expected Response JSON
+```json
+{
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
+  "taste_persona": "Sci-Fi Visionary",
+  "top_genre": "Science Fiction",
+  "critic_profile": {
+    "rated_titles_count": 8,
+    "user_average": 9.25,
+    "catalog_average": 7.42,
+    "divergence_delta": 1.83,
+    "critic_persona": "Generous Enthusiast"
+  },
+  "content_type_breakdown": {
+    "total_items": 16,
+    "movie": { "count": 14, "percentage": 87.5 },
+    "tv": { "count": 2, "percentage": 12.5 },
+    "preferred_type": "movie"
+  },
+  "temporal_patterns": {
+    "total_events": 16,
+    "peak_time_of_day": "Night Owl",
+    "peak_day_of_week": "Friday",
+    "time_of_day_breakdown": {
+      "morning": { "count": 1, "percentage": 6.2 },
+      "afternoon": { "count": 2, "percentage": 12.5 },
+      "evening": { "count": 3, "percentage": 18.8 },
+      "night": { "count": 10, "percentage": 62.5 }
+    },
+    "day_of_week_breakdown": {
+      "Friday": 9,
+      "Saturday": 7
+    }
+  },
+  "engagement_metrics": {
+    "discovery_ratio": 4.5,
+    "watchlist_retention_rate": 100.0,
+    "sentiment_approval_rate": 93.3,
+    "rating_completion_rate": 66.7
+  },
+  "activity_summary": {
+    "total_events": 16,
+    "unique_titles": 12,
+    "total_views": 12,
+    "total_likes": 14,
+    "total_dislikes": 1,
+    "total_ratings": 8,
+    "total_watchlist": 6,
+    "total_searches": 2,
+    "total_watchlist_removed": 0,
+    "average_rating": 9.25,
+    "action_breakdown": {
+      "view": 12,
+      "like": 14,
+      "rate": 8,
+      "watchlist": 6,
+      "search_query": 2
+    }
+  },
+  "genre_affinity": [
+    { "genre_id": 878, "genre_name": "Science Fiction", "affinity_score": 42.0, "share_percentage": 58.3 },
+    { "genre_id": 12, "genre_name": "Adventure", "affinity_score": 18.5, "share_percentage": 25.7 }
+  ],
+  "rating_distribution": [
+    { "rating_bucket": 10, "count": 5, "percentage": 62.5 },
+    { "rating_bucket": 8, "count": 3, "percentage": 37.5 }
+  ],
+  "decade_breakdown": [
+    { "decade": "2010s", "count": 10, "percentage": 71.4 },
+    { "decade": "1990s", "count": 4, "percentage": 28.6 }
+  ],
+  "generated_at": "2026-09-15T02:00:00.000000+00:00"
+}
+```
+
+#### Frontend Dashboard Field Mapping
+| Response Field | Frontend Component / Visualization | Interpretation & Rules |
+| :--- | :--- | :--- |
+| `taste_persona` | Persona Header Badge | High-level archetype (*Sci-Fi Visionary*, *Dramatic Cinephile*, *Curious Newcomer*). |
+| `critic_profile.divergence_delta` | Critic Meter ($\Delta$) | $\Delta = \text{user\_avg} - \text{catalog\_avg}$. Positive = ratings higher than consensus; negative = tougher critic. |
+| `critic_profile.critic_persona` | Critic Persona Badge | *Generous Enthusiast* ($\ge +1.0$), *Optimistic Viewer* ($+0.3$ to $+1.0$), *Selective Critic* ($-1.0$ to $-0.3$), *Tough Critic* ($< -1.0$), *Balanced Reviewer*, or *Unrated Explorer*. |
+| `content_type_breakdown` | Format Donut Chart | Movie vs TV ratio and `preferred_type` (`movie`, `tv`, `balanced`, or `null`). |
+| `temporal_patterns` | Viewing Habits Bar Chart | Highlights `peak_time_of_day` (*Morning*, *Afternoon*, *Prime-Time*, or *Night Owl*). |
+| `engagement_metrics` | Funnel KPI Cards | `discovery_ratio` (views per search), `watchlist_retention_rate` (%), `sentiment_approval_rate` (%), `rating_completion_rate` (%). |
+| `genre_affinity` | Genre Affinity Bar Chart | Ranked array of genres with share percentages summing to 100%. |
+| `rating_distribution` | Ratings Histogram | Granular 0–10 score buckets. |
+| `decade_breakdown` | Cinema Era Timeline | Release decade distribution (e.g. `2010s`, `1990s`). |
+
+> **Cold-Start Safe**: For users with 0 events, all distributions return empty arrays `[]`, `preferred_type` is `null`, and personas gracefully default to `"Curious Newcomer"` and `"Unrated Explorer"` with zero errors.
+
+---
+
+### 8.2 Conversational RAG Chat
+
+Streams a grounded conversational movie/TV recommendation answer token-by-token using Server-Sent Events (SSE). Automatically extracts keywords, reformulates multi-turn context (last 4 turns), performs vector similarity retrieval, re-ranks 15 candidates, and streams citation sources alongside model response tokens.
+
+#### Current Architecture (Frontend via Django Gateway)
+- **URL**: `POST /api/v1/ai/chat/`
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <user_access_token>`
+- **Body**:
+  ```json
+  {
+    "message": "Recommend mind-bending science fiction about dreams",
+    "conversation_id": "optional-uuid-to-continue-conversation"
+  }
+  ```
+*(Note: In the current gateway architecture, `user_id` is automatically populated from your authentication token).*
+
+```bash
+curl -N -X POST 'http://localhost:8000/api/v1/ai/chat/' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN' \
+  -d '{"message":"Recommend mind-bending science fiction about dreams"}'
+```
+
+#### Direct Architecture (Internal AI Microservice)
+- **URL**: `POST http://127.0.0.1:8000/ai/chat`
+- **Headers**:
+  - `Content-Type: application/json`
+  - `X-Internal-Auth: <internal_hmac_jwt>`
+- **Body**: Requires explicit `user_id`:
+  ```json
+  {
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "message": "Recommend mind-bending science fiction about dreams",
+    "conversation_id": null
+  }
+  ```
+
+```bash
+curl -N -X POST 'http://127.0.0.1:8000/ai/chat' \
+  -H 'Content-Type: application/json' \
+  -H "X-Internal-Auth: $(python3 -c 'import jwt, time; print(jwt.encode({\"sub\":\"demo_user\",\"iss\":\"cinebox-backend\",\"exp\":int(time.time())+60}, \"cinebox-dev-secret-key-32chars\", algorithm=\"HS256\"))')" \
+  -d '{"user_id":"demo_user","message":"Recommend mind-bending science fiction about dreams"}'
+```
+
+#### SSE Stream Protocol
+```text
+event: conversation_id
+data: {"conversation_id":"7a9a51f8-3634-4a56-a73a-b3e5227a9826"}
+
+event: sources
+data: [{"tmdb_id":4977,"content_type":"movie","title":"Paprika"},{"tmdb_id":27205,"content_type":"movie","title":"Inception"}]
+
+event: message
+data: {"token":"Paprika "}
+
+event: message
+data: {"token":"and Inception explore "}
+
+event: message
+data: {"token":"layered realities of subconscious dreams..."}
+```
+
+---
+
+### 8.3 Recommendations
+
+#### 8.3.1 Personalized Hybrid Recommendations ("For You")
+
+Returns popular fallback, content-based, or hybrid recommendations dynamically synthesized from the user's interaction history.
+
+- **Current Gateway Route**: `GET /api/v1/ai/recommend/for-you/?limit=10&offset=0` (Auth: Bearer JWT)
+- **Direct Microservice Route**: `GET /ai/recommend/for-you?user_id=<uuid>&limit=10&offset=0` (Auth: `X-Internal-Auth`)
+
+```bash
+# Current Architecture (Frontend)
+curl 'http://localhost:8000/api/v1/ai/recommend/for-you/?limit=10' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN'
+
+# Direct Architecture
+curl 'http://127.0.0.1:8000/ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716-446655440000&limit=10' \
+  -H "X-Internal-Auth: <token>"
+```
+
+**Response JSON:**
 ```json
 {
   "results": [
@@ -140,21 +443,27 @@ curl 'http://127.0.0.1:8000/ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716
   "source": "hybrid"
 }
 ```
+*`source` can be `popular-fallback`, `content-based`, or `hybrid`.*
 
-`source` can reflect the active strategy, including `popular-fallback`, `content-based`, or `hybrid`.
+#### 8.3.2 Similar by Description (Semantic Text Similarity)
 
-#### Description similarity
-
-`POST /ai/recommend/by-description?limit=10&offset=0`
-
-Finds nearest catalog titles using the seed title's text embedding and excludes the seed.
+Finds catalog items semantically similar to a seed item's overview and genres using text embeddings. Excludes the seed item.
+- **Current Gateway Route**: `POST /api/v1/ai/recommend/by-description/` (Public)
+- **Direct Microservice Route**: `POST /ai/recommend/by-description` (Public)
 
 ```bash
-curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-description?limit=2&offset=0' \
+# Current Architecture (Frontend)
+curl -X POST 'http://localhost:8000/api/v1/ai/recommend/by-description/?limit=5' \
+  -H 'Content-Type: application/json' \
+  -d '{"tmdb_id":27205,"content_type":"movie"}'
+
+# Direct Architecture
+curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-description?limit=5' \
   -H 'Content-Type: application/json' \
   -d '{"tmdb_id":27205,"content_type":"movie"}'
 ```
 
+**Response JSON:**
 ```json
 {
   "results": [
@@ -170,18 +479,25 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-description?limit=2&offset=0
 }
 ```
 
-#### Cast and director overlap
+#### 8.3.3 Similar by Cast and Director
 
-`POST /ai/recommend/by-cast?limit=10&offset=0`
-
-Ranks titles sharing cast or directors with the seed; a shared director has more weight than a shared cast member.
+Ranks titles sharing directors and primary cast members with the seed title. Directors carry higher ranking weight.
+- **Current Gateway Route**: `POST /api/v1/ai/recommend/by-cast/` (Public)
+- **Direct Microservice Route**: `POST /ai/recommend/by-cast` (Public)
 
 ```bash
-curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-cast?limit=2&offset=0' \
+# Current Architecture (Frontend)
+curl -X POST 'http://localhost:8000/api/v1/ai/recommend/by-cast/?limit=5' \
+  -H 'Content-Type: application/json' \
+  -d '{"tmdb_id":27205,"content_type":"movie"}'
+
+# Direct Architecture
+curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-cast?limit=5' \
   -H 'Content-Type: application/json' \
   -d '{"tmdb_id":27205,"content_type":"movie"}'
 ```
 
+**Response JSON:**
 ```json
 {
   "results": [
@@ -197,14 +513,15 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-cast?limit=2&offset=0' \
 }
 ```
 
-#### Cover-art similarity from three taste anchors
+#### 8.3.4 Visual Cover Art Style Similarity
 
-`POST /ai/recommend/by-covers?limit=10&offset=0`
-
-Accepts exactly three distinct existing catalog identities, averages their stored poster embeddings, excludes all three seeds, and returns nearest cover-art vectors. This endpoint accepts JSON identifiers—not multipart data and not an uploaded image.
+Takes **1 to 3** distinct catalog anchor titles (for single-item visual lookalikes or 2–3 item aesthetic mood boards), computes their centroid 512-d CLIP poster vector in pgvector, and finds closest visually styled catalog covers. Excludes the seed items.
+- **Current Gateway Route**: `POST /api/v1/ai/recommend/by-covers/` (Public)
+- **Direct Microservice Route**: `POST /ai/recommend/by-covers` (Public)
 
 ```bash
-curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-covers?limit=2&offset=0' \
+# Current Architecture (Frontend)
+curl -X POST 'http://localhost:8000/api/v1/ai/recommend/by-covers/?limit=5' \
   -H 'Content-Type: application/json' \
   -d '{
     "items": [
@@ -213,169 +530,28 @@ curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-covers?limit=2&offset=0' \
       {"tmdb_id":157336,"content_type":"movie"}
     ]
   }'
-```
 
-```json
-{
-  "results": [
-    {
-      "tmdb_id": 64635,
-      "content_type": "movie",
-      "title": "Total Recall",
-      "score": 0.843,
-      "reason": "similar cover art style"
-    }
-  ],
-  "source": "content-based"
-}
-```
-
-### Chat
-
-#### Grounded multi-turn RAG chat
-
-`POST /ai/chat`
-
-Expands the current question using up to four recent conversation turns, retrieves 15 text-vector candidates, and streams a grounded answer with the catalog identities actually cited by the model. Omit `conversation_id` for a new conversation; reuse the returned ID for follow-up turns. The endpoint is limited to 10 calls per user identifier per 60 seconds when Redis is available.
-
-```bash
-curl -N -X POST 'http://127.0.0.1:8000/ai/chat' \
+# Direct Architecture
+curl -X POST 'http://127.0.0.1:8000/ai/recommend/by-covers?limit=5' \
   -H 'Content-Type: application/json' \
-  -d '{
-    "user_id":"550e8400-e29b-41d4-a716-446655440000",
-    "message":"Recommend mind-bending science fiction about dreams"
-  }'
+  -d '{"items":[{"tmdb_id":27205,"content_type":"movie"},{"tmdb_id":603,"content_type":"movie"},{"tmdb_id":157336,"content_type":"movie"}]}'
 ```
 
-```text
-event: conversation_id
-data: {"conversation_id":"7a9a51f8-3634-4a56-a73a-b3e5227a9826"}
+---
 
-event: sources
-data: [{"tmdb_id":4977,"content_type":"movie","title":"Paprika"},{"tmdb_id":27205,"content_type":"movie","title":"Inception"}]
+### 8.4 Catalog & Operational Analytics
 
-event: message
-data: {"token":"Paprika and Inception both explore layered dream realities..."}
-```
+Used to render platform-wide analytics, data distributions, and operational dashboards. All catalog analytics endpoints are public.
 
-The SSE event stream emits `conversation_id` first so the client can continue the conversation, followed by `sources`, `message`, and `error` events. Message events are incremental tokens/chunks, which clients should append until the stream completes. An error event has `data: {"error":"..."}`.
-
-### Interactions
-
-#### Record a behavior signal
-
-`POST /ai/interactions` → HTTP 201
-
-Stores the first-party signal consumed by personalized recommendations. Valid actions are `view`, `like`, `dislike`, `watchlist`, and `rate`.
+#### 8.4.1 Catalog Analytics Summary & Trends
+- **Current Gateway Route**: `GET /api/v1/ai/analytics/catalog/?content_type=movie&start_year=2000&end_year=2024&min_votes=50`
+- **Direct Microservice Route**: `GET /ai/analytics/catalog?content_type=movie&start_year=2000&end_year=2024&min_votes=50`
 
 ```bash
-curl -X POST 'http://127.0.0.1:8000/ai/interactions' \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "user_id":"550e8400-e29b-41d4-a716-446655440000",
-    "tmdb_id":27205,
-    "content_type":"movie",
-    "action":"rate",
-    "rating_value":8.5
-  }'
+curl 'http://localhost:8000/api/v1/ai/analytics/catalog/?content_type=movie&min_votes=50'
 ```
 
-```json
-{
-  "status": "success",
-  "interaction_id": 8421
-}
-```
-
-Action weights are `like: +3`, `watchlist: +2`, `view: +1`, and `dislike: -3`. Ratings use a standard 0–10 scale: `>= 7` maps to `+3`, `5–<7` to `+1`, and `< 5` to `-3`. `rating_value` is required only for `rate` and rejected for every other action.
-
-### Data export/import
-
-These endpoints transfer user-owned interactions and conversation messages only. The TMDB catalog is explicitly excluded.
-
-#### Export user data
-
-`GET /ai/data/export?user_id=550e8400-e29b-41d4-a716-446655440000&data_type=all&format=json`
-
-`data_type` is `all`, `interactions`, or `conversations`. `format` is `json`, `csv`, or `xml`. The response is a downloadable `application/json`, `text/csv`, or `application/xml` document. Each category is limited to 1,000 exported records by the current service implementation.
-
-```bash
-curl -OJ 'http://127.0.0.1:8000/ai/data/export?user_id=550e8400-e29b-41d4-a716-446655440000&data_type=all&format=json'
-```
-
-```json
-{
-  "user_id": "550e8400-e29b-41d4-a716-446655440000",
-  "exported_at": "2026-08-29T09:30:00+00:00",
-  "interactions": [
-    {
-      "user_id": "550e8400-e29b-41d4-a716-446655440000",
-      "tmdb_id": 27205,
-      "content_type": "movie",
-      "action": "rate",
-      "rating_value": 8.5,
-      "created_at": "2026-08-29 09:20:00"
-    }
-  ],
-  "conversations": [
-    {
-      "id": 51,
-      "conversation_id": "7a9a51f8-3634-4a56-a73a-b3e5227a9826",
-      "user_id": "550e8400-e29b-41d4-a716-446655440000",
-      "role": "user",
-      "content": "Recommend mind-bending science fiction about dreams",
-      "created_at": "2026-08-29 09:25:00"
-    }
-  ]
-}
-```
-
-#### Import user data
-
-`POST /ai/data/import?format=json`
-
-Accepts a raw JSON, CSV, or XML body and validates identifiers, content types, actions, rating semantics, conversation UUIDs, roles, and timestamps before bulk insertion.
-
-```bash
-curl -X POST 'http://127.0.0.1:8000/ai/data/import?format=json' \
-  -H 'Content-Type: application/json' \
-  --data-binary '{
-    "user_id":"550e8400-e29b-41d4-a716-446655440000",
-    "interactions":[
-      {"tmdb_id":603,"content_type":"movie","action":"like","rating_value":null}
-    ],
-    "conversations":[
-      {
-        "conversation_id":"7a9a51f8-3634-4a56-a73a-b3e5227a9826",
-        "role":"user",
-        "content":"Show me science fiction films"
-      }
-    ]
-  }'
-```
-
-```json
-{
-  "status": "success",
-  "imported_interactions": 1,
-  "imported_conversations": 1
-}
-```
-
-### Analytics
-
-The analytics endpoints provide data and aggregations for the frontend-owned dashboard. Operational telemetry is an in-process ring buffer and therefore resets when the API process restarts.
-
-#### Catalog analytics
-
-`GET /ai/analytics/catalog?content_type=movie&start_year=2000&end_year=2024&min_votes=50`
-
-Returns batch analytics over the locally ingested TMDB dataset: summary counts, genre distribution, release-year trends, popularity leaders, and applied filter metadata.
-
-```bash
-curl 'http://127.0.0.1:8000/ai/analytics/catalog?content_type=movie&start_year=2000&end_year=2024&min_votes=50'
-```
-
+**Response JSON:**
 ```json
 {
   "summary": {
@@ -386,67 +562,47 @@ curl 'http://127.0.0.1:8000/ai/analytics/catalog?content_type=movie&start_year=2
     "avg_popularity": 14.94
   },
   "genre_distribution": [
-    {"genre_id":28,"genre_name":"Action","count":514,"avg_rating":6.83}
+    { "genre_id": 28, "genre_name": "Action", "count": 514, "avg_rating": 6.83 }
   ],
   "release_year_trends": [
-    {"year":2000,"count":27,"avg_rating":7.11,"avg_popularity":13.64}
+    { "year": 2021, "count": 120, "avg_rating": 7.15, "avg_popularity": 18.2 }
   ],
   "popularity_leaders": [
     {
-      "tmdb_id":634649,
-      "content_type":"movie",
-      "title":"Spider-Man: No Way Home",
-      "popularity":596.31,
-      "vote_average":7.94,
-      "vote_count":22686,
-      "release_date":"2021-12-15"
+      "tmdb_id": 634649,
+      "content_type": "movie",
+      "title": "Spider-Man: No Way Home",
+      "popularity": 596.31,
+      "vote_average": 7.94,
+      "poster_path": "/1g0dhYtq4irTY1GPXvft6k4YLjm.jpg"
     }
-  ],
-  "metadata": {
-    "data_source":"tmdb_catalog_batch",
-    "filters":{"content_type":"movie","start_year":2000,"end_year":2024,"min_votes":50}
-  }
+  ]
 }
 ```
 
-The response also includes `poster_path` for each popularity leader when available in the catalog.
-
-#### Export catalog analytics
-
-`GET /ai/analytics/catalog/export?format=csv`
-
-Accepts `format=json|csv` and the same optional `content_type`, `start_year`, `end_year`, and `min_votes` filters as the catalog endpoint. Returns a downloadable `catalog_analytics.json` or `catalog_analytics.csv`.
+#### 8.4.2 Export Catalog Dataset (CSV / JSON)
+- **Current Gateway Route**: `GET /api/v1/ai/analytics/catalog/export/?format=csv`
+- **Direct Microservice Route**: `GET /ai/analytics/catalog/export?format=csv`
 
 ```bash
-curl -OJ 'http://127.0.0.1:8000/ai/analytics/catalog/export?format=csv&content_type=movie&min_votes=50'
+curl -OJ 'http://localhost:8000/api/v1/ai/analytics/catalog/export/?format=csv&content_type=movie'
 ```
 
-```text
---- CATALOG SUMMARY ---
-Metric,Value
-total_items,1491
-...
---- GENRE DISTRIBUTION ---
-Genre ID,Genre Name,Item Count,Average Rating
-28,Action,514,6.83
-```
-
-#### Operational analytics
-
-`GET /ai/analytics/operations`
-
-Returns live request telemetry, Redis/rate-limit state, interaction activity, the most recent 30 request events, and a UTC timestamp.
+#### 8.4.3 Operational Telemetry
+- **Current Gateway Route**: `GET /api/v1/ai/analytics/operations/`
+- **Direct Microservice Route**: `GET /ai/analytics/operations`
 
 ```bash
-curl 'http://127.0.0.1:8000/ai/analytics/operations'
+curl 'http://localhost:8000/api/v1/ai/analytics/operations/'
 ```
 
+**Response JSON:**
 ```json
 {
   "telemetry": {
     "total_requests": 500,
-    "status_codes": {"200":490,"422":8,"500":2},
-    "route_counts": {"/ai/chat":300,"/ai/recommend/for-you":200},
+    "status_codes": { "200": 490, "422": 8, "500": 2 },
+    "route_counts": { "/ai/chat": 300, "/ai/recommend/for-you": 200 },
     "average_latency_ms": 32.5,
     "error_rate": 0.02
   },
@@ -458,64 +614,108 @@ curl 'http://127.0.0.1:8000/ai/analytics/operations'
   "interactions": {
     "total_interactions": 350,
     "distinct_active_users": 42,
-    "action_breakdown": {"like":180,"dislike":20,"watchlist":90,"view":50,"rate":10}
+    "action_breakdown": { "like": 180, "dislike": 20, "watchlist": 90, "view": 50, "rate": 10 }
   },
-  "recent_events": [],
-  "timestamp": "2026-08-29T09:30:00+00:00"
+  "timestamp": "2026-09-15T02:00:00+00:00"
 }
 ```
 
-#### Analytics overview
-
-`GET /ai/analytics/overview`
-
-Combines the catalog summary and operational summary for an initial dashboard load.
+#### 8.4.4 High-Level Overview
+Combines catalog summary and operational health into a single payload for initial dashboard page loads.
+- **Current Gateway Route**: `GET /api/v1/ai/analytics/overview/`
+- **Direct Microservice Route**: `GET /ai/analytics/overview`
 
 ```bash
-curl 'http://127.0.0.1:8000/ai/analytics/overview'
+curl 'http://localhost:8000/api/v1/ai/analytics/overview/'
 ```
 
-```json
-{
-  "catalog_summary": {
-    "total_items": 6283,
-    "movie_count": 3273,
-    "tv_count": 3010,
-    "avg_vote_average": 6.36,
-    "avg_popularity": 22.31
-  },
-  "operational_summary": {
-    "total_requests": 500,
-    "status_codes": {"200":490,"422":8,"500":2},
-    "route_counts": {"/ai/chat":300,"/ai/recommend/for-you":200},
-    "average_latency_ms": 32.5,
-    "error_rate": 0.02
-  },
-  "rate_limiting": {
-    "status":"active",
-    "redis_connected":true,
-    "bypassed_requests_count":0
-  },
-  "interaction_summary": {
-    "total_interactions":350,
-    "distinct_active_users":42,
-    "action_breakdown":{"like":180,"dislike":20,"watchlist":90,"view":50,"rate":10}
-  },
-  "generated_at":"2026-08-29T09:30:00+00:00"
-}
+---
+
+### 8.5 Interactions & Activity Signals
+
+CineBox records user behavior signals to power personalized recommendations and taste analytics.
+
+> **Frontend Best Practice**: In the CineBox full-stack architecture, frontend components interact with normal Django entity endpoints (e.g. creating/editing reviews, toggling watchlist items, searching media, liking comments). Django automatically records these into its **Activity Outbox** table and asynchronously delivers them to the AI service. Direct interaction posting via the AI gateway is also supported for explicit custom events.
+
+- **Current Gateway Route**: `POST /api/v1/ai/interactions/` (Auth: Bearer JWT)
+- **Direct Microservice Route**: `POST /ai/interactions` (Auth: `X-Internal-Auth`)
+
+```bash
+# Current Architecture (Frontend)
+curl -X POST 'http://localhost:8000/api/v1/ai/interactions/' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN' \
+  -d '{
+    "tmdb_id": 27205,
+    "content_type": "movie",
+    "action": "rate",
+    "rating_value": 9.0
+  }'
+
+# Direct Architecture
+curl -X POST 'http://127.0.0.1:8000/ai/interactions' \
+  -H 'Content-Type: application/json' \
+  -H "X-Internal-Auth: <token>" \
+  -d '{"user_id":"550e8400-e29b-41d4-a716-446655440000","tmdb_id":27205,"content_type":"movie","action":"rate","rating_value":9.0}'
 ```
 
-### System Health & Monitoring
+#### Action Vocabulary & Weighting Matrix
+| Action Name | Weight / Scoring | Requires `rating_value` | Impact on Recommendations |
+| :--- | :---: | :---: | :--- |
+| `like` | `+3.0` | No | Boosts genre and text profile affinity |
+| `watchlist` | `+2.0` | No | Moderate interest boost |
+| `view` | `+1.0` | No | Base consumption signal |
+| `rate` | `+3.0` ($\ge 7$), `+1.0` ($5-6.9$), `-3.0` ($< 5$) | **Yes** (0.0 to 10.0) | Granular user sentiment |
+| `dislike` | `-3.0` | No | Penalty to similar items |
+| `search_query` | `0.0` (Isolated) | No | Pure analytics (discovery ratio), excluded from recs |
+| `removed_watchlist` | `0.0` (Isolated) | No | Pure analytics (watchlist retention) |
+| `liked_review` / `downvote_comment` | `0.0` (Isolated) | No | Pure social sentiment analytics |
+| `edit_review` / `delete_review` | `0.0` (Isolated) | No | Review lifecycle tracking |
+
+---
+
+### 8.6 GDPR User Data Transfer
+
+Permits users to export or restore their personal AI interactions and conversational history.
+
+#### 8.6.1 Export User History
+- **Current Gateway Route**: `GET /api/v1/ai/data/export/?data_type=all&format=json` (Auth: Bearer JWT)
+- **Direct Microservice Route**: `GET /ai/data/export?user_id=<uuid>&data_type=all&format=json` (Auth: `X-Internal-Auth`)
+
+```bash
+# Current Architecture (Frontend)
+curl -OJ 'http://localhost:8000/api/v1/ai/data/export/?data_type=all&format=json' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN'
+```
+
+#### 8.6.2 Import User History
+- **Current Gateway Route**: `POST /api/v1/ai/data/import/?format=json` (Auth: Bearer JWT)
+- **Direct Microservice Route**: `POST /ai/data/import?format=json` (Auth: `X-Internal-Auth`)
+
+```bash
+curl -X POST 'http://localhost:8000/api/v1/ai/data/import/?format=json' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_FRONTEND_USER_TOKEN' \
+  -d '{
+    "interactions": [
+      { "tmdb_id": 27205, "content_type": "movie", "action": "rate", "rating_value": 9.5 }
+    ]
+  }'
+```
+
+---
+
+### 8.7 System Health & Orchestration Probes
 
 #### Service Health
-`GET /ai/health`
-
-Reports overall service health and connectivity status to PostgreSQL (including pgvector extension) and Redis.
+- **Current Gateway Route**: `GET /api/v1/ai/health/` (Public)
+- **Direct Microservice Route**: `GET /ai/health` (Public)
 
 ```bash
-curl -s http://127.0.0.1:8000/ai/health
+curl -s http://localhost:8000/api/v1/ai/health/
 ```
 
+**Response JSON:**
 ```json
 {
   "status": "healthy",
@@ -527,44 +727,138 @@ curl -s http://127.0.0.1:8000/ai/health
   "environment": "development"
 }
 ```
+- HTTP 200: all systems operational.
+- HTTP 503: database or pgvector extension unavailable.
+- HTTP 200 (`status: "degraded"`): Redis offline, rate limiting gracefully bypassed.
 
-- Returns HTTP 200 when all systems are operational.
-- Returns HTTP 503 if PostgreSQL or pgvector is unavailable.
-- Returns HTTP 200 with `"status": "degraded"` if Redis is offline (rate limiting gracefully bypassed).
+#### Orchestrator Liveness Probe
+- **Direct Microservice Route**: `GET /health/live` (Public)
 
-#### Liveness Probe
-`GET /health/live`
-
-Process-level liveness probe for container orchestrators (Kubernetes / Docker Compose). Returns `{"status":"ok"}`.
+Returns `{"status": "ok"}`. Used by Kubernetes / Docker Compose healthchecks.
 
 ---
 
-## 8. Catalog Ingestion & Embedding Pipelines
+## 9. Queue-Based Ingestion & Vector Pipelines
 
-For catalog maintenance, scheduled updates, or scraping additional titles from TMDB, the following CLI tools are available:
+CineBox features high-throughput ingestion and embedding pipelines designed to scale the catalog from 6K to 30K+ titles reliably.
 
-| Pipeline | Command | Description |
+```text
+┌────────────────────────┐      ┌────────────────────────┐      ┌────────────────────────┐
+│  TMDB Daily Exports    │ ───> │ Ingest Queue Table     │ ───> │ Ingest Pipeline Worker │
+│  (Filtered & Ranked)   │      │ (pg: ingest_queue)     │      │ (append_to_response)   │
+└────────────────────────┘      └────────────────────────┘      └───────────┬────────────┘
+                                                                            │
+                                                                            ▼
+┌────────────────────────┐      ┌────────────────────────┐      ┌────────────────────────┐
+│   HNSW Index Rebuild   │ <─── │ Poster CLIP Embedder   │ <─── │ Text Dense Embedder    │
+│  (ef_construction=128) │      │ (512-d visual vectors) │      │ (384-d semantic norm)  │
+└────────────────────────┘      └────────────────────────┘      └────────────────────────┘
+```
+
+| Pipeline Component | CLI Command | Description |
 | :--- | :--- | :--- |
-| **Catalog Ingestion** | `cinesphere-ingest --pages 20 --persist` | Pulls movie and TV lists, trending, and genre-discovery pages from TMDB; extracts title details, credits, and keywords; normalizes and upserts by `(tmdb_id, content_type)`. Requires `TMDB_API_KEY`. |
-| **Text Embedding** | `cinesphere-embed --batch-size 50` | Generates 384-dimensional dense semantic vectors using `SentenceTransformers` (`all-MiniLM-L6-v2`) for catalog titles missing embeddings. |
-| **Poster Embedding** | `cinesphere-embed-posters` | Downloads poster images and computes 512-dimensional CLIP visual embeddings. |
-
-> **Note**: For standard development and testing, running these ingestion pipelines is not required. The containerized environment pre-populates all 6,284 catalog items and precomputed embeddings from `data/seed/cinesphere_seed.sql.gz` on startup.
+| **ID Queue Builder** | `python scripts/build_id_queue.py` | Streams TMDB daily movie/TV export archives, discards adult/existing titles, ranks by popularity, and populates `ingest_queue`. No API key required. |
+| **Queue Ingestion Worker**| `python scripts/run_ingest.py --queue` | Semaphore-bounded worker (concurrency 12) consuming `ingest_queue` with single-request `append_to_response=credits,keywords`, cast truncation (top 15), quality gates (overview $\ge 20$ chars), and graceful SIGINT cleanup. |
+| **Text Embedding Pipeline**| `python scripts/run_embeddings.py` | Generates normalized 384-dimensional semantic vectors (`all-MiniLM-L6-v2`) in batches with bulk relation pre-loading and throughput metrics. |
+| **Poster Embedding Pipeline**| `python scripts/run_poster_embeddings.py` | Concurrently downloads `w342` posters and generates 512-dimensional normalized visual vectors via `CLIP ViT-B-32`. |
+| **HNSW Index Rebuild** | `migrations/004_rebuild_hnsw_after_bulk.sql` | Recreates HNSW indexes post-bulk load with `m = 16, ef_construction = 128` and parallel maintenance memory. |
 
 ---
 
-## 9. Testing
+## 10. HNSW Vector Search Architecture & Benchmarks (32.6K Catalog)
 
-Run the automated test suite inside Docker:
+The catalog uses PostgreSQL `pgvector` HNSW indexes with cosine distance (`vector_cosine_ops`) for high-dimensional vector search.
 
-```bash
-make test
+### Index Configurations
+- **Text Vectors (`idx_catalog_text_hnsw`)**: 384 dimensions, `m = 16`, `ef_construction = 128`.
+- **Poster Vectors (`idx_catalog_poster_hnsw`)**: 512 dimensions, `m = 16`, `ef_construction = 128`.
+- **Runtime Search Tuning**: Connections default to `hnsw.ef_search = 100` and `hnsw.iterative_scan = 'relaxed_order'` (pgvector 0.8+).
+
+### Empirical Performance Summary (32,671 Catalog Items)
+
+| Search Modality | Exact Scan (p50) | HNSW p50 (`ef_search=100`) | HNSW Speedup | Recall@10 | Index Size |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Text Embedding** (384-d) | 88.25 ms | **2.01 ms** | **43.9x** | 0.994 | 64 MB |
+| **Poster Embedding** (512-d) | 96.87 ms | **1.88 ms** | **51.5x** | 0.998 | 84 MB |
+| **Filtered Search** (`movie`) | 56.95 ms | **2.30 ms** | **24.8x** | 0.987 | — |
+
+*Benchmark command: `make bench` or `python scripts/bench_hnsw.py --queries 200 --k 10`.*
+
+---
+
+## 11. Automated Testing
+ 
+ Run the automated test suite inside Docker:
+ 
+ ```bash
+ make test
+ ```
+ 
+ Or locally in your virtual environment:
+ 
+ ```bash
+ make test-local
+ ```
+ 
+The full test suite contains **172 tests** across unit and integration layers:
+- **Standard Execution (`make test`)**: Runs all 144 unit tests in ~4.5s (mocked dependencies; 28 tests requiring a live PostgreSQL instance are skipped via `@unittest.skipUnless`).
+- **Full Database Suite**: Run against a dedicated test database (`cinebox_ai_test`) with `pgvector` enabled:
+  ```bash
+  docker compose run --rm -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
+  ```
+  *Result*: **172 passed, 0 failed, 0 skipped** (100% pass rate in ~6.2s). Note: Destructive integration tests enforce a safety guard via `validate_test_database()` refusing execution unless the database name ends in `_test`.
+ 
+ The test suite thoroughly covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, HNSW connection configurations, queue error handling, and data import/export.
+
+---
+
+## 12. Production Structured Logging & Observability
+
+CineBox AI implements production-grade structured JSON logging with dual-stream output:
+1. **Console Stream (`stdout`)**: Human-readable formatted logs with timestamps, levels, and logger namespaces for real-time container log monitoring (`docker compose logs -f ai-api` / `make logs`).
+2. **Rotating File Handler (`data/logs/ai.log`)**: Machine-parseable JSON lines formatted via `python-json-logger`, designed for log shippers (Fluentbit, Logstash, Datadog) with automatic log rotation (10 MB max file size, 5 backup archives).
+
+### Configuration
+
+Structured logging is initialized on FastAPI application startup via `setup_logging()` and can be configured through environment variables:
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `LOG_LEVEL` | `INFO` | Global log severity threshold (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+| `AI_LOG_FILE` | `data/logs/ai.log` | Destination path for the rotating JSON log file. |
+
+### Telemetry Middleware & Probe Suppression
+
+Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, user attribution, and correlation request IDs.
+
+- **Probe Noise Suppression**: High-frequency container health probes (`/health/live`, `/ai/health`, `/health`) are automatically suppressed from disk and console logs to prevent log volume bloat and disk thrashing, while remaining accurately recorded in internal in-memory telemetry metrics.
+- **Slow Request Detection**: Any request taking longer than `1000.0 ms` (`SLOW_REQUEST_THRESHOLD_MS`) is automatically flagged and logged at `WARNING` severity.
+- **Error Response Tracking**: Client errors (HTTP 4xx) and server exceptions (HTTP 5xx) are automatically logged at `WARNING` or `ERROR` severity with error payloads.
+
+### Sample Structured JSON Log Entry
+
+```json
+{
+  "asctime": "2026-09-17T21:14:40Z",
+  "name": "cinebox.telemetry",
+  "levelname": "INFO",
+  "message": "AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=42.5 user_id=u_123 req_id=9d28bc94-2795-46ae-9541-b841793782b5",
+  "method": "POST",
+  "path": "/ai/recommend/by-description",
+  "status_code": 200,
+  "duration_ms": 42.5,
+  "user_id": "u_123",
+  "request_id": "9d28bc94-2795-46ae-9541-b841793782b5"
+}
 ```
 
-Or locally in your virtual environment:
+---
 
-```bash
-make test-local
-```
+## 13. Data Attribution & Compliance
 
-The test suite covers recommendation endpoints, JIT on-demand vectorization, cascaded backfills, conversational RAG, JWT authentication middleware, rate limiting, and data import/export.
+<p align="left">
+  <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537df22f057b1ff45b1e0e9f4c32ecf37d4342c1b5e54d7d02372c83e2c2f73.svg" width="90" alt="TMDB Logo" />
+</p>
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Catalog metadata, cast details, plot overviews, and poster images are provided courtesy of [The Movie Database (TMDB)](https://www.themoviedb.org/).
+

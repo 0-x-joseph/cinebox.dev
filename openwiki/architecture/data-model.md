@@ -229,7 +229,7 @@ Consequence of having no foreign keys: deleting a user leaves their outbox rows 
 Model state and migration state disagree:
 
 ```bash
-cd backend && venv/bin/python manage.py makemigrations --check --dry-run
+cd backend && poetry run python manage.py makemigrations --check --dry-run
 # Migrations for 'social':
 #   social/migrations/0003_alter_follow_follower_alter_follow_following.py
 #     ~ Alter field follower on follow

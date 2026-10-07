@@ -121,9 +121,9 @@ contract is incomplete:
   validated by `ImageField` only, and no size, dimension, or content-type policy exists. Clearing an avatar means sending
   `""` or `null`, which the serializer accepts because the model field is nullable.
 - **`pillow==12.2.0` is a startup requirement for this one field.** `User.avatar` is the only `ImageField` or `FileField` in
-  the project, and `pillow` appears in `requirements.txt` solely to satisfy it. Django's `fields.E210` check fails without
+  the   project, and `pillow` appears in `pyproject.toml` solely to satisfy it. Django's `fields.E210` check fails without
   Pillow, so removing the dependency breaks `manage.py` startup entirely rather than degrading avatar handling. See
-  [Configuration and Runtime](../architecture/configuration-and-runtime.md#dependency-manifest-drift).
+  [Configuration and Runtime](../architecture/configuration-and-runtime.md#dependency-manifest).
 
 ## Activity logging
 
@@ -156,9 +156,9 @@ real access/refresh tokens with `AccessToken.for_user`/`RefreshToken.for_user` (
 
 ```bash
 cd backend
-venv/bin/python manage.py test users
-venv/bin/python manage.py test users.tests.MeAPITests              # profile surface only
-venv/bin/python manage.py test users.tests.PasswordResetAPITests   # reset token lifecycle
+poetry run python manage.py test users
+poetry run python manage.py test users.tests.MeAPITests              # profile surface only
+poetry run python manage.py test users.tests.PasswordResetAPITests   # reset token lifecycle
 ```
 
 Assertions run against unrendered `response.data`; the envelope is added at render time and is covered only by

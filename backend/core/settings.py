@@ -13,13 +13,16 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import environ
 from pathlib import Path
 from datetime import timedelta
+import os
+import sys
+import logging
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Setup environ
 env = environ.Env()
-environ.Env.read_env(BASE_DIR / ".env")
+env.read_env(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -31,32 +34,52 @@ SECRET_KEY = env.str("SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
 
+# ENV: dev, prod, stag
+ENVIRONMENT = env.str("ENVIRONMENT", "dev")
+
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
+
+# Behind the TLS-terminating nginx proxy (see /nginx, docker-compose.yml):
+# nginx overwrites X-Forwarded-Proto/Host on every request, so trusting them
+# here is safe. Required for correct absolute URLs, redirects, and cookies.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_prometheus",
+    "drf_spectacular_websocket",
     "drf_spectacular",
+    "drf_spectacular_sidecar",
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
-    "users",
-    "media",
-    "reviews",
-    "activity",
-    "social",
-    "ai_gateway",
-    "notifications",
+    "channels",
+    "apps.users",
+    "apps.media",
+    "apps.activity",
+    "apps.social",
+    "apps.ai_gateway",
+    "apps.notifications",
+    "apps.health",
+    "apps.watchlists",
+    "apps.reactions",
+    "apps.preferences",
+    "apps.posts",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -64,6 +87,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.health.middlewares.RequestResponseLoggingMiddleware",
+    "apps.health.middlewares.PerformanceLoggingMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
 
 ROOT_URLCONF = "core.urls"
@@ -84,26 +110,84 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "core.wsgi.application"
+ASGI_APPLICATION = "core.asgi.application"
+
+# Swagger/Redoc assets are collected here and served by nginx (see
+# docker/nginx/nginx.conf `location /static/`). The sidecar packages
+# (drf-spectacular + drf-spectacular-websocket) reference them from there.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Channel layer: the Celery broker Redis (noeviction — a dropped pubsub
+# message is a silently lost chat message). Never the LRU cache Redis.
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [env.str("REDIS_CHANNEL_URL", default="redis://localhost:6379/1")],
+        },
+    },
+}
 
 
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {}
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    },
-    # "default": {
-    #     "ENGINE": "django.db.backends.postgresql",
-    #     "NAME": env("DB_NAME"),
-    #     "USER": env("DB_USER"),
-    #     "PASSWORD": env("DB_PASSWORD"),
-    #     "HOST": env("DB_HOST"),
-    #     "PORT": env("DB_PORT"),
-    # },
-}
+# Postgres when DB_HOST is set (docker/production), SQLite fallback for local dev.
+if env.str("DB_HOST", default=""):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env.str("DB_NAME"),
+            "USER": env.str("DB_USER"),
+            "PASSWORD": env.str("DB_PASSWORD"),
+            "HOST": env.str("DB_HOST"),
+            "PORT": env.str("DB_PORT", default="5432"),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+            # File-backed (not :memory:) test DB: async websocket consumer
+            # tests touch the DB from other threads, which cannot share an
+            # in-memory SQLite database.
+            "TEST": {"NAME": BASE_DIR / "test_sqlite.db"},
+        }
+    }
+
+import sys
+
+# Use in-memory cache during tests to ensure isolation and speed
+if "test" in sys.argv or any("test" in arg for arg in sys.argv):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "test-cache",
+        }
+    }
+
+    # In-memory channel layer for consumer tests (no Redis needed).
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+    LOGGING_CONFIG = None
+    logging.disable(logging.CRITICAL)
+else:
+    # Cache (django-redis). Separate Redis instance from the Celery broker:
+    # the broker needs noeviction, the cache wants LRU — one policy per server.
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": env.str("REDIS_CACHE_URL", default="redis://localhost:6379/0"),
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 5,
+                "SOCKET_TIMEOUT": 5,
+            },
+            "TIMEOUT": 300,
+            "KEY_PREFIX": "api",
+        }
+    }
 
 
 # Password validation
@@ -175,6 +259,14 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Movie Platform API",
     "DESCRIPTION": "API documentation for the movie recommendation social platform",
     "VERSION": "1.0.0",
+    # WebSocket endpoints (ws/chat/<id>/, ws/presence/) are documented by
+    # drf-spectacular-websocket's generator. Set explicitly instead of relying
+    # on the import-time side effects of that package, so the docs keep
+    # working (and say so) even if the import order changes.
+    "DEFAULT_GENERATOR_CLASS": "drf_spectacular_websocket.schemas.WsSchemaGenerator",
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
 }
 
 TMDB_API_KEY = env.str("TMDB_API_KEY")
@@ -186,18 +278,59 @@ AI_SERVICE_SECRET = env.str(
 )
 
 # Celery / Redis broker
-CELERY_BROKER_URL = env.str(
-    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
-)
-CELERY_RESULT_BACKEND = env.str(
-    "CELERY_BROKER_URL", default="redis://localhost:6379/1"
-)
+CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_TASK_TIME_LIMIT = 60
 
 CELERY_BEAT_SCHEDULE = {
     "drain-ai-outbox": {
-        "task": "ai_gateway.tasks.drain_outbox",
+        "task": "apps.ai_gateway.tasks.drain_outbox",
         "schedule": 10.0,
     },
 }
 
+LOG_LEVEL = "DEBUG"
+if ENVIRONMENT in ("prod", "stag"):
+    LOG_LEVEL = "INFO"
+
+
+LOGGING = {
+    "version": 1,
+    "formatters": {
+        "json": {
+            "()": "pythonjsonlogger.jsonlogger.JsonFormatter",
+            "format": "%(asctime)s %(name)s %(levelname)s %(message)s",
+        },
+        "simple": {
+            "format": "{levelname} {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "file": {
+            "level": LOG_LEVEL,
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": os.path.join(BASE_DIR, "logs", "app.log"),
+            "formatter": "json",
+            "backupCount": 5,
+            "maxBytes": 10485760,  # 10MB
+        },
+        "console": {
+            "level": LOG_LEVEL,
+            "class": "logging.StreamHandler",
+            "formatter": "simple",
+        },
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["file"],
+            "level": LOG_LEVEL,
+            "propagate": True,
+        },
+        "trans": {
+            "handlers": ["file", "console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+}
