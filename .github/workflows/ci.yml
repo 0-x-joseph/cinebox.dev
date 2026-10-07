@@ -112,6 +112,23 @@ jobs:
           pip install --no-cache-dir .
           pip-audit
 
+
+
+  frontend-quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout 
+        uses: actions/checkout@v4
+      
+      - name: Set up NodeJS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependencies-path: front-end/package-lock.json
+      
+
    
   compose-test:
     runs-on: ubuntu-latest
