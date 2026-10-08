@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
 jobs:
 
   secret-scan:
@@ -19,12 +24,12 @@ jobs:
 
     steps:
       - name: Checkout full repository history
-        uses: actions/checkout@4
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
       
       - name: Scan for committed secrets
-        uses: gitleaks/gitleaks-actions@v2
+        uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
 
@@ -203,8 +208,8 @@ jobs:
       - name: Create CI Discord secret file
         run : |
           mkdir -p .secrets 
-          printf '%s' 'https://discord.fakeAPI' > .secrets/discord_webhook_url
-          
+          printf '%s' 'https://discord.invalid/api/webhooks/ci-only' > .secrets/discord_webhook_url
+
       - name: Validate compose
         run: docker compose config
 
@@ -213,6 +218,11 @@ jobs:
 
       - name: Start services
         run: docker compose up -d --wait
+
+      - name: Verify backend and AI health
+        run: |
+          docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
+          docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"
       
       - name: Show container status
         run: docker compose ps 
