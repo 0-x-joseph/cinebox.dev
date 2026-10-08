@@ -280,4 +280,22 @@ jobs:
           file: ./apps/ai/Dockerfile
           push: true
           tags: ghcr.io/cinebox-ai:${{ github.sha}}
+
+
+      - name: Build, scan, and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./front-end
+          file: ./front-end/Dockerfile
+          push: true
+          tags: ghcr.io/cinebox-frontend:${{ github.sha}}
+
+      
+      - name: Build, scan, and push Nginx
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend/docker/nginx # should be changed
+          file: ./backend/docker/nginx/Dockerfile
+          push: true
+          tags: ghcr.io/cinebox-nginx:${{ github.sha}}
       
