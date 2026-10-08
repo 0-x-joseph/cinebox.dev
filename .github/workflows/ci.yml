@@ -240,3 +240,18 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker compose down -v
+
+
+  publish-images:
+    needs: [compose-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      package: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
