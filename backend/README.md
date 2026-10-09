@@ -1626,3 +1626,6 @@ backend/
 Docs: `/api/v1/schema/`, `/api/v1/docs/` (Swagger) and `/api/v1/redoc/`.
 
 ---
+
+# Architecture
+![Architecture](ARCHITECTURE.md)
