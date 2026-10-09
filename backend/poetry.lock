@@ -892,6 +892,118 @@ twisted = {version = ">=22.4", extras = ["tls"]}
 tests = ["black", "django", "flake8", "flake8-bugbear", "hypothesis", "mypy", "pytest", "pytest-asyncio", "pytest-cov", "tox"]
 
 [[package]]
+name = "dj-cache-panel"
+version = "0.6.0"
+description = "A Django Admin panel for browsing and inspecting Django cache backends"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_cache_panel-0.6.0-py3-none-any.whl", hash = "sha256:157e98cb3e055ec51405c0f44152647d0866056b9998ea2841be794c39fecb27"},
+    {file = "dj_cache_panel-0.6.0.tar.gz", hash = "sha256:0611c8582866072bcc7f03929a8ed2f4b7b74fdbe0eae5ecec3521310e39c850"},
+]
+
+[package.dependencies]
+dj-control-room-base = ">=1.5.0"
+django = ">=4.2"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["django-redis (>=5.0.0)", "mkdocs-material (>=9.1.12)", "psycopg2-binary (>=2.9.0)", "pymemcache (>=4.0.0)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+valkey = ["django-valkey (>=0.4.0)"]
+
+[[package]]
+name = "dj-celery-panel"
+version = "0.6.0"
+description = "A Django Admin panel for browsing and inspecting Celery tasks and workers"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_celery_panel-0.6.0-py3-none-any.whl", hash = "sha256:b059af9edaedb64015357a0f520d389543dcf7e125495cbc8a3572c61afb9f8b"},
+    {file = "dj_celery_panel-0.6.0.tar.gz", hash = "sha256:de915a8880474954f59f8af0a5462b8f647539c96f271ac26f22ab897218401d"},
+]
+
+[package.dependencies]
+dj-control-room-base = ">=1.5.0"
+Django = ">=4.2"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["django-redis (>=5.0.0)", "mkdocs-material (>=9.1.12)", "psycopg2-binary (>=2.9.0)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+
+[[package]]
+name = "dj-control-room"
+version = "1.8.1"
+description = "The control room for your Django app"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_control_room-1.8.1-py3-none-any.whl", hash = "sha256:2902695e3339a8d9c0b4be7598ee23edc78476ab7fa8f675122eeb699bce2689"},
+    {file = "dj_control_room-1.8.1.tar.gz", hash = "sha256:546c83e2ed5a0dbbd989a82137c1866fd751f35bdb8a3ad28c39b0b789029909"},
+]
+
+[package.dependencies]
+dj-cache-panel = {version = ">=0.4.0", optional = true, markers = "extra == \"cache\""}
+dj-celery-panel = {version = ">=0.5.0", optional = true, markers = "extra == \"celery\""}
+dj-control-room-base = ">=1.6.0"
+dj-redis-panel = {version = ">=0.8.2", optional = true, markers = "extra == \"redis\""}
+dj-signals-panel = {version = ">=0.5.0", optional = true, markers = "extra == \"signals\""}
+dj-urls-panel = {version = ">=0.4.0", optional = true, markers = "extra == \"urls\""}
+Django = ">=4.2"
+
+[package.extras]
+all = ["dj-cache-panel (>=0.4.0)", "dj-celery-panel (>=0.5.0)", "dj-redis-panel (>=0.8.2)", "dj-signals-panel (>=0.5.0)", "dj-urls-panel (>=0.4.0)"]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+cache = ["dj-cache-panel (>=0.4.0)"]
+celery = ["dj-celery-panel (>=0.5.0)"]
+dev = ["django-redis (>=5.0.0)", "mkdocs-material (>=9.1.12)", "psycopg2-binary (>=2.9.0)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+redis = ["dj-redis-panel (>=0.8.2)"]
+signals = ["dj-signals-panel (>=0.5.0)"]
+urls = ["dj-urls-panel (>=0.4.0)"]
+
+[[package]]
+name = "dj-control-room-base"
+version = "1.6.0"
+description = "Core framework for Django Control Room panels"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_control_room_base-1.6.0-py3-none-any.whl", hash = "sha256:54e74e8655ff077f429722b956b2c574e5e5fb390da0882cfb41ebce1cab1551"},
+    {file = "dj_control_room_base-1.6.0.tar.gz", hash = "sha256:250c11296baa7e84e4ea988783f70825598523d3fa30f8447db937dabb76b338"},
+]
+
+[package.dependencies]
+Django = ">=4.2"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["django-redis (>=5.0.0)", "mkdocs-material (>=9.1.12)", "psycopg2-binary (>=2.9.0)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+
+[[package]]
+name = "dj-redis-panel"
+version = "0.10.0"
+description = "A Django Admin panel for browsing and inspecting Redis keys"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_redis_panel-0.10.0-py3-none-any.whl", hash = "sha256:ef7f2f5897d86a1172c36206b437a04713ec73793934d81e480e549fe0861033"},
+    {file = "dj_redis_panel-0.10.0.tar.gz", hash = "sha256:533d91e89c21ff846527e189707a7e408eda01bba3765f77a1464d36e2486b36"},
+]
+
+[package.dependencies]
+dj-control-room-base = ">=1.5.0"
+Django = ">=4.2"
+redis = ">=4.0"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+
+[[package]]
 name = "dj-rest-auth"
 version = "7.2.0"
 description = "Authentication and Registration in Django Rest Framework"
@@ -918,6 +1030,48 @@ type = "git"
 url = "https://github.com/iMerica/dj-rest-auth.git"
 reference = "90082e3a4d257c053e5eef3f30f51cc7f55492ee"
 resolved_reference = "90082e3a4d257c053e5eef3f30f51cc7f55492ee"
+
+[[package]]
+name = "dj-signals-panel"
+version = "0.6.0"
+description = "Display registered Django signals and receivers, showing what fires and where."
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_signals_panel-0.6.0-py3-none-any.whl", hash = "sha256:e24e33c1001d73e099645af8851440269557dc12a3572e28ad26517e06dabec0"},
+    {file = "dj_signals_panel-0.6.0.tar.gz", hash = "sha256:bcdabefaf001d65795703e74881441e0163eda220192da73f7b955dc99ea30a4"},
+]
+
+[package.dependencies]
+dj-control-room-base = ">=1.5.0"
+Django = ">=4.2"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["mkdocs-material (>=9.1.12)", "psycopg2-binary (>=2.9.0)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)"]
+
+[[package]]
+name = "dj-urls-panel"
+version = "0.5.0"
+description = "Django admin URL introspection. Inspect, search, and understand your project's URL routing directly from the admin."
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "dj_urls_panel-0.5.0-py3-none-any.whl", hash = "sha256:b9eddf66216570a8909ddcf0d94efd855ca15953e080f1b214f3ebcc315ee254"},
+    {file = "dj_urls_panel-0.5.0.tar.gz", hash = "sha256:7cdbd655b5e8ff9ece18582f94a2dce496a18ada72c4fa73017bbc2969ca4c1e"},
+]
+
+[package.dependencies]
+dj-control-room-base = ">=1.5.0"
+Django = ">=4.2"
+requests = ">=2.28.0"
+
+[package.extras]
+build = ["build (>=1.0.0)", "twine (>=4.0.0)"]
+dev = ["mkdocs-material (>=9.1.12)", "pytest (>=7.0.0)", "pytest-cov (>=4.0.0)", "pytest-django (>=4.5.0)", "pytest-xdist (>=3.2.0)", "requests (>=2.28.0)"]
+testing = ["requests (>=2.28.0)"]
 
 [[package]]
 name = "django"
@@ -2722,4 +2876,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14,<3.15"
-content-hash = "6d22551d399857fc06a324f2dd44d74ebba1ab86c4f5e9079bb3aab5b931f430"
+content-hash = "73c128f2fec15546bef5c2e8be44a1150aa4895e3acc78623a481a059e216897"

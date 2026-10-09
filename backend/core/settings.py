@@ -81,6 +81,13 @@ THIRD_PARTY_APPS = [
     "dj_rest_auth.mfa",
     "dj_rest_auth.passkeys",
     "channels",
+    "dj_control_room_base",
+    "dj_cache_panel",
+    "dj_celery_panel",
+    "dj_redis_panel",
+    "dj_signals_panel",
+    "dj_urls_panel",
+    "dj_control_room",
 ]
 
 PROJECT_APPS = [
@@ -98,7 +105,63 @@ PROJECT_APPS = [
     "apps.chat",
     "apps.authentication",
     "apps.gdpr",
+    "apps.demo_data",
 ]
+
+# --- dj-control-room: redis panel ---
+# Hosts are the compose service names -- from inside the api container
+# 127.0.0.1 is wrong (nothing listens on 6379 there). No passwords: none of
+# the three Redis services sets one. Destructive actions stay off globally
+# and are enabled per instance below; the channels instance is safe to add
+# (plain Redis, same auth story) -- its pubsub traffic is just keys like
+# everything else.
+DJ_REDIS_PANEL_SETTINGS = {
+    "ALLOW_KEY_DELETE": False,
+    "ALLOW_KEY_EDIT": False,
+    "ALLOW_TTL_UPDATE": False,
+    "CURSOR_PAGINATED_SCAN": False,
+    "CURSOR_PAGINATED_COLLECTIONS": False,
+    "socket_timeout": 5.0,
+    "socket_connect_timeout": 5.0,
+    "INSTANCES": {
+        "celery_broker": {
+            "description": "Celery broker (noeviction)",
+            "host": "redis-celery",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+        "django_cache": {
+            "description": "Django cache (LRU)",
+            "host": "redis-cache",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+        "channels_layer": {
+            "description": "Channels layer (chat pubsub)",
+            "host": "redis-channels",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+    },
+}
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
 

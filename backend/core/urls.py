@@ -26,6 +26,21 @@ from drf_spectacular.views import (
 
 api_version = getattr(settings, "API_VERSION", "v1")
 urlpatterns = [
+    path(
+        "admin/dj-control-room-base/", include("dj_control_room_base.urls")
+    ),  # for base
+    path("admin/dj-redis-panel/", include("dj_redis_panel.urls")),  # for redis panel
+    path(
+        "admin/dj-cache-panel/", include("dj_cache_panel.urls")
+    ),  # for the control room
+    path(
+        "admin/dj-signals-panel/", include("dj_signals_panel.urls")
+    ),  # for the control room
+    path("admin/dj-urls-panel/", include("dj_urls_panel.urls")),  # for the control room
+    path("admin/dj-celery-panel/", include("dj_celery_panel.urls")),  # for celery panel
+    path(
+        "admin/dj-control-room/", include("dj_control_room.urls")
+    ),  # for the control room
     path("admin/", admin.site.urls),
     path("", include("django_prometheus.urls")),
     path(f"api/{api_version}/schema/", SpectacularAPIView.as_view(), name="schema"),
