@@ -265,37 +265,47 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push backend
+      
+
+      - name: Build backend image locally
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           file: ./backend/docker/Dockerfile
-          push: true
+          load: true
+          push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
 
-      - name: Build and push AI service
+
+      - name: Scan backend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os, library
+          servity: CRITICAL
+      
+
+      - name: Build AI image locally
         uses: docker/build-push-action@v6
         with:
           context: ./apps/ai
           file: ./apps/ai/Dockerfile
-          push: true
+          load: true
+          push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
 
 
-      - name: Build and push frontend
-        uses: docker/build-push-action@v6
+      - name: Scan AI image
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          context: ./front-end
-          file: ./front-end/Dockerfile
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
-
-      
-      - name: Build and push Nginx
-        uses: docker/build-push-action@v6
-        with:
-          context: ./backend/docker/nginx
-          file: ./backend/docker/nginx/Dockerfile
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os, library
+          servity: CRITICAL
+          skip-setup-trivy: true
       
