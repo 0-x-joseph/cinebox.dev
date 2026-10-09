@@ -11,6 +11,7 @@ import json
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
@@ -94,7 +95,9 @@ class Command(BaseCommand):
 
         try:
             current = json.loads(client.get_bucket_policy(Bucket=bucket)["Policy"])
-        except client.exceptions.NoSuchBucketPolicy:
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "NoSuchBucketPolicy":
+                raise
             current = None
 
         if normalise(current) == normalise(policy):
