@@ -27,9 +27,11 @@ state-changing and unforgeable:
   **enforces CSRF**, so a cross-site POST cannot redeem another user's session.
 * It requires ``POST`` only, so it cannot be triggered by an ``<img>`` or a
   top-level navigation.
-* The cookie itself is scoped with ``SESSION_COOKIE_PATH = "/api/v1/auth/"`` so it
-  is never attached to unrelated endpoints, and marked ``Secure`` so it cannot
-  travel over plaintext.
+* The session cookie is marked ``Secure`` so it cannot travel over plaintext.
+  It is intentionally *not* confined to the auth routes by path: Django admin
+  authenticates with the same session, and a narrowed ``SESSION_COOKIE_PATH``
+  breaks every admin login. Cross-site redemption is stopped by the CSRF
+  enforcement above, not by cookie scoping.
 
 Second factor
 =============

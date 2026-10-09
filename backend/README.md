@@ -154,6 +154,75 @@ poetry run python manage.py migrate
 
 ---
 
+## Demo data
+
+Compose seeds a `launch-demo` batch after migrations and bucket bootstrap, before
+the API and worker start. The default dataset includes 24 labeled demo profiles,
+16 real movie/TV titles, 72 watchlists (48 public), discussions and replies,
+post votes, ratings, reactions, follows, notifications, activity history, and
+private conversations between demo accounts. Timestamps are spread over recent
+weeks rather than making everything appear to have happened at startup.
+
+```env
+SEED_DEMO_DATA=true
+SEED_DEMO_LABEL=launch-demo
+SEED_DEMO_USERS=24
+DEMO_USER_PASSWORD=
+```
+
+Set `SEED_DEMO_DATA=false` to disable automatic seeding. Each label is seeded
+once: restarts do not duplicate or overwrite it. Changing the count or password
+does not modify an existing batch; use a new label for a new dataset.
+
+For local development or a manual seed, after migrations:
+
+```bash
+poetry run python manage.py seed_demo --label launch-demo --users 24
+# Running stack:
+docker compose exec api python manage.py seed_demo --label launch-demo --users 24
+```
+
+Every created row has an ownership entry under **Demo data > Seed batches / Seed
+records** in Django admin. Users also have `demo_<label>_*` usernames, reserved
+`@demo.invalid` emails, `(demo)` display names, and a label in their bio. Seeded
+watchlist descriptions and activity contexts carry the label too. Existing
+media matching a TMDB ID/type is reused without being overwritten or claimed.
+
+Demo accounts have no usable password unless `DEMO_USER_PASSWORD` is set before
+their batch is first created (or `seed_demo --password` is supplied). They never
+receive staff or superuser privileges. Their email addresses are marked verified
+without sending mail. Seeding needs no live TMDB, AI, SMTP, Redis, or S3 service;
+cache invalidation is best-effort, and browser images still load from TMDB and
+DiceBear. Fixture inserts bypass signals
+and explicitly populate counters, notification targets, and discussion paths,
+so synthetic activity does not enter the AI outbox.
+
+### Remove a batch
+
+```bash
+docker compose exec api python manage.py cleanup_seed --label launch-demo --dry-run
+docker compose exec api python manage.py cleanup_seed --label launch-demo
+# Also remove catalog titles created by this batch, only when no remaining rows use them:
+docker compose exec api python manage.py cleanup_seed --label launch-demo --prune-media
+```
+
+Use `poetry run python manage.py` instead of `docker compose exec api python
+manage.py` for local commands. Dry-run counts describe the ownership ledger;
+normal Django cascades may also remove later interactions attached to demo data
+(for example a real user's vote/reply on a demo post). Real accounts and their
+independent content are preserved. Follow edges are removed before users to keep
+remaining users' counters correct. Catalog titles are kept by default; reused
+titles are never deleted, and `--prune-media` preserves seed-created titles now
+referenced by real content or another batch.
+
+Cleanup retains a batch tombstone and the ownership of any retained catalog
+titles. Automatic startup seeding will **not recreate a cleaned label**. Choose a
+new `SEED_DEMO_LABEL` when intentionally starting another demo batch. Disable
+automatic seeding before reversing the `demo_data` migration; rollback removes
+the ledger tables, so run cleanup first if the fixture data should also go.
+
+---
+
 ## Create superuser
 
 ```bash
@@ -1557,3 +1626,6 @@ backend/
 Docs: `/api/v1/schema/`, `/api/v1/docs/` (Swagger) and `/api/v1/redoc/`.
 
 ---
+
+# Architecture
+![Architecture](ARCHITECTURE.md)

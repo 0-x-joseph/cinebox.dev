@@ -223,11 +223,17 @@ class SessionExchangeTests(AuthTestMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertNotIn("access-token", response.cookies)
 
-    def test_session_cookie_is_confined_to_the_auth_routes(self):
-        """It must never ride along on unrelated API calls."""
+    def test_session_cookie_covers_admin_by_default(self):
+        """The session must reach /admin/ or no staff member can log in.
+
+        Cross-site redemption is stopped by CSRF enforcement on the exchange
+        endpoint, not by cookie scoping -- confining the path to the auth
+        routes breaks Django admin (see test_admin_session.py). Deployments
+        that never serve admin logins may narrow SESSION_COOKIE_PATH via env.
+        """
         from django.conf import settings
 
-        self.assertEqual(settings.SESSION_COOKIE_PATH, "/api/v1/auth/")
+        self.assertEqual(settings.SESSION_COOKIE_PATH, "/")
 
     def test_session_cookie_is_secure(self):
         from django.conf import settings

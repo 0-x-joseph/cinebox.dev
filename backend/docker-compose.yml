@@ -116,6 +116,12 @@ x-backend-env: &backend-env
   GDPR_PRESIGNED_URL_TTL: ${GDPR_PRESIGNED_URL_TTL:-3600}
   # Read-notification retention; unread items are preserved.
   NOTIFICATION_READ_RETENTION_DAYS: ${NOTIFICATION_READ_RETENTION_DAYS:-90}
+  # Demo batch is seeded once before API startup; reruns and cleaned batches are no-ops.
+  SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+  SEED_DEMO_LABEL: ${SEED_DEMO_LABEL:-launch-demo}
+  SEED_DEMO_USERS: ${SEED_DEMO_USERS:-24}
+  # Empty means demo accounts have unusable passwords.
+  DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
@@ -130,7 +136,10 @@ services:
     # is required, not decorative.
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py bootstrap_bucket_policy"
+             python manage.py bootstrap_bucket_policy &&
+             if [ \"$$SEED_DEMO_DATA\" = \"true\" ]; then
+               python manage.py seed_demo --label \"$$SEED_DEMO_LABEL\" --users \"$$SEED_DEMO_USERS\";
+             fi"
     environment: *backend-env
     depends_on:
       db:
