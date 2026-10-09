@@ -308,4 +308,48 @@ jobs:
           vuln-type: os, library
           servity: CRITICAL
           skip-setup-trivy: true
+
+
+      - name: Build frontend image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./front-end
+          file: ./front-end/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+
+
+      - name: Scan frontend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os, library
+          servity: CRITICAL
+          skip-setup-trivy: true
+
+
+      - name: Build Nginx image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend/docker/nginx
+          file: ./backend/docker/nginx/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+
+
+      - name: Scan Nginx image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os, library
+          servity: CRITICAL
+          skip-setup-trivy: true
       
