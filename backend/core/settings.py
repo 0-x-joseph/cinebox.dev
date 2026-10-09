@@ -346,10 +346,15 @@ SOCIAL_LOGIN_REDIRECT_URL = env.str(
 # --- allauth session cookie ---
 # allauth ends an OAuth2 callback with a Django session, which POST /auth/session/
 # exchanges for the JWT cookies. That endpoint treats the session as ambient
-# authority, so the cookie is confined to the auth routes and never travels in
-# clear. Scoping it also keeps it off every other API endpoint, which are
-# authenticated by the JWT cookie alone.
-SESSION_COOKIE_PATH = "/api/v1/auth/"
+# authority, so CSRF enforcement on the exchange (via SessionAuthentication) is
+# what stops another origin spending it -- not the cookie path.
+#
+# The path defaults to "/" because Django admin authenticates with the same
+# session: confining it to the auth routes breaks every admin login (the login
+# succeeds, then the session cookie is never sent to /admin/). Only override
+# SESSION_COOKIE_PATH to narrow it on deployments that never serve admin logins
+# from this Django instance.
+SESSION_COOKIE_PATH = env.str("SESSION_COOKIE_PATH", default="/")
 # On by default; only overridable for local development over plain HTTP.
 SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
 SESSION_COOKIE_SAMESITE = "Lax"
