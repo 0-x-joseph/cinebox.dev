@@ -284,8 +284,8 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
-          vuln-type: os, library
-          servity: CRITICAL
+          vuln-type: os,library
+          severity: CRITICAL
       
 
       - name: Build AI image locally
@@ -305,8 +305,8 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
-          vuln-type: os, library
-          servity: CRITICAL
+          vuln-type: os,library
+          severity: CRITICAL
           skip-setup-trivy: true
 
 
@@ -327,8 +327,8 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
-          vuln-type: os, library
-          servity: CRITICAL
+          vuln-type: os,library
+          severity: CRITICAL
           skip-setup-trivy: true
 
 
@@ -349,7 +349,13 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
-          vuln-type: os, library
-          servity: CRITICAL
+          vuln-type: os,library
+          severity: CRITICAL
           skip-setup-trivy: true
       
+      - name: Push approved images
+        run: |
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
