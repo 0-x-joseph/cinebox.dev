@@ -16,4 +16,3 @@ class WatchlistItemAdmin(admin.ModelAdmin):
     list_filter = ["status", "added_at"]
     search_fields = ["watchlist__name", "media__title"]
     raw_id_fields = ["watchlist", "media"]
-

@@ -21,13 +21,18 @@ class ParallelConsumerSerializationTests(SimpleTestCase):
                 suite = loader.loadTestsFromTestCase(case_class)
                 restored = pickle.loads(ForkingPickler.dumps(suite))
                 self.assertEqual(
-                    [case.id() for case in restored], [case.id() for case in suite],
+                    [case.id() for case in restored],
+                    [case.id() for case in suite],
                 )
                 for original, copied in zip(suite, restored):
                     self.assertEqual(copied.databases, {"default"})
                     self.assertIsNone(copied._asyncioRunner)
-                    self.assertIsInstance(copied._asyncioTestContext, contextvars.Context)
-                    self.assertIsNot(copied._asyncioTestContext, original._asyncioTestContext)
+                    self.assertIsInstance(
+                        copied._asyncioTestContext, contextvars.Context
+                    )
+                    self.assertIsNot(
+                        copied._asyncioTestContext, original._asyncioTestContext
+                    )
 
     def test_context_is_recreated_from_worker_state_and_isolated_per_test(self):
         marker = contextvars.ContextVar("parallel_test_marker")

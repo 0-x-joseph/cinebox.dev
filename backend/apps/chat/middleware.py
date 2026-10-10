@@ -71,7 +71,7 @@ def _client_ip(scope) -> str | None:
 def _get_user(token: str):
     try:
         validated = AccessToken(token)
-    except (TokenError, InvalidToken, Exception):
+    except TokenError, InvalidToken, Exception:
         return None
     user_id = validated.get("user_id")
     if user_id is None:

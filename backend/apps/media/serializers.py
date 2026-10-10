@@ -26,7 +26,13 @@ class MediaSerializer(ModelSerializer):
         fields = "__all__"
 
     def to_internal_value(self, data):
-        for field in ["overview", "poster_path", "backdrop_path", "release_date", "vote_average"]:
+        for field in [
+            "overview",
+            "poster_path",
+            "backdrop_path",
+            "release_date",
+            "vote_average",
+        ]:
             if data.get(field) == "":
                 data[field] = None
         return super().to_internal_value(data)

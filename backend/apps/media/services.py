@@ -50,7 +50,9 @@ def get_or_create_movie(tmdb_id: int, client: TMDBClient, data=None):
     try:
         movie_data = map_movie(data)
     except (KeyError, TypeError) as e:
-        raise MediaValidationError(f"Invalid TMDB response for movie {tmdb_id}: {e}") from e
+        raise MediaValidationError(
+            f"Invalid TMDB response for movie {tmdb_id}: {e}"
+        ) from e
 
     try:
         serializer = MediaSerializer(data=movie_data)
@@ -84,7 +86,9 @@ def get_or_create_tv(tmdb_id: int, client: TMDBClient, data=None):
     try:
         tv_data = map_tv(data)
     except (KeyError, TypeError) as e:
-        raise MediaValidationError(f"Invalid TMDB response for tv {tmdb_id}: {e}") from e
+        raise MediaValidationError(
+            f"Invalid TMDB response for tv {tmdb_id}: {e}"
+        ) from e
 
     try:
         serializer = MediaSerializer(data=tv_data)
@@ -107,10 +111,12 @@ def get_media_detail(tmdb_id: int, media_type: str, client: TMDBClient):
         try:
             data = client._get(
                 f"{media_type}/{tmdb_id}",
-                {"append_to_response": "credits,videos,recommendations,watch/providers"},
+                {
+                    "append_to_response": "credits,videos,recommendations,watch/providers"
+                },
             )
             extras = map_detail_extras(data, media_type)
-        except (RequestException, Timeout, ReqConnectionError):
+        except RequestException, Timeout, ReqConnectionError:
             media = Media.objects.filter(tmdb_id=tmdb_id, media_type=media_type).first()
             if media is None:
                 raise MediaNotFoundError(media_type, tmdb_id)
@@ -177,6 +183,7 @@ def search_movies(query: str, client: TMDBClient, params=None):
             "count": data["total_pages"],
             "results": [map_search_item(r, MOVIE) for r in data["results"]],
         }
+
     return cached(key, SEARCH_TTL, load)
 
 
@@ -201,6 +208,7 @@ def search_tv(query: str, client: TMDBClient, params=None):
             "count": data["total_pages"],
             "results": [map_search_item(r, TV) for r in data["results"]],
         }
+
     return cached(key, SEARCH_TTL, load)
 
 
@@ -225,6 +233,7 @@ def search_multi(query: str, client: TMDBClient, params=None):
             "count": data["total_pages"],
             "results": [r for r in (map_search_item(i) for i in data["results"]) if r],
         }
+
     return cached(key, SEARCH_TTL, load)
 
 
@@ -245,7 +254,9 @@ def trending(client: TMDBClient, params=None):
         raise MediaValidationError(
             f"Invalid time_window '{time_window}'. Must be one of: {', '.join(_VALID_TIME_WINDOWS)}"
         )
-    key = f"media:trending:{CACHE_VERSION}:{media_type}:{time_window}:{_language(client)}"
+    key = (
+        f"media:trending:{CACHE_VERSION}:{media_type}:{time_window}:{_language(client)}"
+    )
 
     def load():
         try:
@@ -255,6 +266,7 @@ def trending(client: TMDBClient, params=None):
         except TMDBConnectionError as e:
             raise MediaServiceError(str(e.message)) from e
         return {"results": [map_search_item(r) for r in data["results"]]}
+
     return cached(key, TRENDING_TTL, load)
 
 
@@ -275,6 +287,7 @@ def discover_movies(client: TMDBClient, params=None):
             "count": data["total_pages"],
             "results": [map_search_item(item, MOVIE) for item in data["results"]],
         }
+
     return cached(key, DISCOVER_TTL, load)
 
 
@@ -295,6 +308,7 @@ def discover_tv(client: TMDBClient, params=None):
             "count": data["total_pages"],
             "results": [map_search_item(item, TV) for item in data["results"]],
         }
+
     return cached(key, DISCOVER_TTL, load)
 
 
@@ -313,4 +327,5 @@ def get_genres(client: TMDBClient, params=None):
             "movies": movies["genres"],
             "tv": tv["genres"],
         }
+
     return cached(key, GENRES_TTL, load)

@@ -13,21 +13,32 @@ class Command(BaseCommand):
         parser.add_argument("--label", default="launch-demo")
         parser.add_argument("--users", type=int, default=24)
         parser.add_argument("--seed", type=int, default=42)
-        parser.add_argument("--password", default=None,
-                            help="Optional shared demo password; DEMO_USER_PASSWORD also works. Default: no login.")
+        parser.add_argument(
+            "--password",
+            default=None,
+            help="Optional shared demo password; DEMO_USER_PASSWORD also works. Default: no login.",
+        )
 
     def handle(self, *args, **options):
         label = options["label"]
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", label):
-            raise CommandError("Label must be 1-32 lowercase letters, numbers, underscores or hyphens.")
+            raise CommandError(
+                "Label must be 1-32 lowercase letters, numbers, underscores or hyphens."
+            )
         if not 2 <= options["users"] <= 1000:
             raise CommandError("--users must be between 2 and 1000.")
         batch, created = seed_demo(
-            label, users=options["users"], seed=options["seed"],
+            label,
+            users=options["users"],
+            seed=options["seed"],
             password=options["password"] or os.environ.get("DEMO_USER_PASSWORD"),
         )
         if not created:
-            state = "cleaned (will not be recreated)" if batch.cleaned_at else "already seeded"
+            state = (
+                "cleaned (will not be recreated)"
+                if batch.cleaned_at
+                else "already seeded"
+            )
             self.stdout.write(f"Batch {label!r} {state}; no changes made.")
             return
         for model, count in sorted(batch_counts(batch).items()):

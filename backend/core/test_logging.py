@@ -41,7 +41,9 @@ class LoggingTestCase(SimpleTestCase):
         self.factory = RequestFactory()
         self.capture = _CaptureHandler()
         formatter_config = deepcopy(settings.LOGGING["formatters"]["ecs"])
-        formatter = DictConfigurator({"version": 1}).configure_formatter(formatter_config)
+        formatter = DictConfigurator({"version": 1}).configure_formatter(
+            formatter_config
+        )
         self.capture.setFormatter(formatter)
         self.capture.addFilter(RequestContextFilter())
         self.addCleanup(self.capture.close)
@@ -65,7 +67,9 @@ class LoggingTestCase(SimpleTestCase):
 class ECSLoggingTests(LoggingTestCase):
     def test_configuration_uses_package_formatter_and_metadata(self):
         self.assertIsInstance(self.capture.formatter, ecs_logging.StdlibFormatter)
-        self.logger.info("Added media", extra={"movie.id": "m-1", "watchlist.id": "w-1"})
+        self.logger.info(
+            "Added media", extra={"movie.id": "m-1", "watchlist.id": "w-1"}
+        )
         data = self.record()
         self.assertEqual(data["log"]["level"], "info")
         self.assertEqual(data["log"]["logger"], "trans")
@@ -115,7 +119,9 @@ class ECSLoggingTests(LoggingTestCase):
         self.assertNotIn("status_code", data)
 
     def test_django_server_non_http_request_extra_is_excluded(self):
-        self.logger.warning("Bad request", extra={"request": object(), "status_code": 400})
+        self.logger.warning(
+            "Bad request", extra={"request": object(), "status_code": 400}
+        )
         self.assertEqual(self.record()["http"]["response"]["status_code"], 400)
         self.assertNotIn("request", self.record())
 
@@ -136,7 +142,9 @@ class ECSLoggingTests(LoggingTestCase):
         self.assertEqual(data["http"]["request"]["id"], "request-500")
         self.assertEqual(len(self.capture.lines[-1].splitlines()), 1)
 
-    def test_user_is_read_after_authentication_and_explicit_extra_takes_precedence(self):
+    def test_user_is_read_after_authentication_and_explicit_extra_takes_precedence(
+        self,
+    ):
         request = self.factory.get("/api/v1/probe/")
         with request_context(request):
             request.user = SimpleNamespace(is_authenticated=True, pk="u-1")
@@ -186,7 +194,8 @@ class RequestLoggingTests(LoggingTestCase):
         self.assertEqual(response["X-Request-Id"], "proxy-123")
         self.assertEqual(data["http"]["request"], {"id": "proxy-123", "method": "GET"})
         self.assertEqual(
-            data["http"]["response"], {"status_code": 200, "body": {"bytes": 2}},
+            data["http"]["response"],
+            {"status_code": 200, "body": {"bytes": 2}},
         )
         self.assertEqual(data["event"]["duration"], 12_345_678)
         self.assertIsInstance(data["event"]["duration"], int)
@@ -203,7 +212,8 @@ class RequestLoggingTests(LoggingTestCase):
         ):
             with self.subTest(status=status):
                 self.access_response(
-                    self.factory.get("/api/v1/probe/"), HttpResponse(status=status),
+                    self.factory.get("/api/v1/probe/"),
+                    HttpResponse(status=status),
                 )
                 data = self.record()
                 self.assertEqual(data["log"]["level"], level)
@@ -245,7 +255,8 @@ class RequestLoggingTests(LoggingTestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response["X-Request-Id"])
                 self.assertEqual(
-                    response.json()["meta"]["request_id"], response["X-Request-Id"],
+                    response.json()["meta"]["request_id"],
+                    response["X-Request-Id"],
                 )
                 if headers:
                     self.assertEqual(response["X-Request-Id"], "proxy-123")
@@ -265,15 +276,18 @@ class RequestLoggingTests(LoggingTestCase):
         middleware = RequestIdMiddleware(view)
         requests = [
             AsyncRequestFactory().get(
-                "/api/v1/probe/", headers={"x-request-id": request_id},
+                "/api/v1/probe/",
+                headers={"x-request-id": request_id},
             )
             for request_id in ("first", "second")
         ]
         responses = await asyncio.wait_for(
-            asyncio.gather(*(middleware(request) for request in requests)), timeout=5,
+            asyncio.gather(*(middleware(request) for request in requests)),
+            timeout=5,
         )
         self.assertEqual(
-            [response["X-Request-Id"] for response in responses], ["first", "second"],
+            [response["X-Request-Id"] for response in responses],
+            ["first", "second"],
         )
         self.assertEqual(len(self.capture.lines), 2)
         for line in self.capture.lines:
@@ -287,7 +301,8 @@ class RequestLoggingTests(LoggingTestCase):
         request.scope["http_version"] = "2"
         self.assertEqual(http_version(request), "2")
         bad_host_request = self.factory.get(
-            "/api/v1/probe/?key=secret", HTTP_HOST="invalid host",
+            "/api/v1/probe/?key=secret",
+            HTTP_HOST="invalid host",
         )
         self.assertEqual(original_url(bad_host_request), "/api/v1/probe/?key=REDACTED")
 
@@ -295,7 +310,8 @@ class RequestLoggingTests(LoggingTestCase):
 class LoggingConfigTests(SimpleTestCase):
     def test_handlers_share_package_formatter_and_context_filter(self):
         self.assertEqual(
-            settings.LOGGING["formatters"]["ecs"]["()"], "core.logging.ECSFormatter",
+            settings.LOGGING["formatters"]["ecs"]["()"],
+            "core.logging.ECSFormatter",
         )
         for name in ("console", "file"):
             handler = settings.LOGGING["handlers"][name]

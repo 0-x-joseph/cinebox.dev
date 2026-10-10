@@ -2,7 +2,6 @@ from django.db import models
 
 
 class Media(models.Model):
-
     class MediaTypeChoices(models.TextChoices):
         MOVIE = "movie", "Movie"
         TV = "tv", "TV show"

@@ -64,7 +64,12 @@ class StandardJSONRendererTests(TestCase):
         self.assertEqual(envelope["status_code"], 200)
 
     def test_pagination_moved_to_meta(self):
-        data = {"count": 3, "next": "http://x/?limit=2&offset=2", "previous": None, "results": [1, 2, 3]}
+        data = {
+            "count": 3,
+            "next": "http://x/?limit=2&offset=2",
+            "previous": None,
+            "results": [1, 2, 3],
+        }
         envelope = self._render(data, Response({}, status=200))
         self.assertEqual(envelope["data"], [1, 2, 3])
         self.assertEqual(envelope["meta"]["pagination"]["count"], 3)
@@ -122,7 +127,9 @@ class StandardJSONRendererTests(TestCase):
                     "Non-string request_id reached the JSON encoder"
                 )
                 envelope = self._render(
-                    {"x": 1}, Response({}, status=200), request=request,
+                    {"x": 1},
+                    Response({}, status=200),
+                    request=request,
                 )
                 request_id = envelope["meta"]["request_id"]
                 self.assertIsInstance(request_id, str)
@@ -138,7 +145,9 @@ class StandardJSONRendererTests(TestCase):
         self.assertIsNone(envelope["errors"])
 
     def test_status_code_boundary(self):
-        envelope = self._render({"x": 1}, Response({}, status=status.HTTP_204_NO_CONTENT))
+        envelope = self._render(
+            {"x": 1}, Response({}, status=status.HTTP_204_NO_CONTENT)
+        )
         self.assertTrue(envelope["success"])
         self.assertEqual(envelope["message"], "No Content")
 
@@ -183,7 +192,9 @@ class ErrorResponseTests(TestCase):
         self.assertEqual(response.data, {})
 
     def test_custom_status(self):
-        response = error_response({"detail": "x"}, status_code=status.HTTP_404_NOT_FOUND)
+        response = error_response(
+            {"detail": "x"}, status_code=status.HTTP_404_NOT_FOUND
+        )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_message_sets_header(self):

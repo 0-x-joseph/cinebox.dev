@@ -212,7 +212,9 @@ class EmailContentTests(AuthTestMixin, APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         url = self.email_url("/password-reset/confirm/")
-        uid, token = url.path.removeprefix("/password-reset/confirm/").strip("/").split("/")
+        uid, token = (
+            url.path.removeprefix("/password-reset/confirm/").strip("/").split("/")
+        )
         uid, token = unquote(uid), unquote(token)
         self.assertEqual(uid, user.pk.hex)
         changed = self.client.post(
@@ -246,7 +248,9 @@ class EmailContentTests(AuthTestMixin, APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.email_url(
-            "/password-reset/confirm/", scheme="http", origin="frontend.example.test:3000"
+            "/password-reset/confirm/",
+            scheme="http",
+            origin="frontend.example.test:3000",
         )
 
 

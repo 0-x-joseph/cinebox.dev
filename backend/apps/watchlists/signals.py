@@ -4,7 +4,7 @@ from django.conf import settings
 from apps.watchlists.models import Watchlist
 from django.db import IntegrityError
 
-logger = __import__('logging').getLogger('trans')
+logger = __import__("logging").getLogger("trans")
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)

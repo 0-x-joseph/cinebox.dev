@@ -4,7 +4,6 @@ from .models import ExportRequest
 
 
 class ExportRequestSerializer(serializers.ModelSerializer):
-
     class Meta:
         model = ExportRequest
         fields = [

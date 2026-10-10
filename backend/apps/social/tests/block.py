@@ -27,7 +27,9 @@ class BlockCachingServiceTests(TestCase):
         cache.clear()
         self.user_a = User.objects.create_user(username="alice", password="password123")
         self.user_b = User.objects.create_user(username="bob", password="password123")
-        self.user_c = User.objects.create_user(username="charlie", password="password123")
+        self.user_c = User.objects.create_user(
+            username="charlie", password="password123"
+        )
 
     def test_is_blocked_caches_negative_result(self):
         """is_blocked should cache False for an unblocked pair."""
@@ -134,7 +136,9 @@ class BlockCachingServiceTests(TestCase):
         BlockService.block(self.user_a, self.user_b)
 
         # 3. Call paginated list again
-        after_block = BlockService.blocked_ids_paginated(self.user_a, page=1, page_size=20)
+        after_block = BlockService.blocked_ids_paginated(
+            self.user_a, page=1, page_size=20
+        )
         self.assertEqual(
             len(after_block),
             1,
@@ -154,7 +158,9 @@ class BlockCachingServiceTests(TestCase):
         BlockService.unblock(self.user_a, self.user_b)
 
         # Call paginated list again
-        after_unblock = BlockService.blocked_ids_paginated(self.user_a, page=1, page_size=20)
+        after_unblock = BlockService.blocked_ids_paginated(
+            self.user_a, page=1, page_size=20
+        )
         self.assertEqual(
             len(after_unblock),
             0,

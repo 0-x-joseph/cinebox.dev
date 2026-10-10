@@ -240,9 +240,7 @@ class ChatReadMarkerTests(TestCase):
         # messages the caller never received stay unread.
         detail = ChatService.conversation_detail(self.conv, self.alice)
         self.assertEqual(detail["unread_count"], 3)
-        self.assertEqual(
-            part.last_read_at, Message.objects.get(body="msg1").created_at
-        )
+        self.assertEqual(part.last_read_at, Message.objects.get(body="msg1").created_at)
 
     def test_marker_never_moves_backwards(self):
         ChatService.history(self.alice, self.conv.id, limit=2, offset=0)
@@ -314,7 +312,9 @@ class ChatListQueryTests(TestCase):
         for conv in convs:
             entry = by_id[conv.id]
             self.assertEqual(entry["unread_count"], 1)
-            self.assertEqual(entry["last_message"]["body"], f"hello {convs.index(conv)}")
+            self.assertEqual(
+                entry["last_message"]["body"], f"hello {convs.index(conv)}"
+            )
             self.assertEqual(
                 sorted(m["id"] for m in entry["members"]),
                 sorted([str(self.alice.id), str(self.bob.id)]),
@@ -384,9 +384,7 @@ class DirectConversationConcurrencyTests(TransactionTestCase):
         self.assertEqual(len(set(results)), 1)
         self.assertEqual(Conversation.objects.filter(kind="direct").count(), 1)
         self.assertEqual(
-            ConversationParticipant.objects.filter(
-                conversation_id=results[0]
-            ).count(),
+            ConversationParticipant.objects.filter(conversation_id=results[0]).count(),
             2,
         )
 
@@ -399,7 +397,9 @@ class DirectConversationConcurrencyTests(TransactionTestCase):
             ChatService.create_direct(self.alice, self.bob)
         locks = [q["sql"] for q in ctx.captured_queries if "FOR UPDATE" in q["sql"]]
         self.assertEqual(len(locks), 1)
-        self.assertIn(f'"id" IN ({self.alice.id}, {self.bob.id})', locks[0].replace(" ", " "))
+        self.assertIn(
+            f'"id" IN ({self.alice.id}, {self.bob.id})', locks[0].replace(" ", " ")
+        )
         self.assertIn("ORDER BY", locks[0])
 
     def test_reverse_caller_reuses_same_conversation(self):

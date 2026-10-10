@@ -39,7 +39,13 @@ class Notification(models.Model):
         ordering = ["-timestamp", "-id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["recipient", "actor", "event_type", "content_type", "object_id"],
+                fields=[
+                    "recipient",
+                    "actor",
+                    "event_type",
+                    "content_type",
+                    "object_id",
+                ],
                 name="unique_notification_event",
             )
         ]

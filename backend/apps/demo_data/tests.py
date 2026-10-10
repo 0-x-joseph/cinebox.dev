@@ -25,8 +25,11 @@ User = get_user_model()
 
 class DemoDataTests(TestCase):
     def test_seed_populates_coherent_data_without_external_delivery(self):
-        with patch("httpx.Client") as http, patch("boto3.client") as s3, \
-             patch("django.core.mail.send_mail") as mail:
+        with (
+            patch("httpx.Client") as http,
+            patch("boto3.client") as s3,
+            patch("django.core.mail.send_mail") as mail,
+        ):
             batch, created = seed_demo("demo-check", users=4)
         self.assertTrue(created)
         http.assert_not_called()
@@ -45,8 +48,12 @@ class DemoDataTests(TestCase):
             self.assertFalse(user.is_staff)
             self.assertFalse(user.is_superuser)
             self.assertTrue(user.is_email_verified)
-            self.assertEqual(user.followers_count, Follow.objects.filter(following=user).count())
-            self.assertEqual(user.following_count, Follow.objects.filter(follower=user).count())
+            self.assertEqual(
+                user.followers_count, Follow.objects.filter(following=user).count()
+            )
+            self.assertEqual(
+                user.following_count, Follow.objects.filter(follower=user).count()
+            )
             self.assertEqual(user.watchlists.filter(is_default=True).count(), 1)
         for post in Post.objects.select_related("parent", "root"):
             self.assertEqual(post.media_id, post.root.media_id)
@@ -75,7 +82,9 @@ class DemoDataTests(TestCase):
         self.assertIsNotNone(SeedBatch.objects.get(label="repeat").cleaned_at)
 
     def test_failure_rolls_back_the_entire_batch(self):
-        with patch.object(DemoSeeder, "create_posts", side_effect=RuntimeError("fixture failed")):
+        with patch.object(
+            DemoSeeder, "create_posts", side_effect=RuntimeError("fixture failed")
+        ):
             with self.assertRaisesRegex(RuntimeError, "fixture failed"):
                 seed_demo("broken", users=2)
         self.assertFalse(SeedBatch.objects.exists())
@@ -85,7 +94,9 @@ class DemoDataTests(TestCase):
 
     def test_cleanup_preserves_real_content_reused_media_and_follow_counters(self):
         real = User.objects.create_user(username="real", email="real@example.test")
-        reused = Media.objects.create(tmdb_id=27205, media_type="movie", title="Existing metadata")
+        reused = Media.objects.create(
+            tmdb_id=27205, media_type="movie", title="Existing metadata"
+        )
         MediaPreference.objects.create(user=real, media=reused, rate=4.0)
         self.assertEqual(MediaPreferenceService.rate_count(reused), 1)
         with self.captureOnCommitCallbacks(execute=True):
@@ -93,11 +104,20 @@ class DemoDataTests(TestCase):
         self.assertGreater(MediaPreferenceService.rate_count(reused), 1)
         self.assertEqual(Media.objects.get(pk=reused.pk).title, "Existing metadata")
         media_type = ContentType.objects.get_for_model(Media)
-        self.assertFalse(batch.records.filter(content_type=media_type, object_id=reused.pk).exists())
+        self.assertFalse(
+            batch.records.filter(content_type=media_type, object_id=reused.pk).exists()
+        )
         other = Media.objects.exclude(pk=reused.pk).first()
         real_list = Watchlist.objects.get(user=real, is_default=True)
         real_item = WatchlistItem.objects.create(watchlist=real_list, media=other)
-        real_post = Post.objects.create(author=real, media=other, title="Keep this", body="Real discussion", path="", depth=0)
+        real_post = Post.objects.create(
+            author=real,
+            media=other,
+            title="Keep this",
+            body="Real discussion",
+            path="",
+            depth=0,
+        )
         real_post.root = real_post
         real_post.path = f"{real_post.pk:08d}"
         real_post.save(update_fields=["root", "path"])
@@ -140,7 +160,13 @@ class DemoDataTests(TestCase):
     def test_dry_run_and_default_cleanup_keep_the_catalogue(self):
         batch, _ = seed_demo("dry", users=2)
         before = batch_counts(batch)
-        call_command("cleanup_seed", label="dry", dry_run=True, prune_media=True, stdout=StringIO())
+        call_command(
+            "cleanup_seed",
+            label="dry",
+            dry_run=True,
+            prune_media=True,
+            stdout=StringIO(),
+        )
         self.assertEqual(before, batch_counts(batch))
         self.assertEqual(User.objects.count(), 2)
         self.assertIsNone(SeedBatch.objects.get(pk=batch.pk).cleaned_at)

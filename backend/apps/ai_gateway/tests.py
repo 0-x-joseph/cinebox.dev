@@ -53,7 +53,7 @@ class InteractionModelTests(TestCase):
         )
         self.assertIn("view", str(interaction))
         self.assertIn("550", str(interaction))
- 
+
     def test_analytics_actions_support(self):
         actions = [
             Interaction.Action.SEARCH_QUERY,
@@ -307,7 +307,11 @@ class EnqueueSignalTests(TestCase):
             event_type=EventType.MOVIE_VIEW,
             properties={"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
         )
-        activity.properties = {"tmdb_id": self.media.tmdb_id, "media_type": "movie", "extra": 1}
+        activity.properties = {
+            "tmdb_id": self.media.tmdb_id,
+            "media_type": "movie",
+            "extra": 1,
+        }
         activity.save()
         self.assertEqual(Interaction.objects.count(), 1)
 
@@ -433,7 +437,6 @@ class ProxyViewTests(TestCase):
         headers = mock_request.call_args.kwargs["headers"]
         self.assertIn("X-Internal-Auth", headers)
         self.assertTrue(len(headers["X-Internal-Auth"]) > 20)
-
 
     @mock.patch("httpx.Client.request")
     def test_json_post_forwards_parsed_body(self, mock_request):
@@ -612,9 +615,7 @@ class ChatRelayTests(TestCase):
         from apps.ai_gateway.views import ai_chat_relay
 
         request = self._authed(
-            self.factory.post(
-                "/api/ai/chat/", {"message": "hi"}, format="json"
-            )
+            self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
         )
         response = ai_chat_relay(request)
         with self.assertRaises(ConnectionError):

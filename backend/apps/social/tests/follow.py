@@ -324,16 +324,18 @@ class SocialCacheTests(APITestCase):
             following.data["results"][0]["following"]["username"], "cache2"
         )
         self.assertEqual(len(followers.data["results"]), 1)
-        self.assertEqual(
-            followers.data["results"][0]["follower"]["username"], "cache1"
-        )
+        self.assertEqual(followers.data["results"][0]["follower"]["username"], "cache1")
 
     def test_unfollow_invalidates_lists(self):
         self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.client.get(reverse("following-list", args=["cache1"]))
         self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.assertEqual(
-            len(self.client.get(reverse("following-list", args=["cache1"])).data["results"]),
+            len(
+                self.client.get(reverse("following-list", args=["cache1"])).data[
+                    "results"
+                ]
+            ),
             0,
         )
 

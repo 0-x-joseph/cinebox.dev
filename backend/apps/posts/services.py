@@ -81,7 +81,6 @@ def _feed_key(media_id, version, hash_value) -> str:
 
 
 class PostService:
-
     @classmethod
     def _invalidate_caches_now(cls, post) -> None:
         cache_delete(_detail_key(post.id))
@@ -96,13 +95,10 @@ class PostService:
             if isinstance(post_or_id, Post):
                 post = post_or_id
             else:
-                post = Post.objects.only("id", "root_id", "media_id").get(
-                    pk=post_or_id
-                )
+                post = Post.objects.only("id", "root_id", "media_id").get(pk=post_or_id)
         except Post.DoesNotExist:
             return
         cls._invalidate_caches_now(post)
-
 
     @classmethod
     def _base_dict(cls, post, counts: dict, replies_count: int) -> dict:
@@ -298,14 +294,11 @@ class PostService:
         root_id = root_post.root_id or root_post.id
 
         def loader():
-            nodes = (
-                cls._annotated(
-                    Post.objects.select_related("author").filter(
-                        Q(pk=root_id) | Q(root_id=root_id)
-                    )
+            nodes = cls._annotated(
+                Post.objects.select_related("author").filter(
+                    Q(pk=root_id) | Q(root_id=root_id)
                 )
-                .order_by("path")[:THREAD_NODE_LIMIT]
-            )
+            ).order_by("path")[:THREAD_NODE_LIMIT]
             items = []
             for node in nodes:
                 counts = {
@@ -330,7 +323,9 @@ class PostService:
         )
 
     @classmethod
-    def feed(cls, media, sort: str = SORT_HOT, limit: int = 20, offset: int = 0, user=None) -> tuple[list[dict], int]:
+    def feed(
+        cls, media, sort: str = SORT_HOT, limit: int = 20, offset: int = 0, user=None
+    ) -> tuple[list[dict], int]:
         """Top-level posts of a media ordered by sort. Returns (items, total)."""
         if sort not in SORT_CHOICES:
             sort = SORT_HOT
@@ -342,7 +337,9 @@ class PostService:
 
         version = cache_get_version(_feed_version_key(media.id))
         key = _feed_key(
-            media.id, version, params_hash({"sort": sort, "limit": limit, "offset": offset})
+            media.id,
+            version,
+            params_hash({"sort": sort, "limit": limit, "offset": offset}),
         )
 
         def loader():
@@ -363,9 +360,7 @@ class PostService:
                     "-score", "-created_at"
                 )[:THREAD_NODE_LIMIT]
             )
-            scored = [
-                (hot_score(row.score or 0, row.created_at), row) for row in rows
-            ]
+            scored = [(hot_score(row.score or 0, row.created_at), row) for row in rows]
             scored.sort(key=lambda pair: pair[0], reverse=True)
             page = [row for _, row in scored[offset : offset + limit]]
             return [cls._row_to_base(row) for row in page]
@@ -384,7 +379,9 @@ class PostService:
         return cls._base_dict(row, counts, row.replies_count or 0)
 
     @classmethod
-    def list_by_author(cls, author, limit: int = 20, offset: int = 0, user=None) -> tuple[list[dict], int]:
+    def list_by_author(
+        cls, author, limit: int = 20, offset: int = 0, user=None
+    ) -> tuple[list[dict], int]:
         """Posts by an author, newest first. Uncached (always fresh)."""
         limit = max(1, min(int(limit or FEED_DEFAULT_LIMIT), FEED_MAX_LIMIT))
         offset = max(0, int(offset or 0))

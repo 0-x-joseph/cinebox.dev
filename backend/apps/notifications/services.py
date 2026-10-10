@@ -95,7 +95,7 @@ def hydrate_subjects(notifications):
                 ids[kind].add(UUID(notification.object_id))
             elif kind == ("posts", "post"):
                 ids[kind].add(int(notification.object_id))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             continue
 
     subjects = {}

@@ -4,33 +4,50 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='Media',
+            name="Media",
             fields=[
-                ('id', models.CharField(db_index=True, max_length=32, primary_key=True, serialize=False)),
-                ('tmdb_id', models.IntegerField()),
-                ('adult', models.BooleanField(default=False)),
-                ('media_type', models.CharField(choices=[('movie', 'Movie'), ('tv', 'TV show')], max_length=10)),
-                ('title', models.CharField(max_length=255)),
-                ('overview', models.TextField(blank=True, null=True)),
-                ('poster_path', models.URLField(blank=True, null=True)),
-                ('backdrop_path', models.URLField(blank=True, null=True)),
-                ('release_date', models.DateField(blank=True, null=True)),
-                ('genres', models.JSONField(default=list)),
-                ('vote_average', models.FloatField(blank=True, null=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
+                (
+                    "id",
+                    models.CharField(
+                        db_index=True, max_length=32, primary_key=True, serialize=False
+                    ),
+                ),
+                ("tmdb_id", models.IntegerField()),
+                ("adult", models.BooleanField(default=False)),
+                (
+                    "media_type",
+                    models.CharField(
+                        choices=[("movie", "Movie"), ("tv", "TV show")], max_length=10
+                    ),
+                ),
+                ("title", models.CharField(max_length=255)),
+                ("overview", models.TextField(blank=True, null=True)),
+                ("poster_path", models.URLField(blank=True, null=True)),
+                ("backdrop_path", models.URLField(blank=True, null=True)),
+                ("release_date", models.DateField(blank=True, null=True)),
+                ("genres", models.JSONField(default=list)),
+                ("vote_average", models.FloatField(blank=True, null=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
             ],
             options={
-                'indexes': [models.Index(fields=['tmdb_id', 'media_type'], name='media_media_tmdb_id_69f297_idx')],
-                'constraints': [models.UniqueConstraint(fields=('tmdb_id', 'media_type'), name='unique_tmdb_media_type')],
+                "indexes": [
+                    models.Index(
+                        fields=["tmdb_id", "media_type"],
+                        name="media_media_tmdb_id_69f297_idx",
+                    )
+                ],
+                "constraints": [
+                    models.UniqueConstraint(
+                        fields=("tmdb_id", "media_type"), name="unique_tmdb_media_type"
+                    )
+                ],
             },
         ),
     ]

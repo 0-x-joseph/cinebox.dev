@@ -35,4 +35,4 @@ class Activity(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.event_type} by {self.user or 'anonymous' } at {self.timestamp}"
+        return f"{self.event_type} by {self.user or 'anonymous'} at {self.timestamp}"

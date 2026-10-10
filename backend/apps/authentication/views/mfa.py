@@ -37,7 +37,7 @@ class UUIDSafeTOTPActivateConfirmSerializer(TOTPActivateConfirmSerializer):
         request = self.context["request"]
         try:
             payload = verify_totp_activation_token(attrs["activation_token"])
-        except (BadSignature, SignatureExpired):
+        except BadSignature, SignatureExpired:
             log_mfa_event(
                 "activation_failed",
                 user=request.user,
@@ -68,7 +68,11 @@ class UUIDSafeTOTPActivateConfirmSerializer(TOTPActivateConfirmSerializer):
                 reason="invalid_totp_code",
             )
             raise serializers.ValidationError(
-                {"code": _("Invalid code. Please check your authenticator app and try again.")}
+                {
+                    "code": _(
+                        "Invalid code. Please check your authenticator app and try again."
+                    )
+                }
             )
         attrs["secret"] = secret
         return attrs

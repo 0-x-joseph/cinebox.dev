@@ -8,7 +8,6 @@ from django.utils import timezone
 
 
 class ExportRequest(models.Model):
-
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         READY = "ready", "Ready"

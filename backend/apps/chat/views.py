@@ -92,7 +92,7 @@ def message_history_view(request, conversation_id):
     try:
         limit = int(request.query_params.get("limit", 30))
         offset = int(request.query_params.get("offset", 0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return Response(
             {"error": "limit and offset must be integers."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -114,7 +114,9 @@ def message_history_view(request, conversation_id):
         return Response({"error": str(e)}, status=status.HTTP_404_NOT_FOUND)
     except NotParticipantError as e:
         return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
-    return Response({"count": total, "results": MessageSerializer(items, many=True).data})
+    return Response(
+        {"count": total, "results": MessageSerializer(items, many=True).data}
+    )
 
 
 @presence_online_schema
@@ -140,6 +142,4 @@ def presence_online_view(request):
     payload = [
         {"user_id": uid, "online": status_map.get(uid, False)} for uid in user_ids
     ]
-    return Response(
-        {"results": OnlineStatusSerializer(payload, many=True).data}
-    )
+    return Response({"results": OnlineStatusSerializer(payload, many=True).data})

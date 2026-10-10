@@ -120,7 +120,7 @@ def bulk_media_reactions(request):
 
     try:
         media_ids = list({str(mid) for mid in media_ids})
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return Response(
             {"error": "media_ids must be a list of strings"},
             status=status.HTTP_400_BAD_REQUEST,

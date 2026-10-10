@@ -123,7 +123,7 @@ def export_download(request, pk):
     storage = get_gdpr_exports_storage()
     try:
         handle = storage.open(export_request.storage_key, "rb")
-    except (FileNotFoundError, OSError):
+    except FileNotFoundError, OSError:
         # Row says ready but the object is gone (manual cleanup, restore).
         return Response(
             {"detail": "The export file is no longer available."},

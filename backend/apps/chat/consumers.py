@@ -72,7 +72,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             return
         try:
             conversation_id = int(self.scope["url_route"]["kwargs"]["conversation_id"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             await self.close(code=CLOSE_NOT_FOUND)
             return
 
@@ -109,7 +109,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data=None, bytes_data=None):
         try:
             payload = json.loads(text_data or "")
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             await self._send_error("invalid_json", "Frame must be JSON.")
             return
         if not isinstance(payload, dict):
@@ -228,16 +228,14 @@ class PresenceConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data=None, bytes_data=None):
         try:
             payload = json.loads(text_data or "")
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         if not isinstance(payload, dict) or payload.get("action") != "heartbeat":
             return
         online = await database_sync_to_async(PresenceService.heartbeat)(
             self.scope.get("user")
         )
-        await self.send(
-            text_data=_dumps({"action": "heartbeat_ack", "online": online})
-        )
+        await self.send(text_data=_dumps({"action": "heartbeat_ack", "online": online}))
 
     @presence_event_schema
     async def presence_event(self, event):

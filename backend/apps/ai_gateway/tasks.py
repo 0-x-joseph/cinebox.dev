@@ -16,7 +16,9 @@ BATCH_SIZE = 500
 def deliver_user_batch(self, user_id, row_ids):
     """Deliver a single user's pending interactions to the AI service."""
     rows = list(
-        Interaction.objects.filter(id__in=row_ids, delivered=False).order_by("timestamp")
+        Interaction.objects.filter(id__in=row_ids, delivered=False).order_by(
+            "timestamp"
+        )
     )
     if not rows:
         return {"status": "already-delivered", "count": 0}

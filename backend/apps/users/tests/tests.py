@@ -102,9 +102,7 @@ class MeAPITests(APIAuthMixin, APITestCase):
 
     def test_is_verified_cannot_be_set_by_patch(self):
         self._auth(self.user)
-        response = self.client.patch(
-            self.me_url, {"is_verified": True}, format="json"
-        )
+        response = self.client.patch(self.me_url, {"is_verified": True}, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         response = self.client.get(self.me_url)
         self.assertFalse(response.data["is_verified"])
@@ -177,6 +175,7 @@ class UserRetrievalAPITests(APIAuthMixin, APITestCase):
         response = self.client.get(self._user_url("target"))
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
+
 @override_settings(
     CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 )
@@ -206,9 +205,7 @@ class UserCacheTests(APIAuthMixin, APITestCase):
         User.objects.filter(username="cacheuser").update(display_name="Direct")
         second = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(second.data["display_name"], "Old Name")
-        self.client.patch(
-            reverse("me"), {"display_name": "New Name"}, format="json"
-        )
+        self.client.patch(reverse("me"), {"display_name": "New Name"}, format="json")
         third = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(third.data["display_name"], "New Name")
 

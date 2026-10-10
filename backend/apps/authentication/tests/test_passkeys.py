@@ -76,9 +76,10 @@ class PasskeySettingsTests(AuthTestMixin, APITestCase):
 
         # A wrong RP ID would silently produce credentials that never work in a
         # browser, so the library refuses to guess.
-        with patch(
-            "dj_rest_auth.passkeys.serializers.api_settings.PASSKEY_RP_ID", ""
-        ), self.assertRaises(ValidationError):
+        with (
+            patch("dj_rest_auth.passkeys.serializers.api_settings.PASSKEY_RP_ID", ""),
+            self.assertRaises(ValidationError),
+        ):
             _get_rp_settings()
 
 
@@ -106,7 +107,9 @@ class PasskeyRouteTests(AuthTestMixin, APITestCase):
                 if path.startswith("passkeys/register"):
                     self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
                 else:
-                    self.assertNotEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+                    self.assertNotEqual(
+                        response.status_code, status.HTTP_401_UNAUTHORIZED
+                    )
 
     def test_listing_passkeys_requires_authentication_and_is_empty_initially(self):
         self.assertEqual(
@@ -146,9 +149,7 @@ class PasskeyRouteTests(AuthTestMixin, APITestCase):
             format="json",
         )
         self.assertEqual(unknown.status_code, known.status_code)
-        self.assertEqual(
-            sorted(unknown.data), sorted(known.data)
-        )
+        self.assertEqual(sorted(unknown.data), sorted(known.data))
         self.assertEqual(unknown.data["rpId"], known.data["rpId"])
 
     def test_credential_model_records_the_user_and_supports_renaming(self):
@@ -187,5 +188,7 @@ class PasskeyRouteTests(AuthTestMixin, APITestCase):
         )
         self.login_ok(self.client)
         self.assertEqual(self.client.get(BASE + "passkeys/").data["results"], [])
-        detail = self.client.get(f"{BASE}passkeys/{WebAuthnCredential.objects.get().pk}/")
+        detail = self.client.get(
+            f"{BASE}passkeys/{WebAuthnCredential.objects.get().pk}/"
+        )
         self.assertEqual(detail.status_code, status.HTTP_404_NOT_FOUND)

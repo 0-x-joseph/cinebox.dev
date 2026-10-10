@@ -12,44 +12,72 @@ from django.db import migrations, models
 
 
 def normalize_existing_notifications(apps, schema_editor):
-    Notification = apps.get_model('notifications', 'Notification')
+    Notification = apps.get_model("notifications", "Notification")
     rows = Notification.objects.using(schema_editor.connection.alias)
-    for old, new in [('followed_user', 'follow'), ('liked_post', 'like'), ('post_created', 'reply')]:
+    for old, new in [
+        ("followed_user", "follow"),
+        ("liked_post", "like"),
+        ("post_created", "reply"),
+    ]:
         rows.filter(event_type=old).update(event_type=new)
-    fields = ['recipient_id', 'actor_id', 'event_type', 'content_type_id', 'object_id']
-    duplicates = list(rows.values(*fields).annotate(total=models.Count('id')).filter(total__gt=1))
+    fields = ["recipient_id", "actor_id", "event_type", "content_type_id", "object_id"]
+    duplicates = list(
+        rows.values(*fields).annotate(total=models.Count("id")).filter(total__gt=1)
+    )
     for duplicate in duplicates:
         group = rows.filter(**{field: duplicate[field] for field in fields})
-        keep = group.order_by('-timestamp', '-id').values_list('pk', flat=True).first()
+        keep = group.order_by("-timestamp", "-id").values_list("pk", flat=True).first()
         group.exclude(pk=keep).delete()
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('contenttypes', '0002_remove_content_type_name'),
-        ('notifications', '0003_alter_notification_event_type'),
+        ("contenttypes", "0002_remove_content_type_name"),
+        ("notifications", "0003_alter_notification_event_type"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='notification',
-            options={'ordering': ['-timestamp', '-id']},
+            name="notification",
+            options={"ordering": ["-timestamp", "-id"]},
         ),
         migrations.AlterField(
-            model_name='notification',
-            name='content_type',
-            field=models.ForeignKey(limit_choices_to={'app_label__in': ['social', 'users', 'posts']}, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype'),
+            model_name="notification",
+            name="content_type",
+            field=models.ForeignKey(
+                limit_choices_to={"app_label__in": ["social", "users", "posts"]},
+                on_delete=django.db.models.deletion.CASCADE,
+                to="contenttypes.contenttype",
+            ),
         ),
         migrations.AlterField(
-            model_name='notification',
-            name='event_type',
-            field=models.CharField(choices=[('follow', 'Follow'), ('like', 'Post like'), ('reply', 'Reply'), ('mention', 'Mention')], max_length=50),
+            model_name="notification",
+            name="event_type",
+            field=models.CharField(
+                choices=[
+                    ("follow", "Follow"),
+                    ("like", "Post like"),
+                    ("reply", "Reply"),
+                    ("mention", "Mention"),
+                ],
+                max_length=50,
+            ),
         ),
-        migrations.RunPython(normalize_existing_notifications, migrations.RunPython.noop),
+        migrations.RunPython(
+            normalize_existing_notifications, migrations.RunPython.noop
+        ),
         migrations.AddConstraint(
-            model_name='notification',
-            constraint=models.UniqueConstraint(fields=('recipient', 'actor', 'event_type', 'content_type', 'object_id'), name='unique_notification_event'),
+            model_name="notification",
+            constraint=models.UniqueConstraint(
+                fields=(
+                    "recipient",
+                    "actor",
+                    "event_type",
+                    "content_type",
+                    "object_id",
+                ),
+                name="unique_notification_event",
+            ),
         ),
     ]

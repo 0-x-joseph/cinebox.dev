@@ -30,7 +30,9 @@ class AuthenticationRouteTests(AuthTestMixin, APITestCase):
         self.client = APIClient()
 
     def assertReachable(self, path, method, status_code, **credentials):
-        response = getattr(self.client, method.lower())(BASE + path, format="json", **credentials)
+        response = getattr(self.client, method.lower())(
+            BASE + path, format="json", **credentials
+        )
         self.assertEqual(
             response.status_code,
             status_code,
@@ -40,9 +42,14 @@ class AuthenticationRouteTests(AuthTestMixin, APITestCase):
 
     def test_library_routes_are_mounted_under_the_auth_prefix(self):
         self.assertReachable("mfa/status/", "get", status.HTTP_401_UNAUTHORIZED)
-        self.assertReachable("mfa/verify/", "post", status.HTTP_400_BAD_REQUEST, data={})
         self.assertReachable(
-            "mfa/recovery-codes/regenerate/", "post", status.HTTP_401_UNAUTHORIZED, data={}
+            "mfa/verify/", "post", status.HTTP_400_BAD_REQUEST, data={}
+        )
+        self.assertReachable(
+            "mfa/recovery-codes/regenerate/",
+            "post",
+            status.HTTP_401_UNAUTHORIZED,
+            data={},
         )
         self.assertReachable("passkeys/", "get", status.HTTP_401_UNAUTHORIZED)
         # An empty body is a valid request: it starts the discoverable-credential
@@ -109,9 +116,7 @@ class AuthenticationSchemaTests(SimpleTestCase):
         with redirect_stderr(diagnostics):
             schema = SchemaGenerator().get_schema(request=None, public=True)
         auth_errors = [
-            line
-            for line in diagnostics.getvalue().splitlines()
-            if "/auth/" in line
+            line for line in diagnostics.getvalue().splitlines() if "/auth/" in line
         ]
         self.assertEqual(auth_errors, [])
         self.assertTrue(
