@@ -224,7 +224,23 @@ jobs:
         run: docker compose build
 
       - name: Start services
-        run: docker compose up -d --wait
+        run: docker compose up -d
+
+      - name: Wait for backend and AI readiness
+        run: |
+          for attempt in $(seq 1 36); do
+            if docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200" \
+              && docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"; then
+              exit 0
+            fi
+            echo "Waiting for backend and AI services: attempt ${attempt}/36"
+            docker compose ps
+            sleep 5
+          done
+
+          docker compose ps
+          docker compose logs --tail=200
+          exit 1
 
       - name: Verify backend and AI health
         run: |
