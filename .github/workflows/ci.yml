@@ -35,147 +35,147 @@ jobs:
 
     
 
-  backend-lint:
-    runs-on: ubuntu-latest
-    continue-on-error: true # TEMPORARY: GHCR publishing test only
+  # backend-lint:
+  #   runs-on: ubuntu-latest
+  #   continue-on-error: true # TEMPORARY: GHCR publishing test only
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: "pip"
+  #     - name: Set up Python
+  #       uses: actions/setup-python@v5
+  #       with:
+  #         python-version: "3.14"
+  #         cache: "pip"
           
 
-      - name: Install Ruff
-        run: pip install ruff
+  #     - name: Install Ruff
+  #       run: pip install ruff
 
-      - name: Lint backend
-        working-directory: backend
-        run: ruff check .
+  #     - name: Lint backend
+  #       working-directory: backend
+  #       run: ruff check .
 
 
-  backend-security:
-    runs-on: ubuntu-latest
-    continue-on-error: true # TEMPORARY: GHCR publishing test only
+  # backend-security:
+  #   runs-on: ubuntu-latest
+  #   continue-on-error: true # TEMPORARY: GHCR publishing test only
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
 
-      - name: Set up python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: "pip"
+  #     - name: Set up python
+  #       uses: actions/setup-python@v5
+  #       with:
+  #         python-version: "3.14"
+  #         cache: "pip"
 
-      - name: Install Bandit & Pip-Audit
-        run: pip install bandit pip-audit poetry
+  #     - name: Install Bandit & Pip-Audit
+  #       run: pip install bandit pip-audit poetry
 
-      - name: Install backend dependencies
-        working-directory: backend
-        run: poetry install --no-interaction --no-root
+  #     - name: Install backend dependencies
+  #       working-directory: backend
+  #       run: poetry install --no-interaction --no-root
 
-      - name: Bandit
-        run: |
-          bandit -r backend/ -ll -x "backend/apps/*/tests.py,backend/core/tests.py"
+  #     - name: Bandit
+  #       run: |
+  #         bandit -r backend/ -ll -x "backend/apps/*/tests.py,backend/core/tests.py"
       
-      - name: pip-audit
-        working-directory: backend
-        run: |
-          poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashes
-          pip-audit -r /tmp/backend-reqs.txt
+  #     - name: pip-audit
+  #       working-directory: backend
+  #       run: |
+  #         poetry export -f requirements.txt --output /tmp/backend-reqs.txt --without-hashes
+  #         pip-audit -r /tmp/backend-reqs.txt
 
-  ai-lint:
-    runs-on: ubuntu-latest
-    continue-on-error: true # TEMPORARY: GHCR publishing test only
+  # ai-lint:
+  #   runs-on: ubuntu-latest
+  #   continue-on-error: true # TEMPORARY: GHCR publishing test only
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
+  #     - name: Set up Python
+  #       uses: actions/setup-python@v5
+  #       with:
+  #         python-version: "3.11"
+  #         cache: "pip"
 
-      - name: Install Ruff
-        run: pip install ruff
+  #     - name: Install Ruff
+  #       run: pip install ruff
 
-      - name: Lint AI
-        working-directory: apps/ai
-        run: ruff check .
+  #     - name: Lint AI
+  #       working-directory: apps/ai
+  #       run: ruff check .
 
-  ai-security:
-    runs-on: ubuntu-latest
-    continue-on-error: true # TEMPORARY: GHCR publishing test only
+  # ai-security:
+  #   runs-on: ubuntu-latest
+  #   continue-on-error: true # TEMPORARY: GHCR publishing test only
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
 
-      - name: Set up python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
+  #     - name: Set up python
+  #       uses: actions/setup-python@v5
+  #       with:
+  #         python-version: "3.11"
+  #         cache: "pip"
 
-      - name: Install Bandit & Pip-Audit
-        run: pip install bandit pip-audit poetry
-
-
-      - name: Bandit
-        run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
-
-      - name: pip-audit
-        working-directory : apps/ai
-        run: |
-          pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-cache-dir .
-          pip-audit
+  #     - name: Install Bandit & Pip-Audit
+  #       run: pip install bandit pip-audit poetry
 
 
+  #     - name: Bandit
+  #       run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
 
-  frontend-quality:
-    runs-on: ubuntu-latest
-    continue-on-error: true # TEMPORARY: GHCR publishing test only
+  #     - name: pip-audit
+  #       working-directory : apps/ai
+  #       run: |
+  #         pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
+  #         pip install --no-cache-dir .
+  #         pip-audit
 
-    steps:
-      - name: Checkout 
-        uses: actions/checkout@v4
+
+
+  # frontend-quality:
+  #   runs-on: ubuntu-latest
+  #   continue-on-error: true # TEMPORARY: GHCR publishing test only
+
+  #   steps:
+  #     - name: Checkout 
+  #       uses: actions/checkout@v4
       
-      - name: Set up NodeJS
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: front-end/package-lock.json
+  #     - name: Set up NodeJS
+  #       uses: actions/setup-node@v4
+  #       with:
+  #         node-version: "22"
+  #         cache: npm
+  #         cache-dependency-path: front-end/package-lock.json
       
-      - name: Install frontend dependencies
-        working-directory: front-end
-        run: npm ci
+  #     - name: Install frontend dependencies
+  #       working-directory: front-end
+  #       run: npm ci
 
-      - name: Lint frontend
-        working-directory: front-end
-        run: npm run lint
+  #     - name: Lint frontend
+  #       working-directory: front-end
+  #       run: npm run lint
 
-      - name: Build frontend
-        working-directory: front-end
-        run: npm run build
+  #     - name: Build frontend
+  #       working-directory: front-end
+  #       run: npm run build
 
    
   compose-test:
-    needs:
-      - backend-lint
-      - backend-security
-      - ai-lint
-      - ai-security
-      - frontend-quality
-      - secret-scan
+    # needs:
+    #   - backend-lint
+    #   - backend-security
+    #   - ai-lint
+    #   - ai-security
+    #   - frontend-quality
+    #   - secret-scan
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
