@@ -1,6 +1,8 @@
 name: Cinebox CI
 
 on:
+  workflow_dispatch:
+
   pull_request:
     branches: 
       - main
@@ -249,7 +251,9 @@ jobs:
 
   publish-images:
     needs: [compose-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
 
     permissions:
