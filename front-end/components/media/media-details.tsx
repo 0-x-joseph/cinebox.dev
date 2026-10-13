@@ -5,8 +5,9 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import { ArrowUpRight, Film, Star } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 
+import { PersonalRating } from "./personal-rating"
 import { MediaActions } from "@/components/watchlist/media-actions"
 import { MediaExtras, WatchAvailability } from "./media-extras"
 import { MediaDiscussion } from "./media-discussion"
@@ -14,13 +15,19 @@ import { MediaDiscussion } from "./media-discussion"
 import { mediaApi, type MediaDetail, type MediaType } from "@/lib/media-api"
 
 export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdbId: number }) {
+  // Next may retain the old position when the new page is already in view.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+    const frame = requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }))
+    return () => cancelAnimationFrame(frame)
+  }, [mediaType, tmdbId])
+
   const [detail, setDetail] = useState<MediaDetail | null>(null)
   const [error, setError] = useState("")
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setError("")
     const request = mediaType === "movie" ? mediaApi.movie(tmdbId) : mediaApi.tv(tmdbId)
     request
       .then((data) => {
@@ -94,6 +101,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
                   <div className="mt-3 flex items-center gap-3"><Star className="fill-[#45f0d0] text-[#45f0d0]" size={20} /><p className="text-3xl font-semibold tabular-nums">{detail.vote_average > 0 ? detail.vote_average.toFixed(1) : "—"}<span className="ml-1 text-sm font-normal text-white/50">/ 10</span></p></div>
                   {!(detail.vote_average > 0) && <p className="mt-2 text-xs text-white/60">Not yet rated</p>}
                 </div>
+                <PersonalRating key={`${mediaType}:${tmdbId}`} media={detail} />
                 <dl className="space-y-4 py-5 text-sm">
                   <div><dt className="text-white/50">{mediaType === "movie" ? "Release date" : "First aired"}</dt><dd className="mt-1">{detail.release_date || "Not announced"}</dd></div>
                   <div><dt className="text-white/50">Format</dt><dd className="mt-1">{mediaType === "movie" ? "Movie" : "TV series"}</dd></div>
