@@ -220,35 +220,21 @@ jobs:
       - name: Validate compose
         run: docker compose config
 
-      - name: Build images
-        run: docker compose build
+      - name: Build test services
+        run: docker compose build api ai-api
 
-      - name: Start services
-        run: docker compose up -d
-
-      - name: Wait for backend and AI readiness
+      - name: Start test services
         run: |
-          for attempt in $(seq 1 36); do
-            if docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200" \
-              && docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"; then
-              exit 0
-            fi
-            echo "Waiting for backend and AI services: attempt ${attempt}/36"
-            docker compose ps
-            sleep 5
-          done
+          timeout 8m docker compose up -d --wait api ai-api
 
-          docker compose ps
-          docker compose logs --tail=200
-          exit 1
+      - name: Show container status
+        if: always()
+        run: docker compose ps -a
 
       - name: Verify backend and AI health
         run: |
           docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
           docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"
-      
-      - name: Show container status
-        run: docker compose ps 
       
       - name: Run backend tests
         run: docker compose exec -T api python manage.py test
