@@ -14,6 +14,7 @@ import { StrokeText } from "@/components/landing/stroke-text"
 
 import { getSession } from "@/lib/auth-session"
 
+import { withHomeArtwork } from "@/lib/home-artwork"
 import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { movieWallItems } from "@/lib/movie-wall-data"
 
@@ -51,8 +52,8 @@ export function HomeExperience({ variant }: { variant: HomeVariant }) {
     let cancelled = false
 
     Promise.allSettled([
-      mediaApi.trending(),
-      mediaApi.discoverMovies(),
+      mediaApi.trending().then(withHomeArtwork),
+      mediaApi.discoverMovies().then(async page => ({ ...page, results: await withHomeArtwork(page.results) })),
     ])
       .then(([trendingRes, discoverRes]) => {
         if (cancelled) return
