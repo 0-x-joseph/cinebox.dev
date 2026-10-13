@@ -67,9 +67,17 @@ interface ApiEnvelope<T> {
   message?: string
   data: T
   errors?: unknown
+  pagination?: Pagination
+  meta?: { pagination?: Pagination }
 }
 
+interface Pagination { count?: number; next?: number | string | null; previous?: number | string | null; page_size?: number }
+
 export interface MediaPage {
+  next?: number | null
+  previous?: number | null
+  totalKnown?: boolean
+  pagination?: Pagination
   page: number
   total_pages: number
   results: MediaItem[]
@@ -103,14 +111,35 @@ const normalizeItems = (payload: MediaCollectionPayload) => {
   return Array.isArray(results) ? results.map(normalizeItem) : []
 }
 
-const normalizePage = (payload: MediaCollectionPayload): MediaPage => ({
-  page: !Array.isArray(payload) && Number.isFinite(payload?.page) ? payload?.page as number : 1,
-  total_pages: !Array.isArray(payload) && Number.isFinite(payload?.total_pages) ? payload?.total_pages as number : 1,
-  results: normalizeItems(payload),
-})
+const pageNumber = (value: number | string | null | undefined): number | null => {
+  if (value == null) return null
+  const number = typeof value === "number" ? value : /^\d+$/.test(value) ? Number(value) : Number(new URL(value, "http://localhost").searchParams.get("page"))
+  return Number.isSafeInteger(number) && number > 0 ? number : null
+}
+const normalizePage = (payload: MediaCollectionPayload, requestedPage = 1): MediaPage => {
+  const object = Array.isArray(payload) ? undefined : payload
+  const page = object?.page ?? requestedPage
+  const pagination = object?.pagination
+  const explicitTotal = object?.total_pages
+  const next = pagination ? pageNumber(pagination.next) : page < (explicitTotal ?? 1) ? page + 1 : null
+  const known = Number.isFinite(explicitTotal) || (pagination?.page_size !== undefined && pagination?.count !== undefined) || next === null
+  const total = explicitTotal ?? (pagination?.page_size && pagination.count !== undefined ? Math.ceil(pagination.count / pagination.page_size) : next === null ? page : Math.max(page, next))
+  return { page, total_pages: Math.max(1, total), results: normalizeItems(payload), next, previous: pagination ? pageNumber(pagination.previous) : page > 1 ? page - 1 : null, totalKnown: known }
+}
 
-const normalizeDetail = (detail: MediaDetail): MediaDetail => ({
+type MediaDetailPayload = Omit<MediaDetail, "genres"> & { genres?: unknown }
+
+function normalizeGenres(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.flatMap(genre => {
+    const name = typeof genre === "string" ? genre : genre && typeof genre === "object" ? genre.name : undefined
+    return typeof name === "string" && name.trim() ? [name.trim()] : []
+  }))]
+}
+
+const normalizeDetail = (detail: MediaDetailPayload): MediaDetail => ({
   ...normalizeItem(detail),
+  genres: normalizeGenres(detail.genres),
   backdrop_path: tmdbImage(detail.backdrop_path, "original"),
   cast: (detail.cast ?? []).map((person) => ({ ...person, profile_path: tmdbImage(person.profile_path, "w500") })),
   recommendations: (detail.recommendations ?? []).map(normalizeItem),
@@ -140,6 +169,11 @@ async function get<T>(path: string): Promise<T> {
       if (!response.ok || !payload?.success) {
         throw new Error(payload?.message || "The media service is unavailable.")
       }
+      const pagination = payload.meta?.pagination ?? payload.pagination
+      if (pagination) {
+        const data = payload.data
+        return { ...(Array.isArray(data) ? { results: data } : data), pagination } as T
+      }
       return payload.data
     } finally {
       inFlightRequests.delete(path)
@@ -157,13 +191,13 @@ const queryString = (params?: QueryParams) => {
 }
 
 export const mediaApi = {
-  trending: () => get<MediaCollectionPayload>("/trending").then(normalizeItems),
+  trending: (window?: "day" | "week") => get<MediaCollectionPayload>(`/trending${window ? queryString({ time_window: window }) : ""}`).then(normalizeItems),
   genres: () => get<Genres>("/genres"),
-  discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies${queryString(params)}`).then(normalizePage),
-  discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv${queryString(params)}`).then(normalizePage),
-  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
-  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
-  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}${queryString(params)}`).then(normalizePage),
-  movie: (tmdbId: number) => get<MediaDetail>(`/movies/${tmdbId}`).then(normalizeDetail),
-  tv: (tmdbId: number) => get<MediaDetail>(`/tv/${tmdbId}`).then(normalizeDetail),
+  discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  movie: (tmdbId: number) => get<MediaDetailPayload>(`/movies/${tmdbId}`).then(normalizeDetail),
+  tv: (tmdbId: number) => get<MediaDetailPayload>(`/tv/${tmdbId}`).then(normalizeDetail),
 }
