@@ -80,3 +80,20 @@ through the actual Next.js → nginx → Daphne WebSocket path.
 The message container follows new replies while at the bottom. Scrolling up reveals
 a jump-to-latest button and keeps incoming messages from pulling you away.
 Reduced-motion preferences disable smooth scrolling.
+
+For an explicit local end-to-end check against the running Docker backend:
+
+```sh
+node scripts/messaging-notifications.live.mjs
+```
+
+This creates two isolated temporary users, checks real bidirectional socket
+messages, triggers follow notifications, verifies individual/read-all actions and
+persistence after reload, then removes the test users and conversation. It uses
+`backend-api-1` and `http://localhost:3000` by default; override with
+`TEST_BACKEND_CONTAINER` and `TEST_BASE_URL`. Requires Docker access and Chromium.
+
+If sending stays disabled and Next.js logs `Failed to proxy ... self-signed
+certificate`, compare the local public certificate with the running nginx
+certificate. Refresh it using the command above and restart `npm run dev`;
+reloading the browser alone does not reload Node's trusted certificates.
