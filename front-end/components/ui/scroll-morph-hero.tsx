@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react"
 import Image from "next/image"
 import gsap from "gsap"
-import { ArrowRight } from "lucide-react"
 import { movieWallItems } from "@/lib/movie-wall-data"
 import { tmdbImage } from "@/lib/media-api"
 import styles from "./scroll-morph-hero.module.css"
