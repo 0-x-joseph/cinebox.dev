@@ -38,6 +38,7 @@ async function request<T>(path: string, body: Record<string, unknown>, retry = f
 }
 
 export const authApi = {
+  changePassword: (old_password: string, new_password1: string, new_password2: string) => request<void>("auth/password/change/", { old_password, new_password1, new_password2 }, true),
   login: (username: string, password: string) => request<LoginResult>("/auth/token/", { username, password }),
   beginPasskey: (username: string) => request<PublicKeyCredentialRequestOptionsJSON & { session_id: string }>("/auth/passkeys/login/begin/", { username }),
   completePasskey: (session_id: string, credential: PublicKeyCredentialJSON) => request<LoginResult>("/auth/passkeys/login/complete/", { session_id, credential }),
