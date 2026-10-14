@@ -3,9 +3,9 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from scripts.run_ingest import parse_args, run_queue_ingest
+from app.core.tmdb import TMDBNotFoundError
 from app.pipelines.ingest_catalog import IngestQualityGateError, NormalizedCatalogItem
-from app.core.tmdb import TMDBNotFoundError, TMDBRateLimitError
+from scripts.run_ingest import parse_args, run_queue_ingest
 
 
 class RunIngestCLITests(unittest.TestCase):

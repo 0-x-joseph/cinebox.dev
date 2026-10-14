@@ -1,12 +1,14 @@
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.api.routes.recommendations import get_repository
 from app.api.routes.chat import get_conversation_repository
-from app.core.auth import get_current_user_id, create_internal_token
+from app.api.routes.recommendations import get_repository
+from app.core.auth import create_internal_token, get_current_user_id
 from app.core.config import get_settings
+from app.main import app
+
 
 class MockCatalogRepository:
     def search_by_text(self, query_embedding, limit):
@@ -17,7 +19,7 @@ class MockCatalogRepository:
 class MockConversationRepository:
     def get_history(self, conversation_id, user_id):
         return []
-    
+
     def add_message(self, conversation_id, user_id, role, content):
         pass
 
@@ -45,14 +47,14 @@ class ApiChatTests(unittest.TestCase):
         def fake_stream(query, context, history=None):
             yield {"event": "sources", "data": "[]"}
             yield {"event": "message", "data": "{\"token\": \"Hi\"}"}
-        
+
         mock_stream.side_effect = fake_stream
 
         response = self.client.post("/ai/chat", json={"message": "hello"})
-        
+
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["content-type"], "text/event-stream; charset=utf-8")
-        
+
         content = response.content.decode("utf-8")
         self.assertIn("event: conversation_id", content)
         self.assertIn("event: sources", content)

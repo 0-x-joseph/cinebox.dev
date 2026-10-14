@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from app.pipelines.ingest_catalog import CatalogIngestionPipeline, IngestQualityGateError
+from app.pipelines.ingest_catalog import (
+    CatalogIngestionPipeline,
+    IngestQualityGateError,
+)
 
 
 class FakeTMDBClient:

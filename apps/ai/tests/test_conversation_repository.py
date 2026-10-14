@@ -1,7 +1,8 @@
 import os
+import unittest
+
 import psycopg
 from psycopg.rows import dict_row
-import unittest
 
 from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
@@ -35,7 +36,7 @@ class ConversationRepositoryTests(unittest.TestCase):
         user_id = "user-1"
         self.repository.add_message(conv_id, user_id, "user", "Hello")
         self.repository.add_message(conv_id, user_id, "assistant", "Hi there")
-        
+
         history = self.repository.get_history(conv_id, user_id)
         self.assertEqual(len(history), 2)
         self.assertEqual(history[0]["role"], "user")
@@ -49,7 +50,7 @@ class ConversationRepositoryTests(unittest.TestCase):
         self.repository.add_message(conv_id, user_id, "user", "Message 1")
         self.repository.add_message(conv_id, user_id, "assistant", "Message 2")
         self.repository.add_message(conv_id, user_id, "user", "Message 3")
-        
+
         history = self.repository.get_history(conv_id, user_id, limit=2)
         self.assertEqual(len(history), 2)
         self.assertEqual(history[0]["role"], "assistant")

@@ -16,9 +16,7 @@ from unittest.mock import patch
 from scripts.download_seed import (
     AuthStrippingRedirectHandler,
     check_cache,
-    compute_file_sha256,
     download_seed,
-    stream_download,
 )
 
 

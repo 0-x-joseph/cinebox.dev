@@ -1,8 +1,10 @@
-import unittest
 import json
-from unittest.mock import MagicMock, patch
-from app.services.llm import LLMService
+import unittest
+from unittest.mock import patch
+
 from app.core.config import Settings
+from app.services.llm import LLMService
+
 
 class TestLLMService(unittest.TestCase):
     def setUp(self):
@@ -14,21 +16,21 @@ class TestLLMService(unittest.TestCase):
             {"tmdb_id": 1, "content_type": "movie", "title": "Inception", "text_document": "A movie about dreams."},
             {"tmdb_id": 2, "content_type": "movie", "title": "Interstellar", "text_document": "A movie about space."}
         ]
-        
+
         tokens = ['["movie:1"]\n\n', "Inception is a great film."]
         with patch.object(self.llm_service, "_stream_gemini", return_value=iter(tokens)):
             generator = self.llm_service.stream_rag_response("Query", context_items)
-            
+
             # First yield should be the verified cited sources
             first_event = next(generator)
             self.assertEqual(first_event["event"], "sources")
-            
+
             sources_data = json.loads(first_event["data"])
             self.assertEqual(len(sources_data), 1)
             self.assertEqual(sources_data[0]["tmdb_id"], 1)
             self.assertEqual(sources_data[0]["content_type"], "movie")
             self.assertEqual(sources_data[0]["title"], "Inception")
-            
+
             # Second yield should be the message token
             second_event = next(generator)
             self.assertEqual(second_event["event"], "message")
@@ -79,16 +81,16 @@ class TestLLMService(unittest.TestCase):
 
     def test_stream_rag_response_error_handling(self):
         context_items = [{"tmdb_id": 1, "content_type": "movie", "title": "Inception"}]
-        
+
         # Simulate both Gemini and Groq failing
         with patch.object(self.llm_service, "_stream_gemini", return_value=iter([])), \
              patch.object(self.llm_service, "_stream_groq", return_value=iter([])):
             generator = self.llm_service.stream_rag_response("Query", context_items)
-            
+
             # First is always sources
             first_event = next(generator)
             self.assertEqual(first_event["event"], "sources")
-            
+
             # Second should be the graceful fallback message event
             fallback_event = next(generator)
             self.assertEqual(fallback_event["event"], "message")
@@ -102,7 +104,7 @@ class TestLLMService(unittest.TestCase):
             ]
             result = self.llm_service.reformulate_query("what about a shorter one?", history)
             self.assertEqual(result, "short movie about dreams")
-        
+
     def test_reformulate_query_fallback(self):
         with patch.object(self.llm_service, "_generate_gemini", return_value=None), \
              patch.object(self.llm_service, "_generate_groq", return_value=None):

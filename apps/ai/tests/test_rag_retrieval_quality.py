@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from app.core.config import Settings
 from app.services.llm import LLMService
@@ -72,7 +72,7 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         # Offline mock stream (both keys empty)
         offline_service = LLMService(Settings(gemini_api_key="", groq_api_key=""))
         events = list(offline_service.stream_rag_response("any query", filtered_items))
-        
+
         sources_event = events[0]
         self.assertEqual(sources_event["event"], "sources")
         sources_data = json.loads(sources_event["data"])

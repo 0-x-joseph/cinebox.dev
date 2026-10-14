@@ -3,19 +3,19 @@ from __future__ import annotations
 import os
 import unittest
 from unittest.mock import MagicMock
-import psycopg
-from psycopg.rows import dict_row
-from fastapi.testclient import TestClient
 
+import psycopg
+from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
+
+from app.api.routes.recommendations import get_embedder, get_repository
+from app.core.db import validate_test_database
 from app.main import app
-from app.api.routes.recommendations import get_repository, get_embedder
 from app.pipelines.ingest_catalog import (
     NormalizedCatalogItem,
     NormalizedPerson,
 )
-from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
-
 
 TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai_test")
 

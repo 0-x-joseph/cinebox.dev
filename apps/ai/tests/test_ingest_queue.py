@@ -1,6 +1,6 @@
 import os
 import unittest
-import psycopg
+
 from app.core.config import get_settings
 from app.core.db import get_postgres_connection, validate_test_database
 from app.repositories.ingest_queue import IngestQueueRepository

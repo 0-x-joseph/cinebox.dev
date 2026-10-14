@@ -3,7 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from io import BytesIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import httpx
 from PIL import Image

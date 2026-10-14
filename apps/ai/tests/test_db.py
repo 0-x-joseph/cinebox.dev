@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
-
 from unittest.mock import MagicMock
+
 import psycopg
 
 from app.core.config import Settings

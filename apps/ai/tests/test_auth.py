@@ -1,11 +1,12 @@
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
+
 import jwt
-from fastapi import FastAPI, Depends, status
+from fastapi import Depends, FastAPI, status
 from fastapi.testclient import TestClient
 
+from app.core.auth import create_internal_token, get_current_user_id
 from app.core.config import Settings, get_settings
-from app.core.auth import get_current_user_id, create_internal_token
 
 
 class AuthDependencyTests(unittest.TestCase):
