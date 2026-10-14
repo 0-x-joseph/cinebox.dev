@@ -44,18 +44,18 @@ export function PersonalRating({ media }: { media: MediaDetail }) {
     window.addEventListener("storage", storage)
     return () => { active = false; invalidate(); clearTimeout(start); window.removeEventListener("auth-session-changed", refresh); window.removeEventListener("storage", storage) }
   }, [media.id, revision])
-  async function save() {
+  async function save(remove = false) {
     if (locked.current || state.status !== "ready") return
     locked.current = true; setSaving(true); setError(""); setMessage("")
     const version = generation.current
     try {
-      const rating = await mediaRatingsApi.save(media.id, draft)
+      const rating = remove ? (await mediaRatingsApi.remove(media.id), { rate: null }) : await mediaRatingsApi.save(media.id, draft)
       if (version !== generation.current) return
-      setState({ status: "ready", rate: rating.rate }); setMessage("Your rating was saved.")
+      setState({ status: "ready", rate: rating.rate }); setMessage(remove ? "Your rating was removed." : "Your rating was saved."); window.dispatchEvent(new Event("ratings-changed"))
     } catch (caught) {
       if (version !== generation.current) return
       if (caught instanceof ProfileError && caught.status === 401) setState({ status: "guest", rate: null })
-      else setError("Your rating couldn’t be saved. Please try again.")
+      else setError("Your rating couldn’t be updated. Please try again.")
     } finally { if (version === generation.current) { locked.current = false; setSaving(false) } }
   }
   return <section aria-label="Your rating" className="border-b border-white/10 py-5">
@@ -75,6 +75,7 @@ export function PersonalRating({ media }: { media: MediaDetail }) {
           </div><p className="mt-1 text-xs text-white/60" aria-live="polite">{draft} / 5</p></fieldset>
           <button disabled={saving || !Number.isFinite(draft) || draft < 1 || draft > 5 || draft === state.rate} className="mt-3 min-h-11 w-full rounded bg-[#45f0d0] px-3 text-sm font-semibold text-black disabled:opacity-40">{saving ? "Saving…" : state.rate === null ? "Save rating" : "Update rating"}</button>
         </form>
+        {state.rate !== null && <button type="button" disabled={saving} onClick={() => void save(true)} className="mt-2 min-h-11 w-full rounded border border-white/15 text-sm disabled:opacity-40">Remove rating</button>}
         {error && <p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
         <p role="status" className="mt-2 text-xs text-[#45f0d0]">{message}</p>
       </>}
