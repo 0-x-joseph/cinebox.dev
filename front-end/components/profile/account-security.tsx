@@ -1,5 +1,6 @@
 "use client"
 
+import { ChangePassword } from "./change-password"
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
 import { useEffect, useRef, useState } from "react"
@@ -97,5 +98,5 @@ export function AccountSecurity() {
       <Button variant="outline" onClick={() => void run(addPasskey)}>Add a passkey</Button>
       <ul className="grid gap-3">{keys.map(key => <li key={key.id} className="flex flex-wrap items-center justify-between gap-3 text-sm"><span className="break-all">{key.name || "Passkey"}</span><Button variant="ghost" onClick={() => { if (window.confirm(`Remove ${key.name || "this passkey"}? You will need another sign-in method.`)) void run(async () => { await securityRequest(`passkeys/${encodeURIComponent(key.id)}/`, "DELETE"); await reload(); setMessage("Passkey removed.") }) }}>Remove</Button></li>)}</ul>
     </fieldset>
-  </section>
+  <ChangePassword /></section>
 }
