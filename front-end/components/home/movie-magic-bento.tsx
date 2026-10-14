@@ -3,13 +3,12 @@
 import { gsap } from "gsap"
 import Image from "next/image"
 import Link from "next/link"
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { MediaItem } from "@/lib/media-api"
 import styles from "./movie-magic-bento.module.css"
 
 const MOBILE_BREAKPOINT = 768
-const GLOW_COLOR = "69, 240, 208"
 
 type ParticleCardProps = {
   children: ReactNode
