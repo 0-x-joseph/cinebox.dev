@@ -106,3 +106,36 @@ filter. Charts expose tooltips and expandable data tables; format counts remain
 visible in the legend. The dashboard keeps empty distributions empty and respects
 reduced motion. Run `node scripts/profile-analytics.smoke.mjs` against the dev server
 to check responsive layouts, chart controls, refresh, and session/error states.
+
+## Community and account tools
+
+Profile navigation now includes My ratings, My posts, and Blocked users.
+Account security includes a current-password/new-password form with backend
+validation. Password values are cleared after a successful change.
+
+My ratings reads the rating history and summary endpoints. Scores can be edited
+individually in the list and saved together through the bulk endpoint. Search
+adds movie/TV titles to the draft; failures retain changes for retry. Rating
+removal is also available on media details. Media pages show separate TMDB and
+CineBox community scores, including the community distribution. Discover includes
+community top-rated titles with at least one vote. Personal rating changes refresh
+the displayed community statistics.
+
+My posts reads the paginated author history and links back to each media's
+discussion. Public profiles check block status and disable follow/message actions
+when either member has blocked the other. Blocking has a confirmation step;
+unblocking is available on the profile and in the account's blocked-users list.
+
+Checks:
+
+```sh
+npx tsc --noEmit
+node scripts/community-features.smoke.mjs
+node scripts/community-features.live.mjs
+```
+
+The smoke suite mocks the API envelope and covers all eight features, CSRF,
+failed-save recovery, pagination and mobile widths. The explicit live suite uses
+the running Docker backend, creates temporary accounts/media, verifies real
+writes and reload persistence, and removes its fixtures in `finally`. It accepts
+`TEST_BASE_URL` and `TEST_BACKEND_CONTAINER` (default `backend-api-1`).
