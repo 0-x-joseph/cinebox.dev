@@ -1,22 +1,22 @@
-from drf_spectacular.utils import extend_schema, OpenApiResponse
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from apps.preferences.common import (
+    FORBIDDEN,
+    LIMIT_PARAM,
     MEDIA_ID_PARAM,
     MIN_VOTES_PARAM,
-    LIMIT_PARAM,
-    FORBIDDEN,
     NOT_FOUND,
     UNAUTHORIZED,
     VALIDATION_ERROR,
 )
 from apps.preferences.serializers import (
-    MediaPreferenceSerializer,
-    SetRateSerializer,
     BulkSetRateSerializer,
-    RateStatsSerializer,
-    UserSummarySerializer,
-    TopRatedMediaSerializer,
     ErrorSerializer,
+    MediaPreferenceSerializer,
+    RateStatsSerializer,
+    SetRateSerializer,
+    TopRatedMediaSerializer,
+    UserSummarySerializer,
 )
 
 TAGS = ["Media Preference"]
@@ -79,7 +79,9 @@ my_ratings_schema = extend_schema(
 bulk_set_rates_schema = extend_schema(
     tags=TAGS,
     summary="Bulk create/update ratings for the authenticated user",
-    description="Accepts a list of `{media, rate}` items and upserts each one atomically.",
+    description=(
+        "Accepts a list of `{media, rate}` items and upserts each one atomically."
+    ),
     request=BulkSetRateSerializer,
     responses={
         200: MediaPreferenceSerializer(many=True),

@@ -13,9 +13,9 @@ from apps.chat.common import (
 )
 from apps.chat.serializers import (
     ChatErrorEventSerializer,
-    ConversationListSerializer,
     ChatMessageEventSerializer,
     ChatSendFrameSerializer,
+    ConversationListSerializer,
     ConversationSerializer,
     CreateDirectSerializer,
     CreateGroupSerializer,

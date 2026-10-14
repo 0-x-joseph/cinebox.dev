@@ -5,13 +5,13 @@ the password step answered with a challenge instead of a session.
 """
 
 import time
+from unittest.mock import patch
 
 import pyotp
 from dj_rest_auth.app_settings import api_settings
 from django.core.cache import cache
 from django.test import SimpleTestCase
 from rest_framework import status
-from unittest.mock import patch
 from rest_framework.test import APIClient, APITestCase
 
 from apps.authentication.tests.base import BASE, AuthTestMixin

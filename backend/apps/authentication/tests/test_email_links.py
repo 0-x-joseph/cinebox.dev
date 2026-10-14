@@ -9,15 +9,14 @@ response from an email.
 import re
 from urllib.parse import unquote, urlsplit
 
+from allauth.account.models import EmailAddress
+from allauth.core.internal.httpkit import get_frontend_url
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
-from django.conf import settings
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-
-from allauth.account.models import EmailAddress
-from allauth.core.internal.httpkit import get_frontend_url
 
 from apps.authentication.tests.base import BASE, AuthTestMixin
 from core.settings import _frontend_url
@@ -212,7 +211,9 @@ class EmailContentTests(AuthTestMixin, APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         url = self.email_url("/password-reset/confirm/")
-        uid, token = url.path.removeprefix("/password-reset/confirm/").strip("/").split("/")
+        uid, token = (
+            url.path.removeprefix("/password-reset/confirm/").strip("/").split("/")
+        )
         uid, token = unquote(uid), unquote(token)
         self.assertEqual(uid, user.pk.hex)
         changed = self.client.post(
@@ -246,7 +247,9 @@ class EmailContentTests(AuthTestMixin, APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.email_url(
-            "/password-reset/confirm/", scheme="http", origin="frontend.example.test:3000"
+            "/password-reset/confirm/",
+            scheme="http",
+            origin="frontend.example.test:3000",
         )
 
 

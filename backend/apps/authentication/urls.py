@@ -1,3 +1,4 @@
+from dj_rest_auth.mfa.views import MFALoginView
 from dj_rest_auth.registration.views import (
     RegisterView,
     ResendEmailVerificationView,
@@ -9,11 +10,10 @@ from dj_rest_auth.views import (
     PasswordResetConfirmView,
     PasswordResetView,
 )
-from dj_rest_auth.mfa.views import MFALoginView
 from django.urls import include, path
 
-from apps.authentication import docs
-from apps.authentication.views.mfa import UUIDSafeTOTPActivateView
+# Import applies OpenAPI annotations to the authentication views.
+from apps.authentication import docs  # noqa: F401
 from apps.authentication.views.email import (
     email_confirm_redirect,
     email_verification_sent,
@@ -21,6 +21,7 @@ from apps.authentication.views.email import (
     password_reset_from_key,
     password_reset_requested,
 )
+from apps.authentication.views.mfa import UUIDSafeTOTPActivateView
 from apps.authentication.views.refresh import CookiesOnlyTokenRefreshView
 from apps.authentication.views.session import SessionLoginView
 from apps.authentication.views.social import (

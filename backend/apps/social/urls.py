@@ -1,5 +1,6 @@
 from django.urls import path
-from apps.social.views import follow, block
+
+from apps.social.views import block, follow
 
 urlpatterns = [
     # Follow

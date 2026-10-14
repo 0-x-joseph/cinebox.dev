@@ -146,6 +146,51 @@ poetry shell
 
 ---
 
+## Linting and formatting
+
+Ruff is pinned in the Poetry `dev` group and configured in `pyproject.toml` for
+Python 3.14 and 88-character lines. It checks Pyflakes (`F`), pycodestyle (`E`),
+and import ordering (`I`). Generated migrations retain syntax/error checks but
+allow long lines, unused imports, and generated import ordering. Virtualenvs,
+collected static files, logs, and SQLite artifacts are excluded.
+
+Run from `backend/`:
+
+```bash
+poetry install --with dev
+
+# Checks used by CI
+poetry run ruff check .
+poetry run ruff format --check .
+
+# Apply safe lint fixes, then format
+poetry run ruff check --fix .
+poetry run ruff format .
+```
+
+GitHub Actions runs both checks on pushes and pull requests using Python 3.14
+and the same pinned Ruff version. The lint job installs only Ruff; it does not
+need application dependencies, secrets, databases, or Redis. It checks backend
+Python code only and does not run the test suite.
+
+### Optional pre-commit hooks
+
+The repository-root `.pre-commit-config.yaml` runs Ruff's safe lint fixes followed
+by formatting for backend Python files. `pre-commit` is included in the Poetry
+`dev` group. Install hooks locally from `backend/`:
+
+```bash
+poetry run pre-commit install
+poetry run pre-commit run --all-files
+```
+
+If a hook changes files, review and stage them before committing again. Hook
+installation is opt-in; the GitHub Actions checks still enforce the baseline.
+When updating Ruff, keep its dependency pin, `required-version`, workflow
+installation command, and hook revision in sync.
+
+---
+
 ## Apply migrations
 
 ```bash

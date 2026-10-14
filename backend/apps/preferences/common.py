@@ -1,5 +1,5 @@
-from drf_spectacular.utils import OpenApiResponse, OpenApiParameter
 from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse
 
 # Reusable responses
 NOT_FOUND = OpenApiResponse(description="Resource not found.")

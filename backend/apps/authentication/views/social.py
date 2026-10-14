@@ -5,16 +5,16 @@ ends a callback with a Django session. ``apps.authentication.views.session``
 exchanges that session for the JWT cookie pair, which is step 4 of the flow.
 """
 
-from django.conf import settings
 from allauth.socialaccount.providers.oauth2.views import (
     OAuth2CallbackView,
     OAuth2LoginView,
 )
+from django.conf import settings
+from requests.exceptions import RequestException
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from requests.exceptions import RequestException
 
 from apps.authentication.providers import (
     FortyTwoOAuth2Adapter,

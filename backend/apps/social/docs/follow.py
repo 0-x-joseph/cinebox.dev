@@ -4,9 +4,9 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 from apps.social.serializers import (
     ErrorSerializer,
     FollowersCountSerializer,
+    FollowingCountSerializer,
     FollowSerializer,
     FollowStatusSerializer,
-    FollowingCountSerializer,
 )
 
 TAGS = ["Social - Follow"]

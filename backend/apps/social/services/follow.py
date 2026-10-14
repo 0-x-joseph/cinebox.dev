@@ -1,8 +1,8 @@
-from apps.social.models import Follow
-from apps.social.serializers import FollowSerializer
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
+from apps.social.models import Follow
+from apps.social.serializers import FollowSerializer
 from core.cache import CACHE_VERSION, cache_delete, cached
 
 User = get_user_model()

@@ -6,58 +6,90 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('media', '0001_initial'),
-        ('posts', '0001_initial'),
+        ("media", "0001_initial"),
+        ("posts", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='post',
-            name='author',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='posts', to=settings.AUTH_USER_MODEL),
+            model_name="post",
+            name="author",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="posts",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AddField(
-            model_name='post',
-            name='media',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='posts', to='media.media'),
+            model_name="post",
+            name="media",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="posts",
+                to="media.media",
+            ),
         ),
         migrations.AddField(
-            model_name='post',
-            name='parent',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='children', to='posts.post'),
+            model_name="post",
+            name="parent",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="children",
+                to="posts.post",
+            ),
         ),
         migrations.AddField(
-            model_name='post',
-            name='root',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='thread_nodes', to='posts.post'),
+            model_name="post",
+            name="root",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="thread_nodes",
+                to="posts.post",
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['root', 'path'], name='posts_post_root_id_64b9c5_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["root", "path"], name="posts_post_root_id_64b9c5_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['root', 'depth'], name='posts_post_root_id_9a3575_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["root", "depth"], name="posts_post_root_id_9a3575_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['parent', 'created_at'], name='posts_post_parent__4ba2ad_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["parent", "created_at"], name="posts_post_parent__4ba2ad_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['author', '-created_at'], name='posts_post_author__f8ea20_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["author", "-created_at"], name="posts_post_author__f8ea20_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['media', '-created_at'], name='posts_post_media_i_2f95ea_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["media", "-created_at"], name="posts_post_media_i_2f95ea_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='post',
-            index=models.Index(fields=['media', 'parent', '-created_at'], name='posts_post_media_i_ccd156_idx'),
+            model_name="post",
+            index=models.Index(
+                fields=["media", "parent", "-created_at"],
+                name="posts_post_media_i_ccd156_idx",
+            ),
         ),
     ]

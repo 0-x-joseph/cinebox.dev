@@ -14,7 +14,9 @@ def success_response(
 
     Usage:
         return success_response(serializer.data, status_code=201)
-        return success_response(serializer.data, message="Profile updated", meta={"plan": "pro"})
+        return success_response(
+            serializer.data, message="Profile updated", meta={"plan": "pro"}
+        )
     """
 
     payload = data if data is not None else {}

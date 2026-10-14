@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework_simplejwt.tokens import AccessToken
 
-from core.asgi import application
 from apps.chat.models import (
     Conversation,
     ConversationParticipant,
@@ -17,6 +16,7 @@ from apps.chat.models import (
 from apps.chat.services import ChatService, PresenceService
 from apps.social.models import Block
 from apps.social.services.block import BlockService
+from core.asgi import application
 
 User = get_user_model()
 
@@ -185,9 +185,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                headers=self.cookie_headers(
-                    str(AccessToken.for_user(self.carl))
-                ),
+                headers=self.cookie_headers(str(AccessToken.for_user(self.carl))),
             )
         )
         connected, code = await comm.connect()
@@ -313,9 +311,7 @@ class ChatConsumerTests(CommunicatorTestCase):
             WebsocketCommunicator(
                 application,
                 f"/ws/chat/{conv.id}/",
-                headers=self.cookie_headers(
-                    str(AccessToken.for_user(self.carl))
-                ),
+                headers=self.cookie_headers(str(AccessToken.for_user(self.carl))),
             )
         )
         for comm in (alice_comm, bob_comm, carl_comm):
@@ -358,13 +354,15 @@ class PresenceConsumerTests(CommunicatorTestCase):
         await bob_comm.receive_json_from()  # bob's own online event
         bob_online = await alice_comm.receive_json_from()
         self.assertEqual(
-            bob_online, {"type": "presence", "event": "online", "user_id": str(self.bob.id)}
+            bob_online,
+            {"type": "presence", "event": "online", "user_id": str(self.bob.id)},
         )
 
         await alice_comm.disconnect()
         offline = await bob_comm.receive_json_from()
         self.assertEqual(
-            offline, {"type": "presence", "event": "offline", "user_id": str(self.alice.id)}
+            offline,
+            {"type": "presence", "event": "offline", "user_id": str(self.alice.id)},
         )
         self.assertFalse(await sync_to_async(PresenceService.is_online)(self.alice.id))
 

@@ -5,12 +5,11 @@ than on a token pair in the response body — that is the contract the frontend
 now consumes.
 """
 
+from allauth.account.models import EmailAddress
 from django.core.cache import cache
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-
-from allauth.account.models import EmailAddress
 
 from apps.authentication.tests.base import BASE, PASSWORD, AuthTestMixin
 
@@ -75,7 +74,9 @@ class LoginTests(AuthTestMixin, APITestCase):
     def test_logout_clears_both_cookies(self):
         self.login_ok(self.client)
         response = self.client.post(BASE + "logout/", {}, format="json")
-        self.assertIn(response.status_code, (status.HTTP_200_OK, status.HTTP_204_NO_CONTENT))
+        self.assertIn(
+            response.status_code, (status.HTTP_200_OK, status.HTTP_204_NO_CONTENT)
+        )
         cleared = {
             name: morsel.value
             for name, morsel in response.cookies.items()
@@ -110,6 +111,7 @@ class LoginTests(AuthTestMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("AnotherCinema!42"))
+
 
 class CSRFCookieTests(AuthTestMixin, APITestCase):
     """The double-submit cookie that cookie-authenticated writes depend on.
@@ -206,11 +208,10 @@ class CookieRefreshTests(AuthTestMixin, APITestCase):
         self.assertIn("access-token", response.cookies)
 
         # ROTATE_REFRESH_TOKENS is off, so the refresh token is deliberately
-        # reused rather than rotated. That bounds a session to one REFRESH_TOKEN_LIFETIME
+        # reused rather than rotated. That bounds a session to one
+        # REFRESH_TOKEN_LIFETIME
         # from login: the SPA is signed out after 24h and must re-authenticate.
-        self.assertEqual(
-            self.client.cookies["refresh-token"].value, original_refresh
-        )
+        self.assertEqual(self.client.cookies["refresh-token"].value, original_refresh)
 
     def test_refresh_without_a_cookie_is_refused(self):
         fresh = APIClient()

@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.activity.choices import EventType
 from apps.activity.models import Activity
@@ -12,7 +13,6 @@ from apps.ai_gateway.serializers import InteractionSerializer
 from apps.ai_gateway.tasks import deliver_user_batch, drain_outbox
 from apps.ai_gateway.views import ai_proxy_view
 from apps.media.models import Media
-from rest_framework.test import APIRequestFactory, force_authenticate
 
 User = get_user_model()
 _NO_USER = object()
@@ -53,7 +53,7 @@ class InteractionModelTests(TestCase):
         )
         self.assertIn("view", str(interaction))
         self.assertIn("550", str(interaction))
- 
+
     def test_analytics_actions_support(self):
         actions = [
             Interaction.Action.SEARCH_QUERY,
@@ -307,7 +307,11 @@ class EnqueueSignalTests(TestCase):
             event_type=EventType.MOVIE_VIEW,
             properties={"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
         )
-        activity.properties = {"tmdb_id": self.media.tmdb_id, "media_type": "movie", "extra": 1}
+        activity.properties = {
+            "tmdb_id": self.media.tmdb_id,
+            "media_type": "movie",
+            "extra": 1,
+        }
         activity.save()
         self.assertEqual(Interaction.objects.count(), 1)
 
@@ -381,9 +385,9 @@ class TaskTests(TestCase):
 
     @mock.patch("apps.ai_gateway.tasks.deliver_user_batch.delay")
     def test_drain_outbox_groups_by_user(self, mock_delay):
-        a1 = self._interaction(self.user_a)
-        a2 = self._interaction(self.user_a, tmdb_id=603)
-        b1 = self._interaction(self.user_b, tmdb_id=603)
+        _a1 = self._interaction(self.user_a)
+        _a2 = self._interaction(self.user_a, tmdb_id=603)
+        _b1 = self._interaction(self.user_b, tmdb_id=603)
 
         result = drain_outbox.run()
 
@@ -433,7 +437,6 @@ class ProxyViewTests(TestCase):
         headers = mock_request.call_args.kwargs["headers"]
         self.assertIn("X-Internal-Auth", headers)
         self.assertTrue(len(headers["X-Internal-Auth"]) > 20)
-
 
     @mock.patch("httpx.Client.request")
     def test_json_post_forwards_parsed_body(self, mock_request):
@@ -612,9 +615,7 @@ class ChatRelayTests(TestCase):
         from apps.ai_gateway.views import ai_chat_relay
 
         request = self._authed(
-            self.factory.post(
-                "/api/ai/chat/", {"message": "hi"}, format="json"
-            )
+            self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
         )
         response = ai_chat_relay(request)
         with self.assertRaises(ConnectionError):

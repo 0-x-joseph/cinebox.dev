@@ -6,4 +6,4 @@ class WatchlistConfig(AppConfig):
     verbose_name = "Watchlist App"
 
     def ready(self):
-        import apps.watchlists.signals
+        import apps.watchlists.signals  # noqa: F401 -- Create default watchlists.

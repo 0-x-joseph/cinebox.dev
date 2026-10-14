@@ -1,4 +1,5 @@
 from django.urls import path
+
 from apps.notifications.views import (
     get_notifications,
     legacy_get_notifications,

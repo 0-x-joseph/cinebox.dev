@@ -1,9 +1,8 @@
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
-from core.storage import get_avatars_storage
-
 from apps.users.models import User
+from core.storage import get_avatars_storage
 
 
 class AvatarField(serializers.Field):

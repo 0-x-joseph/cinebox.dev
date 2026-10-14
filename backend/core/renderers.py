@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
-from rest_framework.renderers import JSONRenderer
-from django.conf import settings
-from http import HTTPStatus
 import uuid
+from datetime import datetime, timezone
+from http import HTTPStatus
+
+from django.conf import settings
+from rest_framework.renderers import JSONRenderer
 
 
 class StandardJSONRenderer(JSONRenderer):

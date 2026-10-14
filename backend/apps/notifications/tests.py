@@ -27,16 +27,26 @@ User = get_user_model()
 
 class NotificationTestCase(TestCase):
     def setUp(self):
-        self.alice = User.objects.create_user(username="alice", password="testpassword123")
+        self.alice = User.objects.create_user(
+            username="alice", password="testpassword123"
+        )
         self.bob = User.objects.create_user(username="bob", password="testpassword123")
-        self.carl = User.objects.create_user(username="carl", password="testpassword123")
-        self.media = Media.objects.create(tmdb_id=550, media_type="movie", title="Fight Club")
-        self.post = PostService.create_post(self.alice, self.media, title="The ending", body="My take")
+        self.carl = User.objects.create_user(
+            username="carl", password="testpassword123"
+        )
+        self.media = Media.objects.create(
+            tmdb_id=550, media_type="movie", title="Fight Club"
+        )
+        self.post = PostService.create_post(
+            self.alice, self.media, title="The ending", body="My take"
+        )
         self.client = APIClient()
         self.authenticate(self.alice)
 
     def authenticate(self, user):
-        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}")
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}"
+        )
 
     def like_notification(self):
         return notify(self.alice, self.bob, Notification.Type.LIKE, self.post)
@@ -95,21 +105,37 @@ class NotificationTriggerTests(NotificationTestCase):
         self.assertEqual(alert.target, nested)
 
     def test_mentions_in_title_and_body_are_deduplicated(self):
-        post = PostService.create_post(self.bob, self.media, title="@alice", body="@alice @carl @bob nobody@email.test @missing")
+        post = PostService.create_post(
+            self.bob,
+            self.media,
+            title="@alice",
+            body="@alice @carl @bob nobody@email.test @missing",
+        )
         alerts = Notification.objects.filter(object_id=str(post.pk))
-        self.assertEqual(set(alerts.values_list("recipient__username", flat=True)), {"alice", "carl"})
+        self.assertEqual(
+            set(alerts.values_list("recipient__username", flat=True)), {"alice", "carl"}
+        )
         self.assertEqual(alerts.count(), 2)
-        self.assertEqual(set(alerts.values_list("event_type", flat=True)), {Notification.Type.MENTION})
+        self.assertEqual(
+            set(alerts.values_list("event_type", flat=True)),
+            {Notification.Type.MENTION},
+        )
 
     def test_reply_mention_of_recipient_is_one_notification(self):
         reply = PostService.reply(self.bob, self.post, body="@alice @carl hello")
         alerts = Notification.objects.filter(object_id=str(reply.pk))
-        self.assertEqual(alerts.get(recipient=self.alice).event_type, Notification.Type.REPLY)
-        self.assertEqual(alerts.get(recipient=self.carl).event_type, Notification.Type.MENTION)
+        self.assertEqual(
+            alerts.get(recipient=self.alice).event_type, Notification.Type.REPLY
+        )
+        self.assertEqual(
+            alerts.get(recipient=self.carl).event_type, Notification.Type.MENTION
+        )
         self.assertEqual(alerts.count(), 2)
 
     def test_edit_notifies_only_new_mentions(self):
-        post = PostService.create_post(self.bob, self.media, title="A take", body="@alice hello")
+        post = PostService.create_post(
+            self.bob, self.media, title="A take", body="@alice hello"
+        )
         PostService.update_post(self.bob, post, body="@alice @carl hello")
         self.assertEqual(Notification.objects.count(), 2)
         PostService.update_post(self.bob, post, body="@alice @carl revised")
@@ -160,12 +186,17 @@ class NotificationTriggerTests(NotificationTestCase):
         alert = self.like_notification()
         with self.assertRaises(IntegrityError), transaction.atomic():
             Notification.objects.create(
-                recipient=alert.recipient, actor=alert.actor, event_type=alert.event_type,
-                content_type=alert.content_type, object_id=alert.object_id,
+                recipient=alert.recipient,
+                actor=alert.actor,
+                event_type=alert.event_type,
+                content_type=alert.content_type,
+                object_id=alert.object_id,
             )
 
     def test_raw_fixture_saves_do_not_trigger_notifications(self):
-        follow = Follow(follower=self.bob, following=self.alice, created_at=timezone.now())
+        follow = Follow(
+            follower=self.bob, following=self.alice, created_at=timezone.now()
+        )
         follow.save_base(raw=True)
         self.assertFalse(Notification.objects.exists())
 
@@ -177,13 +208,19 @@ class NotificationPayloadTests(NotificationTestCase):
         self.bob.save(update_fields=["display_name", "avatar_key"])
         alert = self.like_notification()
         with patch("apps.users.serializers.get_avatars_storage") as storage:
-            storage.return_value.url.return_value = "https://localhost/avatars/bob/avatar.png"
+            storage.return_value.url.return_value = (
+                "https://localhost/avatars/bob/avatar.png"
+            )
             data = self.inbox().data["results"][0]
         self.assertEqual(data["id"], alert.pk)
         self.assertEqual(data["actor"]["username"], "bob")
         self.assertEqual(data["actor"]["display_name"], "Bob")
-        self.assertEqual(data["actor"]["avatar"], "https://localhost/avatars/bob/avatar.png")
-        self.assertEqual(set(data["actor"]), {"id", "username", "display_name", "avatar"})
+        self.assertEqual(
+            data["actor"]["avatar"], "https://localhost/avatars/bob/avatar.png"
+        )
+        self.assertEqual(
+            set(data["actor"]), {"id", "username", "display_name", "avatar"}
+        )
         subject = data["subject"]
         self.assertEqual(subject["id"], self.post.pk)
         self.assertEqual(subject["root_id"], self.post.pk)
@@ -207,14 +244,20 @@ class NotificationPayloadTests(NotificationTestCase):
 
     def test_edited_content_is_current_and_excerpt_is_bounded(self):
         self.like_notification()
-        self.assertEqual(self.inbox().data["results"][0]["subject"]["excerpt"], "My take")
+        self.assertEqual(
+            self.inbox().data["results"][0]["subject"]["excerpt"], "My take"
+        )
         PostService.update_post(self.alice, self.post, body="x" * 500)
-        self.assertEqual(self.inbox().data["results"][0]["subject"]["excerpt"], "x" * 240)
+        self.assertEqual(
+            self.inbox().data["results"][0]["subject"]["excerpt"], "x" * 240
+        )
 
     def test_soft_deleted_subject_has_no_text(self):
         self.like_notification()
         # Even if another writer forgot to clear text, serialization hides it.
-        Post.objects.filter(pk=self.post.pk).update(is_deleted=True, body="secret", title="secret")
+        Post.objects.filter(pk=self.post.pk).update(
+            is_deleted=True, body="secret", title="secret"
+        )
         subject = self.inbox().data["results"][0]["subject"]
         self.assertTrue(subject["is_deleted"])
         self.assertIsNone(subject["title"])
@@ -224,14 +267,19 @@ class NotificationPayloadTests(NotificationTestCase):
         alert = self.like_notification()
         self.post.delete()
         subject = self.inbox().data["results"][0]["subject"]
-        self.assertEqual(subject, {"kind": "post", "id": alert.object_id, "available": False})
+        self.assertEqual(
+            subject, {"kind": "post", "id": alert.object_id, "available": False}
+        )
 
     def test_blocking_after_notification_hides_it_immediately(self):
         self.like_notification()
         self.assertEqual(self.inbox().data["count"], 1)
         Block.objects.create(blocker=self.alice, blocked=self.bob)
         self.assertEqual(self.inbox().data["count"], 0)
-        self.assertEqual(self.client.get(reverse("notifications-unread-count")).data["unread_count"], 0)
+        self.assertEqual(
+            self.client.get(reverse("notifications-unread-count")).data["unread_count"],
+            0,
+        )
 
     def test_page_target_loading_is_batched_not_per_notification(self):
         alerts = []
@@ -240,7 +288,11 @@ class NotificationPayloadTests(NotificationTestCase):
             alerts.append(notify(self.alice, self.bob, Notification.Type.LIKE, post))
         # Pre-load actor/content type just like the inbox query does. The page
         # then requires one target query with a media JOIN for all twenty posts.
-        rows = list(Notification.objects.filter(pk__in=[n.pk for n in alerts]).select_related("actor", "content_type"))
+        rows = list(
+            Notification.objects.filter(pk__in=[n.pk for n in alerts]).select_related(
+                "actor", "content_type"
+            )
+        )
         with self.assertNumQueries(1):
             hydrate_subjects(rows)
             data = NotificationSerializer(rows, many=True).data
@@ -268,19 +320,31 @@ class NotificationAPITests(NotificationTestCase):
         self.assertEqual(len(second.data["results"]), 5)
         ids = [n["id"] for n in first.data["results"] + second.data["results"]]
         self.assertEqual(ids, sorted(ids, reverse=True))
-        self.assertEqual(self.client.get(reverse("notifications-list"), {"page": 99}).status_code, 404)
+        self.assertEqual(
+            self.client.get(reverse("notifications-list"), {"page": 99}).status_code,
+            404,
+        )
 
     def test_list_cannot_be_redirected_to_another_recipient(self):
         notify(self.bob, self.carl, Notification.Type.FOLLOW, self.carl)
-        self.assertEqual(self.client.get(reverse("notifications-list"), {"user": str(self.bob.pk)}).data["count"], 0)
-        self.assertEqual(self.client.get(reverse("get-notifications", args=["bob"])).status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                reverse("notifications-list"), {"user": str(self.bob.pk)}
+            ).data["count"],
+            0,
+        )
+        self.assertEqual(
+            self.client.get(reverse("get-notifications", args=["bob"])).status_code, 404
+        )
 
     def test_mark_read_is_idempotent_and_count_is_current(self):
         alert = self.like_notification()
         count_url = reverse("notifications-unread-count")
         self.assertEqual(self.client.get(count_url).data["unread_count"], 1)
         for _ in range(2):
-            response = self.client.post(reverse("notifications-read", args=[alert.pk]), {}, format="json")
+            response = self.client.post(
+                reverse("notifications-read", args=[alert.pk]), {}, format="json"
+            )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data, {"id": alert.pk, "read": True})
         alert.refresh_from_db()
@@ -298,19 +362,36 @@ class NotificationAPITests(NotificationTestCase):
 
     def test_other_users_notification_ids_are_not_found(self):
         other = notify(self.bob, self.carl, Notification.Type.FOLLOW, self.carl)
-        self.assertEqual(self.client.post(reverse("notifications-read", args=[other.pk])).status_code, 404)
-        self.assertEqual(self.client.post(reverse("toggle-read"), {"id": other.pk}, format="json").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                reverse("notifications-read", args=[other.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("toggle-read"), {"id": other.pk}, format="json"
+            ).status_code,
+            404,
+        )
         other.refresh_from_db()
         self.assertFalse(other.read)
 
     def test_legacy_toggle_now_sets_read_instead_of_flipping(self):
         alert = self.like_notification()
         for _ in range(2):
-            response = self.client.post(reverse("toggle-read"), {"id": alert.pk}, format="json")
+            response = self.client.post(
+                reverse("toggle-read"), {"id": alert.pk}, format="json"
+            )
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.data["read"])
         for payload in ({}, {"id": "not-an-id"}, {"id": -1}):
-            self.assertEqual(self.client.post(reverse("toggle-read"), payload, format="json").status_code, 400)
+            self.assertEqual(
+                self.client.post(
+                    reverse("toggle-read"), payload, format="json"
+                ).status_code,
+                400,
+            )
 
     def test_all_endpoints_require_authentication(self):
         alert = self.like_notification()
@@ -340,7 +421,9 @@ class NotificationRetentionTests(NotificationTestCase):
         old_read = self.like_notification()
         old_unread = notify(self.alice, self.carl, Notification.Type.LIKE, self.post)
         recent = notify(self.alice, self.bob, Notification.Type.FOLLOW, self.bob)
-        Notification.objects.filter(pk__in=[old_read.pk, old_unread.pk]).update(timestamp=timezone.now() - timedelta(days=91))
+        Notification.objects.filter(pk__in=[old_read.pk, old_unread.pk]).update(
+            timestamp=timezone.now() - timedelta(days=91)
+        )
         Notification.objects.filter(pk__in=[old_read.pk, recent.pk]).update(read=True)
         self.assertEqual(purge_read_notifications(), {"purged": 1})
         self.assertFalse(Notification.objects.filter(pk=old_read.pk).exists())
@@ -351,7 +434,9 @@ class NotificationRetentionTests(NotificationTestCase):
     @override_settings(NOTIFICATION_READ_RETENTION_DAYS=30)
     def test_cleanup_honors_retention_setting_and_batches(self):
         alert = self.like_notification()
-        Notification.objects.filter(pk=alert.pk).update(read=True, timestamp=timezone.now() - timedelta(days=31))
+        Notification.objects.filter(pk=alert.pk).update(
+            read=True, timestamp=timezone.now() - timedelta(days=31)
+        )
         with patch("apps.notifications.tasks.BATCH_SIZE", 1):
             self.assertEqual(purge_read_notifications()["purged"], 1)
 
@@ -359,7 +444,9 @@ class NotificationRetentionTests(NotificationTestCase):
         from django.conf import settings
 
         job = settings.CELERY_BEAT_SCHEDULE["purge-old-read-notifications"]
-        self.assertEqual(job["task"], "apps.notifications.tasks.purge_read_notifications")
+        self.assertEqual(
+            job["task"], "apps.notifications.tasks.purge_read_notifications"
+        )
         self.assertEqual(job["schedule"].hour, {3})
 
 
@@ -367,20 +454,26 @@ class NotificationSchemaTests(SimpleTestCase):
     def test_contract_has_rich_subject_and_bodiless_read_operations(self):
         from drf_spectacular.generators import SchemaGenerator
 
-        schema = SchemaGenerator(patterns=[
-            path("api/v1/notifications/", include("apps.notifications.urls")),
-        ]).get_schema(request=None, public=True)
+        schema = SchemaGenerator(
+            patterns=[
+                path("api/v1/notifications/", include("apps.notifications.urls")),
+            ]
+        ).get_schema(request=None, public=True)
         paths = schema["paths"]
         self.assertIn("get", paths["/api/v1/notifications/"])
         self.assertIn("get", paths["/api/v1/notifications/unread-count/"])
-        self.assertNotIn("requestBody", paths["/api/v1/notifications/{id}/read/"]["post"])
+        self.assertNotIn(
+            "requestBody", paths["/api/v1/notifications/{id}/read/"]["post"]
+        )
         components = schema["components"]["schemas"]
         properties = components["Notification"]["properties"]
         self.assertIn("actor", properties)
         self.assertIn("subject", properties)
         self.assertNotIn("target_url", properties)
         self.assertEqual(len(components["NotificationSubject"]["oneOf"]), 3)
-        self.assertEqual(components["NotificationPostSubject"]["properties"]["id"]["type"], "integer")
+        self.assertEqual(
+            components["NotificationPostSubject"]["properties"]["id"]["type"], "integer"
+        )
 
 
 class NotificationMigrationTests(TransactionTestCase):
@@ -391,24 +484,32 @@ class NotificationMigrationTests(TransactionTestCase):
         executor.migrate([old])
         try:
             previous_apps = executor.loader.project_state([old]).apps
-            LegacyNotification = previous_apps.get_model("notifications", "Notification")
+            LegacyNotification = previous_apps.get_model(
+                "notifications", "Notification"
+            )
             recipient = User.objects.create_user(username="migration-recipient")
             actor = User.objects.create_user(username="migration-actor")
             target_type = ContentType.objects.get_for_model(User)
             values = {
-                "recipient_id": recipient.pk, "actor_id": actor.pk,
-                "event_type": "followed_user", "content_type_id": target_type.pk,
+                "recipient_id": recipient.pk,
+                "actor_id": actor.pk,
+                "event_type": "followed_user",
+                "content_type_id": target_type.pk,
                 "object_id": str(actor.pk),
             }
             oldest = LegacyNotification.objects.create(**values)
             newest = LegacyNotification.objects.create(**values)
-            LegacyNotification.objects.filter(pk=oldest.pk).update(timestamp=timezone.now() - timedelta(days=1))
+            LegacyNotification.objects.filter(pk=oldest.pk).update(
+                timestamp=timezone.now() - timedelta(days=1)
+            )
             MigrationExecutor(connection).migrate([new])
             self.assertEqual(Notification.objects.count(), 1)
             kept = Notification.objects.get()
             self.assertEqual(kept.pk, newest.pk)
             self.assertEqual(kept.event_type, Notification.Type.FOLLOW)
             with self.assertRaises(IntegrityError), transaction.atomic():
-                Notification.objects.create(**{**values, "event_type": Notification.Type.FOLLOW})
+                Notification.objects.create(
+                    **{**values, "event_type": Notification.Type.FOLLOW}
+                )
         finally:
             MigrationExecutor(connection).migrate([new])

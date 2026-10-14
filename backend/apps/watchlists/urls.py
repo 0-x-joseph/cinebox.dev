@@ -1,4 +1,5 @@
 from django.urls import path
+
 from apps.watchlists import views
 
 app_name = "watchlists"

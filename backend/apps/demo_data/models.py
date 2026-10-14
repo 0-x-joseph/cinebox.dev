@@ -17,7 +17,9 @@ class SeedBatch(models.Model):
 class SeedRecord(models.Model):
     """Ownership ledger: reused real records are never registered here."""
 
-    batch = models.ForeignKey(SeedBatch, on_delete=models.CASCADE, related_name="records")
+    batch = models.ForeignKey(
+        SeedBatch, on_delete=models.CASCADE, related_name="records"
+    )
     content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
     object_id = models.CharField(max_length=150)
     target = GenericForeignKey("content_type", "object_id")

@@ -22,9 +22,7 @@ User = get_user_model()
 
 
 def make_media(tmdb_id=101, media_type="movie", title="Inception"):
-    return Media.objects.create(
-        tmdb_id=tmdb_id, media_type=media_type, title=title
-    )
+    return Media.objects.create(tmdb_id=tmdb_id, media_type=media_type, title=title)
 
 
 class PostModelTests(TestCase):
@@ -197,9 +195,7 @@ class PostServiceTests(TestCase):
         r2 = PostService.reply(self.bob, top, body="second")
         nested = PostService.reply(self.alice, r1, body="nested")
         items = PostService.thread(top, self.alice)
-        self.assertEqual(
-            [i["id"] for i in items], [top.id, r1.id, nested.id, r2.id]
-        )
+        self.assertEqual([i["id"] for i in items], [top.id, r1.id, nested.id, r2.id])
         self.assertEqual([i["depth"] for i in items], [0, 1, 2, 1])
 
     def test_feed_orderings(self):
@@ -255,7 +251,8 @@ class PostAPITests(APITestCase):
     def test_create_post(self):
         url = reverse("posts:create-post")
         res = self.client.post(
-            url, {"media": self.media.id, "title": "Hello", "body": "world"},
+            url,
+            {"media": self.media.id, "title": "Hello", "body": "world"},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
@@ -274,7 +271,8 @@ class PostAPITests(APITestCase):
     def test_reply_and_thread(self):
         top = PostService.create_post(self.alice, self.media, title="Top")
         res = self.client.post(
-            reverse("posts:reply", args=[top.id]), {"body": "reply!"},
+            reverse("posts:reply", args=[top.id]),
+            {"body": "reply!"},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
@@ -332,14 +330,16 @@ class PostAPITests(APITestCase):
         post = PostService.create_post(self.alice, self.media, title="Top")
         self._auth_as(self.bob)
         forbidden = self.client.patch(
-            reverse("posts:update", args=[post.id]), {"title": "Hijack"},
+            reverse("posts:update", args=[post.id]),
+            {"title": "Hijack"},
             format="json",
         )
         self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
 
         self._auth_as(self.alice)
         ok = self.client.patch(
-            reverse("posts:update", args=[post.id]), {"title": "Edited"},
+            reverse("posts:update", args=[post.id]),
+            {"title": "Edited"},
             format="json",
         )
         self.assertEqual(ok.status_code, status.HTTP_200_OK)

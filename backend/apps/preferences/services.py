@@ -4,12 +4,11 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 
-from core.cache import cache_delete, cached, params_hash
-
 from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
 from apps.preferences.models import Media, MediaPreference
+from core.cache import cache_delete, cached, params_hash
 
 CACHE_VERSION = "v1"
 MEDIA_STATS_TTL = 60 * 5

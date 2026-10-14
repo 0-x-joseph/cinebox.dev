@@ -74,7 +74,9 @@ def make_upload(name, data, content_type="image/png"):
     return SimpleUploadedFile(name, data, content_type=content_type)
 
 
-@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
 class AvatarUploadTests(APITestCase):
     def setUp(self):
         self.storage = FakeStorage()
@@ -148,8 +150,8 @@ class AvatarUploadTests(APITestCase):
 
         img = PILImage.new("RGB", (32, 32), (10, 10, 10))
         exif = img.getexif()
-        exif[0x010F] = "Canon"          # Make
-        exif[0x0110] = "TestCam"       # Model
+        exif[0x010F] = "Canon"  # Make
+        exif[0x0110] = "TestCam"  # Model
         data = png_bytes(exif=exif.tobytes())
         self.assertIn(b"TestCam", data, "test fixture must actually carry EXIF")
 
@@ -235,9 +237,13 @@ class AvatarUploadTests(APITestCase):
         )
         user.avatar = "https://lh3.googleusercontent.com/a/abc123"
         user.save(update_fields=["avatar"])
-        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}")
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}"
+        )
         response = self.client.get(reverse("me"))
-        self.assertEqual(response.data["avatar"], "https://lh3.googleusercontent.com/a/abc123")
+        self.assertEqual(
+            response.data["avatar"], "https://lh3.googleusercontent.com/a/abc123"
+        )
 
     def test_uploaded_avatar_takes_precedence_over_a_legacy_url(self):
         self.user.avatar = "https://lh3.googleusercontent.com/a/abc123"
@@ -269,7 +275,9 @@ class AvatarUploadTests(APITestCase):
         intruder = User.objects.create_user(
             username="intruder", email="intruder@example.com", password="test1234"
         )
-        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(intruder)}")
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(intruder)}"
+        )
         self.upload()
         intruder.refresh_from_db()
         self.assertEqual(self.user.avatar_key, "")

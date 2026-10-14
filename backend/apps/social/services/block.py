@@ -6,14 +6,13 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q
 
-from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
-
 from apps.social.exceptions import (
     AlreadyBlockedError,
     CannotBlockSelfError,
     NotBlockedError,
 )
 from apps.social.models import Block
+from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
 
 CACHE_VERSION = "v1"
 BLOCKED_IDS_TTL = 60 * 10
@@ -159,5 +158,8 @@ class BlockService:
             ]
 
         v = cache_get(_user_block_version_key(user.id)) or 1
-        key = f"social:{CACHE_VERSION}:user:{user.id}:v{v}:blocked_page:{params_hash({'page': page, 'size': page_size})}"
+        key = (
+            f"social:{CACHE_VERSION}:user:{user.id}:v{v}:blocked_page:"
+            f"{params_hash({'page': page, 'size': page_size})}"
+        )
         return cached(key, BLOCKED_IDS_TTL, loader)

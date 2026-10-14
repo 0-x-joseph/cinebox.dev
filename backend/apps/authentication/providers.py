@@ -10,8 +10,6 @@ from allauth.socialaccount.providers.google.views import (
 from allauth.socialaccount.providers.oauth2.provider import OAuth2Provider
 from allauth.socialaccount.providers.oauth2.views import OAuth2Adapter
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
-from requests.exceptions import RequestException
 
 FORTY_TWO_API = "https://api.intra.42.fr"
 DEFAULT_SCOPE = ["public"]

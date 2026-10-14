@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache as django_cache
@@ -18,6 +19,14 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from apps.chat.exceptions import (
+    BlockedUserError,
+    ConversationNotFound,
+    InvalidConversationError,
+    InvalidMessageError,
+    NotParticipantError,
+)
+from apps.chat.models import Conversation, ConversationParticipant, Message
 from core.cache import (
     cache_bump_version,
     cache_delete,
@@ -27,15 +36,6 @@ from core.cache import (
     cached,
     params_hash,
 )
-
-from apps.chat.exceptions import (
-    BlockedUserError,
-    ConversationNotFound,
-    InvalidConversationError,
-    InvalidMessageError,
-    NotParticipantError,
-)
-from apps.chat.models import Conversation, ConversationParticipant, Message
 
 User = get_user_model()
 
@@ -81,10 +81,11 @@ def _presence_online_key(user_id) -> str:
 
 
 class ConversationAccessService:
-
     @classmethod
     def participant_ids(cls, conversation) -> list[uuid.UUID]:
-        conv_id = conversation.id if isinstance(conversation, Conversation) else conversation
+        conv_id = (
+            conversation.id if isinstance(conversation, Conversation) else conversation
+        )
 
         def loader():
             return sorted(
@@ -97,7 +98,9 @@ class ConversationAccessService:
 
     @classmethod
     def invalidate(cls, conversation) -> None:
-        conv_id = conversation.id if isinstance(conversation, Conversation) else conversation
+        conv_id = (
+            conversation.id if isinstance(conversation, Conversation) else conversation
+        )
         cache_delete(_participants_key(conv_id))
 
     @classmethod
@@ -149,7 +152,9 @@ class ChatService:
     @transaction.atomic
     def create_direct(cls, user, other_user) -> tuple[Conversation, bool]:
         if user.id == other_user.id:
-            raise InvalidConversationError("Cannot create a direct conversation with yourself.")
+            raise InvalidConversationError(
+                "Cannot create a direct conversation with yourself."
+            )
         cls._blocked_or_raise(user, other_user.id)
 
         list(
@@ -194,7 +199,9 @@ class ChatService:
             raise InvalidConversationError("Group conversations require a name.")
         unique_ids = sorted({uuid.UUID(str(i)) for i in (member_ids or [])} - {user.id})
         if not unique_ids:
-            raise InvalidConversationError("Group conversations require at least one other member.")
+            raise InvalidConversationError(
+                "Group conversations require at least one other member."
+            )
         members = list(User.objects.filter(id__in=unique_ids))
         if len(members) != len(unique_ids):
             found = {u.id for u in members}
@@ -238,9 +245,9 @@ class ChatService:
         now = timezone.now()
         message = Message.objects.create(conversation=conv, sender=user, body=text)
         # Sender has trivially read their own message; bump recency.
-        ConversationParticipant.objects.filter(
-            conversation=conv, user=user
-        ).update(last_read_at=now)
+        ConversationParticipant.objects.filter(conversation=conv, user=user).update(
+            last_read_at=now
+        )
         Conversation.objects.filter(pk=conv.pk).update(updated_at=now)
 
         cls._bump_history(conv.id)
@@ -288,11 +295,7 @@ class ChatService:
         items = [dict(i) for i in cached(key, HISTORY_TTL, loader)]
 
         newest_fetched = max(
-            (
-                parse_datetime(i["created_at"])
-                for i in items
-                if i.get("created_at")
-            ),
+            (parse_datetime(i["created_at"]) for i in items if i.get("created_at")),
             default=None,
         )
         if newest_fetched is not None:
@@ -352,14 +355,10 @@ class ChatService:
             "last_message": cls._last_message_dict(conversation.id),
             "unread_count": cls._unread_count(user.id, conversation.id),
             "created_at": (
-                conversation.created_at.isoformat()
-                if conversation.created_at
-                else None
+                conversation.created_at.isoformat() if conversation.created_at else None
             ),
             "updated_at": (
-                conversation.updated_at.isoformat()
-                if conversation.updated_at
-                else None
+                conversation.updated_at.isoformat() if conversation.updated_at else None
             ),
         }
 
@@ -374,7 +373,9 @@ class ChatService:
         unread = (
             Message.objects.filter(conversation_id=OuterRef("conversation_id"))
             .exclude(sender=user)
-            .filter(created_at__gt=Coalesce(OuterRef("last_read_at"), Value(UNREAD_FLOOR)))
+            .filter(
+                created_at__gt=Coalesce(OuterRef("last_read_at"), Value(UNREAD_FLOOR))
+            )
             .order_by()
             .values("conversation_id")
             .annotate(total=Count("id"))
@@ -425,9 +426,7 @@ class ChatService:
             last_ids = [c.last_message_id for c in convs if c.last_message_id]
             if last_ids:
                 rows = Message.objects.filter(id__in=last_ids).select_related("sender")
-                last_by_conv = {
-                    m.conversation_id: cls._message_dict(m) for m in rows
-                }
+                last_by_conv = {m.conversation_id: cls._message_dict(m) for m in rows}
 
             return [
                 {
@@ -455,8 +454,9 @@ class PresenceService:
 
     @classmethod
     def connect(cls, user) -> bool:
-        conns_key, online_key = _presence_conns_key(user.id), _presence_online_key(
-            user.id
+        conns_key, online_key = (
+            _presence_conns_key(user.id),
+            _presence_online_key(user.id),
         )
         try:
             conns = django_cache.incr(conns_key)
@@ -479,8 +479,9 @@ class PresenceService:
 
     @classmethod
     def disconnect(cls, user) -> bool:
-        conns_key, online_key = _presence_conns_key(user.id), _presence_online_key(
-            user.id
+        conns_key, online_key = (
+            _presence_conns_key(user.id),
+            _presence_online_key(user.id),
         )
         try:
             conns = django_cache.decr(conns_key)

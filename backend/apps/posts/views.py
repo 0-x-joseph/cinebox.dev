@@ -43,25 +43,41 @@ def _parse_feed_params(request):
     try:
         limit = int(request.query_params.get("limit", 20))
         offset = int(request.query_params.get("offset", 0))
-    except (TypeError, ValueError):
-        return None, None, Response(
-            {"error": "limit and offset must be integers."},
-            status=status.HTTP_400_BAD_REQUEST,
+    except TypeError, ValueError:
+        return (
+            None,
+            None,
+            Response(
+                {"error": "limit and offset must be integers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            ),
         )
     if sort not in ("hot", "top", "new"):
-        return None, None, Response(
-            {"error": "sort must be one of: hot, top, new."},
-            status=status.HTTP_400_BAD_REQUEST,
+        return (
+            None,
+            None,
+            Response(
+                {"error": "sort must be one of: hot, top, new."},
+                status=status.HTTP_400_BAD_REQUEST,
+            ),
         )
     if not 1 <= limit <= FEED_MAX_LIMIT:
-        return None, None, Response(
-            {"error": f"limit must be between 1 and {FEED_MAX_LIMIT}."},
-            status=status.HTTP_400_BAD_REQUEST,
+        return (
+            None,
+            None,
+            Response(
+                {"error": f"limit must be between 1 and {FEED_MAX_LIMIT}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            ),
         )
     if offset < 0:
-        return None, None, Response(
-            {"error": "offset must be >= 0."},
-            status=status.HTTP_400_BAD_REQUEST,
+        return (
+            None,
+            None,
+            Response(
+                {"error": "offset must be >= 0."},
+                status=status.HTTP_400_BAD_REQUEST,
+            ),
         )
     return sort, (limit, offset), None
 
@@ -188,7 +204,7 @@ def my_posts_view(request):
     try:
         limit = int(request.query_params.get("limit", 20))
         offset = int(request.query_params.get("offset", 0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return Response(
             {"error": "limit and offset must be integers."},
             status=status.HTTP_400_BAD_REQUEST,

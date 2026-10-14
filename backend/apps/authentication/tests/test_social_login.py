@@ -40,17 +40,26 @@ class SocialLoginRouteTests(AuthTestMixin, APITestCase):
 
     @override_settings(SOCIALACCOUNT_PROVIDERS=UNCONFIGURED)
     def test_unconfigured_provider_answers_503_and_names_the_settings(self):
-        for slug, variables in (("google", ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")),
-                                ("42", ("FORTY_TWO_CLIENT_ID", "FORTY_TWO_CLIENT_SECRET"))):
+        for slug, variables in (
+            ("google", ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")),
+            ("42", ("FORTY_TWO_CLIENT_ID", "FORTY_TWO_CLIENT_SECRET")),
+        ):
             with self.subTest(provider=slug):
                 response = self.client.get(BASE + f"social/{slug}/login/")
-                self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+                self.assertEqual(
+                    response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+                )
                 self.assertEqual(response.data["error"], "provider_not_configured")
-                self.assertEqual(sorted(response.data["missing_settings"]), sorted(variables))
+                self.assertEqual(
+                    sorted(response.data["missing_settings"]), sorted(variables)
+                )
 
     @override_settings(SOCIALACCOUNT_PROVIDERS=CONFIGURED)
     def test_configured_provider_redirects_to_the_provider(self):
-        for slug, hostname in (("google", "accounts.google.com"), ("42", "api.intra.42.fr")):
+        for slug, hostname in (
+            ("google", "accounts.google.com"),
+            ("42", "api.intra.42.fr"),
+        ):
             with self.subTest(provider=slug):
                 response = self.client.get(BASE + f"social/{slug}/login/")
                 self.assertEqual(response.status_code, status.HTTP_302_FOUND)
@@ -76,6 +85,7 @@ class SocialLoginRouteTests(AuthTestMixin, APITestCase):
                     self.client.get(BASE + path).status_code,
                     status.HTTP_404_NOT_FOUND,
                 )
+
 
 class SessionExchangeTests(AuthTestMixin, APITestCase):
     """Step 4 of the social flow: session in, JWT cookies out.
@@ -147,9 +157,7 @@ class SessionExchangeTests(AuthTestMixin, APITestCase):
         self.assertEqual(
             sorted(via_session.data["user"]), sorted(via_password.data["user"])
         )
-        self.assertEqual(
-            via_session.data["user"]["username"], self.user.username
-        )
+        self.assertEqual(via_session.data["user"]["username"], self.user.username)
 
     def test_no_token_material_in_the_body(self):
         self.establish_session()

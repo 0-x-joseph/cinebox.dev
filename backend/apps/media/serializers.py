@@ -1,13 +1,13 @@
 from rest_framework.serializers import (
+    BooleanField,
     CharField,
     DateField,
+    DictField,
     FloatField,
     IntegerField,
+    ListField,
     ModelSerializer,
     Serializer,
-    BooleanField,
-    ListField,
-    DictField,
 )
 
 from .models import Media
@@ -26,7 +26,13 @@ class MediaSerializer(ModelSerializer):
         fields = "__all__"
 
     def to_internal_value(self, data):
-        for field in ["overview", "poster_path", "backdrop_path", "release_date", "vote_average"]:
+        for field in [
+            "overview",
+            "poster_path",
+            "backdrop_path",
+            "release_date",
+            "vote_average",
+        ]:
             if data.get(field) == "":
                 data[field] = None
         return super().to_internal_value(data)
@@ -96,7 +102,9 @@ class MediaDetailSerializer(MediaSerializer):
     watch_providers = DictField(
         child=DictField(child=WatchProviderSerializer(many=True)),
         read_only=True,
-        help_text="Country code → flatrate/rent/buy/free/ads. JustWatch attribution required.",
+        help_text=(
+            "Country code → flatrate/rent/buy/free/ads. JustWatch attribution required."
+        ),
     )
     languages = ListField(child=CharField(), read_only=True)
     studios = ListField(child=CharField(), read_only=True)

@@ -20,7 +20,6 @@ documented workarounds in this package.
 """
 
 from dj_rest_auth.jwt_auth import get_refresh_view
-from rest_framework.response import Response
 from rest_framework import status
 
 

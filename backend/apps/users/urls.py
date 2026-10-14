@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.users.views.profile import avatar, me, get_user
+from apps.users.views.profile import avatar, get_user, me
 
 urlpatterns = [
     path("me/", me, name="me"),

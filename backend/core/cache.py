@@ -48,7 +48,7 @@ def cache_get_version(key):
         return 0
     try:
         return int(value) if value is not None else 0
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0
 
 

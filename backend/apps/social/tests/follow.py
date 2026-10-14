@@ -1,12 +1,14 @@
 import uuid
-from django.test import override_settings
-from django.urls import reverse
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
-from unittest.mock import patch
+
 from apps.social.models import Follow
 
 User = get_user_model()
@@ -324,16 +326,18 @@ class SocialCacheTests(APITestCase):
             following.data["results"][0]["following"]["username"], "cache2"
         )
         self.assertEqual(len(followers.data["results"]), 1)
-        self.assertEqual(
-            followers.data["results"][0]["follower"]["username"], "cache1"
-        )
+        self.assertEqual(followers.data["results"][0]["follower"]["username"], "cache1")
 
     def test_unfollow_invalidates_lists(self):
         self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.client.get(reverse("following-list", args=["cache1"]))
         self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.assertEqual(
-            len(self.client.get(reverse("following-list", args=["cache1"])).data["results"]),
+            len(
+                self.client.get(reverse("following-list", args=["cache1"])).data[
+                    "results"
+                ]
+            ),
             0,
         )
 

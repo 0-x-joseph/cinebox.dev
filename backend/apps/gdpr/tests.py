@@ -17,6 +17,8 @@ import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
@@ -26,8 +28,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from allauth.account.models import EmailAddress
-from allauth.socialaccount.models import SocialAccount
 from apps.activity.models import Activity
 from apps.chat.models import Conversation, ConversationParticipant, Message
 from apps.gdpr.models import ExportRequest
@@ -197,9 +197,10 @@ class ExportCollectionTests(APITestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], str(
-            ExportRequest.objects.filter(user=self.user).first().pk
-        ))
+        self.assertEqual(
+            response.data[0]["id"],
+            str(ExportRequest.objects.filter(user=self.user).first().pk),
+        )
 
     def test_serialized_export_never_exposes_the_storage_key(self):
         export = self._ready_export()
@@ -212,9 +213,7 @@ class ExportCollectionTests(APITestCase):
 
     def test_download_streams_the_archive(self):
         export = self._ready_export()
-        response = self.client.get(
-            reverse("gdpr-export-download", args=[export.pk])
-        )
+        response = self.client.get(reverse("gdpr-export-download", args=[export.pk]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("attachment", response["Content-Disposition"])
         body = b"".join(response.streaming_content)
@@ -624,9 +623,7 @@ class ExportActivityTests(APITestCase):
         self.client.get(reverse("gdpr-export-detail", args=[request.pk]))
         from apps.activity.models import Activity
 
-        self.assertEqual(
-            Activity.objects.filter(user=self.user).count(), 0
-        )
+        self.assertEqual(Activity.objects.filter(user=self.user).count(), 0)
 
     def test_download_logs_export_downloaded(self):
         from apps.activity.choices import EventType
@@ -638,9 +635,7 @@ class ExportActivityTests(APITestCase):
         key, size = store_export(self.user, request)
         request.mark_ready(key, size)
 
-        response = self.client.get(
-            reverse("gdpr-export-download", args=[request.pk])
-        )
+        response = self.client.get(reverse("gdpr-export-download", args=[request.pk]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         rows = self._events(EventType.EXPORT_DOWNLOADED)
         self.assertEqual(rows.count(), 1)
@@ -675,9 +670,7 @@ class ExportActivityTests(APITestCase):
         key, size = store_export(self.user, request)
         request.mark_ready(key, size)
 
-        response = self.client.delete(
-            reverse("gdpr-export-revoke", args=[request.pk])
-        )
+        response = self.client.delete(reverse("gdpr-export-revoke", args=[request.pk]))
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         rows = self._events(EventType.EXPORT_REVOKED)
         self.assertEqual(rows.count(), 1)
@@ -811,10 +804,16 @@ class CollectorContentTests(APITestCase):
 
     def test_only_own_messages_are_included(self):
         conversation = Conversation.objects.create(created_by=self.user, name="dm")
-        ConversationParticipant.objects.create(user=self.user, conversation=conversation)
-        ConversationParticipant.objects.create(user=self.other, conversation=conversation)
+        ConversationParticipant.objects.create(
+            user=self.user, conversation=conversation
+        )
+        ConversationParticipant.objects.create(
+            user=self.other, conversation=conversation
+        )
         Message.objects.create(sender=self.user, conversation=conversation, body="mine")
-        Message.objects.create(sender=self.other, conversation=conversation, body="theirs")
+        Message.objects.create(
+            sender=self.other, conversation=conversation, body="theirs"
+        )
 
         data = collect_user_data(self.user)["messages"]
         self.assertEqual(len(data), 1)
@@ -825,7 +824,9 @@ class CollectorContentTests(APITestCase):
     def test_messages_from_deleted_senders_are_excluded(self):
         """sender is SET_NULL, so a departed member's messages have no owner."""
         conversation = Conversation.objects.create(created_by=self.user, name="dm")
-        ConversationParticipant.objects.create(user=self.user, conversation=conversation)
+        ConversationParticipant.objects.create(
+            user=self.user, conversation=conversation
+        )
         Message.objects.create(sender=None, conversation=conversation, body="orphan")
         data = collect_user_data(self.user)["messages"]
         self.assertNotIn("orphan", json.dumps(data))
@@ -986,15 +987,11 @@ class CollectorContentTests(APITestCase):
             path="a",
             depth=0,
         )
-        conversation = Conversation.objects.create(
-            created_by=self.user, name="dm"
-        )
+        conversation = Conversation.objects.create(created_by=self.user, name="dm")
         ConversationParticipant.objects.create(
             user=self.user, conversation=conversation
         )
-        Message.objects.create(
-            sender=self.user, conversation=conversation, body="mine"
-        )
+        Message.objects.create(sender=self.user, conversation=conversation, body="mine")
         notified_post = Post.objects.create(
             author=self.other,
             media=self.media,
