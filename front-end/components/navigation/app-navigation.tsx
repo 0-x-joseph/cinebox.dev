@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { ChatAvatar } from "@/components/chat/chat-avatar";
+import { Notifications } from "./notifications";
 import GooeyDock from "@/components/ui/gooey-dock";
 
 import Link from "next/link";
@@ -31,16 +32,17 @@ const destinations = [
 export function AppNavigation({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [session, setSession] = useState<{ path: string; signedIn: boolean } | null>(null);
+  const [session, setSession] = useState<{ path: string; signedIn: boolean; userId?: string | number } | null>(null);
   const protectedPage = requiresLogin(pathname);
   useEffect(() => {
     let active = true;
     let request = 0;
     const sync = () => {
       const current = ++request;
-      void getSession().then((user) => !!user).catch(() => false).then((signedIn) => {
+      void getSession().catch(() => null).then((user) => {
+        const signedIn = !!user;
         if (!active || current !== request) return;
-        setSession({ path: pathname, signedIn });
+        setSession({ path: pathname, signedIn, userId: user?.id });
         if (!signedIn && requiresLogin(pathname)) {
           router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
         }
@@ -101,7 +103,8 @@ export function AppNavigation({ children }: { children: ReactNode }) {
               }))}
             />
 
-            <div className="relative col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3">
+            <div className="relative col-start-2 row-start-1 flex items-center gap-2 min-w-0 justify-self-end lg:col-start-3">
+              {session?.signedIn && <Notifications key={session.userId} />}
               <button
                 ref={searchToggle}
                 type="button"
