@@ -1,5 +1,7 @@
 "use client"
 
+import { BlockControl } from "./block-controls"
+import type { BlockStatus } from "@/lib/community-api"
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
 import { ArrowLeft, ArrowUpRight, Check, Globe2, LoaderCircle, Search, Settings2, Share2, UserPlus, Users, X } from "lucide-react"
@@ -82,6 +84,7 @@ export function SocialProfile({ username }: { username: string }) {
   function setNotice(value: string, tone: "success" | "error" | "info" = "success") { setNoticeValue(value); setNoticeTone(tone) }
   const [connections, setConnections] = useState<ConnectionKind | null>(null)
   const [lookup, setLookup] = useState("")
+  const [blockStatus, setBlockStatus] = useState<BlockStatus | null>(null)
   const own = viewer?.username === username
 
   useEffect(() => {
@@ -157,7 +160,8 @@ export function SocialProfile({ username }: { username: string }) {
         <section className={styles.profile} aria-label="Member profile">
           <div className={styles.cover}><span className={styles.eyebrow}>A SHARED LOVE OF CINEMA</span><span className={styles.coverType} aria-hidden="true">Good films.<br /><i>Better company.</i></span><span className={styles.filmMark} aria-hidden="true">C.</span></div>
           <div className={styles.identity}>
-            <div className={styles.identityTop}><Avatar user={profile} /><div className={styles.profileActions}><button className={styles.iconButton} aria-label="Copy profile link" onClick={() => void share()}><Share2 size={18} /></button>{own ? <Link className={styles.secondaryButton} href="/profile"><Settings2 size={16} /> Edit profile</Link> : relationshipError ? <button className={styles.secondaryButton} disabled={pending} onClick={() => void refreshSocial()}>{pending ? "Refreshing…" : "Refresh connection"}</button> : <button className={following ? styles.followingButton : styles.primaryButton} disabled={pending || following === null} onClick={() => void toggle()} aria-label={following ? `Unfollow @${username}` : `Follow @${username}`} aria-pressed={following === true}>{pending || following === null ? <LoaderCircle className={styles.spin} size={16} /> : following ? <Check size={16} /> : <UserPlus size={16} />}{pending ? "Updating…" : following === null ? "Checking…" : following ? "Following" : "Follow"}</button>}</div></div>
+            <div className={styles.identityTop}><Avatar user={profile} /><div className={styles.profileActions}><button className={styles.iconButton} aria-label="Copy profile link" onClick={() => void share()}><Share2 size={18} /></button>{own ? <Link className={styles.secondaryButton} href="/profile"><Settings2 size={16} /> Edit profile</Link> : relationshipError ? <button className={styles.secondaryButton} disabled={pending} onClick={() => void refreshSocial()}>{pending ? "Refreshing…" : "Refresh connection"}</button> : <button className={following ? styles.followingButton : styles.primaryButton} disabled={pending || following === null || !blockStatus || blockStatus.is_blocked} onClick={() => void toggle()} aria-label={following ? `Unfollow @${username}` : `Follow @${username}`} aria-pressed={following === true}>{pending || following === null ? <LoaderCircle className={styles.spin} size={16} /> : following ? <Check size={16} /> : <UserPlus size={16} />}{pending ? "Updating…" : following === null ? "Checking…" : following ? "Following" : "Follow"}</button>}</div></div>
+            {!own && <BlockControl userId={profile.id} username={username} onStatus={setBlockStatus} />}
             <p className={styles.memberLabel}>{own ? "YOUR CORNER OF CINEBOX" : "CINEBOX MEMBER"}</p><h1>{profile.display_name || profile.username}</h1><p className={styles.handle}>@{profile.username}</p>
             {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
             <div className={styles.meta}><Globe2 size={14} /> {profile.timezone.replaceAll("_", " ")}{own && <><span>·</span><span>{viewer?.is_private ? "Private profile" : "Public profile"}</span></>}</div>
@@ -166,7 +170,7 @@ export function SocialProfile({ username }: { username: string }) {
           </div>
         </section>
         <div className={styles.below}>
-          <section className={styles.community}>{!own && <Link href={`/chat-user?to=${encodeURIComponent(username)}`} className={styles.primaryButton}>Send a message <ArrowUpRight size={16} /></Link>}<p className={styles.eyebrow}>PEOPLE MAKE IT BETTER</p><h2>A little more connected.</h2><p>Explore this member’s circle, or find someone whose next recommendation you don’t want to miss.</p><Link href={`/users/${encodeURIComponent(username)}/watchlists`} className={styles.secondaryButton}>Explore watchlists <ArrowUpRight size={16} /></Link><div className={styles.communityLinks}><button onClick={() => setConnections("followers")}><Users size={18} /><span>Meet the followers</span><ArrowUpRight size={16} /></button><button onClick={() => setConnections("following")}><UserPlus size={18} /><span>See who they follow</span><ArrowUpRight size={16} /></button></div></section>
+          <section className={styles.community}>{!own && blockStatus && !blockStatus.is_blocked && <Link href={`/chat-user?to=${encodeURIComponent(username)}`} className={styles.primaryButton}>Send a message <ArrowUpRight size={16} /></Link>}<p className={styles.eyebrow}>PEOPLE MAKE IT BETTER</p><h2>A little more connected.</h2><p>Explore this member’s circle, or find someone whose next recommendation you don’t want to miss.</p><Link href={`/users/${encodeURIComponent(username)}/watchlists`} className={styles.secondaryButton}>Explore watchlists <ArrowUpRight size={16} /></Link><div className={styles.communityLinks}><button onClick={() => setConnections("followers")}><Users size={18} /><span>Meet the followers</span><ArrowUpRight size={16} /></button><button onClick={() => setConnections("following")}><UserPlus size={18} /><span>See who they follow</span><ArrowUpRight size={16} /></button></div></section>
           <aside className={styles.find}><p className={styles.eyebrow}>FIND YOUR PEOPLE</p><h2>Know their username?</h2><p>Open a member’s profile and make a connection.</p><form onSubmit={findMember}><label className="sr-only" htmlFor="member-username">Member username</label><div><Search size={17} /><input id="member-username" value={lookup} onChange={(event) => setLookup(event.target.value)} placeholder="@username" maxLength={150} required autoCapitalize="none" autoComplete="off" /><button aria-label="Find member" disabled={!lookup.trim().replace(/^@/, "")}><ArrowUpRight size={20} /></button></div></form></aside>
         </div>
       </>}
