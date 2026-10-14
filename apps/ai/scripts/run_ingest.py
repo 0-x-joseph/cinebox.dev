@@ -12,7 +12,12 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.core.db import DatabaseConfigError, get_postgres_connection
-from app.core.tmdb import TMDBClient, TMDBClientError, TMDBNotFoundError, TMDBRateLimitError
+from app.core.tmdb import (
+    TMDBClient,
+    TMDBClientError,
+    TMDBNotFoundError,
+    TMDBRateLimitError,
+)
 from app.pipelines.ingest_catalog import (
     CATALOG_SOURCE_NAMES,
     CONTENT_TYPES,

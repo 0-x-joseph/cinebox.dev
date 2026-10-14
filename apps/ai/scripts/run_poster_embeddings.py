@@ -3,22 +3,21 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime
-from io import BytesIO
 import logging
 import os
 import signal
 import sys
+import tempfile
 import time
 from typing import Any
 
-import httpx
 from PIL import Image
 
 from app.core.config import get_settings
 from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.services.embedder import CatalogEmbedder
-from app.services.poster import download_or_load_poster, poster_cache_path
+from app.services.poster import download_or_load_poster, poster_cache_path  # noqa: F401
 
 logging.basicConfig(
     level=logging.INFO,
@@ -101,8 +100,9 @@ def main() -> None:
         try:
             os.makedirs(posters_dir, exist_ok=True)
         except OSError as e:
-            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to /tmp/cinebox_posters.")
-            posters_dir = "/tmp/cinebox_posters"
+            fallback_dir = os.path.join(tempfile.gettempdir(), "cinebox_posters")
+            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to {fallback_dir}.")
+            posters_dir = fallback_dir
             os.makedirs(posters_dir, exist_ok=True)
 
         with connection.cursor() as cur:
@@ -111,18 +111,14 @@ def main() -> None:
                 if args.retry_failed
                 else "AND (poster_embedding_attempted_at IS NULL OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours')"
             )
+            count_query = (
+                "SELECT COUNT(*) AS count FROM catalog_items "
+                "WHERE poster_path IS NOT NULL "
+                "AND (poster_embedding IS NULL OR poster_embedding_version IS NULL OR poster_embedding_version < %s) "
+                f"{retry_sql}"  # nosec B608
+            )
             cur.execute(
-                f"""
-                SELECT COUNT(*) AS count
-                FROM catalog_items
-                WHERE poster_path IS NOT NULL
-                  AND (
-                      poster_embedding IS NULL
-                      OR poster_embedding_version IS NULL
-                      OR poster_embedding_version < %s
-                  )
-                  {retry_sql}
-                """,
+                count_query,
                 (embedder.poster_embedding_version,),
             )
             total_missing = cur.fetchone()["count"]

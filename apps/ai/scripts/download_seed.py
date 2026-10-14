@@ -87,7 +87,7 @@ def stream_download(
     os.makedirs(target_dir, exist_ok=True)
     tmp_path = dest_path + ".tmp"
 
-    call_open = opener.open if opener else urllib.request.urlopen
+    call_open = opener.open if opener else urllib.request.urlopen  # nosec B310
     hasher = hashlib.sha256()
     bytes_downloaded = 0
 
@@ -165,7 +165,7 @@ def download_private_api(
     }
 
     req = urllib.request.Request(api_release_url, headers=headers)
-    with urllib.request.urlopen(req) as resp:
+    with urllib.request.urlopen(req) as resp:  # nosec B310
         release_data = json.loads(resp.read().decode())
 
     asset = next((a for a in release_data.get("assets", []) if a.get("name") == asset_name), None)

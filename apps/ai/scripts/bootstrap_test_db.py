@@ -17,13 +17,13 @@ import argparse
 import os
 import sys
 import urllib.parse
+
 import psycopg
 from psycopg.rows import dict_row
 
 from app.core.config import Settings
-from app.core.db import validate_test_database, apply_connection_settings
+from app.core.db import apply_connection_settings, validate_test_database
 from app.repositories.catalog import CatalogRepository
-from app.repositories.ingest_queue import IngestQueueRepository
 
 DEFAULT_TEST_DB_URL = "postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test"
 

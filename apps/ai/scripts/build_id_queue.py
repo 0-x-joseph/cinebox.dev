@@ -53,7 +53,7 @@ def resolve_export_url(
             url, method="HEAD", headers={"User-Agent": "CineBox-BuildQueue/1.0"}
         )
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310
                 if resp.status == 200:
                     logger.info("Found valid %s export file for date %s: %s", content_type, date_str, url)
                     return url, date_str
@@ -72,7 +72,7 @@ def stream_export_records(url_or_file: str) -> Generator[dict[str, Any], None, N
         req = urllib.request.Request(
             url_or_file, headers={"User-Agent": "CineBox-BuildQueue/1.0"}
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
             with gzip.GzipFile(fileobj=resp) as gz:
                 for line in gz:
                     line = line.strip()
@@ -117,9 +117,9 @@ def process_content_type(
 ) -> dict[str, int]:
     """Downloads export, filters candidates, and enqueues top popularity-ranked titles."""
     if not source_url_or_file:
-        source_url_or_file, date_used = resolve_export_url(content_type, target_date)
+        source_url_or_file, _date_used = resolve_export_url(content_type, target_date)
     else:
-        date_used = "custom"
+        _date_used = "custom"
 
     logger.info(
         "Processing %s export (target: %d, min_popularity: %.2f) from %s...",
