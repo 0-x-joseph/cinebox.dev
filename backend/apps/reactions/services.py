@@ -4,12 +4,11 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 
-from core.cache import cache_delete, cached
-
 from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.reactions.exceptions import InvalidVoteError
 from apps.reactions.models import PostVote, Reaction
+from core.cache import cache_delete, cached
 
 User = get_user_model()
 

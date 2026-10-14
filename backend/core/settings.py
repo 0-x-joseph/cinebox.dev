@@ -10,13 +10,14 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
-import environ
-from pathlib import Path
-from datetime import timedelta
+import logging
 import os
 import socket
 import sys
-import logging
+from datetime import timedelta
+from pathlib import Path
+
+import environ
 from celery.schedules import crontab
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -213,7 +214,9 @@ REST_AUTH = {
     "OLD_PASSWORD_FIELD_ENABLED": True,
     # Keep tokens out of the JSON body entirely; they travel as cookies only.
     "JWT_SERIALIZER": "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer",
-    "JWT_SERIALIZER_WITH_EXPIRATION": "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer",
+    "JWT_SERIALIZER_WITH_EXPIRATION": (
+        "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer"
+    ),
     "LOGOUT_ON_PASSWORD_CHANGE": True,
     # dj-rest-auth overrides allauth's reset form, including its URL generator.
     "PASSWORD_RESET_SERIALIZER": (
@@ -466,8 +469,6 @@ else:
         }
     }
 
-import sys
-
 # Use in-memory cache during tests to ensure isolation and speed
 if "test" in sys.argv or any("test" in arg for arg in sys.argv):
     CACHES = {
@@ -505,7 +506,9 @@ else:
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+        ),
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
@@ -560,9 +563,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": (
-        timedelta(minutes=30) if DEBUG == True else timedelta(minutes=5)
-    ),
+    "ACCESS_TOKEN_LIFETIME": (timedelta(minutes=30) if DEBUG else timedelta(minutes=5)),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,

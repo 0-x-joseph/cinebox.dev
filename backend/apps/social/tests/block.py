@@ -6,11 +6,8 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.social.models import Block
 from apps.social.services.block import (
     BlockService,
-    _blocked_ids_key,
-    _blocker_ids_key,
     _pair_key,
 )
 
@@ -75,7 +72,8 @@ class BlockCachingServiceTests(TestCase):
 
         self.assertFalse(
             BlockService.is_blocked(self.user_a, self.user_b),
-            "Cache was not invalidated after unblock(); is_blocked returned stale True.",
+            "Cache was not invalidated after unblock(); "
+            "is_blocked returned stale True.",
         )
 
     def test_blocked_user_ids_invalidation_on_block_and_unblock(self):
@@ -103,7 +101,8 @@ class BlockCachingServiceTests(TestCase):
 
     def test_blocker_user_ids_invalidation_on_block_and_unblock(self):
         """
-        blocker_user_ids for the blocked user must be invalidated when blocked or unblocked.
+        blocker_user_ids for the blocked user must be invalidated
+        when blocked or unblocked.
         """
         # Warm cache for user_b
         self.assertEqual(BlockService.blocker_user_ids(self.user_b), [])
@@ -126,7 +125,8 @@ class BlockCachingServiceTests(TestCase):
 
     def test_blocked_ids_paginated_invalidation_on_block(self):
         """
-        Tests whether blocked_ids_paginated cache is invalidated when a block is created.
+        Tests whether blocked_ids_paginated cache is invalidated
+        when a block is created.
         """
         # 1. Warm paginated cache with empty list
         initial = BlockService.blocked_ids_paginated(self.user_a, page=1, page_size=20)
@@ -147,7 +147,8 @@ class BlockCachingServiceTests(TestCase):
 
     def test_blocked_ids_paginated_invalidation_on_unblock(self):
         """
-        Tests whether blocked_ids_paginated cache is invalidated when a user is unblocked.
+        Tests whether blocked_ids_paginated cache is invalidated
+        when a user is unblocked.
         """
         BlockService.block(self.user_a, self.user_b)
         # Warm cache with 1 item

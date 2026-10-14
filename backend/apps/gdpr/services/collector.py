@@ -1,7 +1,7 @@
-from django.contrib.auth import get_user_model
-
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount, SocialToken
+from dj_rest_auth.mfa.models import Authenticator
+from django.contrib.auth import get_user_model
 
 from apps.activity.models import Activity
 from apps.chat.models import Conversation, Message
@@ -11,8 +11,6 @@ from apps.preferences.models import MediaPreference
 from apps.reactions.models import PostVote, Reaction
 from apps.social.models import Block, Follow
 from apps.watchlists.models import Watchlist
-
-from dj_rest_auth.mfa.models import Authenticator
 
 User = get_user_model()
 

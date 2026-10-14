@@ -1,25 +1,14 @@
-import copy
-
-from django.conf import settings
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-from unittest.mock import patch
-
-from apps.watchlists.models import Watchlist, WatchlistItem
-from apps.watchlists.serializers import WatchlistSerializer, WatchlistItemSerializer
-from apps.watchlists import services
-from apps.watchlists.permissions import IsWatchlistOwner
-from apps.media.models import Media
-from apps.media.tests import (
-    movie_payload,
-    movie_search_item,
-    search_response,
-    tv_payload,
-)
-from apps.users.models import User
 from rest_framework_simplejwt.tokens import AccessToken
+
+from apps.media.models import Media
+from apps.users.models import User
+from apps.watchlists import services
+from apps.watchlists.models import Watchlist, WatchlistItem
+from apps.watchlists.serializers import WatchlistItemSerializer, WatchlistSerializer
 
 
 def _auth(client, user):

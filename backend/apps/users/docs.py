@@ -71,7 +71,8 @@ get_user_schema = extend_schema(
     tags=TAGS,
     summary="Get a public user profile",
     description=(
-        "Returns a user's public profile. Private accounts respond with 204 and no body."
+        "Returns a user's public profile. "
+        "Private accounts respond with 204 and no body."
     ),
     parameters=[
         OpenApiParameter(

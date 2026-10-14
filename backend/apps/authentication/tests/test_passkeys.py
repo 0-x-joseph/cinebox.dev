@@ -8,11 +8,10 @@ the stored credentials.
 
 from unittest.mock import patch
 
+from dj_rest_auth.passkeys.models import WebAuthnCredential
 from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-
-from dj_rest_auth.passkeys.models import WebAuthnCredential
 
 from apps.authentication.tests.base import BASE, AuthTestMixin
 

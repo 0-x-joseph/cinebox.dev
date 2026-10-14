@@ -1,15 +1,15 @@
 import logging
 from datetime import timedelta
 
-from django.db import models, transaction, IntegrityError
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, models, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from core.cache import cached, cache_delete
-from apps.activity.services import log
 from apps.activity.choices import EventType
+from apps.activity.services import log
 from apps.watchlists.models import Watchlist, WatchlistItem
+from core.cache import cache_delete, cached
 
 logger = logging.getLogger("trans")
 
@@ -90,7 +90,8 @@ def create_watchlist(user, name, description="", visibility="private"):
 
     if not visibility or visibility not in dict(Watchlist.Visibility.choices):
         raise ValidationError(
-            f"Invalid visibility '{visibility}'. Must be one of: {', '.join(dict(Watchlist.Visibility.choices).keys())}"
+            f"Invalid visibility '{visibility}'. Must be one of: "
+            f"{', '.join(dict(Watchlist.Visibility.choices).keys())}"
         )
 
     if Watchlist.objects.filter(user=user, name=name).exists():
@@ -137,7 +138,8 @@ def update_watchlist(user, watchlist_id, **fields):
         visibility = fields["visibility"]
         if visibility not in dict(Watchlist.Visibility.choices):
             raise ValidationError(
-                f"Invalid visibility '{visibility}'. Must be one of: {', '.join(dict(Watchlist.Visibility.choices).keys())}"
+                f"Invalid visibility '{visibility}'. Must be one of: "
+                f"{', '.join(dict(Watchlist.Visibility.choices).keys())}"
             )
 
     allowed = {"name", "description", "visibility"}
@@ -226,7 +228,8 @@ def set_default_watchlist(user, watchlist_id):
 def add_to_watchlist(user, media, watchlist_id=None, status="plan_to_watch"):
     if status not in dict(WatchlistItem.Status.choices):
         raise ValidationError(
-            f"Invalid status '{status}'. Must be one of: {', '.join(dict(WatchlistItem.Status.choices).keys())}"
+            f"Invalid status '{status}'. Must be one of: "
+            f"{', '.join(dict(WatchlistItem.Status.choices).keys())}"
         )
 
     if watchlist_id:
@@ -312,7 +315,8 @@ def remove_from_watchlist(user, media, watchlist_id=None):
 def update_item_status(user, media, status, watchlist_id=None):
     if status not in dict(WatchlistItem.Status.choices):
         raise ValidationError(
-            f"Invalid status '{status}'. Must be one of: {', '.join(dict(WatchlistItem.Status.choices).keys())}"
+            f"Invalid status '{status}'. Must be one of: "
+            f"{', '.join(dict(WatchlistItem.Status.choices).keys())}"
         )
 
     qs = WatchlistItem.objects.filter(watchlist__user=user, media=media)
@@ -456,8 +460,8 @@ def get_trending_watchlists(days=7, limit=20):
             .order_by("-recent_additions")[:limit]
         )
 
-    if (days, limit) not in [(7, l) for l in _PUBLIC_LIMITS] + [
-        (30, l) for l in _PUBLIC_LIMITS
+    if (days, limit) not in [(7, page_limit) for page_limit in _PUBLIC_LIMITS] + [
+        (30, page_limit) for page_limit in _PUBLIC_LIMITS
     ]:
         return load()
     return cached(_k_trending(days, limit), TTL_LONG, load)

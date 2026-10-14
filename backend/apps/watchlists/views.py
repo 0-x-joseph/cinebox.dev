@@ -1,17 +1,17 @@
 import logging
-from django.shortcuts import get_object_or_404
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-
+from django.shortcuts import get_object_or_404
+from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import (
-    IsAuthenticated,
     AllowAny,
+    IsAuthenticated,
     IsAuthenticatedOrReadOnly,
 )
 from rest_framework.response import Response
-from rest_framework import status
-from rest_framework.pagination import PageNumberPagination
 
 from apps.media.models import Media
 from apps.watchlists import services
@@ -22,11 +22,10 @@ from apps.watchlists.permissions import (
     enforce_object_permission,
 )
 from apps.watchlists.serializers import (
-    WatchlistSerializer,
     WatchlistDetailSerializer,
     WatchlistItemSerializer,
+    WatchlistSerializer,
 )
-
 
 User = get_user_model()
 
@@ -52,7 +51,8 @@ def _validate_positive_int(value, param_name, default):
 def _validate_visibility(value):
     if value not in dict(Watchlist.Visibility.choices):
         raise ValidationError(
-            f"Invalid visibility '{value}'. Must be one of: {', '.join(dict(Watchlist.Visibility.choices).keys())}"
+            f"Invalid visibility '{value}'. Must be one of: "
+            f"{', '.join(dict(Watchlist.Visibility.choices).keys())}"
         )
     return value
 
@@ -60,7 +60,8 @@ def _validate_visibility(value):
 def _validate_status(value):
     if value not in dict(WatchlistItem.Status.choices):
         raise ValidationError(
-            f"Invalid status '{value}'. Must be one of: {', '.join(dict(WatchlistItem.Status.choices).keys())}"
+            f"Invalid status '{value}'. Must be one of: "
+            f"{', '.join(dict(WatchlistItem.Status.choices).keys())}"
         )
     return value
 

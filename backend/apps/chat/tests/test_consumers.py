@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework_simplejwt.tokens import AccessToken
 
-from core.asgi import application
 from apps.chat.models import (
     Conversation,
     ConversationParticipant,
@@ -17,6 +16,7 @@ from apps.chat.models import (
 from apps.chat.services import ChatService, PresenceService
 from apps.social.models import Block
 from apps.social.services.block import BlockService
+from core.asgi import application
 
 User = get_user_model()
 

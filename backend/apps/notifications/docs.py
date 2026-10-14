@@ -20,7 +20,8 @@ notification_list_schema = extend_schema(
     tags=TAGS,
     summary="List my notifications",
     description=(
-        "Newest first, 20 per page. Includes current actor identity and user/post/media "
+        "Newest first, 20 per page. Includes current actor identity "
+        "and user/post/media "
         "summaries without navigation URLs. Blocked actors are excluded. "
         "Deleted posts have no title or excerpt; removed targets are unavailable."
     ),

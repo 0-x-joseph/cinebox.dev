@@ -1,9 +1,10 @@
 from django.urls import path
+
 from apps.reactions.views import (
     bulk_media_reactions,
     downvote_view,
-    react_to_media,
     get_media_reactions,
+    react_to_media,
     remove_vote_view,
     set_vote_view,
     upvote_view,

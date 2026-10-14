@@ -16,7 +16,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--prune-media",
             action="store_true",
-            help="Also delete media created by this batch if no remaining records reference it.",
+            help=(
+                "Also delete media created by this batch "
+                "if no remaining records reference it."
+            ),
         )
 
     def handle(self, *args, **options):
@@ -29,7 +32,8 @@ class Command(BaseCommand):
             self.stdout.write(f"  {model}: {count}")
         if options["dry_run"]:
             self.stdout.write(
-                "Dry run: ledger counts only; no data changed. Related rows may also cascade."
+                "Dry run: ledger counts only; no data changed. "
+                "Related rows may also cascade."
             )
         else:
             self.stdout.write(
@@ -37,5 +41,6 @@ class Command(BaseCommand):
             )
             if retained:
                 self.stdout.write(
-                    f"Kept {len(retained)} catalog titles. --prune-media removes only unused seed-owned titles."
+                    f"Kept {len(retained)} catalog titles. "
+                    "--prune-media removes only unused seed-owned titles."
                 )

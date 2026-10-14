@@ -10,15 +10,18 @@ Both halves are overridden here, reusing the library's secret generation,
 otpauth URI, QR rendering, audit logging, and code validation.
 """
 
+from dj_rest_auth.mfa.audit import log_mfa_event
+from dj_rest_auth.mfa.serializers import TOTPActivateConfirmSerializer
+from dj_rest_auth.mfa.totp import (
+    build_totp_uri,
+    generate_totp_secret,
+    validate_totp_code,
+)
+from dj_rest_auth.mfa.utils import verify_totp_activation_token
+from dj_rest_auth.mfa.views import TOTPActivateView
 from django.core import signing
 from django.core.signing import BadSignature, SignatureExpired
 from django.utils.translation import gettext_lazy as _
-from dj_rest_auth.mfa.serializers import TOTPActivateConfirmSerializer
-from dj_rest_auth.mfa.totp import build_totp_uri, generate_totp_secret
-from dj_rest_auth.mfa.utils import verify_totp_activation_token
-from dj_rest_auth.mfa.views import TOTPActivateView
-from dj_rest_auth.mfa.audit import log_mfa_event
-from dj_rest_auth.mfa.totp import validate_totp_code
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -70,7 +73,8 @@ class UUIDSafeTOTPActivateConfirmSerializer(TOTPActivateConfirmSerializer):
             raise serializers.ValidationError(
                 {
                     "code": _(
-                        "Invalid code. Please check your authenticator app and try again."
+                        "Invalid code. Please check your authenticator app "
+                        "and try again."
                     )
                 }
             )

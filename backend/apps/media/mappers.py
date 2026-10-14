@@ -37,7 +37,7 @@ def map_tv(data):
 
 def map_search_item(item, media_type=None):
 
-    if media_type == None:
+    if media_type is None:
         media_type = item.get("media_type")
 
     if media_type == Media.MediaTypeChoices.MOVIE:

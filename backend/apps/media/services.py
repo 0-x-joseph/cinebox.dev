@@ -1,18 +1,19 @@
 import logging
 
-from requests import RequestException, Timeout, ConnectionError as ReqConnectionError
+from requests import ConnectionError as ReqConnectionError
+from requests import RequestException, Timeout
 
 from apps.media.clients import TMDBClient
 from apps.media.exceptions import (
     MediaNotFoundError,
-    MediaValidationError,
-    TMDBConnectionError,
-    TMDBAPIError,
     MediaServiceError,
+    MediaValidationError,
+    TMDBAPIError,
+    TMDBConnectionError,
 )
+from apps.media.mappers import map_detail_extras, map_movie, map_search_item, map_tv
 from apps.media.models import Media
 from apps.media.serializers import MediaSerializer
-from apps.media.mappers import map_movie, map_tv, map_search_item, map_detail_extras
 from core.cache import CACHE_VERSION, cache_get, cache_set, cached, params_hash
 
 logger = logging.getLogger("trans")
@@ -112,7 +113,9 @@ def get_media_detail(tmdb_id: int, media_type: str, client: TMDBClient):
             data = client._get(
                 f"{media_type}/{tmdb_id}",
                 {
-                    "append_to_response": "credits,videos,recommendations,watch/providers"
+                    "append_to_response": (
+                        "credits,videos,recommendations,watch/providers"
+                    )
                 },
             )
             extras = map_detail_extras(data, media_type)
@@ -146,7 +149,7 @@ def get_media_detail(tmdb_id: int, media_type: str, client: TMDBClient):
         media = loader(tmdb_id, client, data=data)
     except MediaNotFoundError:
         raise
-    except MediaValidationError as e:
+    except MediaValidationError:
         raise
     except Exception as e:
         raise MediaServiceError(str(e)) from e
@@ -248,11 +251,13 @@ def trending(client: TMDBClient, params=None):
 
     if media_type not in _VALID_MEDIA_TYPES:
         raise MediaValidationError(
-            f"Invalid media_type '{media_type}'. Must be one of: {', '.join(_VALID_MEDIA_TYPES)}"
+            f"Invalid media_type '{media_type}'. "
+            f"Must be one of: {', '.join(_VALID_MEDIA_TYPES)}"
         )
     if time_window not in _VALID_TIME_WINDOWS:
         raise MediaValidationError(
-            f"Invalid time_window '{time_window}'. Must be one of: {', '.join(_VALID_TIME_WINDOWS)}"
+            f"Invalid time_window '{time_window}'. "
+            f"Must be one of: {', '.join(_VALID_TIME_WINDOWS)}"
         )
     key = (
         f"media:trending:{CACHE_VERSION}:{media_type}:{time_window}:{_language(client)}"
@@ -272,7 +277,10 @@ def trending(client: TMDBClient, params=None):
 
 def discover_movies(client: TMDBClient, params=None):
     normalized = dict(params or {})
-    key = f"media:discover:{CACHE_VERSION}:movies:{params_hash(normalized)}:{_language(client)}"
+    key = (
+        f"media:discover:{CACHE_VERSION}:movies:"
+        f"{params_hash(normalized)}:{_language(client)}"
+    )
 
     def load():
         try:
@@ -293,7 +301,10 @@ def discover_movies(client: TMDBClient, params=None):
 
 def discover_tv(client: TMDBClient, params=None):
     normalized = dict(params or {})
-    key = f"media:discover:{CACHE_VERSION}:tv:{params_hash(normalized)}:{_language(client)}"
+    key = (
+        f"media:discover:{CACHE_VERSION}:tv:"
+        f"{params_hash(normalized)}:{_language(client)}"
+    )
 
     def load():
         try:

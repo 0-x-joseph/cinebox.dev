@@ -17,9 +17,9 @@ from apps.social.exceptions import (
     NotBlockedError,
 )
 from apps.social.serializers import (
+    BlockedUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
-    BlockedUserSerializer,
     CreateBlockSerializer,
 )
 from apps.social.services.block import BlockService

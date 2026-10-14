@@ -1,12 +1,14 @@
 import uuid
-from django.test import override_settings
-from django.urls import reverse
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
-from unittest.mock import patch
+
 from apps.social.models import Follow
 
 User = get_user_model()

@@ -6,14 +6,6 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, F, Q
 
-from core.cache import (
-    cache_bump_version,
-    cache_delete,
-    cache_get_version,
-    cached,
-    params_hash,
-)
-
 from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.posts.exceptions import (
@@ -23,6 +15,13 @@ from apps.posts.exceptions import (
     PostNotFound,
 )
 from apps.posts.models import Post
+from core.cache import (
+    cache_bump_version,
+    cache_delete,
+    cache_get_version,
+    cached,
+    params_hash,
+)
 
 User = get_user_model()
 

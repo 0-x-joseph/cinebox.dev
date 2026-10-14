@@ -1,11 +1,10 @@
+import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
 from django.core.cache import cache
 from django.db import connections
-
-import logging
 
 logger = logging.getLogger("trans")
 

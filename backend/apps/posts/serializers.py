@@ -50,6 +50,3 @@ class ErrorSerializer(serializers.Serializer):
 
     class Meta:
         ref_name = "PostError"
-
-    class Meta:
-        ref_name = "PostError"

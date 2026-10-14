@@ -1,9 +1,8 @@
 """Shared helpers for the authentication tests."""
 
+from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from rest_framework import status
-
-from allauth.account.models import EmailAddress
 
 User = get_user_model()
 

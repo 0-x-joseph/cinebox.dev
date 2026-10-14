@@ -56,7 +56,8 @@ def invalidate_data(posts, media_ids):
         # every fixture row. Application caches have bounded TTLs as a fallback.
         return
     for post in posts:
-        # Pass the snapshot so feed/thread namespaces are invalidated even after deletion.
+        # Pass the snapshot so feed/thread namespaces are invalidated even
+        # after deletion.
         PostService.invalidate_post(post)
         PostVoteService._invalidate_post(post.pk)
     for media_id in media_ids:
@@ -157,7 +158,8 @@ class DemoSeeder:
             users.append(user)
         if User.objects.filter(username__in=[user.username for user in users]).exists():
             raise CommandError(
-                "A demo username is already owned outside this batch; choose another label."
+                "A demo username is already owned outside this batch; "
+                "choose another label."
             )
         if self.password:
             encoded = make_password(self.password)

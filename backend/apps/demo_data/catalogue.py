@@ -70,7 +70,8 @@ TITLES = (
         [(12, "Adventure"), (14, "Fantasy")],
         8.4,
         "6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
-        "A fellowship sets out to destroy a ring that could bring darkness to Middle-earth.",
+        "A fellowship sets out to destroy a ring that could bring darkness "
+        "to Middle-earth.",
     ),
     (
         414906,
@@ -100,7 +101,8 @@ TITLES = (
         [(18, "Drama"), (878, "Science Fiction")],
         7.6,
         "x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg",
-        "A linguist tries to understand visitors whose language changes how she sees time.",
+        "A linguist tries to understand visitors whose language changes "
+        "how she sees time.",
     ),
     (
         693134,
@@ -214,27 +216,36 @@ PERSONAS = (
 DISCUSSIONS = (
     (
         "The detail I noticed on a rewatch",
-        "I paid much more attention to the background this time. The visual storytelling does a lot of work before anyone says a word. What did you pick up on?",
+        "I paid much more attention to the background this time. "
+        "The visual storytelling does a lot of work before anyone says a word. "
+        "What did you pick up on?",
     ),
     (
         "Would you recommend this as a first watch?",
-        "Putting together a weekend watchlist for a friend. Does this need a little context first, or is going in completely blind the best approach?",
+        "Putting together a weekend watchlist for a friend. "
+        "Does this need a little context first, or is going in completely blind "
+        "the best approach?",
     ),
     (
         "The soundtrack deserves its own discussion",
-        "The music changes the mood of several scenes without drawing attention to itself. I have been listening to it all week.",
+        "The music changes the mood of several scenes without drawing attention "
+        "to itself. I have been listening to it all week.",
     ),
     (
         "A good pick for our next movie night?",
-        "Looking for something that gives us plenty to talk about afterwards. This seems like a strong candidate; curious how it landed for everyone else.",
+        "Looking for something that gives us plenty to talk about afterwards. "
+        "This seems like a strong candidate; curious how it landed for everyone else.",
     ),
     (
         "What would you watch after this?",
-        "I liked the atmosphere more than anything else. Looking for another film or show with a similar feeling, rather than exactly the same plot.",
+        "I liked the atmosphere more than anything else. "
+        "Looking for another film or show with a similar feeling, "
+        "rather than exactly the same plot.",
     ),
     (
         "The performances really hold this together",
-        "Even in the quieter scenes there is a lot happening. The supporting cast deserves more credit than it usually gets.",
+        "Even in the quieter scenes there is a lot happening. "
+        "The supporting cast deserves more credit than it usually gets.",
     ),
 )
 

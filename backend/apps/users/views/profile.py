@@ -3,6 +3,8 @@ from rest_framework.exceptions import status
 from rest_framework.mixins import Response
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
+
+from apps.users import services
 from apps.users.avatar import delete_avatar, store_avatar
 from apps.users.docs import (
     avatar_delete_schema,
@@ -12,7 +14,6 @@ from apps.users.docs import (
     me_patch_schema,
 )
 from apps.users.serializers import UserMeSerializer
-from apps.users import services
 
 
 @me_get_schema
@@ -74,7 +75,7 @@ def get_user(request, username):
                 {"message": "user is private"}, status=status.HTTP_204_NO_CONTENT
             )
         return Response(profile["data"], status=status.HTTP_200_OK)
-    except:
+    except:  # noqa: E722 -- Preserve the existing catch-all response during lint rollout.
         return Response(
             {"message": "not user account found with this username"},
             status=status.HTTP_404_NOT_FOUND,

@@ -1,8 +1,14 @@
-from django.shortcuts import get_object_or_404
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.decorators import api_view, permission_classes
 from django.contrib.auth import get_user_model
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.activity.choices import EventType
+from apps.activity.services import log_with_req
 from apps.social.docs.follow import (
     follower_list_schema,
     followers_count_schema,
@@ -20,12 +26,7 @@ from apps.social.services.follow import (
     is_following,
     unfollow_user,
 )
-from apps.activity.services import log_with_req
-from apps.activity.choices import EventType
 from apps.users.services import invalidate_user_profile
-from rest_framework import status
-from rest_framework.pagination import PageNumberPagination
-from django.http import Http404
 
 User = get_user_model()
 
@@ -60,7 +61,7 @@ def toggle_follow(request, user_id):
         return Response(
             {"error": "UserId does not exist"}, status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
         return Response(
             {"error": "Internal Server Error - Sorry"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -87,7 +88,7 @@ def following_list(request, username):
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
         return Response(
             {"error": "Could not retrieve following list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -106,15 +107,15 @@ def follower_list(request, username):
         paginator.page_size = 20
         result_page = paginator.paginate_queryset(follows, request)
 
-        result = follows
+        _result = follows
         if result_page is not None:
-            result = result_page
+            _result = result_page
         return paginator.get_paginated_response(result_page)
     except Http404:
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
         return Response(
             {"error": "Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -134,9 +135,9 @@ def followers_count(request, username):
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
         return Response(
-            {"error": f"Could not retrieve followers list"},
+            {"error": "Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -154,8 +155,8 @@ def following_count(request, username):
         return Response(
             {"error": "Username does not exist"}, status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
         return Response(
-            {"error": f"Could not retrieve followers list"},
+            {"error": "Could not retrieve followers list"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )

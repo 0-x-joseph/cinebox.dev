@@ -1,10 +1,12 @@
 import json
 import logging
+
 import httpx
 from django.conf import settings
-from django.http import StreamingHttpResponse, HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
 from apps.ai_gateway.token import mint_internal_ai_token
 
 logger = logging.getLogger("trans")

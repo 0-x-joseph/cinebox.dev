@@ -18,9 +18,8 @@ import uuid
 from django.conf import settings
 from django.utils import timezone
 
-from core.storage import get_gdpr_exports_storage
-
 from apps.gdpr.services.collector import collect_user_data
+from core.storage import get_gdpr_exports_storage
 
 
 def build_archive(user) -> bytes:

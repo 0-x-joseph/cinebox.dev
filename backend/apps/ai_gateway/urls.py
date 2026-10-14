@@ -1,4 +1,5 @@
 from django.urls import path, re_path
+
 from apps.ai_gateway.views import ai_chat_relay, ai_proxy_view
 
 urlpatterns = [

@@ -9,15 +9,14 @@ response from an email.
 import re
 from urllib.parse import unquote, urlsplit
 
+from allauth.account.models import EmailAddress
+from allauth.core.internal.httpkit import get_frontend_url
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
-from django.conf import settings
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-
-from allauth.account.models import EmailAddress
-from allauth.core.internal.httpkit import get_frontend_url
 
 from apps.authentication.tests.base import BASE, AuthTestMixin
 from core.settings import _frontend_url

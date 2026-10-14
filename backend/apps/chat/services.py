@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache as django_cache
@@ -18,6 +19,14 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from apps.chat.exceptions import (
+    BlockedUserError,
+    ConversationNotFound,
+    InvalidConversationError,
+    InvalidMessageError,
+    NotParticipantError,
+)
+from apps.chat.models import Conversation, ConversationParticipant, Message
 from core.cache import (
     cache_bump_version,
     cache_delete,
@@ -27,15 +36,6 @@ from core.cache import (
     cached,
     params_hash,
 )
-
-from apps.chat.exceptions import (
-    BlockedUserError,
-    ConversationNotFound,
-    InvalidConversationError,
-    InvalidMessageError,
-    NotParticipantError,
-)
-from apps.chat.models import Conversation, ConversationParticipant, Message
 
 User = get_user_model()
 

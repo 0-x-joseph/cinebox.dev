@@ -7,7 +7,10 @@ from apps.demo_data.services import batch_counts, seed_demo
 
 
 class Command(BaseCommand):
-    help = "Populate labeled demo users, watchlists, discussions, ratings, follows and chat history."
+    help = (
+        "Populate labeled demo users, watchlists, discussions, ratings, "
+        "follows and chat history."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--label", default="launch-demo")
@@ -16,7 +19,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--password",
             default=None,
-            help="Optional shared demo password; DEMO_USER_PASSWORD also works. Default: no login.",
+            help=(
+                "Optional shared demo password; DEMO_USER_PASSWORD also works. "
+                "Default: no login."
+            ),
         )
 
     def handle(self, *args, **options):

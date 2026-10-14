@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.activity.choices import EventType
 from apps.activity.models import Activity
@@ -12,7 +13,6 @@ from apps.ai_gateway.serializers import InteractionSerializer
 from apps.ai_gateway.tasks import deliver_user_batch, drain_outbox
 from apps.ai_gateway.views import ai_proxy_view
 from apps.media.models import Media
-from rest_framework.test import APIRequestFactory, force_authenticate
 
 User = get_user_model()
 _NO_USER = object()
@@ -385,9 +385,9 @@ class TaskTests(TestCase):
 
     @mock.patch("apps.ai_gateway.tasks.deliver_user_batch.delay")
     def test_drain_outbox_groups_by_user(self, mock_delay):
-        a1 = self._interaction(self.user_a)
-        a2 = self._interaction(self.user_a, tmdb_id=603)
-        b1 = self._interaction(self.user_b, tmdb_id=603)
+        _a1 = self._interaction(self.user_a)
+        _a2 = self._interaction(self.user_a, tmdb_id=603)
+        _b1 = self._interaction(self.user_b, tmdb_id=603)
 
         result = drain_outbox.run()
 

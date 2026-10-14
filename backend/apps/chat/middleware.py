@@ -11,8 +11,8 @@ from http.cookies import SimpleCookie
 from ipaddress import ip_address
 
 from channels.db import database_sync_to_async
-from django.contrib.auth import get_user_model
 from dj_rest_auth.app_settings import api_settings
+from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 

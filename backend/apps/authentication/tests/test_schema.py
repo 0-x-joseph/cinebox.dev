@@ -9,9 +9,9 @@ from contextlib import redirect_stderr
 from io import StringIO
 
 from django.test import SimpleTestCase
-from django.urls import URLPattern, URLResolver, get_resolver
-from rest_framework.test import APIClient, APITestCase
+from django.urls import URLPattern, URLResolver
 from rest_framework import status
+from rest_framework.test import APIClient, APITestCase
 
 from apps.authentication.tests.base import BASE, AuthTestMixin
 

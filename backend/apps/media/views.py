@@ -1,31 +1,30 @@
-from rest_framework.response import Response
-from rest_framework.decorators import api_view
-from rest_framework import status
 from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
     OpenApiResponse,
     extend_schema,
 )
+from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
 
+from apps.activity.choices import EventType
+from apps.activity.services import log_with_req
+from apps.media import services
 from apps.media.clients import TMDBClient
 from apps.media.exceptions import (
     MediaNotFoundError,
     MediaValidationError,
     TMDBConnectionError,
 )
-from apps.media.services import MediaServiceError
 from apps.media.serializers import (
     GenresResponseSerializer,
+    MediaDetailSerializer,
     MediaSearchResponseSerializer,
     MediaSerializer,
     TrendingResponseSerializer,
-    MediaDetailSerializer,
 )
-from apps.media import services
-
-from apps.activity.services import log_with_req
-from apps.activity.choices import EventType
+from apps.media.services import MediaServiceError
 
 MEDIA_TAG = ["Media"]
 
@@ -47,7 +46,6 @@ MEDIA_TAG = ["Media"]
         ),
     ],
     responses={
-        200: MediaSerializer,
         200: MediaDetailSerializer,
         404: OpenApiResponse(description="Movie not found on TMDB"),
         503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
@@ -91,7 +89,6 @@ def get_movie(request, tmdb_id):
         ),
     ],
     responses={
-        200: MediaSerializer,
         200: MediaDetailSerializer,
         404: OpenApiResponse(description="TV show not found on TMDB"),
         503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
@@ -242,7 +239,10 @@ def search(request, query):
 @extend_schema(
     tags=MEDIA_TAG,
     summary="Discover movies",
-    description="Returns movies discovered from TMDB (optionally filtered by query parameters passed through to TMDB).",
+    description=(
+        "Returns movies discovered from TMDB "
+        "(optionally filtered by query parameters passed through to TMDB)."
+    ),
     responses={
         200: MediaSearchResponseSerializer,
         503: OpenApiResponse(description="TMDB API is temporarily unavailable"),
@@ -269,7 +269,10 @@ def discover_movies(request):
 @extend_schema(
     tags=MEDIA_TAG,
     summary="Discover TV shows",
-    description="Returns TV shows discovered from TMDB (optionally filtered by query parameters passed through to TMDB).",
+    description=(
+        "Returns TV shows discovered from TMDB "
+        "(optionally filtered by query parameters passed through to TMDB)."
+    ),
     responses={
         200: MediaSearchResponseSerializer,
         503: OpenApiResponse(description="TMDB API is temporarily unavailable"),

@@ -1,13 +1,13 @@
 from rest_framework.serializers import (
+    BooleanField,
     CharField,
     DateField,
+    DictField,
     FloatField,
     IntegerField,
+    ListField,
     ModelSerializer,
     Serializer,
-    BooleanField,
-    ListField,
-    DictField,
 )
 
 from .models import Media
@@ -102,7 +102,9 @@ class MediaDetailSerializer(MediaSerializer):
     watch_providers = DictField(
         child=DictField(child=WatchProviderSerializer(many=True)),
         read_only=True,
-        help_text="Country code → flatrate/rent/buy/free/ads. JustWatch attribution required.",
+        help_text=(
+            "Country code → flatrate/rent/buy/free/ads. JustWatch attribution required."
+        ),
     )
     languages = ListField(child=CharField(), read_only=True)
     studios = ListField(child=CharField(), read_only=True)

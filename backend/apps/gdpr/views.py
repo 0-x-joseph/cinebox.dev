@@ -10,6 +10,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.activity.choices import EventType
+from apps.activity.services import log_with_req
 from apps.gdpr.docs import (
     export_detail_schema,
     export_download_schema,
@@ -18,8 +20,6 @@ from apps.gdpr.docs import (
     export_request_schema,
     export_revoke_schema,
 )
-from apps.activity.choices import EventType
-from apps.activity.services import log_with_req
 from apps.gdpr.models import ExportRequest
 from apps.gdpr.serializers import ExportRequestSerializer
 from apps.gdpr.services.exporter import delete_export_object

@@ -1,4 +1,5 @@
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 
 class IsOwnerOrReadOnly(BasePermission):
@@ -31,9 +32,6 @@ class IsWatchlistItemOwner(BasePermission):
 
     def has_object_permission(self, request, view, obj):
         return getattr(obj, "watchlist", None) and obj.watchlist.user == request.user
-
-
-from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
 
 
 def enforce_object_permission(permission_class, request, obj):

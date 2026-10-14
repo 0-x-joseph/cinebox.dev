@@ -1,36 +1,24 @@
 import copy
+from unittest.mock import Mock, patch
 
 from django.conf import settings
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-from unittest.mock import Mock, patch
-from django.core.cache import cache
 
+from apps.media import services, views
+from apps.media.clients import BASE_URL, TMDBClient
+from apps.media.clients import re as requests_module
 from apps.media.exceptions import (
     MediaNotFoundError,
-    MediaServiceError,
     MediaValidationError,
     TMDBConnectionError,
 )
-from apps.media.views import (
-    get_movie,
-    get_tvshow,
-    search_movie,
-    search_tv,
-    search,
-    discover_movies,
-    discover_tv,
-    trending,
-    genres,
-)
-from apps.media import views
-from apps.media.clients import TMDBClient, BASE_URL, re as requests_module
 from apps.media.mappers import IMAGE_BASE_URL, map_movie, map_search_item, map_tv
 from apps.media.models import Media
 from apps.media.serializers import MediaSerializer
-from apps.media import services
 
 
 def movie_payload(**overrides):
@@ -357,7 +345,7 @@ class MediaAPITests(APITestCase):
         self.assertTrue(Media.objects.filter(tmdb_id=550).exists())
 
     def test_get_movie_caches_after_first_fetch(self):
-        mock_class = self._mock_tmdb(movie_payload())
+        _mock_class = self._mock_tmdb(movie_payload())
         reverse_url = reverse("get-movie", args=[969681])
         self.client.get(reverse_url)
         self.client.get(reverse_url)
@@ -379,7 +367,6 @@ class MediaAPITests(APITestCase):
         self.assertNotEqual(response.data["error"], "")
 
     def test_get_movie_not_found(self):
-        from apps.media.exceptions import MediaNotFoundError
 
         mock_class = self._mock_tmdb(movie_payload())
         mock_class.return_value._get.side_effect = MediaNotFoundError("movie", 99999)
@@ -388,7 +375,6 @@ class MediaAPITests(APITestCase):
         self.assertIn("not found", response.data["error"].lower())
 
     def test_get_movie_tmdb_connection_error(self):
-        from apps.media.exceptions import TMDBConnectionError
 
         mock_class = self._mock_tmdb(movie_payload())
         mock_class.return_value._get.side_effect = TMDBConnectionError()
@@ -397,7 +383,7 @@ class MediaAPITests(APITestCase):
         self.assertIn("Unable to connect", response.data["error"])
 
     def test_search_movie_api_error_returns_500(self):
-        mock_class = self._mock_tmdb(search_response([movie_search_item()]))
+        _mock_class = self._mock_tmdb(search_response([movie_search_item()]))
         with patch.object(services, "search_multi", side_effect=Exception("boom")):
             response = self.client.get(reverse("search", args=["query"]))
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -405,7 +391,6 @@ class MediaAPITests(APITestCase):
         self.assertNotEqual(response.data["error"], "")
 
     def test_search_movie_tmdb_connection_error(self):
-        from apps.media.exceptions import TMDBConnectionError
 
         self._mock_tmdb(search_response([movie_search_item()]))
         with patch.object(
@@ -415,7 +400,6 @@ class MediaAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
 
     def test_trending_invalid_params(self):
-        from apps.media.exceptions import MediaValidationError
 
         mock_class = self._mock_tmdb(
             {"results": [movie_search_item(media_type="movie")]}
@@ -428,7 +412,6 @@ class MediaAPITests(APITestCase):
         self.assertIn("error", response.data)
 
     def test_genres_tmdb_connection_error(self):
-        from apps.media.exceptions import TMDBConnectionError
 
         mock_class = self._mock_tmdb(None)
         mock_class.return_value._get.side_effect = TMDBConnectionError(
@@ -439,7 +422,6 @@ class MediaAPITests(APITestCase):
         self.assertIn("Unable to connect", response.data["error"])
 
     def test_discover_movies_tmdb_connection_error(self):
-        from apps.media.exceptions import TMDBConnectionError
 
         mock_class = self._mock_tmdb(search_response([movie_search_item()]))
         mock_class.return_value._get.side_effect = TMDBConnectionError("Timeout")

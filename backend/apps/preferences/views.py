@@ -1,29 +1,29 @@
+from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import status
 
 from apps.preferences.docs import (
-    set_rate_schema,
+    bulk_set_rates_schema,
     delete_rate_schema,
+    media_rate_stats_schema,
     my_rate_for_media_schema,
     my_ratings_schema,
-    bulk_set_rates_schema,
-    media_rate_stats_schema,
-    user_summary_schema,
+    set_rate_schema,
     top_rated_media_schema,
+    user_summary_schema,
 )
+from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
 from apps.preferences.models import Media
 from apps.preferences.serializers import (
-    MediaPreferenceSerializer,
-    SetRateSerializer,
     BulkSetRateSerializer,
+    MediaPreferenceSerializer,
     RateStatsSerializer,
-    UserSummarySerializer,
+    SetRateSerializer,
     TopRatedMediaSerializer,
+    UserSummarySerializer,
 )
 from apps.preferences.services import MediaPreferenceService
-from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
 
 
 @set_rate_schema
