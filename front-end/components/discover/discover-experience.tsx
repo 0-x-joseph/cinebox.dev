@@ -1,5 +1,6 @@
 "use client"
 
+import { TopRatedTitles } from "@/components/media/community-ratings"
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import { LoaderCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -149,6 +150,7 @@ export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: strin
         </nav>
       </section>
 
+      {!initialQuery && <TopRatedTitles />}
     </main>
   )
 }
