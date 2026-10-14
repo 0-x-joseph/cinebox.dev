@@ -5,8 +5,9 @@ description = "AI service for CineBox"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi<1.0.0,>=0.115.0",
+    "starlette>=1.3.1",
     "httpx<1.0.0,>=0.27.0",
-    "pydantic-settings<3.0.0,>=2.6.0",
+    "pydantic-settings<3.0.0,>=2.14.2",
     "uvicorn[standard]<1.0.0,>=0.30.0",
     "psycopg[binary,pool]>=3.0.0",
     "pgvector>=0.2.0",
@@ -17,9 +18,12 @@ dependencies = [
     "groq>=1.0.0,<2.0.0",
     "sse-starlette>=2.1.0",
     "redis>=5.0.0",
-    "pyjwt>=2.8.0",
+    "pyjwt>=2.15.0",
     "python-json-logger>=3.0.0",
     "prometheus-client>=0.20.0,<1.0.0",
+    "urllib3>=2.8.0",
+    "idna>=3.15",
+    "anyio>=4.14.2",
 ]
 
 [project.optional-dependencies]
@@ -42,3 +46,29 @@ cinebox-build-queue = "scripts.build_id_queue:main"
 cinebox-ingest = "scripts.run_ingest:main"
 cinebox-embed = "scripts.run_embeddings:main"
 cinebox-embed-posters = "scripts.run_poster_embeddings:main"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+exclude = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "data",
+    "notebooks",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+    "E501",   # Line length handled by formatter
+    "W291",   # Trailing whitespace in multiline SQL strings
+    "W293",   # Blank line containing whitespace
+    "E741",   # Ambiguous variable name like `l` in list comprehensions
+    "BLE001", # Blind exception catch in resilience fallbacks
+    "S110",   # try-except-pass in fallback chains
+    "RUF059", # Unused unpacked variable
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "scripts"]
