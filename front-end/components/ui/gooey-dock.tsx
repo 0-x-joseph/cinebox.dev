@@ -28,7 +28,7 @@ export default function GooeyDock({ items, className }: GooeyDockProps) {
       <feBlend in="SourceGraphic" in2="goo" />
     </filter></defs></svg>
     <TooltipProvider delayDuration={100}>
-      <div className="flex items-center gap-1 rounded-full border border-white/15 bg-[#0a1518]/95 px-2 py-3 shadow-[0_8px_32px_#0006] backdrop-blur-xl sm:gap-4 sm:px-5">
+      <div className="flex items-center gap-1 rounded-full  backdrop-blur-xl sm:gap-4 sm:px-5">
         {items.map((item, index) => {
           const highlighted = hovered === index
           return <Tooltip key={item.href}>

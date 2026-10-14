@@ -232,10 +232,12 @@ export function OptionWheel({
     }
 
     const onWheel = (event: WheelEvent) => {
+      // Vertical gestures always belong to the page, even over this selector.
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
       event.preventDefault()
 
       const cfg = configRef.current
-      const delta = event.deltaMode === 1 ? event.deltaY * 24 : event.deltaY
+      const delta = event.deltaMode === 1 ? event.deltaX * 24 : event.deltaX
       const step = Math.max(-1, Math.min(1, delta / cfg.rowH))
 
       applyTarget(targetRef.current + step, false)

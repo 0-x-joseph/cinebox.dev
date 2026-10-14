@@ -1,5 +1,7 @@
 "use client"
 
+import { collectionText, collectionCreator } from "@/lib/collection-text"
+
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
 import { getSession } from "@/lib/auth-session"
@@ -88,7 +90,7 @@ export function WatchlistDetail({ id }: { id: number }) {
     <Link href="/watchlists" className={styles.back}><ArrowLeft size={15} /> All watchlists</Link>
     {error && <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl"><h1>{error instanceof ProfileError && error.status === 403 ? "This collection is for a smaller circle." : "This collection couldn’t load."}</h1><p>{error.message}</p><button className={styles.secondary} onClick={() => reload()}>Try again</button><Link href={`/login?next=${encodeURIComponent(`/watchlists/${id}`)}`}>Sign in with another account</Link></FeedbackAlert>}
     {list && !error && <>
-      <section className={styles.hero}><div><div className={styles.badges}><VisibilityBadge list={list} />{list.is_default && <span className={styles.default}>Default watchlist</span>}</div><h1>{list.name}</h1><p>{list.description || "Good stories, kept for just the right moment."}</p><Link href={`/users/${encodeURIComponent(list.owner_username)}/watchlists`} className={styles.back}>Curated by @{list.owner_username} · {stats?.total ?? "—"} {stats?.total === 1 ? "title" : "titles"}</Link></div><div className={styles.heroActions}>
+      <section className={styles.hero}><div><div className={styles.badges}><VisibilityBadge list={list} />{list.is_default && <span className={styles.default}>Default watchlist</span>}</div><h1>{collectionText(list.name)}</h1><p>{collectionText(list.description) || "No description provided."}</p><Link href={`/users/${encodeURIComponent(list.owner_username)}/watchlists`} className={styles.back}>Curated by {collectionCreator(list.owner_username)} · {stats?.total ?? "—"} {stats?.total === 1 ? "title" : "titles"}</Link></div><div className={styles.heroActions}>
         <button className={styles.secondary} onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); setNotice("Link copied. Viewers still need permission to open this list.") } catch { setNotice("Copy the address from your browser to share this list.", "info") } }}><Share2 size={16} /> Share</button>
         {owner && <><button className={styles.secondary} onClick={() => setEdit(true)} disabled={busy}><Settings2 size={16} /> Edit list</button><button className={styles.primary} disabled={busy} onClick={() => setAddTitles(true)}><Plus size={16} /> Add titles</button></>}
       </div></section>

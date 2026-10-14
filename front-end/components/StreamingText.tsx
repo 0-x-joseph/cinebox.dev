@@ -32,11 +32,16 @@ export default function StreamingText({ content, sources = [], streaming = false
   const lines = content.split("\n")
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].trim()) continue
-    const list = /^(?:\s*[-*]|\s*\d+\.)\s+/.exec(lines[i])
+    const list = /^\s*(?:[-*]|\d+[.)])\s+/.exec(lines[i])
     if (list) {
       const start = i, items: ReactNode[] = [], ordered = /^\s*\d/.test(lines[i])
-      while (i < lines.length && (ordered ? /^\s*\d+\.\s+/ : /^\s*[-*]\s+/).test(lines[i])) {
-        items.push(<li key={i}>{inline(lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/, ""), String(i))}</li>); i++
+      const marker = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*]\s+/
+      while (i < lines.length && marker.test(lines[i])) {
+        items.push(<li key={i}>{inline(lines[i].replace(marker, ""), String(i))}</li>); i++
+        // Blank lines between recommendations do not start a new list.
+        let next = i
+        while (next < lines.length && !lines[next].trim()) next++
+        if (next < lines.length && marker.test(lines[next])) i = next
       }
       i--
       blocks.push(ordered ? <ol key={start}>{items}</ol> : <ul key={start}>{items}</ul>)

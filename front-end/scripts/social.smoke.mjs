@@ -17,6 +17,8 @@ try {
     const reply = (data, status = 200) => route.fulfill({ status, json: data.results ? { success: status < 400, data: data.results, meta: { pagination: { count: data.count, next: data.next } } } : { success: status < 400, data } })
     if (path.endsWith("/auth/token/refresh")) { refreshes++; return reply({}) }
     if (refreshes === 0) return reply({}, 401)
+    if (path.endsWith("/notifications/unread-count")) return reply({ unread_count: 0 })
+    if (path.includes("/social/blocks/") && path.endsWith("/status")) return reply({ user_id: member.id, is_blocked: false, has_blocked: false, is_blocked_by: false })
     if (path.endsWith("/auth/mfa/status")) return reply({ mfa_enabled: false })
     if (path.endsWith("/auth/passkeys")) return reply([])
     if (path.endsWith("/media/library")) return reply({ saved: [], reactions: [] })

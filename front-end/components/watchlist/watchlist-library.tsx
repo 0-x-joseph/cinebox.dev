@@ -1,10 +1,13 @@
 "use client"
 
+import { collectionText, collectionCreator } from "@/lib/collection-text"
+import { WatchlistArtwork } from "./watchlist-artwork"
+
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 
 import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
-import { ArrowRight, Bookmark, Film, Globe2, LockKeyhole, Plus, Search, Users } from "lucide-react"
+import { ArrowRight, Bookmark, Globe2, LockKeyhole, Plus, Search, Users } from "lucide-react"
 import { usersApi, ProfileError } from "@/lib/users-api"
 import { watchlistApi, visibilityLabels, type Watchlist } from "@/lib/watchlist-api"
 import { Dialog } from "./dialog"
@@ -54,7 +57,7 @@ export function WatchlistLibrary({ username }: { username?: string }) {
     {!username && <div className={styles.tabs} aria-label="Watchlist collection"><button aria-pressed={tab === "mine"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("mine") }}>My watchlists</button><button aria-pressed={tab === "public"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("public") }}>Community</button><button aria-pressed={tab === "trending"} onClick={() => { reset(); setSearch(""); setQuery(""); setTab("trending") }}>Trending this week</button></div>}
     <div className={styles.toolbar}><form className={styles.search} onSubmit={submit}><Search size={17} /><input aria-label="Search watchlists" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a collection…" /><button aria-label="Search lists"><ArrowRight size={18} /></button></form><span className={styles.muted}>{username || tab === "mine" ? "Made personal. Shared on your terms." : "Collections from the CineBox community"}</span></div>
     {error && <FeedbackAlert tone="error" >{error.message} {error instanceof ProfileError && error.status === 401 ? <Link href="/login?next=%2Fwatchlists">Sign in to continue</Link> : <button onClick={() => { setError(null); setLoading(true); setAttempt((n) => n + 1) }}>Try again</button>}</FeedbackAlert>}
-    <div className={styles.grid}>{visible.map((list) => <Link className={styles.listCard} key={list.id} href={`/watchlists/${list.id}`}><div className={styles.listArt}><span>{list.item_count ?? "—"}</span><Film size={28} /></div><div className={styles.listBody}><div className={styles.badges}><VisibilityBadge list={list} />{list.is_default && <span className={styles.default}><Bookmark size={12} /> Default</span>}</div><h2>{list.name}</h2><p>{list.description || "A collection of stories worth keeping close."}</p><div className={styles.listMeta}><span>@{list.owner_username}</span><span>Open collection ↗</span></div></div></Link>)}</div>
+    <div className={styles.grid}>{visible.map((list) => <Link className={styles.listCard} key={list.id} href={`/watchlists/${list.id}`}><WatchlistArtwork list={list} /><div className={styles.listBody}><div className={styles.badges}><VisibilityBadge list={list} />{list.is_default && <span className={styles.default}><Bookmark size={12} /> Default</span>}</div><h2>{collectionText(list.name)}</h2><p>{collectionText(list.description) || "No description provided."}</p><div className={styles.listMeta}><span>{collectionCreator(list.owner_username)}</span><span>Open collection ↗</span></div></div></Link>)}</div>
     {loading && <p role="status" className={styles.empty}>Gathering your collections…</p>}
     {!loading && !error && visible.length === 0 && <div className={styles.empty}><Bookmark size={36} /><h2>{query ? "No matching collections." : "Every collection starts with one film."}</h2><p>{query ? "Try another name or clear your search." : username ? "No watchlists are shared with you yet." : "Save a title from Discover, or create a watchlist for your next movie night."}</p>{!username && <Link href="/discover" className={styles.secondary}>Find something to watch <ArrowRight size={16} /></Link>}</div>}
     {next && !loading && !error && <div className={styles.more}><button className={styles.secondary} onClick={() => { setLoading(true); setPage((n) => n + 1) }}>Load more watchlists</button></div>}

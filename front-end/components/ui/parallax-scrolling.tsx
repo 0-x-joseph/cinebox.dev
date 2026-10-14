@@ -3,7 +3,6 @@
 import { useEffect, useRef, type ComponentPropsWithoutRef } from "react"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import Lenis from "lenis"
 
 /** Layered scroll adapted from Osmo's Parallax Scrolling component on 21st.dev.
  * Accepts real page content rather than the demo's mountain assets.
@@ -21,13 +20,9 @@ export function ParallaxComponent({ children, ...props }: ComponentPropsWithoutR
         const targets = element.querySelectorAll(`[data-parallax-layer="${layer}"]`)
         if (targets.length) timeline.to(targets, { yPercent: distance, ease: "none" }, 0)
       }
-      const lenis = new Lenis({ allowNestedScroll: true, duration: 1.05 })
-      const tick = (seconds: number) => lenis.raf(seconds * 1000)
-      lenis.on("scroll", ScrollTrigger.update)
-      gsap.ticker.add(tick)
       const observer = new ResizeObserver(() => ScrollTrigger.refresh())
       observer.observe(element)
-      return () => { observer.disconnect(); gsap.ticker.remove(tick); lenis.destroy() }
+      return () => { observer.disconnect() }
     }, root)
     return () => media.revert()
   }, [])

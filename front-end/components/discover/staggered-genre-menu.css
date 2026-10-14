@@ -166,9 +166,9 @@
 
 @media (max-width: 640px) {
   .genre-menu__toggle {
-    top: auto;
+    top: calc(var(--app-nav-height, 112px) + 12px);
     right: 14px;
-    bottom: 18px;
+    bottom: auto;
   }
 
   .genre-menu__panel {

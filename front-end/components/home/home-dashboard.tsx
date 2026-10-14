@@ -10,6 +10,7 @@ import { mediaApi, type MediaItem } from "@/lib/media-api"
 import { Card } from "@/components/ui/card"
 import { ParallaxComponent } from "@/components/ui/parallax-scrolling"
 import { ForYou } from "./for-you"
+import { DiscoverySections } from "./discovery-sections"
 import styles from "./home-dashboard.module.css"
 
 const href = (item: MediaItem) => `/media/${item.media_type || "movie"}/${item.tmdb_id}`
@@ -77,5 +78,6 @@ export function HomeDashboard({ featured, movies, loading, error, retry }: { fea
     </ParallaxComponent>
 
     <ForYou />
+    <DiscoverySections />
   </main>
 }

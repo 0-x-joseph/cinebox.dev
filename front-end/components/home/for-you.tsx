@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, ChevronLeft, ChevronRight, Film } from "lucide-react"
+import { withHomeArtwork } from "@/lib/home-artwork"
 import { getForYou, type Recommendation } from "@/lib/recommendations-api"
 import { Carousel_003 } from "@/components/ui/skiper49"
 import styles from "./for-you.module.css"
@@ -23,7 +24,7 @@ export function ForYou() {
   useEffect(() => {
     const controller = new AbortController()
     // Strict Mode replays setup/cleanup in development; start after that replay.
-    const start = window.setTimeout(() => { void getForYou(controller.signal).then(data => { if (!controller.signal.aborted) { setItems(data); setSelected(0) } }).catch(() => {
+    const start = window.setTimeout(() => { void getForYou(controller.signal).then(withHomeArtwork).then(data => { if (!controller.signal.aborted) { setItems(data); setSelected(0) } }).catch(() => {
       if (!controller.signal.aborted) setError("Your recommendations couldn’t load. Please try again.")
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) }) }, 0)
     return () => { window.clearTimeout(start); controller.abort() }
