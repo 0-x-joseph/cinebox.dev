@@ -1,11 +1,15 @@
 import os
+import unittest
+
 import psycopg
 from psycopg.rows import dict_row
-import unittest
 
 from app.core.db import validate_test_database
 from app.repositories.catalog import CatalogRepository
-from app.repositories.interaction import InteractionRepository, calculate_interaction_weight
+from app.repositories.interaction import (
+    InteractionRepository,
+    calculate_interaction_weight,
+)
 
 TEST_DB_URL = os.getenv("TEST_DB_URL", "postgresql://postgres:postgres@localhost:5432/cinebox_ai_test")
 

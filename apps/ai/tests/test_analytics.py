@@ -1,14 +1,14 @@
-import json
 import unittest
 from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.api.routes.analytics import get_analytics_service
-from app.services.analytics import AnalyticsService
 from app.core.auth import create_internal_token
 from app.core.config import Settings, get_settings
 from app.core.telemetry import TelemetryCollector, TelemetryEvent
+from app.main import app
+from app.services.analytics import AnalyticsService
 
 
 class AnalyticsServiceTests(unittest.TestCase):

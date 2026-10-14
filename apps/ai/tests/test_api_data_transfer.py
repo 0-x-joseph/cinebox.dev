@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.api.routes.data_transfer import get_data_transfer_service
+from app.core.auth import get_current_user_id
+from app.main import app
 from app.services.data_transfer import DataTransferValidationError
-from app.core.auth import get_current_user_id, create_internal_token
-from app.core.config import get_settings
 
 
 class ApiDataTransferTests(unittest.TestCase):

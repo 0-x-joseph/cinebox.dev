@@ -1,11 +1,12 @@
 import unittest
 from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.api.routes.interactions import get_interaction_repository
-from app.core.auth import get_current_user_id, create_internal_token
+from app.core.auth import create_internal_token, get_current_user_id
 from app.core.config import get_settings
+from app.main import app
 
 
 class ApiInteractionsTests(unittest.TestCase):

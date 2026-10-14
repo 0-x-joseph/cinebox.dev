@@ -1,16 +1,20 @@
-import logging
 import json
+import logging
+import uuid
 from collections.abc import Generator
+
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sse_starlette.sse import EventSourceResponse
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
-from app.core.auth import get_current_user_id
-from app.core.config import get_settings, Settings
-from app.repositories.catalog import CatalogRepository
 from app.api.routes.recommendations import get_repository
+from app.core.auth import get_current_user_id
+from app.core.config import get_settings
+from app.core.db import DatabaseConfigError, get_postgres_connection
+from app.repositories.catalog import CatalogRepository
+from app.repositories.conversation import ConversationRepository
 from app.services.embedder import CatalogEmbedder
 from app.services.llm import LLMService
 from app.services.rate_limiter import RateLimiter
@@ -25,11 +29,14 @@ embedder = CatalogEmbedder()
 llm_service = LLMService(settings)
 rate_limiter = RateLimiter(settings)
 
-import uuid
-from app.repositories.conversation import ConversationRepository
-from app.core.db import get_postgres_connection, DatabaseConfigError
 
-def get_conversation_repository() -> Generator[ConversationRepository, None, None]:
+def get_conversation_repository(
+    repository: CatalogRepository = Depends(get_repository),
+) -> Generator[ConversationRepository, None, None]:
+    if isinstance(repository, CatalogRepository) and hasattr(repository, "_connection"):
+        yield ConversationRepository(repository._connection)
+        return
+
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -44,7 +51,6 @@ def get_conversation_repository() -> Generator[ConversationRepository, None, Non
         if connection is not None:
             connection.close()
 
-from pydantic import BaseModel, Field, field_validator
 
 class ChatRequest(BaseModel):
     user_id: str | None = Field(
@@ -75,10 +81,18 @@ async def chat(
     conv_repo: ConversationRepository = Depends(get_conversation_repository)
 ):
     # 1. Rate Limiting
-    if not rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60):
+    limit_result = rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60)
+    allowed = bool(limit_result[0]) if isinstance(limit_result, (tuple, list)) else bool(limit_result)
+    retry_after = (
+        limit_result[1]
+        if isinstance(limit_result, (tuple, list)) and len(limit_result) > 1
+        else 60
+    )
+    if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
         )
 
     # 2. Embed user query
@@ -87,17 +101,17 @@ async def chat(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Message cannot be empty",
         )
-        
+
     conversation_id = req.conversation_id or str(uuid.uuid4())
     history = conv_repo.get_history(conversation_id, user_id)
-    
+
     # 2. Single unified step: multi-turn context resolution & thematic HyDE expansion
     search_query = await run_in_threadpool(
         llm_service.prepare_search_expansion,
         req.message,
         history,
     )
-        
+
     try:
         # get the 384-dimensional vector for the expanded search query
         query_vectors = await run_in_threadpool(
@@ -118,7 +132,7 @@ async def chat(
         query_embedding,
         15,
     )
-    
+
     # Save the user's message
     conv_repo.add_message(conversation_id, user_id, "user", req.message)
 
@@ -126,7 +140,7 @@ async def chat(
     async def stream_wrapper():
         # First, yield the conversation_id so the frontend can track it
         yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
-        
+
         full_response = []
         # Then stream the actual RAG response (LLM selects cited sources from raw_candidates pool)
         response_events = llm_service.stream_rag_response(
@@ -143,9 +157,9 @@ async def chat(
                 except json.JSONDecodeError:
                     pass
             yield event
-            
+
         # Finally, save the assistant's response to the database
         if full_response:
             conv_repo.add_message(conversation_id, user_id, "assistant", "".join(full_response))
-    
+
     return EventSourceResponse(stream_wrapper())

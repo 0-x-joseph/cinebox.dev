@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from app.pipelines.ingest_catalog import CatalogIngestionPipeline
+from app.pipelines.ingest_catalog import (
+    CatalogIngestionPipeline,
+    IngestQualityGateError,
+)
 
 
 class FakeTMDBClient:
@@ -10,10 +13,7 @@ class FakeTMDBClient:
         self.paths: list[str] = []
         self.requests: list[tuple[str, dict[str, object] | None]] = []
 
-    async def get_json(self, path: str, *, params: dict[str, object] | None = None) -> dict[str, object]:
-        self.paths.append(path)
-        self.requests.append((path, params))
-
+    def _resolve(self, path: str) -> dict[str, object]:
         if path == "/movie/popular":
             return {"results": [{"id": 550}]}
         if path == "/tv/top_rated":
@@ -39,6 +39,16 @@ class FakeTMDBClient:
                 },
                 "keywords": {"keywords": [{"id": 825, "name": "support group"}]},
             }
+        if path == "/movie/999":
+            return {
+                "id": 999,
+                "title": "Incomplete Movie",
+                "original_title": "Incomplete Movie",
+                "overview": "Too short",
+                "adult": False,
+                "credits": {"crew": [], "cast": []},
+                "keywords": {"keywords": []},
+            }
         if path == "/tv/1399":
             return {
                 "id": 1399,
@@ -58,6 +68,16 @@ class FakeTMDBClient:
             }
 
         raise AssertionError(f"Unexpected TMDB path: {path}")
+
+    async def get_json(self, path: str, *, params: dict[str, object] | None = None) -> dict[str, object]:
+        self.paths.append(path)
+        self.requests.append((path, params))
+        return self._resolve(path)
+
+    def get_json_sync(self, path: str, *, params: dict[str, object] | None = None, max_retries: int = 2) -> dict[str, object]:
+        self.paths.append(path)
+        self.requests.append((path, params))
+        return self._resolve(path)
 
 
 class CatalogIngestionPipelineTests(unittest.IsolatedAsyncioTestCase):
@@ -120,6 +140,46 @@ class CatalogIngestionPipelineTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ValueError):
             await pipeline.ingest_sources(start_page=0)
+
+    def test_fetch_single_item_sync_success(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        item = pipeline.fetch_single_item_sync(content_type="movie", tmdb_id=550)
+
+        self.assertEqual(item.tmdb_id, 550)
+        self.assertEqual(item.title, "Fight Club")
+        self.assertEqual(len(item.people), 2)
+        self.assertEqual(item.people[0].person_name, "David Fincher")
+        self.assertEqual(item.people[0].role_type, "director")
+        self.assertEqual(item.people[1].person_name, "Edward Norton")
+        self.assertEqual(item.people[1].role_type, "cast")
+        self.assertEqual(
+            client.requests,
+            [("/movie/550", {"language": "en-US", "append_to_response": "credits,keywords"})],
+        )
+
+    def test_fetch_single_item_sync_tv(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        item = pipeline.fetch_single_item_sync(content_type="tv", tmdb_id=1399)
+
+        self.assertEqual(item.tmdb_id, 1399)
+        self.assertEqual(item.title, "Game of Thrones")
+        self.assertEqual(item.content_type, "tv")
+
+    def test_fetch_single_item_sync_quality_gate(self) -> None:
+        client = FakeTMDBClient()
+        pipeline = CatalogIngestionPipeline(client)  # type: ignore[arg-type]
+
+        # Without quality gate: passes
+        item = pipeline.fetch_single_item_sync(content_type="movie", tmdb_id=999, apply_quality_gate=False)
+        self.assertEqual(item.tmdb_id, 999)
+
+        # With quality gate: raises IngestQualityGateError due to overview < 20 chars
+        with self.assertRaises(IngestQualityGateError):
+            pipeline.fetch_single_item_sync(content_type="movie", tmdb_id=999, apply_quality_gate=True)
 
 
 if __name__ == "__main__":

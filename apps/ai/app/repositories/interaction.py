@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from typing import Any
-import psycopg
 
+import psycopg
 
 CORE_RECOMMENDATION_ACTIONS = {"view", "like", "dislike", "watchlist", "rate"}
 ANALYTICS_ACTIONS = {
@@ -348,7 +348,7 @@ class InteractionRepository:
             (user_id,),
         )
         row = cursor.fetchone()
-        
+
         cur2 = self._connection.execute(
             """
             SELECT action, COUNT(*) AS count

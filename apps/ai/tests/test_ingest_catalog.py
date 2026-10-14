@@ -132,7 +132,10 @@ class NormalizeCatalogItemTests(unittest.TestCase):
 
 class QualityGateTests(unittest.TestCase):
     def test_adult_content_rejected(self) -> None:
-        from app.pipelines.ingest_catalog import validate_item_quality, IngestQualityGateError
+        from app.pipelines.ingest_catalog import (
+            IngestQualityGateError,
+            validate_item_quality,
+        )
 
         with self.assertRaises(IngestQualityGateError) as ctx:
             validate_item_quality(
@@ -142,7 +145,10 @@ class QualityGateTests(unittest.TestCase):
         self.assertIn("Adult", str(ctx.exception))
 
     def test_missing_title_rejected(self) -> None:
-        from app.pipelines.ingest_catalog import validate_item_quality, IngestQualityGateError
+        from app.pipelines.ingest_catalog import (
+            IngestQualityGateError,
+            validate_item_quality,
+        )
 
         with self.assertRaises(IngestQualityGateError) as ctx:
             validate_item_quality(
@@ -152,7 +158,10 @@ class QualityGateTests(unittest.TestCase):
         self.assertIn("Missing title", str(ctx.exception))
 
     def test_short_overview_rejected(self) -> None:
-        from app.pipelines.ingest_catalog import validate_item_quality, IngestQualityGateError
+        from app.pipelines.ingest_catalog import (
+            IngestQualityGateError,
+            validate_item_quality,
+        )
 
         with self.assertRaises(IngestQualityGateError) as ctx:
             validate_item_quality(
@@ -179,6 +188,7 @@ class QualityGateTests(unittest.TestCase):
 class FetchSingleItemTests(unittest.IsolatedAsyncioTestCase):
     async def test_fetch_single_item_success(self) -> None:
         from unittest.mock import AsyncMock
+
         from app.pipelines.ingest_catalog import CatalogIngestionPipeline
 
         mock_tmdb = AsyncMock()
@@ -209,7 +219,11 @@ class FetchSingleItemTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_single_item_quality_gate_failure(self) -> None:
         from unittest.mock import AsyncMock
-        from app.pipelines.ingest_catalog import CatalogIngestionPipeline, IngestQualityGateError
+
+        from app.pipelines.ingest_catalog import (
+            CatalogIngestionPipeline,
+            IngestQualityGateError,
+        )
 
         mock_tmdb = AsyncMock()
         mock_tmdb.get_json.return_value = {

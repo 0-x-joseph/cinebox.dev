@@ -1,11 +1,12 @@
 import unittest
 from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.api.routes.recommendations import get_repository, get_recommender_service
-from app.core.auth import get_current_user_id, create_internal_token
+from app.api.routes.recommendations import get_recommender_service, get_repository
+from app.core.auth import create_internal_token, get_current_user_id
 from app.core.config import get_settings
+from app.main import app
 
 
 class MockCatalogRepository:
@@ -23,6 +24,16 @@ class MockCatalogRepository:
         if set(seeds).issubset({(1, "movie"), (2, "movie"), (3, "movie")}) and len(seeds) > 0:
             return [{"tmdb_id": 4, "content_type": "movie", "title": "Movie 4", "score": 0.95, "reason": "similar cover art style"}]
         return []
+
+    def item_exists(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
+    def has_people(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
+    def has_poster_embedding(self, tmdb_id: int, content_type: str) -> bool:
+        return True
+
 
 
 class ApiRecommendationsTests(unittest.TestCase):
@@ -79,7 +90,7 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(data["source"], "content-based")
         self.assertEqual(len(data["results"]), 1)
         self.assertEqual(data["results"][0]["tmdb_id"], 4)
-        
+
     def test_recommend_by_covers_wrong_length(self):
         # Empty list (0 items) fails
         response = self.client.post("/ai/recommend/by-covers", json={"items": []})

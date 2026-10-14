@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+
 import psycopg
 
 from app.core.config import get_settings
@@ -48,6 +49,7 @@ class HNSWDeepPaginationTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         try:
             import os
+
             from app.core.db import validate_test_database
             cls.settings = get_settings()
             db_url = os.getenv("TEST_DB_URL", cls.settings.database_url)

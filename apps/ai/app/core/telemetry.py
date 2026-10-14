@@ -109,7 +109,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         start_time = time.perf_counter()
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         req_token = current_request_id.set(request_id)
-        
+
         # Extract user_id from query params or headers
         user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
 

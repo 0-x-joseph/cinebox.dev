@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import logging
-import sys
 import time
 
 from app.core.config import get_settings

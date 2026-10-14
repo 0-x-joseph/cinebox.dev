@@ -97,6 +97,9 @@ class DataTransferServiceTests(unittest.TestCase):
         </user_data>
         """
         result = self.service.import_data(xml_content, format="xml")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["imported_interactions"], 1)
+
     def test_import_analytics_actions_success(self):
         self.mock_interaction_repo.bulk_insert_interactions.return_value = 1
         self.mock_conversation_repo.bulk_insert_conversations.return_value = 0

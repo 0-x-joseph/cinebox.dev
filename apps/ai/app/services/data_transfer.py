@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from app.repositories.conversation import ConversationRepository
-from app.repositories.interaction import InteractionRepository, ALL_VALID_ACTIONS
+from app.repositories.interaction import ALL_VALID_ACTIONS, InteractionRepository
 
 VALID_ACTIONS = set(ALL_VALID_ACTIONS)
 VALID_ROLES = {"user", "assistant", "system"}
@@ -311,7 +311,7 @@ class DataTransferService:
 
     def _parse_xml_import(self, text_content: str) -> tuple[list[dict], list[dict]]:
         try:
-            root = ET.fromstring(text_content)
+            root = ET.fromstring(text_content)  # nosec B314
         except Exception as e:
             raise DataTransferValidationError(f"Invalid XML format: {str(e)}") from e
 

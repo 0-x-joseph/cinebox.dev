@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 import psycopg
+
 
 class ConversationRepository:
     def __init__(self, connection: psycopg.Connection) -> None:

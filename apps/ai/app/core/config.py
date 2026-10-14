@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     ai_service_secret: str = Field(default="dev-internal-secret-change-me-32bytes-min")
     hnsw_ef_search: int = Field(default=100)
     hnsw_iterative_scan: str = Field(default="relaxed_order")
+    jit_poster_download_timeout_s: float = Field(default=0.8)
+    jit_covers_budget_s: float = Field(default=1.5)
+    jit_warmup_vision_model_on_startup: bool = Field(default=False)
+    jit_rate_limit_per_minute: int = Field(default=30)
 
 
 @lru_cache

@@ -6,6 +6,7 @@ import random
 import re
 import time
 from typing import Any, Generator
+
 from google import genai
 from google.genai import types
 
@@ -40,7 +41,7 @@ class LLMService:
     def __init__(self, settings: Settings):
         self.gemini_api_key = settings.gemini_api_key
         self.gemini_client = genai.Client(api_key=self.gemini_api_key) if self.gemini_api_key else None
-        
+
         self.groq_api_key = settings.groq_api_key
         self.groq_client = groq.Groq(api_key=self.groq_api_key) if (groq and self.groq_api_key) else None
 
@@ -298,7 +299,7 @@ class LLMService:
             f"{item.get('text_document', item.get('title', ''))}"
             for item in context_items
         )
-        
+
         history_str = ""
         if history:
             history_str = "CONVERSATION HISTORY:\n" + "\n".join(

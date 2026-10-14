@@ -3,21 +3,21 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime
-from io import BytesIO
 import logging
 import os
 import signal
 import sys
+import tempfile
 import time
 from typing import Any
 
-import httpx
 from PIL import Image
 
 from app.core.config import get_settings
 from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.services.embedder import CatalogEmbedder
+from app.services.poster import download_or_load_poster, poster_cache_path  # noqa: F401
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,53 +25,6 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger("cinebox.poster-embed")
-
-
-def poster_cache_path(posters_dir: str, content_type: str, tmdb_id: int) -> str:
-    """Return a collision-safe cache path across TMDB movie and TV namespaces."""
-    return os.path.join(posters_dir, f"{content_type}_{tmdb_id}.jpg")
-
-
-def download_or_load_poster(
-    item: dict[str, Any],
-    posters_dir: str,
-    image_size: str = "w342",
-) -> tuple[dict[str, Any], Image.Image | None, str | None]:
-    tmdb_id = item["tmdb_id"]
-    content_type = item["content_type"]
-    poster_path = item["poster_path"]
-
-    save_path = poster_cache_path(posters_dir, content_type, tmdb_id)
-
-    # 1. Try local cache
-    if os.path.exists(save_path):
-        try:
-            image = Image.open(save_path).convert("RGB")
-            return (item, image, None)
-        except Exception as e:
-            logger.warning(f"Cached image corrupted at {save_path}, re-downloading: {e}")
-
-    # 2. Download from TMDB (with retry for transient network errors)
-    url = f"https://image.tmdb.org/t/p/{image_size}{poster_path}"
-    last_err = None
-    for attempt in range(3):
-        try:
-            response = httpx.get(url, timeout=15.0)
-            if response.status_code == 404:
-                return (item, None, "TMDB 404 poster not found")
-            response.raise_for_status()
-
-            os.makedirs(os.path.dirname(save_path), exist_ok=True)
-            with open(save_path, "wb") as f:
-                f.write(response.content)
-
-            image = Image.open(BytesIO(response.content)).convert("RGB")
-            return (item, image, None)
-        except Exception as e:
-            last_err = e
-            if attempt < 2:
-                time.sleep(1.0)
-    return (item, None, f"Download failed: {last_err}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -147,8 +100,9 @@ def main() -> None:
         try:
             os.makedirs(posters_dir, exist_ok=True)
         except OSError as e:
-            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to /tmp/cinebox_posters.")
-            posters_dir = "/tmp/cinebox_posters"
+            fallback_dir = os.path.join(tempfile.gettempdir(), "cinebox_posters")
+            logger.warning(f"Could not create posters dir at {posters_dir} ({e}). Falling back to {fallback_dir}.")
+            posters_dir = fallback_dir
             os.makedirs(posters_dir, exist_ok=True)
 
         with connection.cursor() as cur:
@@ -157,18 +111,14 @@ def main() -> None:
                 if args.retry_failed
                 else "AND (poster_embedding_attempted_at IS NULL OR poster_embedding_attempted_at < CURRENT_TIMESTAMP - INTERVAL '24 hours')"
             )
+            count_query = (
+                "SELECT COUNT(*) AS count FROM catalog_items "
+                "WHERE poster_path IS NOT NULL "
+                "AND (poster_embedding IS NULL OR poster_embedding_version IS NULL OR poster_embedding_version < %s) "
+                f"{retry_sql}"  # nosec B608
+            )
             cur.execute(
-                f"""
-                SELECT COUNT(*) AS count
-                FROM catalog_items
-                WHERE poster_path IS NOT NULL
-                  AND (
-                      poster_embedding IS NULL
-                      OR poster_embedding_version IS NULL
-                      OR poster_embedding_version < %s
-                  )
-                  {retry_sql}
-                """,
+                count_query,
                 (embedder.poster_embedding_version,),
             )
             total_missing = cur.fetchone()["count"]

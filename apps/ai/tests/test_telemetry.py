@@ -1,8 +1,9 @@
 import unittest
+
 from fastapi.testclient import TestClient
 
+from app.core.telemetry import TelemetryCollector
 from app.main import app
-from app.core.telemetry import TelemetryCollector, TelemetryEvent
 
 
 class TelemetryTests(unittest.TestCase):
@@ -30,7 +31,7 @@ class TelemetryTests(unittest.TestCase):
         self.assertIn("/", summary["route_counts"])
 
     def test_telemetry_captures_user_id_from_post_body(self):
-        response = self.client.post(
+        self.client.post(
             "/ai/data/import?format=json",
             json={
                 "user_id": "post-body-user",

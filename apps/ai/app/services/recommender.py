@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
 
