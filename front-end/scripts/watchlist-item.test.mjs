@@ -6,15 +6,15 @@ import { test } from 'node:test'
 
 const entry = { id: 1, media: '550_movie', media_title: 'Fight Club', media_poster: null, status: 'plan_to_watch' }
 const requests = []
-const module = { exports: {} }
+const testModule = { exports: {} }
 vm.runInNewContext(ts.transpileModule(readFileSync('lib/watchlist-api.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
-  module, exports: module.exports, URLSearchParams,
+  module: testModule, exports: testModule.exports, URLSearchParams,
   require: () => ({ authenticatedRequest: async path => {
     requests.push(path)
     return path === 'watchlist/1' ? { id: 1, items: [entry] } : { results: [entry], count: 1, next: null }
   } }),
 })
-const { normalizeWatchItem, watchlistApi } = module.exports
+const { normalizeWatchItem, watchlistApi } = testModule.exports
 
 test('Django media keys become valid movie and TV route fields without changing mutation IDs', () => {
   for (const [media, type, id] of [['550_movie', 'movie', 550], ['1396_tv', 'tv', 1396]]) {
