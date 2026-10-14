@@ -1,15 +1,15 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+import time
 from collections.abc import Generator
 from functools import lru_cache
-import inspect
-import time
+from typing import Literal
+
 import psycopg
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from typing import Any, Literal
 
 from app.core.auth import get_current_user_id
 from app.core.config import get_settings
-from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.core.tmdb import get_tmdb_client
 from app.pipelines.ingest_catalog import CatalogIngestionPipeline
 from app.repositories.catalog import CatalogRepository

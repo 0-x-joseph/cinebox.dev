@@ -1,4 +1,5 @@
 from sentence_transformers import SentenceTransformer
+
 from app.pipelines.ingest_catalog import NormalizedCatalogItem
 
 # We map genre IDs to names based on TMDB's standard list for text representation
@@ -38,7 +39,7 @@ class CatalogEmbedder:
         self._text_model = SentenceTransformer(text_model_name)
         self._vision_model_name = vision_model_name
         self._vision_model = None
-        
+
         # The embedding version allows us to re-embed items if we ever change the model
         # or the build_text_document logic.
         self.embedding_version = 1
@@ -50,14 +51,14 @@ class CatalogEmbedder:
         Includes title, overview, genres, key cast, director, and keywords.
         """
         parts = []
-        
+
         genres = [GENRE_MAP.get(gid) for gid in item.genre_ids if gid in GENRE_MAP]
         if genres:
             parts.append(f"Genres: {', '.join(genres)}")
-            
+
         if item.overview:
             parts.append(f"Overview: {item.overview}")
-        
+
         if item.keywords:
             keywords = [k.keyword_name for k in item.keywords[:10]]
             parts.append(f"Keywords: {', '.join(keywords)}")
@@ -66,18 +67,18 @@ class CatalogEmbedder:
         directors = [p.person_name for p in item.people if p.role_type == "crew" and p.character_name == "Director"]
         if directors:
             parts.append(f"Director: {', '.join(directors)}")
-            
+
         cast = sorted([p for p in item.people if p.role_type == "cast"], key=lambda p: p.credit_order or 999)
         top_cast = [p.person_name for p in cast[:5]]
         if top_cast:
             parts.append(f"Cast: {', '.join(top_cast)}")
-            
+
         # Place title and release date at the end to prevent lexical title dominance
         title_type = "Movie" if item.content_type == "movie" else "TV Show"
         parts.append(f"Title: {item.title} ({title_type})")
         if item.release_date:
             parts.append(f"Release Date: {item.release_date}")
-            
+
         return "\n".join(parts)
 
     def generate_text_embeddings(

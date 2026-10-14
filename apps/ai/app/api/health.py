@@ -1,4 +1,5 @@
 from typing import Any
+
 from fastapi import APIRouter, HTTPException, Response, status
 
 from app.core.config import get_settings

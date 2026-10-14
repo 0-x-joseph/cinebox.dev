@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from typing import Any
+
 import psycopg
 
 from app.pipelines.ingest_catalog import (
     NormalizedCatalogItem,
-    NormalizedPerson,
     NormalizedKeyword,
+    NormalizedPerson,
 )
 from app.services.embedder import GENRE_MAP
 
@@ -732,7 +734,7 @@ class CatalogRepository:
         """Recommend similar items based on the average of poster embeddings across seeds."""
         if not seeds:
             return []
-            
+
         # Build composite parameters and clauses dynamically
         query_params: list[object] = []
         seed_clauses = []
@@ -741,7 +743,7 @@ class CatalogRepository:
             seed_clauses.append("(tmdb_id = %s AND content_type = %s)")
             query_params.extend([tmdb_id, content_type])
             seed_ids.append(tmdb_id)
-            
+
         seed_or_sql = " OR ".join(seed_clauses)
         cursor = self._connection.execute(
             f"""
@@ -755,7 +757,7 @@ class CatalogRepository:
         if not rows:
             # None of the seeds have poster embeddings; backfill with popular items
             return self.get_popular_items(limit=limit, offset=offset, exclude_keys=set(seeds))
-            
+
         import numpy as np
         vectors = []
         for r in rows:
@@ -794,7 +796,7 @@ class CatalogRepository:
             """,
             tuple(search_params),
         )
-        
+
         results = [
             {
                 "tmdb_id": row["tmdb_id"],
@@ -1183,6 +1185,7 @@ class CatalogRepository:
 
         # Parse text embeddings and calculate weighted centroid
         import json
+
         import numpy as np
 
         centroid = None

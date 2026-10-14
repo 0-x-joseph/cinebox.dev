@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+
 import psycopg
 
 logger = logging.getLogger("cinebox.ingest_queue")

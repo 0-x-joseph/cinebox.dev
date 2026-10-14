@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from typing import Any, Literal
+
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.core.auth import get_current_user_id
 from app.core.config import Settings, get_settings
-from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.repositories.interaction import InteractionRepository
 from app.services.analytics import AnalyticsService

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import contextvars
-from datetime import datetime, timezone
 import logging
 import os
+import uuid
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-import uuid
+
 from pythonjsonlogger import jsonlogger
 
 current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(

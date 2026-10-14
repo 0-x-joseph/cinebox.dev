@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from typing import Literal
+
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, model_validator
 
 from app.core.auth import get_current_user_id
 from app.core.config import get_settings
-from app.core.db import get_postgres_connection, DatabaseConfigError
+from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.interaction import InteractionRepository
 
 router = APIRouter(prefix="/ai/interactions", tags=["interactions"])

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+
 import redis
+
 from app.core.config import Settings
 from app.core.telemetry import TelemetryCollector
 

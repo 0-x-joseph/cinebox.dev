@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Mapping
 from functools import lru_cache
-import time
 from typing import Any
 
 import httpx

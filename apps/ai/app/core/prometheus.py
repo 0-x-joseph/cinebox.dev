@@ -8,7 +8,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-
 HTTP_REQUESTS = Counter(
     "ai_http_requests_total",
     "Total HTTP requests handled by the AI service.",
