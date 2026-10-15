@@ -10,3 +10,5 @@ apps/ai/data/logs/
 data/seed-full/
 apps/ai/data/seed-full/
 *.log
+# Local database backups (large, machine-local)
+apps/ai/data/backups/
