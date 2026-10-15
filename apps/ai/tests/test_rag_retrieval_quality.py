@@ -87,5 +87,24 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         self.assertEqual(sources_data[1]["tmdb_id"], 102)
 
 
+    def test_stream_rag_response_truncates_citations_to_cap(self):
+        items = [
+            {"tmdb_id": i, "content_type": "movie", "title": f"T{i}", "text_document": "x"}
+            for i in range(1, 9)
+        ]
+        service = LLMService(Settings(gemini_api_key="mock-api-key", primary_llm_provider="gemini"))
+        service.gemini_client = object()
+
+        def fake_tokens():
+            yield '["movie:1","movie:2","movie:3","movie:4","movie:5","movie:6","movie:7","movie:8"]\n'
+            yield "Here are the picks."
+
+        service._stream_gemini = lambda prompt, temperature=None: fake_tokens()
+
+        events = list(service.stream_rag_response("give me 8 movies", items, max_citations=3))
+        self.assertEqual(events[0]["event"], "sources")
+        sources = json.loads(events[0]["data"])
+        self.assertEqual(len(sources), 3, "server-side cap must truncate the citation list")
+
 if __name__ == "__main__":
     unittest.main()
