@@ -41,8 +41,9 @@ class CatalogEmbedder:
         self._vision_model = None
 
         # The embedding version allows us to re-embed items if we ever change the model
-        # or the build_text_document logic.
-        self.embedding_version = 1
+        # or the build_text_document logic. v2 = title-last document formulation
+        # (commit 3253399); the v1 catalog was embedded title-first.
+        self.embedding_version = 2
         self.poster_embedding_version = 1
 
     def build_text_document(self, item: NormalizedCatalogItem) -> str:
