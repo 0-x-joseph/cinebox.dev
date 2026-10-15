@@ -115,6 +115,8 @@ venv.bak/
 # mypy 
 .mypy_cache/ 
 .ruff_cache/
+/run/
+/reports/
 
 # Sublime Text # 
 *.tmlanguage.cache 

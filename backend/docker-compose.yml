@@ -233,10 +233,12 @@ services:
     command: >-
       celery -A core beat -l info
       --scheduler core.beat.HeartbeatScheduler
-      --pidfile=/tmp/celerybeat.pid
-      --schedule=/tmp/celerybeat-schedule
+      --pidfile=/app/run/celery/celerybeat.pid
+      --schedule=/app/run/celery/celerybeat-schedule
       --max-interval=30
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      CELERY_BEAT_RUNTIME_DIR: /app/run/celery
     healthcheck:
       # Beat has no inspect/ping API. Check its PID, recent scheduler progress,
       # and broker connectivity instead of probing a nonexistent HTTP port.

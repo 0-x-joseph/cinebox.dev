@@ -18,10 +18,11 @@ RUN poetry install
 
 COPY --chown=app:app . .
 
-# Logs, collectstatic, and Celery beat's default schedule/PID files must be
-# writable by the runtime user. Dependencies can remain root-owned/readable.
-RUN mkdir -p /app/logs /app/staticfiles \
-    && chown app:app /app /app/logs /app/staticfiles
+# Beat's PID, heartbeat and shelve schedule must not live in shared /tmp.
+# A private runtime directory prevents other UIDs from planting files/symlinks.
+RUN mkdir -p /app/logs /app/staticfiles /app/run/celery \
+    && chown app:app /app /app/logs /app/staticfiles /app/run /app/run/celery \
+    && chmod 0700 /app/run /app/run/celery
 
 USER app:app
 
