@@ -1263,16 +1263,20 @@ class CatalogRepository:
         query_embedding: list[float],
         limit: int = 5,
         min_similarity: float | None = None,
+        content_type: str | None = None,
     ) -> list[dict]:
         """Search for items based on raw text embedding (e.g. from a user query).
 
         When min_similarity is given, candidates scoring below it are dropped
-        (calibrated cutoff, see notebooks 03 and 07). Callers that need a
-        guaranteed pool should re-query without the floor when this returns
-        nothing, rather than padding the prompt with weak matches.
+        (calibrated cutoff, see notebooks 03, 07 and 08). When content_type is
+        given, only that media type is searched — callers should keep a mixed
+        fallback for when the requested type is too rare to fill a pool.
         """
         where_clause = "text_embedding IS NOT NULL"
         params: list = [query_embedding]
+        if content_type is not None:
+            where_clause += " AND content_type = %s"
+            params.append(content_type)
         if min_similarity is not None:
             where_clause += " AND 1 - (text_embedding <=> %s::vector) >= %s"
             params.extend([query_embedding, min_similarity])
