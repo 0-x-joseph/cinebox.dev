@@ -14,6 +14,23 @@ current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "current_request_id", default=None
 )
 
+# Request-scoped ECS context. `TelemetryMiddleware` binds it when a request starts and
+# `ECSJsonFormatter` merges it into every record, so lines emitted from services,
+# repositories or third-party libraries carry the same correlation fields as the access
+# event instead of only the middleware's own line.
+current_request_context: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "current_request_context", default=None
+)
+
+
+def bind_request_context(fields: dict[str, str | None]) -> contextvars.Token:
+    """Bind request-scoped ECS fields for the current context; empty values are dropped."""
+    return current_request_context.set({key: value for key, value in fields.items() if value})
+
+
+def reset_request_context(token: contextvars.Token) -> None:
+    current_request_context.reset(token)
+
 
 class ECSJsonFormatter(jsonlogger.JsonFormatter):
     """
@@ -63,6 +80,13 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
 
         # 6. event.dataset: ECS dataset classifier
         log_record["event.dataset"] = "ai.application"
+
+        # 7. Request-scoped context: route, client and user-agent for every record
+        #    emitted while a request is in flight. Explicit `extra=` values win.
+        request_context = current_request_context.get()
+        if request_context:
+            for key, value in request_context.items():
+                log_record.setdefault(key, value)
 
 
 def setup_logging(

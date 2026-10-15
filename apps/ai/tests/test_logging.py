@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -6,10 +7,17 @@ import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import Response
 
-from app.core.logging import setup_logging
+from app.core.logging import (
+    bind_request_context,
+    reset_request_context,
+    setup_logging,
+)
 from app.core.telemetry import (
     TelemetryCollector,
+    TelemetryMiddleware,
 )
 from app.main import app
 
@@ -187,6 +195,90 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(slow_lines[0]["duration_ms"], 1500.0)
         self.assertIn("Slow AI Request:", slow_lines[0]["message"])
 
+
+    def test_request_context_is_merged_into_service_layer_logs(self):
+        """A record emitted outside the middleware still carries the request context."""
+        token = bind_request_context(
+            {
+                "url.path": "/ai/chat",
+                "http.request.method": "POST",
+                "client.ip": "203.0.113.7",
+                "user_agent.original": "unit-test-agent",
+                "some.optional.field": "",
+                "another.optional.field": None,
+            }
+        )
+        try:
+            logging.getLogger("cinebox.service").info("service-layer line")
+        finally:
+            reset_request_context(token)
+
+        entry = next(e for e in self._read_log_lines() if e["message"] == "service-layer line")
+        self.assertEqual(entry["url.path"], "/ai/chat")
+        self.assertEqual(entry["http.request.method"], "POST")
+        self.assertEqual(entry["client.ip"], "203.0.113.7")
+        self.assertEqual(entry["user_agent.original"], "unit-test-agent")
+        self.assertNotIn("some.optional.field", entry, "empty values must be dropped")
+        self.assertNotIn("another.optional.field", entry, "None values must be dropped")
+
+    def test_middleware_binds_context_for_the_whole_request(self):
+        """End-to-end: the middleware binds route/client context before the handler runs."""
+        scope = {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/ai/recommend/by-covers",
+            "raw_path": b"/ai/recommend/by-covers",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [
+                (b"user-agent", b"unit-test-agent"),
+                (b"x-forwarded-for", b"203.0.113.7"),
+            ],
+            "client": ("10.0.0.9", 51234),
+            "server": ("testserver", 80),
+        }
+
+        async def call_next(_request):
+            logging.getLogger("cinebox.service").info("inside-handler line")
+            return Response(status_code=200)
+
+        response = asyncio.run(TelemetryMiddleware(app=None).dispatch(Request(scope), call_next))
+
+        self.assertEqual(response.status_code, 200)
+        entry = next(e for e in self._read_log_lines() if e["message"] == "inside-handler line")
+        self.assertEqual(entry["url.path"], "/ai/recommend/by-covers")
+        self.assertEqual(entry["http.request.method"], "POST")
+        self.assertEqual(entry["client.ip"], "203.0.113.7", "forwarded header wins over peer")
+        self.assertEqual(entry["user_agent.original"], "unit-test-agent")
+        self.assertIn("request.id", entry)
+
+    def test_request_context_does_not_leak_between_requests(self):
+        """After the request ends the context is reset, so later logs carry no route."""
+        scope = {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/ai/chat",
+            "raw_path": b"/ai/chat",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "client": ("10.0.0.9", 51234),
+            "server": ("testserver", 80),
+        }
+
+        async def call_next(_request):
+            return Response(status_code=200)
+
+        asyncio.run(TelemetryMiddleware(app=None).dispatch(Request(scope), call_next))
+        logging.getLogger("cinebox.service").info("after-request line")
+
+        entry = next(e for e in self._read_log_lines() if e["message"] == "after-request line")
+        self.assertNotIn("url.path", entry)
+        self.assertNotIn("http.request.method", entry)
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,17 +7,34 @@ import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from ipaddress import ip_address
 from typing import Any, Callable
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.core.logging import current_request_id
+from app.core.logging import (
+    bind_request_context,
+    current_request_id,
+    reset_request_context,
+)
 
 logger = logging.getLogger("cinebox.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_MS = 1000.0
+
+
+def client_ip(request: Request) -> str | None:
+    """Best-effort client address. The reverse proxy must overwrite forwarded headers."""
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    peer = request.client.host if request.client else None
+    for candidate in (forwarded, peer):
+        try:
+            return str(ip_address(candidate)) if candidate else None
+        except ValueError:
+            continue
+    return None
 
 
 @dataclass
@@ -110,6 +127,16 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         req_token = current_request_id.set(request_id)
 
+        # Propagate route + client context to every record emitted during this request.
+        context_token = bind_request_context(
+            {
+                "url.path": request.url.path,
+                "http.request.method": request.method,
+                "client.ip": client_ip(request),
+                "user_agent.original": request.headers.get("user-agent"),
+            }
+        )
+
         # Extract user_id from query params or headers
         user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
 
@@ -189,3 +216,4 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                         logger.info(f"AI Request: {msg}", extra=log_extra)
             finally:
                 current_request_id.reset(req_token)
+                reset_request_context(context_token)
