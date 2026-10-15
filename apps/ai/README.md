@@ -859,27 +859,77 @@ Structured logging is initialized on FastAPI application startup via `setup_logg
 
 ### Telemetry Middleware & Probe Suppression
 
-Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, user attribution, and correlation request IDs.
+Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, verified user attribution, and correlation request IDs.
 
 - **Probe Noise Suppression**: High-frequency container health probes (`/health/live`, `/ai/health`, `/health`) are automatically suppressed from disk and console logs to prevent log volume bloat and disk thrashing, while remaining accurately recorded in internal in-memory telemetry metrics.
-- **Slow Request Detection**: Any request taking longer than `1000.0 ms` (`SLOW_REQUEST_THRESHOLD_MS`) is automatically flagged and logged at `WARNING` severity.
-- **Error Response Tracking**: Client errors (HTTP 4xx) and server exceptions (HTTP 5xx) are automatically logged at `WARNING` or `ERROR` severity with error payloads.
+- **Severity by outcome**: HTTP 5xx is logged at `ERROR` (`AI Request Failed`), HTTP 4xx at `WARNING` (`AI Request Rejected`), a slow 2xx at `WARNING` (`Slow AI Request`), and a normal 2xx at `INFO` (`AI Request Completed`). The slow threshold is `1000.0 ms`.
+- **Credential redaction**: query-string values for `token`, `api_key`, `password`, `secret`, `code`, `state`, … are replaced with `REDACTED` before any URL is logged (`app/core/redaction.py`, same parameter list as the backend).
+
+### ECS Field Contract
+
+Field names match `project_backend`'s Elastic Common Schema, so one Kibana query spans both services.
+
+| Field | Source | Notes |
+| :--- | :--- | :--- |
+| `@timestamp` | formatter | ISO-8601, millisecond precision, UTC `Z` |
+| `log.level`, `log.logger` | formatter | e.g. `INFO`, `cinebox.telemetry` |
+| `service.name`, `service.environment`, `host.name` | formatter | `ai`, deployment environment, container hostname |
+| `event.dataset` | formatter | `ai.application` |
+| `http.request.id` | middleware | from `X-Request-ID`, else a generated UUID |
+| `http.request.method`, `url.path` | middleware | propagated to **every** record of the request |
+| `client.ip`, `user_agent.original` | middleware | first `X-Forwarded-For` hop, else peer address |
+| `user.id` | middleware | **verified** internal JWT only — never a query parameter or body value |
+| `http.response.status_code` | middleware | |
+| `event.duration` | middleware | nanoseconds (integer) |
+| `event.kind`, `event.category`, `event.type`, `event.outcome` | middleware | `event`, `["web"]`, `["access"]`, `success` \| `failure` |
+| `url.original`, `url.query`, `url.scheme` | middleware | query string is credential-redacted |
+| `http.version`, `network.protocol` | middleware | e.g. `1.1`, `http` |
+| `http.response.body.bytes` | middleware | omitted (`null`) for streaming responses such as chat SSE |
+
+**Request context propagation:** route, client and identity fields are bound to a `ContextVar` for the duration of a request, so a line emitted from a service, repository or third-party library carries the same `http.request.id`, `url.path` and `client.ip` as the access event — not just the middleware's own line.
 
 ### Sample Structured JSON Log Entry
 
 ```json
 {
-  "asctime": "2026-09-17T21:14:40Z",
-  "name": "cinebox.telemetry",
-  "levelname": "INFO",
-  "message": "AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=42.5 user_id=u_123 req_id=9d28bc94-2795-46ae-9541-b841793782b5",
-  "method": "POST",
-  "path": "/ai/recommend/by-description",
-  "status_code": 200,
-  "duration_ms": 42.5,
-  "user_id": "u_123",
-  "request_id": "9d28bc94-2795-46ae-9541-b841793782b5"
+  "@timestamp": "2026-10-16T01:39:51.297Z",
+  "log.level": "INFO",
+  "log.logger": "cinebox.telemetry",
+  "message": "AI Request Completed",
+  "service.name": "ai",
+  "service.environment": "development",
+  "host.name": "ai-api",
+  "event.dataset": "ai.application",
+  "event.kind": "event",
+  "event.category": ["web"],
+  "event.type": ["access"],
+  "event.outcome": "success",
+  "event.duration": 63180000,
+  "http.request.id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
+  "http.request.method": "GET",
+  "url.path": "/ai/recommend/for-you",
+  "url.original": "http://ai-api:8000/ai/recommend/for-you?user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+  "url.query": "user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+  "url.scheme": "http",
+  "http.version": "1.1",
+  "network.protocol": "http",
+  "http.response.status_code": 200,
+  "http.response.body.bytes": 1234,
+  "client.ip": "172.18.0.1",
+  "user_agent.original": "Mozilla/5.0 ...",
+  "user.id": "4d7788a0-c635-4864-9515-458ac7b2a7ff"
 }
+```
+
+### Querying the logs
+
+Logstash already ingests `data/logs/ai.log` (`codec => json`) into the shared `cinebox-logstash-*` index, so these work in Kibana Discover as-is:
+
+```text
+service.name: "ai" and event.dataset: "ai.application"     # everything from this service
+user.id: "4d7788a0-c635-4864-9515-458ac7b2a7ff"            # one user, both services
+event.outcome: "failure" and service.name: "ai"            # failures only
+service.name: "ai" and event.type: "access"                # access events (sort by event.duration desc)
 ```
 
 ---
