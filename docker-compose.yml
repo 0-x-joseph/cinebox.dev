@@ -78,7 +78,7 @@ services:
 
   nginx:
     build:
-      context: ./backend/docker/nginx
+      context: ./infrastructure/nginx
       dockerfile: ./Dockerfile
     ports:
       - "8080:80"
