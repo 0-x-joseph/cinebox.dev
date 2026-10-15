@@ -25,11 +25,11 @@ import urllib.request
 from typing import Optional, Tuple
 
 DEFAULT_REPO = os.getenv("SEED_REPO", "bneayoub/ft_transcendence")
-DEFAULT_TAG = os.getenv("SEED_TAG", "ai-seed-v1")
+DEFAULT_TAG = os.getenv("SEED_TAG", "ai-seed-v2")
 DEFAULT_ASSET_NAME = os.getenv("SEED_ASSET_NAME", "cinebox_seed_full.sql.gz")
 DEFAULT_SHA256 = os.getenv(
     "SEED_FULL_SHA256",
-    "d68c1a77e8e88b3df5305e20530dab21dea817ed0416f6fa36b79be1d444bdad",
+    "a75af1078baf1f9bc2ae5a8e754252469bc1fa02ff7bd1996efcf0db0dcd3e79",
 )
 DEFAULT_DEST = os.getenv("SEED_DEST", "data/seed-full/cinebox_seed_full.sql.gz")
 
