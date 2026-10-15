@@ -37,6 +37,11 @@ class JitCatalogService:
         self._embedder = embedder
         self._settings = settings
 
+    @property
+    def vision_model_ready(self) -> bool:
+        """True when the CLIP model is already in memory (no cold-start bypass needed)."""
+        return self._embedder.is_vision_model_loaded()
+
     def ensure_item(
         self,
         tmdb_id: int,
