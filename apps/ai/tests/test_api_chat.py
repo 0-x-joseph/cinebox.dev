@@ -118,6 +118,12 @@ class ApiChatTests(unittest.TestCase):
         self.assertEqual(resolve_citation_cap("give me 10 movies", settings), 10)
         self.assertEqual(resolve_citation_cap("show me 3 shows", settings), settings.chat_max_citations)
         self.assertEqual(resolve_citation_cap("40 films please", settings), settings.chat_top_k)
+        # The count may be separated from the noun by the genre (live-test regression)
+        self.assertEqual(
+            resolve_citation_cap("give me 10 thriller and science fiction movies", settings), 10
+        )
+        # A number without a media noun is not a request for more titles
+        self.assertEqual(resolve_citation_cap("I have 9 unread notifications", settings), settings.chat_max_citations)
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])

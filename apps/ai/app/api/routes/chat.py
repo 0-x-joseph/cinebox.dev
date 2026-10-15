@@ -30,17 +30,23 @@ embedder = CatalogEmbedder()
 llm_service = LLMService(settings)
 rate_limiter = RateLimiter(settings)
 
-# "give me 10 movies" / "show me 20 more titles" -> explicit requested count
-_REQUESTED_COUNT_RE = re.compile(
-    r"\b(\d{1,2})\s+(?:more\s+)?(?:movies?|films?|titles?|shows?|series|suggestions?|recommendations?)\b",
+# A media noun makes an explicit count meaningful ("give me 10 movies"). The number
+# and the noun are matched independently because the genre often sits between them
+# ("give me 10 thriller and science fiction movies").
+_MEDIA_NOUN_RE = re.compile(
+    r"\b(?:movies?|films?|titles?|shows?|series|suggestions?|recommendations?)\b",
     re.IGNORECASE,
 )
+_COUNT_RE = re.compile(r"\b(\d{1,2})\b")
 
 
 def resolve_citation_cap(message: str, config: Settings) -> int:
     """Citations allowed this turn: default, widened to an explicit request, clamped to k."""
-    match = _REQUESTED_COUNT_RE.search(message)
-    requested = int(match.group(1)) if match else 0
+    requested = 0
+    if _MEDIA_NOUN_RE.search(message):
+        match = _COUNT_RE.search(message)
+        if match:
+            requested = int(match.group(1))
     return min(max(config.chat_max_citations, requested), config.chat_top_k)
 
 
