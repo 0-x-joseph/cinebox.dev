@@ -32,8 +32,10 @@ def client_ip(request: Request) -> str | None:
     forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
     peer = request.client.host if request.client else None
     for candidate in (forwarded, peer):
+        if not candidate:
+            continue
         try:
-            return str(ip_address(candidate)) if candidate else None
+            return str(ip_address(candidate))
         except ValueError:
             continue
     return None

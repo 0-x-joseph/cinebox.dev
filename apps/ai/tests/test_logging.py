@@ -494,5 +494,32 @@ class LoggingTests(unittest.TestCase):
         self.assertNotIn(token, raw, "the internal auth token must never be logged")
         self.assertIn("token=REDACTED", raw)
 
+    def test_client_ip_falls_back_to_peer_without_forwarded_header(self):
+        """A direct request (no proxy) must still be attributed to its peer address."""
+        scope = {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/ai/chat",
+            "raw_path": b"/ai/chat",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "client": ("10.0.0.9", 51234),
+            "server": ("testserver", 80),
+        }
+
+        async def call_next(_request):
+            logging.getLogger("cinebox.service").info("peer-fallback line")
+            return Response(status_code=200)
+
+        asyncio.run(TelemetryMiddleware(app=None).dispatch(Request(scope), call_next))
+
+        entry = next(
+            e for e in self._read_log_lines() if e["message"] == "peer-fallback line"
+        )
+        self.assertEqual(entry["client.ip"], "10.0.0.9")
+
 if __name__ == "__main__":
     unittest.main()
