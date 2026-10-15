@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -216,6 +217,51 @@ class ApiChatTests(unittest.TestCase):
     def test_chat_passes_requested_citation_cap(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
         self.client.post("/ai/chat", json={"message": "give me 9 movies"})
         self.assertEqual(mock_stream.call_args.kwargs.get("max_citations"), 9)
+
+    def test_chat_logs_retrieval_decisions(self):
+        with self.assertLogs("cinebox.api.chat", level="INFO") as captured:
+            with patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True), \
+                 patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384]), \
+                 patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="expanded query"), \
+                 patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[]):
+                response = self.client.post("/ai/chat", json={"message": "movies like Inception"})
+        self.assertEqual(response.status_code, 200)
+
+        record = next(r for r in captured.records if r.getMessage() == "Chat retrieval resolved")
+        extra = record.__dict__
+        self.assertEqual(extra["retrieval.k"], 30)
+        self.assertEqual(extra["retrieval.floor_used"], 0.45)
+        self.assertEqual(extra["retrieval.pool_before"], 30)
+        self.assertEqual(extra["retrieval.pool_after"], 30)
+        self.assertEqual(extra["retrieval.media_intent"], "movie")
+        self.assertFalse(extra["retrieval.fallback_used"])
+        self.assertEqual(extra["chat.expansion.length"], len("expanded query"))
+        self.assertEqual(extra["chat.expansion.preview"], "expanded query")
+        self.assertEqual(extra["chat.message.length"], len("movies like Inception"))
+
+    def test_chat_logs_citations_after_streaming(self):
+        cited = [
+            {"tmdb_id": 27205, "content_type": "movie", "title": "Inception"},
+            {"tmdb_id": 693134, "content_type": "movie", "title": "Dune: Part Two"},
+        ]
+
+        def fake_stream(query, context, history=None, **kwargs):
+            yield {"event": "sources", "data": json.dumps(cited)}
+            yield {"event": "message", "data": json.dumps({"token": "Hello"})}
+
+        with self.assertLogs("cinebox.api.chat", level="INFO") as captured:
+            with patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True), \
+                 patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384]), \
+                 patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="q"), \
+                 patch("app.api.routes.chat.llm_service.stream_rag_response", side_effect=fake_stream):
+                response = self.client.post("/ai/chat", json={"message": "hello"})
+        self.assertEqual(response.status_code, 200)
+
+        record = next(r for r in captured.records if r.getMessage() == "Chat response completed")
+        extra = record.__dict__
+        self.assertEqual(extra["chat.citations.count"], 2)
+        self.assertEqual(extra["chat.citations.ids"], ["movie:27205", "movie:693134"])
+        self.assertEqual(extra["chat.response.length"], len("Hello"))
 
 if __name__ == "__main__":
     unittest.main()
