@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import uuid
 from collections.abc import Generator
 
@@ -11,7 +12,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from app.api.routes.recommendations import get_repository
 from app.core.auth import get_current_user_id
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.db import DatabaseConfigError, get_postgres_connection
 from app.repositories.catalog import CatalogRepository
 from app.repositories.conversation import ConversationRepository
@@ -28,6 +29,19 @@ settings = get_settings()
 embedder = CatalogEmbedder()
 llm_service = LLMService(settings)
 rate_limiter = RateLimiter(settings)
+
+# "give me 10 movies" / "show me 20 more titles" -> explicit requested count
+_REQUESTED_COUNT_RE = re.compile(
+    r"\b(\d{1,2})\s+(?:more\s+)?(?:movies?|films?|titles?|shows?|series|suggestions?|recommendations?)\b",
+    re.IGNORECASE,
+)
+
+
+def resolve_citation_cap(message: str, config: Settings) -> int:
+    """Citations allowed this turn: default, widened to an explicit request, clamped to k."""
+    match = _REQUESTED_COUNT_RE.search(message)
+    requested = int(match.group(1)) if match else 0
+    return min(max(config.chat_max_citations, requested), config.chat_top_k)
 
 
 def get_conversation_repository(
@@ -126,12 +140,23 @@ async def chat(
             detail="Failed to process text.",
         )
 
-    # 3. Retrieve k=settings.chat_top_k candidates from Postgres pgvector
+    # 3. Retrieve candidates from Postgres pgvector, dropping weak matches below
+    #    the calibrated floor. If that empties the pool, re-query unfiltered so
+    #    the assistant always has something to ground on.
     raw_candidates = await run_in_threadpool(
         repository.search_by_text,
         query_embedding,
         settings.chat_top_k,
+        settings.chat_min_similarity,
     )
+    if not raw_candidates:
+        raw_candidates = await run_in_threadpool(
+            repository.search_by_text,
+            query_embedding,
+            settings.chat_top_k,
+        )
+
+    citation_cap = resolve_citation_cap(req.message, settings)
 
     # Save the user's message
     conv_repo.add_message(conversation_id, user_id, "user", req.message)
@@ -147,6 +172,7 @@ async def chat(
             req.message,
             raw_candidates,
             history=history,
+            max_citations=citation_cap,
         )
         async for event in iterate_in_threadpool(response_events):
             if event["event"] == "message":
