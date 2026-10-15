@@ -20,6 +20,7 @@ from app.core.logging import (
     current_request_id,
     reset_request_context,
 )
+from app.core.redaction import redact_query_string
 
 logger = logging.getLogger("cinebox.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
@@ -119,6 +120,25 @@ class TelemetryCollector:
 
 
 
+def response_bytes(response: Response) -> int | None:
+    """Size of a buffered response body; None for streaming responses (e.g. chat SSE)."""
+    body = getattr(response, "body", None)
+    if body is None:
+        return None
+    try:
+        return len(body)
+    except Exception:
+        return None
+
+
+def original_url(request: Request) -> str:
+    """Absolute URL with a credential-redacted query string."""
+    query = redact_query_string(request.query_params)
+    host = request.headers.get("host") or request.url.netloc
+    base = f"{request.url.scheme}://{host}{request.url.path}"
+    return f"{base}?{query}" if query else base
+
+
 class TelemetryMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         if request.url.path == "/metrics":
@@ -148,9 +168,11 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
         error_msg: str | None = None
         status_code = 500
+        response_size: int | None = None
         try:
             response = await call_next(request)
             status_code = response.status_code
+            response_size = response_bytes(response)
             return response
         except Exception as e:
             error_msg = str(e)
@@ -174,24 +196,37 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
                 # Suppress noisy health check probes from disk/console logging
                 if request.url.path not in HEALTH_CHECK_PATHS:
+                    failed = event.status_code >= 400 or bool(event.error)
                     log_extra = {
                         "http.request.method": event.method,
                         "url.path": event.path,
+                        "url.original": original_url(request),
+                        "url.query": redact_query_string(request.query_params),
+                        "url.scheme": request.url.scheme,
+                        "http.version": request.scope.get("http_version"),
+                        "network.protocol": "http",
                         "http.response.status_code": event.status_code,
+                        "http.response.body.bytes": response_size,
                         "event.duration": int(event.duration_ms * 1_000_000),
                         "http.request.id": event.request_id,
+                        "event.kind": "event",
+                        "event.category": ["web"],
+                        "event.type": ["access"],
+                        "event.outcome": "failure" if failed else "success",
                     }
                     if event.user_id:
                         log_extra["user.id"] = event.user_id
                     if event.error:
                         log_extra["error"] = event.error
 
-                    if event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
-                        logger.warning("Slow AI Request", extra=log_extra)
+                    if event.status_code >= 500:
+                        logger.error("AI Request Failed", extra=log_extra)
                     elif event.status_code >= 400 or event.error:
-                        logger.warning("AI Error Response", extra=log_extra)
+                        logger.warning("AI Request Rejected", extra=log_extra)
+                    elif event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
+                        logger.warning("Slow AI Request", extra=log_extra)
                     else:
-                        logger.info("AI Request", extra=log_extra)
+                        logger.info("AI Request Completed", extra=log_extra)
             finally:
                 current_request_id.reset(req_token)
                 reset_request_context(context_token)

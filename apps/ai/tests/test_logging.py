@@ -175,7 +175,11 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(entry["log.logger"], "cinebox.telemetry")
         self.assertEqual(entry["event.dataset"], "ai.application")
         self.assertTrue(entry.get("http.request.id"))
-        self.assertEqual(entry["message"], "AI Request")
+        self.assertEqual(entry["message"], "AI Request Completed")
+        self.assertEqual(entry["event.kind"], "event")
+        self.assertEqual(entry["event.category"], ["web"])
+        self.assertEqual(entry["event.type"], ["access"])
+        self.assertEqual(entry["event.outcome"], "success")
         self.assertNotIn("user.id", entry, "no token presented -> no user attribution")
 
     def test_unverified_user_id_is_not_logged_as_user_id(self):
@@ -191,8 +195,11 @@ class LoggingTests(unittest.TestCase):
             if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/"
         ]
         self.assertGreaterEqual(len(matching), 1)
-        self.assertNotIn("user.id", matching[-1])
-        self.assertNotIn("spoofed-user", json.dumps(matching[-1]))
+        entry = matching[-1]
+        # The value may legitimately appear inside the logged URL query, but it must
+        # never be promoted to the ECS user.id field.
+        self.assertNotIn("user.id", entry)
+        self.assertNotEqual(entry.get("user.id"), "spoofed-user")
 
     def test_verified_token_is_logged_as_user_id(self):
         from app.core.auth import create_internal_token
@@ -320,6 +327,80 @@ class LoggingTests(unittest.TestCase):
         entry = next(e for e in self._read_log_lines() if e["message"] == "after-request line")
         self.assertNotIn("url.path", entry)
         self.assertNotIn("http.request.method", entry)
+
+    def test_access_event_carries_taxonomy_and_redacted_urls(self):
+        response = self.client.get("/?token=super-secret-value&user_id=someone")
+        self.assertEqual(response.status_code, 200)
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        matching = [
+            l for l in self._read_log_lines()
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/"
+        ]
+        self.assertGreaterEqual(len(matching), 1)
+        entry = matching[-1]
+
+        self.assertEqual(entry["event.outcome"], "success")
+        self.assertEqual(entry["network.protocol"], "http")
+        self.assertEqual(entry["url.scheme"], "http")
+        self.assertIn("http.version", entry)
+        self.assertIn("http.response.body.bytes", entry)
+        self.assertIn("token=REDACTED", entry["url.query"])
+        self.assertNotIn("super-secret-value", json.dumps(entry))
+
+    def test_server_error_is_logged_as_error_with_failure_outcome(self):
+        scope = {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/ai/chat",
+            "raw_path": b"/ai/chat",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "client": ("10.0.0.9", 51234),
+            "server": ("testserver", 80),
+        }
+
+        async def call_next(_request):
+            return Response(status_code=500)
+
+        asyncio.run(TelemetryMiddleware(app=None).dispatch(Request(scope), call_next))
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        matching = [
+            l for l in self._read_log_lines()
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/ai/chat"
+        ]
+        self.assertGreaterEqual(len(matching), 1)
+        entry = matching[-1]
+        self.assertEqual(entry["log.level"], "ERROR")
+        self.assertEqual(entry["message"], "AI Request Failed")
+        self.assertEqual(entry["event.outcome"], "failure")
+        self.assertEqual(entry["http.response.status_code"], 500)
+
+    def test_client_error_is_logged_as_warning(self):
+        response = self.client.post("/ai/data/import?format=json", json={"interactions": []})
+        self.assertEqual(response.status_code, 401)
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        matching = [
+            l for l in self._read_log_lines()
+            if l.get("log.logger") == "cinebox.telemetry"
+            and l.get("url.path") == "/ai/data/import"
+        ]
+        self.assertGreaterEqual(len(matching), 1)
+        entry = matching[-1]
+        self.assertEqual(entry["log.level"], "WARNING")
+        self.assertEqual(entry["message"], "AI Request Rejected")
+        self.assertEqual(entry["event.outcome"], "failure")
 
 if __name__ == "__main__":
     unittest.main()
