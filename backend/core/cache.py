@@ -37,8 +37,9 @@ def cached(key, timeout, loader):
 
 
 def params_hash(params):
+    """Stable cache-key fingerprint; never a credential or authentication token."""
     raw = json.dumps(params or {}, sort_keys=True, default=str)
-    return hashlib.md5(raw.encode("utf-8")).hexdigest()
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def cache_get_version(key):
