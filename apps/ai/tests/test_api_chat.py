@@ -3,7 +3,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.api.routes.chat import get_conversation_repository, resolve_citation_cap
+from app.api.routes.chat import (
+    detect_media_intent,
+    get_conversation_repository,
+    partition_by_intent,
+    resolve_citation_cap,
+    retrieval_floor_ladder,
+)
 from app.api.routes.recommendations import get_repository
 from app.core.auth import create_internal_token, get_current_user_id
 from app.core.config import get_settings
@@ -11,17 +17,34 @@ from app.main import app
 
 
 class MockCatalogRepository:
+    """Configurable pool sizes so the floor ladder and type filter can be exercised."""
+
     def __init__(self):
-        self.filtered: list[dict] = [
-            {"tmdb_id": 1, "title": "Movie 1", "text_document": "Plot 1", "score": 0.9}
-        ]
+        self.filtered_count = 30        # rows when a similarity floor is set
+        self.unfiltered_count = 30      # rows when no floor and no type filter
+        self.type_filtered_count = 30   # rows when a content_type filter is applied
         self.calls: list[dict] = []
 
-    def search_by_text(self, query_embedding, limit, min_similarity=None):
-        self.calls.append({"limit": limit, "min_similarity": min_similarity})
-        if min_similarity is not None:
-            return list(self.filtered)
-        return [{"tmdb_id": 1, "title": "Movie 1", "text_document": "Plot 1", "score": 0.9}]
+    def search_by_text(self, query_embedding, limit, min_similarity=None, content_type=None):
+        self.calls.append(
+            {"limit": limit, "min_similarity": min_similarity, "content_type": content_type}
+        )
+        if content_type is not None:
+            count = self.type_filtered_count
+        elif min_similarity is not None:
+            count = self.filtered_count
+        else:
+            count = self.unfiltered_count
+        return [
+            {
+                "tmdb_id": i,
+                "content_type": content_type or "movie",
+                "title": f"T{i}",
+                "text_document": "x",
+                "score": round(0.9 - i * 0.01, 3),
+            }
+            for i in range(count)
+        ]
 
 class MockConversationRepository:
     def get_history(self, conversation_id, user_id):
@@ -125,29 +148,66 @@ class ApiChatTests(unittest.TestCase):
         # A number without a media noun is not a request for more titles
         self.assertEqual(resolve_citation_cap("I have 9 unread notifications", settings), settings.chat_max_citations)
 
-    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
-    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
-    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
-    @patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[])
-    def test_chat_applies_floor_and_top_k(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
-        settings = get_settings()
-        response = self.client.post("/ai/chat", json={"message": "hello"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(self.mock_repo.calls), 1)
-        self.assertEqual(self.mock_repo.calls[0]["limit"], settings.chat_top_k)
-        self.assertEqual(self.mock_repo.calls[0]["min_similarity"], settings.chat_min_similarity)
+    def test_media_intent_detection(self):
+        self.assertIsNone(detect_media_intent("what should I watch tonight?"))
+        self.assertIsNone(detect_media_intent("a movie or a show, surprise me"))
+        self.assertEqual(detect_media_intent("movies like Inception"), "movie")
+        self.assertEqual(detect_media_intent("TV shows like The 100"), "tv")
+        self.assertEqual(detect_media_intent("a movie night with friends"), "movie")
+
+    def test_floor_ladder_is_strictest_first_and_ends_unfiltered(self):
+        self.assertEqual(retrieval_floor_ladder(0.40), [0.45, 0.40, 0.35, None])
+        self.assertEqual(retrieval_floor_ladder(0.55), [0.55, 0.45, 0.40, 0.35, None])
+
+    def test_partition_by_intent_floats_requested_type(self):
+        candidates = [
+            {"tmdb_id": 1, "content_type": "tv"},
+            {"tmdb_id": 2, "content_type": "movie"},
+            {"tmdb_id": 3, "content_type": "movie"},
+        ]
+        ordered = partition_by_intent(candidates, "movie", 3)
+        self.assertEqual([c["tmdb_id"] for c in ordered], [2, 3, 1])
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
     @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
     @patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[])
-    def test_chat_falls_back_to_unfiltered_when_floor_empties_pool(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
-        self.mock_repo.filtered = []
+    def test_chat_starts_at_the_strictest_floor(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
+        settings = get_settings()
         response = self.client.post("/ai/chat", json={"message": "hello"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(self.mock_repo.calls), 2, "expected floor query + unfiltered fallback")
-        self.assertIsNotNone(self.mock_repo.calls[0]["min_similarity"])
-        self.assertIsNone(self.mock_repo.calls[1]["min_similarity"])
+        self.assertEqual(len(self.mock_repo.calls), 1)
+        self.assertEqual(self.mock_repo.calls[0]["limit"], settings.chat_top_k)
+        self.assertEqual(self.mock_repo.calls[0]["min_similarity"], 0.45)
+        self.assertIsNone(self.mock_repo.calls[0]["content_type"])
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
+    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
+    @patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[])
+    def test_floor_ladder_relaxes_until_pool_is_big_enough(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
+        self.mock_repo.filtered_count = 3  # below min_pool at every floor
+        self.client.post("/ai/chat", json={"message": "hello"})
+        floors = [call["min_similarity"] for call in self.mock_repo.calls]
+        self.assertEqual(floors, [0.45, 0.40, 0.35, None])
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
+    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
+    @patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[])
+    def test_chat_filters_by_detected_media_intent(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
+        self.client.post("/ai/chat", json={"message": "movies like Inception"})
+        self.assertEqual(self.mock_repo.calls[0]["content_type"], "movie")
+
+    @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
+    @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
+    @patch("app.api.routes.chat.llm_service.prepare_search_expansion", return_value="reformulated")
+    @patch("app.api.routes.chat.llm_service.stream_rag_response", return_value=[])
+    def test_chat_falls_back_to_mixed_when_requested_type_is_too_rare(self, mock_stream, mock_reformulate, mock_embed, mock_rate_limit):
+        self.mock_repo.type_filtered_count = 2
+        self.client.post("/ai/chat", json={"message": "TV shows like The 100"})
+        self.assertEqual(self.mock_repo.calls[0]["content_type"], "tv")
+        self.assertIsNone(self.mock_repo.calls[-1]["content_type"], "expected a mixed fallback search")
 
     @patch("app.api.routes.chat.rate_limiter.check_rate_limit", return_value=True)
     @patch("app.api.routes.chat.embedder.generate_text_embeddings", return_value=[[0.1] * 384])
