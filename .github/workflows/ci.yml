@@ -73,9 +73,9 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install Bandit & Pip-Audit
-        run: pip install bandit pip-audit poetry
-
+      - name: Install Bandit and pip-audit
+        run: |
+          python -m pip install --upgrade "setuptools>=83.0.0" bandit pip-audit
 
       - name: Bandit
         run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
