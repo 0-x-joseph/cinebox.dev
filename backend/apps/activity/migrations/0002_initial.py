@@ -6,26 +6,36 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('activity', '0001_initial'),
+        ("activity", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='activity',
-            name='user',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='activities', to=settings.AUTH_USER_MODEL),
+            model_name="activity",
+            name="user",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="activities",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AddIndex(
-            model_name='activity',
-            index=models.Index(fields=['user', '-timestamp'], name='activity_ac_user_id_c533b9_idx'),
+            model_name="activity",
+            index=models.Index(
+                fields=["user", "-timestamp"], name="activity_ac_user_id_c533b9_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='activity',
-            index=models.Index(fields=['event_type', '-timestamp'], name='activity_ac_event_t_96031a_idx'),
+            model_name="activity",
+            index=models.Index(
+                fields=["event_type", "-timestamp"],
+                name="activity_ac_event_t_96031a_idx",
+            ),
         ),
     ]

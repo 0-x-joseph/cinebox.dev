@@ -114,6 +114,9 @@ venv.bak/
 
 # mypy 
 .mypy_cache/ 
+.ruff_cache/
+/run/
+/reports/
 
 # Sublime Text # 
 *.tmlanguage.cache 
@@ -142,3 +145,5 @@ GitHub.sublime-settings
 agy.session
 en.subject.pdf
 staticfiles
+*.patch
+s3.config

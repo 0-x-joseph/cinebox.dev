@@ -27,12 +27,16 @@ class PostSerializer(serializers.Serializer):
 
 class CreatePostSerializer(serializers.Serializer):
     media = serializers.CharField()
-    title = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+    title = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
     body = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class ReplySerializer(serializers.Serializer):
-    title = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+    title = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
     body = serializers.CharField(required=False, allow_blank=True, default="")
 
 
@@ -43,9 +47,6 @@ class UpdatePostSerializer(serializers.Serializer):
 
 class ErrorSerializer(serializers.Serializer):
     error = serializers.CharField()
-
-    class Meta:
-        ref_name = "PostError"
 
     class Meta:
         ref_name = "PostError"

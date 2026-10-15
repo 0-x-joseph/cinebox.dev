@@ -1,11 +1,12 @@
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
-from django.contrib.auth import get_user_model
+from rest_framework.test import APIRequestFactory, APITestCase
+
 from apps.activity.choices import EventType
 
 # from apps.activity.models import Activity
 from apps.activity.services import log_with_req
-from rest_framework.test import APIRequestFactory, APITestCase
 
 User = get_user_model()
 

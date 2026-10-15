@@ -1,11 +1,10 @@
+import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
 from django.core.cache import cache
 from django.db import connections
-
-import logging
 
 logger = logging.getLogger("trans")
 
@@ -61,7 +60,11 @@ def check_database(alias: str = "default") -> CheckResult:
         connections[alias].cursor()
         return CheckResult("database", CheckStatus.HEALTHY)
     except Exception as e:
-        logger.error("Database health check failed: %s", e)
+        logger.error(
+            "Database health check failed",
+            exc_info=True,
+            extra={"db.connection_name": alias},
+        )
         return CheckResult("database", CheckStatus.UNHEALTHY, detail=str(e))
 
 
@@ -75,7 +78,7 @@ def check_cache() -> CheckResult:
             "cache", CheckStatus.UNHEALTHY, detail="cache round-trip mismatch"
         )
     except Exception as e:
-        logger.error("Cache health check failed: %s", e)
+        logger.error("Cache health check failed", exc_info=True)
         return CheckResult("cache", CheckStatus.UNHEALTHY, detail=str(e))
 
 
@@ -94,7 +97,7 @@ def check_migrations() -> CheckResult:
             )
         return CheckResult("migrations", CheckStatus.HEALTHY)
     except Exception as e:
-        logger.error("Migration check failed: %s", e)
+        logger.error("Migration check failed", exc_info=True)
         return CheckResult("migrations", CheckStatus.UNKNOWN, detail=str(e))
 
 

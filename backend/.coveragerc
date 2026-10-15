@@ -1,0 +1,9 @@
+[run]
+source = .
+omit =
+    *apps.py
+    *migrations/*
+    *settings.py
+    manage.py
+    *wsgi.py
+    *asgi.py

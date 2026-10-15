@@ -1,4 +1,5 @@
 from django.urls import path
+
 from apps.health.views import (
     health_check,
     health_check_detailed,

@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.activity.choices import EventType
 from apps.activity.models import Activity
@@ -12,7 +13,6 @@ from apps.ai_gateway.serializers import InteractionSerializer
 from apps.ai_gateway.tasks import deliver_user_batch, drain_outbox
 from apps.ai_gateway.views import ai_proxy_view
 from apps.media.models import Media
-from rest_framework.test import APIRequestFactory, force_authenticate
 
 User = get_user_model()
 _NO_USER = object()
@@ -53,7 +53,7 @@ class InteractionModelTests(TestCase):
         )
         self.assertIn("view", str(interaction))
         self.assertIn("550", str(interaction))
- 
+
     def test_analytics_actions_support(self):
         actions = [
             Interaction.Action.SEARCH_QUERY,
@@ -151,6 +151,30 @@ class MapperTests(TestCase):
         self.assertEqual(event["action"], "removed_watchlist")
         self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
         self.assertEqual(event["content_type"], "movie")
+
+    def test_watchlist_item_added_maps_to_watchlist_action(self):
+        activity = self._activity(
+            EventType.WATCHLIST_ITEM_ADDED,
+            {"media_id": self.media.pk, "status": "plan_to_watch"},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "watchlist")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
+
+    def test_watchlist_item_removed_maps_to_removed_watchlist_action(self):
+        activity = self._activity(
+            EventType.WATCHLIST_ITEM_REMOVED,
+            {"media_id": self.media.pk, "watchlist_id": [1]},
+        )
+        event = activity_to_interaction(activity)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["action"], "removed_watchlist")
+        self.assertEqual(event["tmdb_id"], self.media.tmdb_id)
+        self.assertEqual(event["content_type"], "movie")
+        self.assertIsNone(event["rating_value"])
 
     def test_unmapped_event_returns_none(self):
         activity = self._activity(EventType.PAGE_VIEW, {"url": "/movies"})
@@ -283,9 +307,37 @@ class EnqueueSignalTests(TestCase):
             event_type=EventType.MOVIE_VIEW,
             properties={"tmdb_id": self.media.tmdb_id, "media_type": "movie"},
         )
-        activity.properties = {"tmdb_id": self.media.tmdb_id, "media_type": "movie", "extra": 1}
+        activity.properties = {
+            "tmdb_id": self.media.tmdb_id,
+            "media_type": "movie",
+            "extra": 1,
+        }
         activity.save()
         self.assertEqual(Interaction.objects.count(), 1)
+
+    def test_watchlist_item_added_enqueues_interaction(self):
+        Activity.objects.create(
+            user=self.user,
+            event_type=EventType.WATCHLIST_ITEM_ADDED,
+            properties={"media_id": self.media.pk, "status": "plan_to_watch"},
+        )
+        self.assertEqual(Interaction.objects.count(), 1)
+        interaction = Interaction.objects.get()
+        self.assertEqual(interaction.tmdb_id, self.media.tmdb_id)
+        self.assertEqual(interaction.action, Interaction.Action.WATCHLIST)
+        self.assertFalse(interaction.delivered)
+
+    def test_watchlist_item_removed_enqueues_interaction(self):
+        Activity.objects.create(
+            user=self.user,
+            event_type=EventType.WATCHLIST_ITEM_REMOVED,
+            properties={"media_id": self.media.pk, "watchlist_id": [1]},
+        )
+        self.assertEqual(Interaction.objects.count(), 1)
+        interaction = Interaction.objects.get()
+        self.assertEqual(interaction.tmdb_id, self.media.tmdb_id)
+        self.assertEqual(interaction.action, Interaction.Action.REMOVED_WATCHLIST)
+        self.assertFalse(interaction.delivered)
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=True, CELERY_TASK_EAGER_PROPAGATES=True)
@@ -333,9 +385,9 @@ class TaskTests(TestCase):
 
     @mock.patch("apps.ai_gateway.tasks.deliver_user_batch.delay")
     def test_drain_outbox_groups_by_user(self, mock_delay):
-        a1 = self._interaction(self.user_a)
-        a2 = self._interaction(self.user_a, tmdb_id=603)
-        b1 = self._interaction(self.user_b, tmdb_id=603)
+        _a1 = self._interaction(self.user_a)
+        _a2 = self._interaction(self.user_a, tmdb_id=603)
+        _b1 = self._interaction(self.user_b, tmdb_id=603)
 
         result = drain_outbox.run()
 
@@ -386,3 +438,196 @@ class ProxyViewTests(TestCase):
         self.assertIn("X-Internal-Auth", headers)
         self.assertTrue(len(headers["X-Internal-Auth"]) > 20)
 
+    @mock.patch("httpx.Client.request")
+    def test_json_post_forwards_parsed_body(self, mock_request):
+        """JSON goes through request.data, re-serialized by httpx."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertNotIn("content", kwargs)
+
+    @mock.patch("httpx.Client.request")
+    def test_json_with_charset_uses_parsed_body(self, mock_request):
+        """request.content_type keeps parameters ("; charset=utf-8"), so an
+        exact == comparison would misroute this to the raw branch."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            '{"hello": "world"}',
+            content_type="application/json; charset=utf-8",
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertNotIn("content", kwargs)
+
+    @mock.patch("httpx.Client.request")
+    def test_json_array_is_forwarded(self, mock_request):
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        payload = [{"role": "user", "content": "hi"}]
+        request = self.factory.post(
+            "/api/ai/recommend/trending/", payload, format="json"
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_request.call_args.kwargs["json"], payload)
+
+    @mock.patch("httpx.Client.request")
+    def test_multipart_forwards_raw_bytes_identical(self, mock_request):
+        """Non-JSON stays byte-identical, boundary included."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            {
+                "file": SimpleUploadedFile(
+                    "a.csv", b"a,b\n1,2\n", content_type="text/csv"
+                )
+            },
+            format="multipart",
+        )
+        raw_before = request.body
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        kwargs = mock_request.call_args.kwargs
+        self.assertNotIn("json", kwargs)
+        self.assertEqual(kwargs["content"], raw_before)
+        headers = kwargs["headers"]
+        self.assertIn("boundary=", headers["Content-Type"])
+
+    @mock.patch("httpx.Client.request")
+    def test_previously_parsed_json_body_is_forwarded(self, mock_request):
+        """DRF 3.17.2 buffers JSON via request.body to enforce upload limits.
+
+        A second Request wrapper can consequently re-read the original body;
+        it must neither fail nor forward an empty payload. Keep upstream mocked
+        so this regression never needs a running AI service.
+        """
+        from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+        from rest_framework.request import Request
+
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        wsgi_request = self.factory.post(
+            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+        )
+        # Simulate an upstream parser touch on the same underlying request.
+        _ = Request(
+            wsgi_request, parsers=[JSONParser(), MultiPartParser(), FormParser()]
+        ).data
+        response = ai_proxy_view(wsgi_request, path="recommend/trending/")
+        self.assertEqual(response.status_code, 200)
+        mock_request.assert_called_once()
+        self.assertEqual(mock_request.call_args.kwargs["json"], {"hello": "world"})
+
+    @mock.patch("httpx.Client.request")
+    def test_empty_json_body_forwards_empty_object(self, mock_request):
+        """DRF parses an empty JSON body to {} rather than raising, so it is
+        forwarded as an empty object with no behavior change vs raw bytes."""
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
+
+        request = self.factory.post(
+            "/api/ai/recommend/trending/",
+            "",
+            content_type="application/json",
+        )
+        response = ai_proxy_view(request, path="recommend/trending/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_request.call_args.kwargs["json"], {})
+
+    @mock.patch("httpx.Client.request")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_upstream_failure_logs_path_and_error(self, mock_logger, mock_request):
+        """A 502 without a server-side log is unactionable: connection refused
+        and malformed bodies look identical. The proxy must log the exception
+        with the endpoint that failed."""
+        # NOTE: assertLogs cannot be used here -- settings disable all logging
+        # under test (logging.disable(CRITICAL)), so the logger is mocked.
+        mock_request.side_effect = ConnectionError("refused")
+
+        request = self.factory.post(
+            "/api/ai/recommend/by-covers/",
+            {"items": [{"tmdb_id": 969681, "content_type": "movie"}]},
+            format="json",
+        )
+        response = ai_proxy_view(request, path="recommend/by-covers/")
+
+        self.assertEqual(response.status_code, 502)
+        mock_logger.error.assert_called_once()
+        args, kwargs = mock_logger.error.call_args
+        self.assertEqual(args[0], "AI service proxy error")
+        self.assertTrue(kwargs.get("exc_info"))
+        self.assertEqual(kwargs["extra"]["ai_gateway.path"], "recommend/by-covers")
+        self.assertEqual(kwargs["extra"]["ai_gateway.method"], "POST")
+
+
+class ChatRelayTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = User.objects.create_user(username="bob", password="pw12345")
+
+    def _authed(self, request):
+        force_authenticate(request, user=self.user)
+        return request
+
+    @mock.patch("apps.ai_gateway.views.httpx.Client")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_midstream_failure_is_logged(self, mock_logger, mock_client):
+        """Once streaming starts the status is committed, so logging is the
+        only diagnostic a mid-stream upstream failure gets."""
+        mock_client.return_value.__enter__.return_value.stream.side_effect = (
+            ConnectionError("reset")
+        )
+
+        from apps.ai_gateway.views import ai_chat_relay
+
+        request = self._authed(
+            self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
+        )
+        response = ai_chat_relay(request)
+        with self.assertRaises(ConnectionError):
+            b"".join(response.streaming_content)
+        mock_logger.error.assert_called_once()
+        args, kwargs = mock_logger.error.call_args
+        self.assertEqual(args[0], "AI chat relay stream failed")
+        self.assertTrue(kwargs.get("exc_info"))

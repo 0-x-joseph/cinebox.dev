@@ -6,37 +6,54 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('contenttypes', '0002_remove_content_type_name'),
-        ('notifications', '0001_initial'),
+        ("contenttypes", "0002_remove_content_type_name"),
+        ("notifications", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='notification',
-            name='actor',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='notification_created', to=settings.AUTH_USER_MODEL),
+            model_name="notification",
+            name="actor",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="notification_created",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AddField(
-            model_name='notification',
-            name='content_type',
-            field=models.ForeignKey(limit_choices_to={'app_label__in': ['social', 'users']}, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype'),
+            model_name="notification",
+            name="content_type",
+            field=models.ForeignKey(
+                limit_choices_to={"app_label__in": ["social", "users"]},
+                on_delete=django.db.models.deletion.CASCADE,
+                to="contenttypes.contenttype",
+            ),
         ),
         migrations.AddField(
-            model_name='notification',
-            name='recipient',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='notification', to=settings.AUTH_USER_MODEL),
+            model_name="notification",
+            name="recipient",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="notification",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AddIndex(
-            model_name='notification',
-            index=models.Index(fields=['recipient', 'read', 'timestamp'], name='notificatio_recipie_02bf7f_idx'),
+            model_name="notification",
+            index=models.Index(
+                fields=["recipient", "read", "timestamp"],
+                name="notificatio_recipie_02bf7f_idx",
+            ),
         ),
         migrations.AddIndex(
-            model_name='notification',
-            index=models.Index(fields=['object_id', 'content_type'], name='notificatio_object__008716_idx'),
+            model_name="notification",
+            index=models.Index(
+                fields=["object_id", "content_type"],
+                name="notificatio_object__008716_idx",
+            ),
         ),
     ]

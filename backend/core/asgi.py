@@ -18,8 +18,8 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings")
 django_asgi_application = get_asgi_application()
 
 # Imported after Django setup so consumers/models load with apps ready.
-from apps.chat.middleware import JWTAuthMiddleware
-import apps.chat.routing
+import apps.chat.routing  # noqa: E402
+from apps.chat.middleware import JWTAuthMiddleware  # noqa: E402
 
 application = ProtocolTypeRouter(
     {

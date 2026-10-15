@@ -1,10 +1,10 @@
-from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
 from apps.social.serializers import (
+    BlockedUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
-    BlockedUserSerializer,
     CreateBlockSerializer,
     ErrorSerializer,
 )

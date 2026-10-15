@@ -47,6 +47,81 @@ x-backend-env: &backend-env
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
   REDIS_CHANNEL_URL: redis://redis-channels:6379/0
+  # Social login (OAuth/OIDC)
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+  FORTY_TWO_CLIENT_ID: ${FORTY_TWO_CLIENT_ID:?FORTY_TWO_CLIENT_ID is required}
+  FORTY_TWO_CLIENT_SECRET: ${FORTY_TWO_CLIENT_SECRET:?FORTY_TWO_CLIENT_SECRET is required}
+  FORTY_TWO_SCOPE: ${FORTY_TWO_SCOPE:-public}
+  FORTY_TWO_REDIRECT_URI: ${FORTY_TWO_REDIRECT_URI:-}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+  TRUSTED_EMAIL_PROVIDERS: ${TRUSTED_EMAIL_PROVIDERS:-forty_two}
+  LOGIN_REDIRECT_URL: ${LOGIN_REDIRECT_URL:-http://localhost:3000/}
+  SOCIAL_LOGIN_REDIRECT_URL: ${SOCIAL_LOGIN_REDIRECT_URL:-http://localhost:3000/login/?social=1}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,https://cinebox.dev}
+  # allauth's session cookie is ambient authority redeemed by POST /auth/session/,
+  # so it is Secure by default. Only lower it for local HTTP development.
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+  # Email-link targets and account policy
+  ACCOUNT_EMAIL_VERIFICATION: ${ACCOUNT_EMAIL_VERIFICATION:-optional}
+  ACCOUNT_DEFAULT_HTTP_PROTOCOL: ${ACCOUNT_DEFAULT_HTTP_PROTOCOL:-https}
+  EMAIL_CONFIRM_REDIRECT_BASE_URL: ${EMAIL_CONFIRM_REDIRECT_BASE_URL-http://localhost:3000/email/confirm/}
+  PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL: ${PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL-http://localhost:3000/password-reset/confirm/}
+  PASSWORD_RESET_REDIRECT_BASE_URL: ${PASSWORD_RESET_REDIRECT_BASE_URL-http://localhost:3000/password-reset}
+  SIGNUP_REDIRECT_BASE_URL: ${SIGNUP_REDIRECT_BASE_URL-http://localhost:3000/signup}
+  # Two-factor (TOTP + recovery codes), from dj_rest_auth.mfa
+  MFA_TOTP_ISSUER: ${MFA_TOTP_ISSUER:-Cinebox}
+  MFA_EPHEMERAL_TOKEN_TIMEOUT: ${MFA_EPHEMERAL_TOKEN_TIMEOUT:-300}
+  # Passkeys (WebAuthn). PASSKEY_RP_ID must equal, or be a registrable domain
+  # suffix of, the origin running the ceremony — the SPA on cinebox.dev — and
+  # every enrolled credential is scoped to this value, so it cannot be changed
+  # after users register one.
+  PASSKEY_RP_ID: ${PASSKEY_RP_ID:-cinebox.dev}
+  PASSKEY_RP_NAME: ${PASSKEY_RP_NAME:-Cinebox}
+  PASSKEY_RP_ORIGINS: ${PASSKEY_RP_ORIGINS:-https://cinebox.dev}
+  # Email (Resend SMTP)
+  EMAIL_HOST: smtp.resend.com
+  EMAIL_PORT: "587"
+  EMAIL_HOST_USER: ${EMAIL_HOST_USER:?EMAIL_HOST_USER is required}
+  EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:?EMAIL_HOST_PASSWORD is required}
+  EMAIL_USE_TLS: "true"
+  EMAIL_USE_SSL: "false"
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@cinebox.dev}
+  # Storage (SeaweedFS S3 gateway). These must stay distinct:
+  # SEAWEEDFS_ENDPOINT is the Docker-internal address Django uses for API calls,
+  # while SEAWEEDFS_ASSET_HOST is the browser-facing host that storage.url()
+  # puts into rendered HTML. Handing a browser the internal endpoint produces
+  # asset URLs it cannot resolve.
+  AWS_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:-cinebox}
+  AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:-change-me}
+  AWS_STORAGE_BUCKET_NAME: ${SEAWEEDFS_BUCKET:-cinebox-media}
+  # boto3 refuses to build a client without a region, so this needs a value.
+  AWS_S3_REGION_NAME: ${SEAWEEDFS_REGION:-us-east-1}
+  SEAWEEDFS_ENDPOINT: ${SEAWEEDFS_ENDPOINT_URL:-http://seaweedfs:8333}
+  # Bare host, no scheme: django-storages builds "<protocol>//<domain>/<key>".
+  # This is what storage.url() returns, i.e. every {% static %} in rendered HTML.
+  # Served same-origin so web fonts load without CORS; nginx proxies /static/ to
+  # the S3 gateway. Local only until s3.cinebox.dev has an ingress and a
+  # certificate -- nothing resolves it today.
+  SEAWEEDFS_ASSET_HOST: ${SEAWEEDFS_ASSET_HOST:-localhost}
+  # Browser-reachable S3 origin, used ONLY for signing presigned URLs. Unlike
+  # SEAWEEDFS_ENDPOINT above, localhost IS correct here for containers too:
+  # this value never leaves the Django process except inside a signed URL, and
+  # it is the browser -- not the container -- that requests it. SigV4 signs the
+  # `host` header, so signing against the internal `seaweedfs` name produces URLs
+  # that fail with SignatureDoesNotMatch in any real browser.
+  SEAWEEDFS_PUBLIC_URL: ${SEAWEEDFS_PUBLIC_URL:-http://localhost:8333}
+  # GDPR export retention, and the lifetime of an opt-in presigned download URL.
+  GDPR_EXPORT_TTL_HOURS: ${GDPR_EXPORT_TTL_HOURS:-1}
+  GDPR_PRESIGNED_URL_TTL: ${GDPR_PRESIGNED_URL_TTL:-3600}
+  # Read-notification retention; unread items are preserved.
+  NOTIFICATION_READ_RETENTION_DAYS: ${NOTIFICATION_READ_RETENTION_DAYS:-90}
+  # Demo batch is seeded once before API startup; reruns and cleaned batches are no-ops.
+  SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+  SEED_DEMO_LABEL: ${SEED_DEMO_LABEL:-launch-demo}
+  SEED_DEMO_USERS: ${SEED_DEMO_USERS:-24}
+  # Empty means demo accounts have unusable passwords.
+  DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
 
 services:
   # One-shot migration. api/worker wait for it to COMPLETE before starting.
@@ -55,10 +130,21 @@ services:
       context: .
       dockerfile: ./docker/Dockerfile
     image: api
-    command: python manage.py migrate --noinput
+    # Runs after migrate so the bucket exists and carries its public-read policy
+    # before anything can try to serve an avatar or a static asset. SeaweedFS's
+    # config-file `policies` array does NOT grant anonymous reads, so this step
+    # is required, not decorative.
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py bootstrap_bucket_policy &&
+             if [ \"$$SEED_DEMO_DATA\" = \"true\" ]; then
+               python manage.py seed_demo --label \"$$SEED_DEMO_LABEL\" --users \"$$SEED_DEMO_USERS\";
+             fi"
     environment: *backend-env
     depends_on:
       db:
+        condition: service_healthy
+      seaweedfs:
         condition: service_healthy
 
   api:
@@ -66,16 +152,25 @@ services:
       context: .
       dockerfile: ./docker/Dockerfile
     image: api
+    # -v 0 disables Daphne's own access log
     command: >-
-      sh -c "python manage.py collectstatic --noinput && daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+      sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application"
     environment: *backend-env
-    volumes:
-      - staticfiles:/app/staticfiles
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # collectstatic writes through the S3 storage backend on every start, so the
+      # api container cannot boot until the gateway is accepting requests.
+      seaweedfs:
+        condition: service_healthy
       redis-celery:
         condition: service_healthy
       redis-cache:
@@ -105,28 +200,91 @@ services:
       - "443:443"
     volumes:
       - certs:/etc/nginx/certs
-      - staticfiles:/var/www/static:ro
     depends_on:
       api:
+        condition: service_healthy
+      # /static/ is proxied to the S3 gateway, so nginx needs it resolvable.
+      seaweedfs:
         condition: service_healthy
 
   worker:
     image: api
     command: celery -A core worker -l info
     environment: *backend-env
+    healthcheck:
+      # Target this container, not any worker that happens to answer. $$ defers
+      # HOSTNAME expansion to the container rather than Compose on the host.
+      test: ["CMD-SHELL", "celery -A core inspect ping --timeout=5 --destination=\"celery@$$HOSTNAME\""]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      retries: 3
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # The GDPR export task uploads to S3, so the worker needs the gateway.
+      seaweedfs:
+        condition: service_healthy
       redis-celery:
         condition: service_healthy
 
   beat:
     image: api
-    command: celery -A core beat -l info
-    environment: *backend-env
+    command: >-
+      celery -A core beat -l info
+      --scheduler core.beat.HeartbeatScheduler
+      --pidfile=/app/run/celery/celerybeat.pid
+      --schedule=/app/run/celery/celerybeat-schedule
+      --max-interval=30
+    environment:
+      <<: *backend-env
+      CELERY_BEAT_RUNTIME_DIR: /app/run/celery
+    healthcheck:
+      # Beat has no inspect/ping API. Check its PID, recent scheduler progress,
+      # and broker connectivity instead of probing a nonexistent HTTP port.
+      test: ["CMD", "python", "-m", "core.beat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
     depends_on:
       redis-celery:
         condition: service_healthy
+
+  # S3-compatible object storage. Avatars and collected static files are served
+  # from https://s3.cinebox.dev (nginx fronts this service); GDPR exports stay
+  # private and are only ever read through a presigned URL.
+  #
+  # The s3.json config is baked into the image rather than mounted: SeaweedFS
+  # defaults to `defaultEffect: Allow` (an open bucket) when no config file is
+  # readable, so a missing or mistyped mount would silently expose everything.
+  seaweedfs:
+    build:
+      context: ./docker/seaweedfs
+      dockerfile: ./Dockerfile
+    image: seaweedfs
+    # The image's entrypoint already execs /usr/bin/weed, so this must NOT start
+    # with a redundant "weed" (that becomes `weed weed server` and exits 2).
+    command: >
+      server -dir=/data -s3
+      -s3.config=/etc/seaweedfs/s3.json
+      -s3.externalUrl=https://s3.cinebox.dev
+    volumes:
+      - seaweedfs-data:/data
+    ports:
+      # ONLY the S3 gateway is published. The filer (8888) is deliberately NOT
+      # exposed: probing showed it serves every object to an anonymous caller,
+      # ignoring the per-object ACL, including private GDPR exports. Every read
+      # must go through the gateway, which does enforce the bucket policy.
+      - "8333:8333"
+      # Master web UI (cluster/volume/filer status). Local inspection only --
+      # do not publish this in production, it is an admin console.
+      - "127.0.0.1:9333:9333"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9333/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   db:
     image: postgres:16-alpine
@@ -173,9 +331,65 @@ services:
       timeout: 3s
       retries: 10
 
+  # # 1. SeaweedFS Master Node
+  # master:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "9333:9333"
+  #   command: "master -ip=master"
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:9333/cluster/status"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+  #
+  # # 2. SeaweedFS Volume Node
+  # volume:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8080:8080"
+  #   command: "volume -mserver=master:9333 -port=8080"
+  #   depends_on:
+  #     master:
+  #       condition: service_healthy
+  #
+  # # 3. SeaweedFS Filer Node (REQUIRED by the S3 Gateway)
+  # filer:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8888:8888"
+  #     - "18888:18888"
+  #   command: "filer -master=master:9333"
+  #   depends_on:
+  #     master:
+  #       condition: service_healthy
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8888/"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+  #
+  # # 4. SeaweedFS S3 API Gateway (Fixed flags to talk to filer)
+  # s3:
+  #   image: chrislusf/seaweedfs:latest
+  #   ports:
+  #     - "8333:8333"
+  #   command: "s3 -filer=filer:8888 -ip=s3 -port=8333 -config=/etc/seaweedfs/s3.config"
+  #   volumes:
+  #     - ./s3.config:/etc/seaweedfs/s3.config
+  #   depends_on:
+  #     filer:
+  #       condition: service_healthy
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-I", "http://localhost:8333/"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 5
+
+
 volumes:
   pgdata:
   redis-celery-data:
-  staticfiles:
   redis-channel-data:
   certs:
+  seaweedfs-data:

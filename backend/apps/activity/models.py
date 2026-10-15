@@ -1,8 +1,9 @@
-from django.utils import timezone
-from django.db import models
 from django.contrib.auth import get_user_model
-from apps.activity.managers import ActivityQuerySet
+from django.db import models
+from django.utils import timezone
+
 from apps.activity.choices import EventType
+from apps.activity.managers import ActivityQuerySet
 
 User = get_user_model()
 
@@ -35,4 +36,4 @@ class Activity(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.event_type} by {self.user or 'anonymous' } at {self.timestamp}"
+        return f"{self.event_type} by {self.user or 'anonymous'} at {self.timestamp}"

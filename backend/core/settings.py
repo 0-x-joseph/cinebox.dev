@@ -10,12 +10,15 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
-import environ
-from pathlib import Path
-from datetime import timedelta
-import os
-import sys
 import logging
+import os
+import socket
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import environ
+from celery.schedules import crontab
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -45,17 +48,21 @@ ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
 
-
 # Application definition
-
-INSTALLED_APPS = [
+DJANGO_APPS = [
     "daphne",
+    "django.contrib.sites",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+]
+
+THIRD_PARTY_APPS = [
+    "storages",
+    "corsheaders",
     "django_prometheus",
     "drf_spectacular_websocket",
     "drf_spectacular",
@@ -63,7 +70,28 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
+    "allauth",
+    "allauth.account",
+    # Only for HEADLESS_FRONTEND_URLS, which redirects allauth's email links to
+    # the SPA. Its own API routes are deliberately not mounted.
+    "allauth.headless",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "dj_rest_auth",
+    "dj_rest_auth.registration",
+    "dj_rest_auth.mfa",
+    "dj_rest_auth.passkeys",
     "channels",
+    "dj_control_room_base",
+    "dj_cache_panel",
+    "dj_celery_panel",
+    "dj_redis_panel",
+    "dj_signals_panel",
+    "dj_urls_panel",
+    "dj_control_room",
+]
+
+PROJECT_APPS = [
     "apps.users",
     "apps.media",
     "apps.activity",
@@ -76,21 +104,308 @@ INSTALLED_APPS = [
     "apps.preferences",
     "apps.posts",
     "apps.chat",
+    "apps.authentication",
+    "apps.gdpr",
+    "apps.demo_data",
 ]
+
+# --- dj-control-room: redis panel ---
+# Hosts are the compose service names -- from inside the api container
+# 127.0.0.1 is wrong (nothing listens on 6379 there). No passwords: none of
+# the three Redis services sets one. Destructive actions stay off globally
+# and are enabled per instance below; the channels instance is safe to add
+# (plain Redis, same auth story) -- its pubsub traffic is just keys like
+# everything else.
+DJ_REDIS_PANEL_SETTINGS = {
+    "ALLOW_KEY_DELETE": False,
+    "ALLOW_KEY_EDIT": False,
+    "ALLOW_TTL_UPDATE": False,
+    "CURSOR_PAGINATED_SCAN": False,
+    "CURSOR_PAGINATED_COLLECTIONS": False,
+    "socket_timeout": 5.0,
+    "socket_connect_timeout": 5.0,
+    "INSTANCES": {
+        "celery_broker": {
+            "description": "Celery broker (noeviction)",
+            "host": "redis-celery",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+        "django_cache": {
+            "description": "Django cache (LRU)",
+            "host": "redis-cache",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+        "channels_layer": {
+            "description": "Channels layer (chat pubsub)",
+            "host": "redis-channels",
+            "port": 6379,
+            "features": {
+                "ALLOW_KEY_DELETE": True,
+                "ALLOW_KEY_EDIT": True,
+                "ALLOW_TTL_UPDATE": True,
+                "CURSOR_PAGINATED_SCAN": True,
+                "CURSOR_PAGINATED_COLLECTIONS": True,
+            },
+        },
+    },
+}
+
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
+
+SITE_ID = 1
+
+# allauth drives the flows; dj-rest-auth exposes them as REST endpoints.ipped.
+AUTHENTICATION_BACKENDS = [
+    "allauth.account.auth_backends.AuthenticationBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+ACCOUNT_UNIQUE_EMAIL = True
+ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
+# "optional" emails the confirmation link without blocking login. Set to
+# "mandatory" to reject logins until the address is confirmed.
+ACCOUNT_EMAIL_VERIFICATION = env.str("ACCOUNT_EMAIL_VERIFICATION", default="optional")
+ACCOUNT_LOGIN_METHODS = {"username", "email"}
+ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_DEFAULT_HTTP_PROTOCOL = env.str(
+    "ACCOUNT_DEFAULT_HTTP_PROTOCOL", default="https"
+)
+
+# dj-rest-auth issues SimpleJWT pairs instead of DRF's authtoken "key".
+# JWT_AUTH_HTTPONLY=False makes LogoutView read the refresh token from the
+# request body, which is what this API's clients send.
+# dj-rest-auth issues the JWT pair as HTTP-only cookies rather than returning
+# them in the JSON body, so browser storage never holds a bearer token.
+# `JWT_AUTH_HTTPONLY` also keeps `refresh` out of the response body.
+REST_AUTH = {
+    "USE_JWT": True,
+    "TOKEN_MODEL": None,
+    "USE_SESSION": False,
+    "SESSION_LOGIN": False,
+    "JWT_AUTH_HTTPONLY": True,
+    "JWT_AUTH_COOKIE": "access-token",
+    "JWT_AUTH_REFRESH_COOKIE": "refresh-token",
+    "JWT_AUTH_REFRESH_COOKIE_PATH": "/api/v1/auth/",
+    # Secure by default. Browsers never send Secure cookies over plain HTTP to
+    # an IP (unlike localhost, which is a secure context), so local LAN testing
+    # over http://<lan-ip>:3000 needs JWT_AUTH_SECURE=false in .env. The default
+    # stays True: never disable this for a public host.
+    "JWT_AUTH_SECURE": env.bool("JWT_AUTH_SECURE", default=True),
+    "JWT_AUTH_SAMESITE": "Lax",
+    # Cookies make requests state-changing, so the double-submit CSRF cookie has
+    # to be read and checked alongside them.
+    "JWT_AUTH_COOKIE_USE_CSRF": True,
+    # Require the current password on a change. It defaults to False, which lets
+    # anyone holding a session cookie set a new password without it.
+    "OLD_PASSWORD_FIELD_ENABLED": True,
+    # Keep tokens out of the JSON body entirely; they travel as cookies only.
+    "JWT_SERIALIZER": "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer",
+    "JWT_SERIALIZER_WITH_EXPIRATION": (
+        "apps.authentication.serializers.jwt.CookiesOnlyJWTSerializer"
+    ),
+    "LOGOUT_ON_PASSWORD_CHANGE": True,
+    # dj-rest-auth overrides allauth's reset form, including its URL generator.
+    "PASSWORD_RESET_SERIALIZER": (
+        "apps.authentication.serializers.email.FrontendPasswordResetSerializer"
+    ),
+    # --- Two-factor (TOTP + recovery codes), from dj_rest_auth.mfa ---
+    # Opt-in: a user without a device logs in normally. Once enrolled,
+    # /auth/token/ answers with a challenge instead of tokens.
+    "MFA_TOTP_ISSUER": env.str("MFA_TOTP_ISSUER", default="Cinebox"),
+    "MFA_TOTP_DIGITS": 6,
+    "MFA_TOTP_PERIOD": 30,
+    "MFA_RECOVERY_CODE_COUNT": 10,
+    # How long the post-password token stays redeemable for a second factor.
+    "MFA_EPHEMERAL_TOKEN_TIMEOUT": env.int("MFA_EPHEMERAL_TOKEN_TIMEOUT", default=300),
+    # --- Passkeys (WebAuthn), from dj_rest_auth.passkeys ---
+    # PASSKEY_RP_ID must be equal to, or a registrable domain suffix of, the
+    # origin that runs the WebAuthn ceremony. The SPA is served from cinebox.dev,
+    # so the RP ID is cinebox.dev and not api.cinebox.dev: a parent domain is
+    # never valid for a sub-origin, and every enrolled credential is scoped to
+    # this value, so changing it later invalidates all existing passkeys.
+    "PASSKEY_RP_ID": env.str("PASSKEY_RP_ID", default="cinebox.dev"),
+    "PASSKEY_RP_NAME": env.str("PASSKEY_RP_NAME", default="Cinebox"),
+    "PASSKEY_RP_ORIGINS": env.list(
+        "PASSKEY_RP_ORIGINS", default=["https://cinebox.dev"]
+    ),
+}
+
+EMAIL_CONFIRM_REDIRECT_BASE_URL = env.str(
+    "EMAIL_CONFIRM_REDIRECT_BASE_URL", default="http://localhost:3000/email/confirm/"
+)
+PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL = env.str(
+    "PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL",
+    default="http://localhost:3000/password-reset/confirm/",
+)
+PASSWORD_RESET_REDIRECT_BASE_URL = env.str(
+    "PASSWORD_RESET_REDIRECT_BASE_URL", default="http://localhost:3000/password-reset"
+)
+SIGNUP_REDIRECT_BASE_URL = env.str(
+    "SIGNUP_REDIRECT_BASE_URL", default="http://localhost:3000/login"
+)
+
+
+def _frontend_url(base: str, placeholder: str = "") -> str | None:
+    """Absolute frontend URL for allauth, or ``None`` to keep allauth's default.
+
+    An unconfigured base must yield ``None`` rather than an empty string:
+    ``render_url`` would then call ``request.build_absolute_uri("")`` and
+    silently produce a *backend* URL, which is the opposite of the point.
+    """
+    base = base.strip()
+    if not base:
+        return None
+    return f"{base.rstrip('/')}/{placeholder}" if placeholder else base.rstrip("/")
+
+
+# Links inside allauth emails point at the SPA rather than at backend views.
+# allauth looks each name up here and falls back to its own URLs when absent,
+# so the redirect views in apps/authentication remain a working fallback.
+# `allauth.headless` is installed only to switch this lookup on; its own API
+# routes are not mounted, so it does not duplicate dj-rest-auth.
+HEADLESS_FRONTEND_URLS = {
+    # {key} is the email-confirmation key.
+    "account_confirm_email": _frontend_url(EMAIL_CONFIRM_REDIRECT_BASE_URL, "{key}"),
+    # Landing page for a reset request, with no token in the URL.
+    "account_reset_password": _frontend_url(PASSWORD_RESET_REDIRECT_BASE_URL),
+    # {key} is "<uid>-<token>" as one path segment. The uid is the user's UUID
+    # hex (32 chars, no dash), so the first dash is always the boundary even
+    # though Django's token itself contains one.
+    "account_reset_password_from_key": _frontend_url(
+        PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL, "{key}"
+    ),
+    # dj-rest-auth uses separate uid/token parts, matching the current SPA page.
+    "password_reset_confirm": _frontend_url(
+        PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL, "{uid}/{token}"
+    ),
+    # Linked from the "email already exists" and unknown-account mails.
+    "account_signup": _frontend_url(SIGNUP_REDIRECT_BASE_URL),
+}
+HEADLESS_FRONTEND_URLS = {k: v for k, v in HEADLESS_FRONTEND_URLS.items() if v}
+
+SOCIALACCOUNT_LOGIN_ON_GET = True
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "APP": {
+            "client_id": env.str("GOOGLE_CLIENT_ID", default=""),
+            "secret": env.str("GOOGLE_CLIENT_SECRET", default=""),
+        },
+        "SCOPE": ["profile", "email"],
+        "AUTH_PARAMS": {"access_type": "online"},
+        "provider_class": "apps.authentication.providers.GoogleProvider",
+    },
+    "forty_two": {
+        "APP": {
+            "client_id": env.str("FORTY_TWO_CLIENT_ID", default=""),
+            "secret": env.str("FORTY_TWO_CLIENT_SECRET", default=""),
+        },
+        "SCOPE": [s for s in env.list("FORTY_TWO_SCOPE", default=["public"]) if s],
+    },
+}
+
+SOCIALACCOUNT_REDIRECT_URIS = {
+    "forty_two": env.str("FORTY_TWO_REDIRECT_URI", default=""),
+    "google": env.str("GOOGLE_REDIRECT_URI", default=""),
+}
+
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+
+TRUSTED_EMAIL_PROVIDERS = [
+    provider.strip()
+    for provider in env.list("TRUSTED_EMAIL_PROVIDERS", default=["forty_two"])
+    if provider.strip()
+]
+
+ACCOUNT_ADAPTER = "apps.authentication.adapters.account.TranscendenceAccountAdapter"
+
+# Two-factor and passkey settings live in the REST_AUTH dict above, because that
+# is where dj-rest-auth reads them; Django ignores them at module level.
+
+SOCIALACCOUNT_ADAPTER = (
+    "apps.authentication.adapters.account.TranscendenceSocialAccountAdapter"
+)
+
+LOGIN_REDIRECT_URL = env.str("LOGIN_REDIRECT_URL", default="http://localhost:3000/")
+
+SOCIAL_LOGIN_REDIRECT_URL = env.str(
+    "SOCIAL_LOGIN_REDIRECT_URL", default="http://localhost:3000/login/?social=1"
+)
+
+# --- allauth session cookie ---
+# allauth ends an OAuth2 callback with a Django session, which POST /auth/session/
+# exchanges for the JWT cookies. That endpoint treats the session as ambient
+# authority, so CSRF enforcement on the exchange (via SessionAuthentication) is
+# what stops another origin spending it -- not the cookie path.
+#
+# The path defaults to "/" because Django admin authenticates with the same
+# session: confining it to the auth routes breaks every admin login (the login
+# succeeds, then the session cookie is never sent to /admin/). Only override
+# SESSION_COOKIE_PATH to narrow it on deployments that never serve admin logins
+# from this Django instance.
+SESSION_COOKIE_PATH = env.str("SESSION_COOKIE_PATH", default="/")
+# On by default; only overridable for local development over plain HTTP.
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_HTTPONLY = True
+
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS",
+    default=["http://localhost:3000", "https://cinebox.dev"],
+)
+
+
+# switch to real email backend in prod
+# EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = env.str("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+# TLS on its own is the usual 587 setup; for implicit TLS (465) set
+# EMAIL_USE_TLS=false and EMAIL_USE_SSL=true instead.
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = env.str(
+    "DEFAULT_FROM_EMAIL", default="noreply@transcendence.local"
+)
 
 MIDDLEWARE = [
     "django_prometheus.middleware.PrometheusBeforeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "apps.health.middlewares.CSRFTokenMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.health.middlewares.RequestIdMiddleware",
     "apps.health.middlewares.RequestResponseLoggingMiddleware",
     "apps.health.middlewares.PerformanceLoggingMiddleware",
     "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
+
+# dj_rest_auth.passkeys ships a list route of '^/?$', which urls.W002 flags when
+# the sub-app is included under a prefix. The route resolves correctly; the check
+# only fires on the leading slash, which we cannot change in the library.
+SILENCED_SYSTEM_CHECKS = ["urls.W002"]
 
 ROOT_URLCONF = "core.urls"
 
@@ -112,9 +427,11 @@ TEMPLATES = [
 WSGI_APPLICATION = "core.wsgi.application"
 ASGI_APPLICATION = "core.asgi.application"
 
-# Swagger/Redoc assets are collected here and served by nginx (see
-# docker/nginx/nginx.conf `location /static/`). The sidecar packages
-# (drf-spectacular + drf-spectacular-websocket) reference them from there.
+# Swagger/Redoc/Admin assets. collectstatic writes them through the "staticfiles"
+# storage backend (SeaweedFS), so STATIC_ROOT is only a local staging directory and
+# nothing is served from it; nginx proxies /static/ to the S3 gateway instead. It
+# still has to exist because the Docker image creates and chowns it for the
+# collectstatic step, and Django refuses to collect if the target is missing.
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Channel layer: the Celery broker Redis (noeviction — a dropped pubsub
@@ -149,14 +466,8 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
-            # File-backed (not :memory:) test DB: async websocket consumer
-            # tests touch the DB from other threads, which cannot share an
-            # in-memory SQLite database.
-            "TEST": {"NAME": BASE_DIR / "test_sqlite.db"},
         }
     }
-
-import sys
 
 # Use in-memory cache during tests to ensure isolation and speed
 if "test" in sys.argv or any("test" in arg for arg in sys.argv):
@@ -195,7 +506,9 @@ else:
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+        ),
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
@@ -224,12 +537,20 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
+# Relative on purpose. It keeps {% static %} output same-origin (the API host),
+# so assets go through the nginx /static/ location which proxies them to the S3
+# gateway. An absolute value here would not help: drf-spectacular's "SIDECAR"
+# mode calls the staticfiles storage's url(), which uses AWS_S3_URL instead.
 STATIC_URL = "static/"
 
 # Rest Framework DRF
 # https://www.django-rest-framework.org/api-guide/
 REST_FRAMEWORK = {
+    # JWTCookieAuthentication reads the dj-rest-auth cookies and still prefers an
+    # Authorization header when one is present, so bearer clients (the chat
+    # WebSocket handshake) keep working unchanged.
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "dj_rest_auth.jwt_auth.JWTCookieAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -242,9 +563,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": (
-        timedelta(minutes=30) if DEBUG == True else timedelta(minutes=5)
-    ),
+    "ACCESS_TOKEN_LIFETIME": (timedelta(minutes=30) if DEBUG else timedelta(minutes=5)),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,
@@ -259,10 +578,6 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Movie Platform API",
     "DESCRIPTION": "API documentation for the movie recommendation social platform",
     "VERSION": "1.0.0",
-    # WebSocket endpoints (ws/chat/<id>/, ws/presence/) are documented by
-    # drf-spectacular-websocket's generator. Set explicitly instead of relying
-    # on the import-time side effects of that package, so the docs keep
-    # working (and say so) even if the import order changes.
     "DEFAULT_GENERATOR_CLASS": "drf_spectacular_websocket.schemas.WsSchemaGenerator",
     "SWAGGER_UI_DIST": "SIDECAR",
     "REDOC_DIST": "SIDECAR",
@@ -282,10 +597,24 @@ CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379
 CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_TASK_TIME_LIMIT = 60
 
+NOTIFICATION_READ_RETENTION_DAYS = env.int(
+    "NOTIFICATION_READ_RETENTION_DAYS", default=90
+)
+
 CELERY_BEAT_SCHEDULE = {
     "drain-ai-outbox": {
         "task": "apps.ai_gateway.tasks.drain_outbox",
         "schedule": 10.0,
+    },
+    # GDPR exports are short-lived, so the sweep runs often enough that an
+    # expired object is not left sitting in the bucket.
+    "purge-expired-gdpr-exports": {
+        "task": "apps.gdpr.tasks.purge_expired_exports",
+        "schedule": 300.0,
+    },
+    "purge-old-read-notifications": {
+        "task": "apps.notifications.tasks.purge_read_notifications",
+        "schedule": crontab(hour=3, minute=0),
     },
 }
 
@@ -293,44 +622,148 @@ LOG_LEVEL = "DEBUG"
 if ENVIRONMENT in ("prod", "stag"):
     LOG_LEVEL = "INFO"
 
-
 LOGGING = {
     "version": 1,
+    "disable_existing_loggers": False,
     "formatters": {
-        "json": {
-            "()": "pythonjsonlogger.jsonlogger.JsonFormatter",
-            "format": "%(asctime)s %(name)s %(levelname)s %(message)s",
-        },
-        "simple": {
-            "format": "{levelname} {message}",
-            "style": "{",
+        # ecs-logging, with log.level nested under log (see core/logging.py).
+        "ecs": {
+            "()": "core.logging.ECSFormatter",
+            "extra": {
+                "service.name": "backend",
+                "service.environment": ENVIRONMENT,
+                "event.dataset": "backend.application",
+                "host.name": socket.gethostname(),
+            },
+            # Django's raw objects/status are replaced by request context fields.
+            "exclude_fields": [
+                "request",
+                "response",
+                "status_code",
+                "server_time",
+                "log.original",
+            ],
         },
     },
+    "filters": {
+        "request_context": {"()": "core.logging.RequestContextFilter"},
+    },
     "handlers": {
+        "console": {
+            "level": LOG_LEVEL,
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "ecs",
+            "filters": ["request_context"],
+        },
         "file": {
             "level": LOG_LEVEL,
             "class": "logging.handlers.RotatingFileHandler",
             "filename": os.path.join(BASE_DIR, "logs", "app.log"),
-            "formatter": "json",
+            "formatter": "ecs",
+            "filters": ["request_context"],
             "backupCount": 5,
             "maxBytes": 10485760,  # 10MB
-        },
-        "console": {
-            "level": LOG_LEVEL,
-            "class": "logging.StreamHandler",
-            "formatter": "simple",
         },
     },
     "loggers": {
         "django": {
-            "handlers": ["file"],
-            "level": LOG_LEVEL,
-            "propagate": True,
-        },
-        "trans": {
-            "handlers": ["file", "console"],
+            "handlers": ["console", "file"],
             "level": LOG_LEVEL,
             "propagate": False,
+        },
+        "trans": {
+            "handlers": ["console", "file"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        # Override Django's default plain-text development-server handler.
+        "django.server": {
+            "handlers": ["console", "file"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        "django.template": {"level": "WARNING"},
+        "django.db.backends": {"level": "WARNING"},
+        "django.utils.autoreload": {"level": "WARNING"},
+        "asyncio": {"level": "WARNING"},
+    },
+    # Third-party Python loggers inherit the same ECS handlers.
+    "root": {
+        "handlers": ["console", "file"],
+        "level": LOG_LEVEL,
+    },
+}
+
+# A wildcard is rejected by browsers on credentialed requests, so the SPA
+# origin is listed explicitly.
+CORS_ALLOWED_ORIGINS = [
+    "https://localhost",
+    "https://127.0.0.1",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://cinebox.dev",
+]
+# Required for the JWT cookies to travel on cross-origin requests.
+CORS_ALLOW_CREDENTIALS = True
+
+# Object storage (SeaweedFS, S3-compatible)
+AWS_ACCESS_KEY_ID = env.str(
+    "AWS_ACCESS_KEY_ID", default=env.str("SEAWEEDFS_ACCESS_KEY", default="")
+)
+AWS_SECRET_ACCESS_KEY = env.str(
+    "AWS_SECRET_ACCESS_KEY", default=env.str("SEAWEEDFS_SECRET_KEY", default="")
+)
+AWS_STORAGE_BUCKET_NAME = env.str(
+    "AWS_STORAGE_BUCKET_NAME",
+    default=env.str("SEAWEEDFS_BUCKET", default="cinebox-media"),
+)
+AWS_S3_REGION_NAME = env.str(
+    "AWS_S3_REGION_NAME", default=env.str("SEAWEEDFS_REGION", default="us-east-1")
+)
+AWS_S3_ENDPOINT_URL = env.str(
+    "SEAWEEDFS_ENDPOINT",
+    default=env.str("SEAWEEDFS_ENDPOINT_URL", default="http://localhost:8333"),
+)
+SEAWEEDFS_PUBLIC_URL = env.str("SEAWEEDFS_PUBLIC_URL", default="http://localhost:8333")
+AWS_S3_CUSTOM_DOMAIN = env.str("SEAWEEDFS_ASSET_HOST", default="localhost")
+AWS_S3_URL_PROTOCOL = "https:"
+
+# GDPR export
+GDPR_EXPORT_TTL_HOURS = env.int("GDPR_EXPORT_TTL_HOURS", default=1)
+GDPR_PRESIGNED_URL_TTL = env.int("GDPR_PRESIGNED_URL_TTL", default=3600)
+AWS_QUERYSTRING_AUTH = False
+
+_S3 = {
+    "bucket_name": AWS_STORAGE_BUCKET_NAME,
+    "region_name": AWS_S3_REGION_NAME,
+    "endpoint_url": AWS_S3_ENDPOINT_URL,
+    "addressing_style": "path",
+    "signature_version": "s3v4",
+}
+
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {**_S3, "location": "avatars", "file_overwrite": False},
+    },
+    "staticfiles": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            **_S3,
+            "location": "static",
+            "querystring_auth": False,
+            "file_overwrite": True,
+        },
+    },
+    # GDPR exports
+    "gdpr_exports": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            **_S3,
+            "location": "gdpr-private-data",
+            "querystring_auth": True,
+            "querystring_expire": 3600,
         },
     },
 }

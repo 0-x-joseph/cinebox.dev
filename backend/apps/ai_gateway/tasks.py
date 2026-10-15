@@ -16,7 +16,9 @@ BATCH_SIZE = 500
 def deliver_user_batch(self, user_id, row_ids):
     """Deliver a single user's pending interactions to the AI service."""
     rows = list(
-        Interaction.objects.filter(id__in=row_ids, delivered=False).order_by("timestamp")
+        Interaction.objects.filter(id__in=row_ids, delivered=False).order_by(
+            "timestamp"
+        )
     )
     if not rows:
         return {"status": "already-delivered", "count": 0}
@@ -38,13 +40,30 @@ def deliver_user_batch(self, user_id, row_ids):
         Interaction.objects.filter(id__in=[r.id for r in rows]).update(
             attempts=F("attempts") + 1
         )
-        logger.warning("AI delivery failed for user %s: %s", user_id, exc)
+        logger.warning(
+            "AI delivery failed, will retry",
+            exc_info=True,
+            extra={
+                "user.id": str(user_id),
+                "event.action": "ai_gateway.deliver",
+                "task.name": self.name,
+                "task.retries": self.request.retries,
+            },
+        )
         raise self.retry(exc=exc, countdown=30 * (2**self.request.retries))
 
     Interaction.objects.filter(id__in=[r.id for r in rows], delivered=False).update(
         delivered=True
     )
-    logger.info("Delivered %s interactions for user %s", len(payload), user_id)
+    logger.info(
+        "Delivered interactions",
+        extra={
+            "user.id": str(user_id),
+            "event.action": "ai_gateway.deliver",
+            "task.name": self.name,
+            "ai_gateway.interaction_count": len(payload),
+        },
+    )
     return {"status": "delivered", "count": len(payload)}
 
 
@@ -66,5 +85,13 @@ def drain_outbox():
     for user_id, row_ids in by_user.items():
         deliver_user_batch.delay(user_id, row_ids)
 
-    logger.info("Dispatched %s interactions across %s users", len(pending), len(by_user))
+    logger.info(
+        "Dispatched interactions",
+        extra={
+            "event.action": "ai_gateway.drain",
+            "task.name": "drain_outbox",
+            "ai_gateway.interaction_count": len(pending),
+            "ai_gateway.user_count": len(by_user),
+        },
+    )
     return {"dispatched": len(pending), "users": len(by_user)}

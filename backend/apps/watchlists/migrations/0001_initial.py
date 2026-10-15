@@ -6,76 +6,158 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('media', '0001_initial'),
+        ("media", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='Watchlist',
+            name="Watchlist",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(max_length=100)),
-                ('description', models.TextField(blank=True, null=True)),
-                ('visibility', models.CharField(choices=[('public', 'Public'), ('private', 'Private'), ('followers_only', 'Followers Only')], db_index=True, default='private', max_length=20)),
-                ('is_default', models.BooleanField(default=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='watchlists', to=settings.AUTH_USER_MODEL)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("name", models.CharField(max_length=100)),
+                ("description", models.TextField(blank=True, null=True)),
+                (
+                    "visibility",
+                    models.CharField(
+                        choices=[
+                            ("public", "Public"),
+                            ("private", "Private"),
+                            ("followers_only", "Followers Only"),
+                        ],
+                        db_index=True,
+                        default="private",
+                        max_length=20,
+                    ),
+                ),
+                ("is_default", models.BooleanField(default=False)),
+                ("created_at", models.DateTimeField(auto_now_add=True, db_index=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "user",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="watchlists",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-is_default', '-updated_at'],
+                "ordering": ["-is_default", "-updated_at"],
             },
         ),
         migrations.CreateModel(
-            name='WatchlistItem',
+            name="WatchlistItem",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('status', models.CharField(choices=[('plan_to_watch', 'Plan to Watch'), ('watching', 'Watching'), ('completed', 'Completed'), ('dropped', 'Dropped')], db_index=True, default='plan_to_watch', max_length=20)),
-                ('added_at', models.DateTimeField(auto_now_add=True, db_index=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('media', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='watchlist_items', to='media.media')),
-                ('watchlist', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='items', to='watchlists.watchlist')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("plan_to_watch", "Plan to Watch"),
+                            ("watching", "Watching"),
+                            ("completed", "Completed"),
+                            ("dropped", "Dropped"),
+                        ],
+                        db_index=True,
+                        default="plan_to_watch",
+                        max_length=20,
+                    ),
+                ),
+                ("added_at", models.DateTimeField(auto_now_add=True, db_index=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "media",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="watchlist_items",
+                        to="media.media",
+                    ),
+                ),
+                (
+                    "watchlist",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="items",
+                        to="watchlists.watchlist",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-added_at'],
+                "ordering": ["-added_at"],
             },
         ),
         migrations.AddField(
-            model_name='watchlist',
-            name='media',
-            field=models.ManyToManyField(blank=True, related_name='in_watchlists', through='watchlists.WatchlistItem', to='media.media'),
+            model_name="watchlist",
+            name="media",
+            field=models.ManyToManyField(
+                blank=True,
+                related_name="in_watchlists",
+                through="watchlists.WatchlistItem",
+                to="media.media",
+            ),
         ),
         migrations.AddIndex(
-            model_name='watchlistitem',
-            index=models.Index(fields=['watchlist', 'status', '-added_at'], name='watchlists__watchli_feaf05_idx'),
+            model_name="watchlistitem",
+            index=models.Index(
+                fields=["watchlist", "status", "-added_at"],
+                name="watchlists__watchli_feaf05_idx",
+            ),
         ),
         migrations.AddIndex(
-            model_name='watchlistitem',
-            index=models.Index(fields=['media', '-added_at'], name='watchlists__media_i_a22109_idx'),
+            model_name="watchlistitem",
+            index=models.Index(
+                fields=["media", "-added_at"], name="watchlists__media_i_a22109_idx"
+            ),
         ),
         migrations.AlterUniqueTogether(
-            name='watchlistitem',
-            unique_together={('watchlist', 'media')},
+            name="watchlistitem",
+            unique_together={("watchlist", "media")},
         ),
         migrations.AddIndex(
-            model_name='watchlist',
-            index=models.Index(fields=['user', '-updated_at'], name='watchlists__user_id_5bfad8_idx'),
+            model_name="watchlist",
+            index=models.Index(
+                fields=["user", "-updated_at"], name="watchlists__user_id_5bfad8_idx"
+            ),
         ),
         migrations.AddIndex(
-            model_name='watchlist',
-            index=models.Index(fields=['visibility', '-updated_at'], name='watchlists__visibil_785b03_idx'),
+            model_name="watchlist",
+            index=models.Index(
+                fields=["visibility", "-updated_at"],
+                name="watchlists__visibil_785b03_idx",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='watchlist',
-            constraint=models.UniqueConstraint(condition=models.Q(('is_default', True)), fields=('user',), name='unique_default_watchlist_per_user'),
+            model_name="watchlist",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("is_default", True)),
+                fields=("user",),
+                name="unique_default_watchlist_per_user",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='watchlist',
-            constraint=models.UniqueConstraint(fields=('user', 'name'), name='unique_watchlist_name_per_user'),
+            model_name="watchlist",
+            constraint=models.UniqueConstraint(
+                fields=("user", "name"), name="unique_watchlist_name_per_user"
+            ),
         ),
     ]

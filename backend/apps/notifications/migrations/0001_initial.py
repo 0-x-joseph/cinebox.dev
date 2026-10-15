@@ -4,24 +4,71 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='Notification',
+            name="Notification",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('object_id', models.CharField(max_length=36)),
-                ('event_type', models.CharField(choices=[('page_view', 'Page View'), ('movie_view', 'Movie Viewed'), ('tv_view', 'TV Show Viewed'), ('reviewed_movie', 'Reviewed Movie/TV'), ('edit_review', 'Review Edited'), ('delete_review', 'Review Deleted'), ('added_watchlist', 'Added to Watchlist'), ('removed_watchlist', 'Removed from Watchlist'), ('search_query', 'Searched'), ('followed_user', 'Followed User'), ('unfollowed_user', 'Unfollowed User'), ('liked_review', 'Upvote Comment'), ('downvote_comment', 'Downvote Comment'), ('commented', 'Commented on Review'), ('reply_comment', 'Replied to Comment'), ('login', 'User Logged In'), ('logout', 'User Logged Out'), ('reset_passwd', 'Reset Password'), ('forgot_passwd', 'Forgot Password'), ('watchlist_created', 'Watchlist Created'), ('watchlist_updated', 'Watchlist Updated'), ('watchlist_deleted', 'Watchlist Deleted'), ('watchlist_item_added', 'Added to Watchlist'), ('watchlist_item_removed', 'Removed from Watchlist'), ('watchlist_status_changed', 'Watchlist Status Changed'), ('watchlist_item_moved', 'Watchlist Item Moved'), ('like', 'Liked Media'), ('dislike', 'Disliked Media'), ('reaction_removed', 'Reaction Removed'), ('media_rated', 'Media Rated'), ('rate_removed', 'Rate Removed'), ('post_created', 'Post Created'), ('post_updated', 'Post Updated'), ('post_deleted', 'Post Deleted')], max_length=50)),
-                ('read', models.BooleanField(db_index=True, default=False)),
-                ('timestamp', models.DateTimeField(auto_now_add=True, db_index=True)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("object_id", models.CharField(max_length=36)),
+                (
+                    "event_type",
+                    models.CharField(
+                        choices=[
+                            ("page_view", "Page View"),
+                            ("movie_view", "Movie Viewed"),
+                            ("tv_view", "TV Show Viewed"),
+                            ("reviewed_movie", "Reviewed Movie/TV"),
+                            ("edit_review", "Review Edited"),
+                            ("delete_review", "Review Deleted"),
+                            ("added_watchlist", "Added to Watchlist"),
+                            ("removed_watchlist", "Removed from Watchlist"),
+                            ("search_query", "Searched"),
+                            ("followed_user", "Followed User"),
+                            ("unfollowed_user", "Unfollowed User"),
+                            ("liked_review", "Upvote Comment"),
+                            ("downvote_comment", "Downvote Comment"),
+                            ("commented", "Commented on Review"),
+                            ("reply_comment", "Replied to Comment"),
+                            ("login", "User Logged In"),
+                            ("logout", "User Logged Out"),
+                            ("reset_passwd", "Reset Password"),
+                            ("forgot_passwd", "Forgot Password"),
+                            ("watchlist_created", "Watchlist Created"),
+                            ("watchlist_updated", "Watchlist Updated"),
+                            ("watchlist_deleted", "Watchlist Deleted"),
+                            ("watchlist_item_added", "Added to Watchlist"),
+                            ("watchlist_item_removed", "Removed from Watchlist"),
+                            ("watchlist_status_changed", "Watchlist Status Changed"),
+                            ("watchlist_item_moved", "Watchlist Item Moved"),
+                            ("like", "Liked Media"),
+                            ("dislike", "Disliked Media"),
+                            ("reaction_removed", "Reaction Removed"),
+                            ("media_rated", "Media Rated"),
+                            ("rate_removed", "Rate Removed"),
+                            ("post_created", "Post Created"),
+                            ("post_updated", "Post Updated"),
+                            ("post_deleted", "Post Deleted"),
+                        ],
+                        max_length=50,
+                    ),
+                ),
+                ("read", models.BooleanField(db_index=True, default=False)),
+                ("timestamp", models.DateTimeField(auto_now_add=True, db_index=True)),
             ],
             options={
-                'ordering': ['-timestamp'],
+                "ordering": ["-timestamp"],
             },
         ),
     ]

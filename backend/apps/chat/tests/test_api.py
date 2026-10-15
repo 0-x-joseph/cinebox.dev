@@ -63,7 +63,8 @@ class ChatAPITests(APITestCase):
     def test_create_group(self):
         url = reverse("chat:create-group")
         res = self.client.post(
-            url, {"name": "Fans", "member_ids": [self.bob.id, self.carl.id]},
+            url,
+            {"name": "Fans", "member_ids": [self.bob.id, self.carl.id]},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
@@ -124,9 +125,7 @@ class ChatAPITests(APITestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         by_id = {r["user_id"]: r["online"] for r in res.data["results"]}
-        self.assertEqual(
-            by_id, {str(self.alice.id): True, str(self.bob.id): False}
-        )
+        self.assertEqual(by_id, {str(self.alice.id): True, str(self.bob.id): False})
 
         bad = self.client.get(reverse("chat:presence-online") + "?ids=a,b")
         self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
@@ -150,12 +149,28 @@ class ChatMiddlewareTests(TestCase):
             username="miduser", password="testpassword123"
         )
 
-    def test_extract_token_formats(self):
+    def test_extract_token_from_cookie(self):
+        from dj_rest_auth.app_settings import api_settings
+
         from apps.chat.middleware import extract_ws_token
 
         token = str(AccessToken.for_user(self.user))
-        self.assertEqual(extract_ws_token(["jwt", token]), (token, True))
-        self.assertEqual(extract_ws_token([f"jwt.{token}"]), (token, True))
-        self.assertEqual(extract_ws_token([]), (None, False))
-        self.assertEqual(extract_ws_token(["jwt"]), (None, True))
-        self.assertEqual(extract_ws_token(["graphql", "chat"]), (None, False))
+        name = api_settings.JWT_AUTH_COOKIE
+
+        def scope(cookie):
+            headers = []
+            if cookie is not None:
+                headers.append((b"cookie", cookie.encode()))
+            return {"headers": headers}
+
+        self.assertEqual(extract_ws_token(scope(f"{name}={token}")), token)
+        self.assertIsNone(extract_ws_token(scope(None)))
+        self.assertIsNone(extract_ws_token({"headers": []}))
+        # Wrong cookie name, empty value, and garbage jars all read as anonymous.
+        self.assertIsNone(extract_ws_token(scope(f"other={token}")))
+        self.assertIsNone(extract_ws_token(scope(f"{name}=")))
+        self.assertIsNone(extract_ws_token(scope("not a cookie header;;")))
+        # Other cookies in the jar don't interfere.
+        self.assertEqual(
+            extract_ws_token(scope(f"csrftoken=abc; {name}={token}")), token
+        )

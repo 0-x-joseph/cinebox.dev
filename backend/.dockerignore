@@ -12,3 +12,9 @@ logs/
 .mypy_cache/
 .media-cache/
 staticfiles
+run/
+reports/
+.ruff_cache/
+.coverage*
+coverage.xml
+htmlcov/

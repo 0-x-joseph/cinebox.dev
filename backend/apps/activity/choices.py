@@ -43,3 +43,12 @@ class EventType(models.TextChoices):
 
     UPVOTE_POST = "liked_post", "Upvote Post"
     DOWNVOTE_POST = "downvote_post", "Downvote Post"
+
+    # GDPR data export
+    EXPORT_REQUESTED = "export_requested", "Export Requested"
+    EXPORT_DOWNLOADED = "export_downloaded", "Export Downloaded"
+    EXPORT_LINK_REQUESTED = "export_link_requested", "Export Link Requested"
+    EXPORT_LINK_EMAILED = "export_link_emailed", "Export Link Emailed"
+    EXPORT_LINK_FAILED = "export_link_failed", "Export Link Failed"
+    EXPORT_BUILD_FAILED = "export_build_failed", "Export Build Failed"
+    EXPORT_REVOKED = "export_revoked", "Export Revoked"

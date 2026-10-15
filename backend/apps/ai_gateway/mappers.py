@@ -4,6 +4,8 @@ from apps.media.models import Media
 _EVENT_ACTION = {
     EventType.MOVIE_VIEW: ("view", "movie"),
     EventType.TV_VIEW: ("view", "tv"),
+    EventType.WATCHLIST_ITEM_ADDED: ("watchlist", None),
+    EventType.WATCHLIST_ITEM_REMOVED: ("removed_watchlist", None),
     EventType.WATCHLIST_CREATED: ("watchlist", None),
     EventType.WATCHLIST_DELETED: ("removed_watchlist", None),
     EventType.LIKE: ("like", None),

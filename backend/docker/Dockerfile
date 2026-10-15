@@ -8,18 +8,28 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --create-home --shell /usr/sbin/nologin app
+
 RUN pip install "poetry==2.4.1"
 
 COPY pyproject.toml poetry.lock ./
 RUN poetry install
 
-COPY . .
+COPY --chown=app:app . .
 
-RUN mkdir -p /app/logs
+# Beat's PID, heartbeat and shelve schedule must not live in shared /tmp.
+# A private runtime directory prevents other UIDs from planting files/symlinks.
+RUN mkdir -p /app/logs /app/staticfiles /app/run/celery \
+    && chown app:app /app /app/logs /app/staticfiles /app/run /app/run/celery \
+    && chmod 0700 /app/run /app/run/celery
+
+USER app:app
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5)"
+# This image is shared by api, worker, beat and migrate. Their role-specific
+# health checks live in docker-compose.yml; Celery services do not serve HTTP.
 
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
+# -v 0 disables Daphne's plain-text access log; the app emits an ECS access
+CMD ["daphne", "-v", "0", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]

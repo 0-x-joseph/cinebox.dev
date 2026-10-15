@@ -1,10 +1,11 @@
+from django.conf import settings
+from django.db import IntegrityError
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from django.conf import settings
-from apps.watchlists.models import Watchlist
-from django.db import IntegrityError
 
-logger = __import__('logging').getLogger('trans')
+from apps.watchlists.models import Watchlist
+
+logger = __import__("logging").getLogger("trans")
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
@@ -15,9 +16,12 @@ def create_default_watchlist(sender, instance, created, **kwargs):
         Watchlist.objects.get_default_for(instance)
     except IntegrityError:
         logger.warning(
-            f"Failed to create default watchlist for user {instance.id} - race condition"
+            "Default watchlist already exists (race condition)",
+            extra={"user.id": str(instance.id)},
         )
-    except Exception as e:
+    except Exception:
         logger.error(
-            f"Error creating default watchlist for user {instance.id}: {e}"
+            "Error creating default watchlist",
+            exc_info=True,
+            extra={"user.id": str(instance.id)},
         )

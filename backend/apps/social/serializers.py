@@ -1,6 +1,6 @@
 from rest_framework import serializers
-from apps.social.models import Follow
-from apps.social.models import Block
+
+from apps.social.models import Block, Follow
 from apps.users.serializers import UserPublicSerializer
 
 

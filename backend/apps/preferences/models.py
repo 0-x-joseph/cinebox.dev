@@ -1,7 +1,8 @@
 from django.contrib.auth import get_user_model
-from django.core.validators import MinValueValidator, MaxValueValidator
-from apps.media.models import Media
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+from apps.media.models import Media
 
 User = get_user_model()
 

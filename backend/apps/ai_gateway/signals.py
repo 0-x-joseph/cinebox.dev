@@ -1,5 +1,6 @@
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+
 from apps.activity.models import Activity
 from apps.ai_gateway.mappers import activity_to_interaction
 from apps.ai_gateway.models import Interaction

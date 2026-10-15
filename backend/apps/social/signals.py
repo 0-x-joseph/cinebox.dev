@@ -1,8 +1,9 @@
-from django.db.models.signals import post_save, post_delete
-from django.dispatch import receiver
-from apps.social.models import Follow
-from django.db.models import F
 from django.contrib.auth import get_user_model
+from django.db.models import F
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
+
+from apps.social.models import Follow
 
 User = get_user_model()
 

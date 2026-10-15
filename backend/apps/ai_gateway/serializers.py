@@ -1,4 +1,5 @@
 from rest_framework import serializers
+
 from apps.ai_gateway.models import Interaction
 
 

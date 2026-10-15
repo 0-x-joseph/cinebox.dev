@@ -13,10 +13,9 @@ from apps.chat.common import (
 )
 from apps.chat.serializers import (
     ChatErrorEventSerializer,
-    ConversationListSerializer,
     ChatMessageEventSerializer,
-    ChatPongFrameSerializer,
     ChatSendFrameSerializer,
+    ConversationListSerializer,
     ConversationSerializer,
     CreateDirectSerializer,
     CreateGroupSerializer,
@@ -97,16 +96,6 @@ presence_online_schema = extend_schema(
 )
 
 
-# --- WebSocket schemas ------------------------------------------------------
-#
-# extend_ws_schema decorates consumer methods (not views), so the decorators
-# are built here and applied in consumers.py — same rule as the REST schemas
-# above: no schema definition lives outside this file.
-#
-# type="send"    client -> server frame (documented as POST, has a requestBody)
-# type="receive" server -> client push (documented as GET, response only)
-
-
 def _ws_schema(**kwargs):
     """Build an extend_ws_schema decorator (partial() would collide on `type`)."""
 
@@ -119,9 +108,8 @@ def _ws_schema(**kwargs):
 WS_TAGS = ["Chat - WebSocket"]
 
 WS_HANDSHAKE = (
-    "Authenticate the handshake with `Sec-WebSocket-Protocol: jwt, <access_token>`; "
-    "the server replies selecting the `jwt` subprotocol. Tokens in the query "
-    "string are rejected."
+    "Authenticate the handshake with the `access-token` HttpOnly cookie; "
+    "no subprotocol is negotiated. Tokens in the query string are rejected."
 )
 
 chat_receive_schema = _ws_schema(
@@ -142,7 +130,8 @@ chat_receive_schema = _ws_schema(
             ChatMessageEventSerializer, description="Message accepted and broadcast."
         ),
         400: OpenApiResponse(
-            ChatErrorEventSerializer, description="Frame refused (invalid_message, blocked)."
+            ChatErrorEventSerializer,
+            description="Frame refused (invalid_message, blocked).",
         ),
     },
 )

@@ -2,7 +2,6 @@ from django.db import models
 
 
 class Interaction(models.Model):
-
     class ContentType(models.TextChoices):
         MOVIE = "movie", "Movie"
         TV = "tv", "TV"
@@ -15,7 +14,6 @@ class Interaction(models.Model):
         RATE = "rate", "Rate"
         SEARCH_QUERY = "search_query", "Search Query"
         REMOVED_WATCHLIST = "removed_watchlist", "Removed Watchlist"
-
 
     user_id = models.CharField(max_length=36)
     tmdb_id = models.BigIntegerField()

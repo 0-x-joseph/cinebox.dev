@@ -1,20 +1,14 @@
-import copy
-
-from django.conf import settings
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-from unittest.mock import patch
-
-from apps.watchlists.models import Watchlist, WatchlistItem
-from apps.watchlists.serializers import WatchlistSerializer, WatchlistItemSerializer
-from apps.watchlists import services
-from apps.watchlists.permissions import IsWatchlistOwner
-from apps.media.models import Media
-from apps.media.tests import movie_payload, movie_search_item, search_response, tv_payload
-from apps.users.models import User
 from rest_framework_simplejwt.tokens import AccessToken
+
+from apps.media.models import Media
+from apps.users.models import User
+from apps.watchlists import services
+from apps.watchlists.models import Watchlist, WatchlistItem
+from apps.watchlists.serializers import WatchlistItemSerializer, WatchlistSerializer
 
 
 def _auth(client, user):
@@ -69,9 +63,7 @@ class FakeWatchlistClient:
 class WatchlistSerializerTests(TestCase):
     def test_watchlist_serializer_includes_id(self):
         user = User.objects.create_user(username="serialuser", password="pass")
-        wl = Watchlist.objects.create(
-            user=user, name="Test", visibility="private"
-        )
+        wl = Watchlist.objects.create(user=user, name="Test", visibility="private")
         data = WatchlistSerializer(wl).data
         self.assertIn("id", data)
         self.assertEqual(data["name"], "Test")
@@ -84,7 +76,9 @@ class WatchlistSerializerTests(TestCase):
             title="Test",
         )
         wl = Watchlist.objects.create(user=user, name="Test", visibility="private")
-        item = WatchlistItem.objects.create(watchlist=wl, media=media, status="plan_to_watch")
+        item = WatchlistItem.objects.create(
+            watchlist=wl, media=media, status="plan_to_watch"
+        )
         data = WatchlistItemSerializer(item).data
         self.assertIn("id", data)
         self.assertEqual(data["media_title"], "Test")
@@ -114,9 +108,7 @@ class WatchlistServiceTests(TestCase):
 
     def test_create_watchlist_invalid_visibility(self):
         with self.assertRaises(Exception) as cm:
-            services.create_watchlist(
-                user=self.user, name="Bad", visibility="invalid"
-            )
+            services.create_watchlist(user=self.user, name="Bad", visibility="invalid")
         self.assertIn("Invalid visibility", str(cm.exception))
 
     def test_update_watchlist(self):
@@ -139,7 +131,9 @@ class WatchlistServiceTests(TestCase):
         self.assertFalse(Watchlist.objects.filter(id=wl.id).exists())
 
     def test_delete_default_watchlist_fails(self):
-        wl = services.create_watchlist(user=self.user, name="Default", visibility="private")
+        wl = services.create_watchlist(
+            user=self.user, name="Default", visibility="private"
+        )
         services.set_default_watchlist(user=self.user, watchlist_id=wl.id)
         with self.assertRaises(Exception):
             services.delete_watchlist(user=self.user, watchlist_id=wl.id)
@@ -177,7 +171,9 @@ class WatchlistServiceTests(TestCase):
             user=self.user, media=self.media, watchlist_id=wl.id
         )
         self.assertFalse(created)
-        self.assertEqual(WatchlistItem.objects.filter(watchlist=wl, media=self.media).count(), 1)
+        self.assertEqual(
+            WatchlistItem.objects.filter(watchlist=wl, media=self.media).count(), 1
+        )
 
     def test_remove_from_watchlist(self):
         wl = services.create_watchlist(user=self.user, name="Test")
@@ -209,8 +205,10 @@ class WatchlistServiceTests(TestCase):
         wl2 = services.create_watchlist(user=self.user, name="Dest")
         services.add_to_watchlist(user=self.user, media=self.media, watchlist_id=wl1.id)
         item = services.move_item_to_watchlist(
-            user=self.user, media=self.media,
-            from_watchlist_id=wl1.id, to_watchlist_id=wl2.id
+            user=self.user,
+            media=self.media,
+            from_watchlist_id=wl1.id,
+            to_watchlist_id=wl2.id,
         )
         self.assertEqual(item.watchlist_id, wl2.id)
         self.assertFalse(
@@ -244,6 +242,7 @@ class WatchlistServiceTests(TestCase):
 
     def test_get_watchlist_detail_followers_only(self):
         from apps.social.models import Follow
+
         wl = services.create_watchlist(
             user=self.user, name="Followers", visibility="followers_only"
         )
@@ -272,35 +271,48 @@ class WatchlistAPIBase(APITestCase):
 
 class WatchlistViewTests(WatchlistAPIBase):
     def test_create_watchlist(self):
-        response = self.client.post(reverse("watchlists:user-watchlists", args=["testuser"]), {
-            "name": "New List",
-            "description": "desc",
-            "visibility": "public",
-        })
+        response = self.client.post(
+            reverse("watchlists:user-watchlists", args=["testuser"]),
+            {
+                "name": "New List",
+                "description": "desc",
+                "visibility": "public",
+            },
+        )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn("id", response.data)
 
     def test_create_watchlist_no_name(self):
-        response = self.client.post(reverse("watchlists:user-watchlists", args=["testuser"]), {})
+        response = self.client.post(
+            reverse("watchlists:user-watchlists", args=["testuser"]), {}
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_create_watchlist_invalid_visibility(self):
-        response = self.client.post(reverse("watchlists:user-watchlists", args=["testuser"]), {
-            "name": "Bad",
-            "visibility": "invalid_visibility",
-        })
+        response = self.client.post(
+            reverse("watchlists:user-watchlists", args=["testuser"]),
+            {
+                "name": "Bad",
+                "visibility": "invalid_visibility",
+            },
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_create_watchlist_for_other_user(self):
-        response = self.client.post(reverse("watchlists:user-watchlists", args=["otheruser"]), {
-            "name": "Hacked",
-        })
+        response = self.client.post(
+            reverse("watchlists:user-watchlists", args=["otheruser"]),
+            {
+                "name": "Hacked",
+            },
+        )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_get_user_watchlists(self):
         services.create_watchlist(user=self.user, name="List 1")
         services.create_watchlist(user=self.user, name="List 2")
-        response = self.client.get(reverse("watchlists:user-watchlists", args=["testuser"]))
+        response = self.client.get(
+            reverse("watchlists:user-watchlists", args=["testuser"])
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # testuser has default (signal) + 2 created = 3; paginated
         self.assertEqual(len(response.data["results"]), 3)
@@ -355,31 +367,41 @@ class WatchlistViewTests(WatchlistAPIBase):
 
     def test_watchlist_delete(self):
         wl = services.create_watchlist(user=self.user, name="To Delete")
-        response = self.client.delete(reverse("watchlists:watchlist-detail", args=[wl.id]))
+        response = self.client.delete(
+            reverse("watchlists:watchlist-detail", args=[wl.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
     def test_watchlist_delete_default_fails(self):
         wl = services.create_watchlist(user=self.user, name="Default")
         services.set_default_watchlist(user=self.user, watchlist_id=wl.id)
-        response = self.client.delete(reverse("watchlists:watchlist-detail", args=[wl.id]))
+        response = self.client.delete(
+            reverse("watchlists:watchlist-detail", args=[wl.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_watchlist_delete_nonexistent(self):
-        response = self.client.delete(reverse("watchlists:watchlist-detail", args=[99999]))
+        response = self.client.delete(
+            reverse("watchlists:watchlist-detail", args=[99999])
+        )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_set_default_watchlist(self):
         wl1 = services.create_watchlist(user=self.user, name="First")
         wl2 = services.create_watchlist(user=self.user, name="Second")
         services.set_default_watchlist(user=self.user, watchlist_id=wl1.id)
-        response = self.client.post(reverse("watchlists:watchlist-set-default", args=[wl2.id]))
+        response = self.client.post(
+            reverse("watchlists:watchlist-set-default", args=[wl2.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["is_default"], True)
 
     def test_set_default_watchlist_other_user(self):
         wl = services.create_watchlist(user=self.user, name="Mine")
         _auth(self.client, self.other)
-        response = self.client.post(reverse("watchlists:watchlist-set-default", args=[wl.id]))
+        response = self.client.post(
+            reverse("watchlists:watchlist-set-default", args=[wl.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_add_item(self):
@@ -499,7 +521,9 @@ class WatchlistViewTests(WatchlistAPIBase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_toggle_watchlist_item_get(self):
-        response = self.client.get(reverse("watchlists:watchlist-toggle-item", args=[self.media.id]))
+        response = self.client.get(
+            reverse("watchlists:watchlist-toggle-item", args=[self.media.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["in_watchlist"], False)
 
@@ -530,24 +554,34 @@ class WatchlistViewTests(WatchlistAPIBase):
 
     def test_search_watchlists(self):
         services.create_watchlist(user=self.user, name="Cool Movies")
-        response = self.client.get(reverse("watchlists:search-user-watchlists", args=["testuser"]), {"q": "Cool"})
+        response = self.client.get(
+            reverse("watchlists:search-user-watchlists", args=["testuser"]),
+            {"q": "Cool"},
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["results"]), 1)
 
     def test_search_watchlists_no_query(self):
-        response = self.client.get(reverse("watchlists:search-user-watchlists", args=["testuser"]))
+        response = self.client.get(
+            reverse("watchlists:search-user-watchlists", args=["testuser"])
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_search_in_watchlist(self):
         wl = services.create_watchlist(user=self.user, name="Test")
         services.add_to_watchlist(user=self.user, media=self.media, watchlist_id=wl.id)
-        response = self.client.get(reverse("watchlists:watchlist-search-in-watchlist", args=[wl.id]), {"q": "Fight"})
+        response = self.client.get(
+            reverse("watchlists:watchlist-search-in-watchlist", args=[wl.id]),
+            {"q": "Fight"},
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["results"]), 1)
 
     def test_search_in_watchlist_no_query(self):
         wl = services.create_watchlist(user=self.user, name="Test")
-        response = self.client.get(reverse("watchlists:watchlist-search-in-watchlist", args=[wl.id]))
+        response = self.client.get(
+            reverse("watchlists:watchlist-search-in-watchlist", args=[wl.id])
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_search_in_watchlist_no_access(self):
@@ -563,30 +597,40 @@ class WatchlistViewTests(WatchlistAPIBase):
 
 class WatchlistPaginationTests(WatchlistAPIBase):
     def test_public_watchlists_with_limit(self):
-        response = self.client.get(reverse("watchlists:public-watchlists"), {"limit": "10"})
+        response = self.client.get(
+            reverse("watchlists:public-watchlists"), {"limit": "10"}
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_public_watchlists_invalid_limit(self):
-        response = self.client.get(reverse("watchlists:public-watchlists"), {"limit": "abc"})
+        response = self.client.get(
+            reverse("watchlists:public-watchlists"), {"limit": "abc"}
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_public_watchlists_negative_limit(self):
-        response = self.client.get(reverse("watchlists:public-watchlists"), {"limit": "-1"})
+        response = self.client.get(
+            reverse("watchlists:public-watchlists"), {"limit": "-1"}
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_trending_watchlists_with_days(self):
-        response = self.client.get(reverse("watchlists:trending-watchlists"), {"days": "3", "limit": "5"})
+        response = self.client.get(
+            reverse("watchlists:trending-watchlists"), {"days": "3", "limit": "5"}
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
 
 class WatchlistSerializerIdTests(TestCase):
     def test_watchlist_serializer_has_id_in_fields(self):
         from apps.watchlists.serializers import WatchlistSerializer
+
         serializer = WatchlistSerializer()
         self.assertIn("id", serializer.Meta.fields)
 
     def test_watchlist_item_serializer_has_id_in_fields(self):
         from apps.watchlists.serializers import WatchlistItemSerializer
+
         serializer = WatchlistItemSerializer()
         self.assertIn("id", serializer.Meta.fields)
 
@@ -601,7 +645,9 @@ class WatchlistMediaPosterPathTests(TestCase):
             poster_path="https://example.com/poster.jpg",
         )
         wl = Watchlist.objects.create(user=user, name="Test", visibility="private")
-        item = WatchlistItem.objects.create(watchlist=wl, media=media, status="plan_to_watch")
+        item = WatchlistItem.objects.create(
+            watchlist=wl, media=media, status="plan_to_watch"
+        )
         data = WatchlistItemSerializer(item).data
         self.assertIn("media_poster", data)
         self.assertEqual(data["media_poster"], "https://example.com/poster.jpg")

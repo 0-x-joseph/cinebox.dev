@@ -1,44 +1,37 @@
-from rest_framework.serializers import (
-    CharField,
-    EmailField,
-    ModelSerializer,
-    Serializer,
-)
-from .models import User
+from rest_framework import serializers
+from rest_framework.serializers import ModelSerializer
+
+from apps.users.models import User
+from core.storage import get_avatars_storage
 
 
-class UserRegisterSerializer(ModelSerializer):
-    class Meta:
-        model = User
-        fields = [
-            "username",
-            "email",
-            "password",
-        ]
-        extra_kwargs = {"password": {"write_only": True}}
+class AvatarField(serializers.Field):
+    """The public avatar URL, read-only.
 
-    def create(self, validated_data):
-        user = User(**validated_data)
-        user.set_password(validated_data["password"])
-        user.save()
-        return user
+    Resolves in one of two ways, so the response shape never changes:
 
+    * ``avatar_key`` set -> the object-storage URL for that key
+    * otherwise            -> the legacy remote URL (e.g. from social sign-in)
 
-class LogoutSerializer(Serializer):
-    refresh = CharField(help_text="The refresh token to blacklist")
+    Upload goes through ``POST /users/me/avatar/``, not through this field.
+    Writing ``avatar`` directly is refused: it accepted any URL string, which let
+    a client point their own profile at an arbitrary host.
+    """
 
+    def __init__(self, **kwargs):
+        kwargs.setdefault("read_only", True)
+        kwargs.setdefault("source", "*")
+        super().__init__(**kwargs)
 
-class ForgotPasswordSerializer(Serializer):
-    email = EmailField(help_text="Email of the account requesting a password reset")
-
-
-class ResetPasswordSerializer(Serializer):
-    reset_token = CharField(help_text="Token returned by the forgot-password endpoint")
-    password = CharField(write_only=True, help_text="New password")
-    confirm_password = CharField(write_only=True, help_text="New password, repeated")
+    def to_representation(self, user) -> str | None:
+        if user.avatar_key:
+            return get_avatars_storage().url(user.avatar_key)
+        return user.avatar or None
 
 
 class UserPublicSerializer(ModelSerializer):
+    avatar = AvatarField()
+
     class Meta:
         model = User
         fields = [
@@ -55,6 +48,9 @@ class UserPublicSerializer(ModelSerializer):
 
 
 class UserMeSerializer(ModelSerializer):
+    avatar = AvatarField()
+    is_verified = serializers.BooleanField(source="is_email_verified", read_only=True)
+
     class Meta:
         model = User
         fields = [
@@ -62,8 +58,6 @@ class UserMeSerializer(ModelSerializer):
             "username",
             "display_name",
             "email",
-            "first_name",
-            "last_name",
             "avatar",
             "bio",
             "is_private",
@@ -78,9 +72,6 @@ class UserMeSerializer(ModelSerializer):
         ]
         read_only_fields = [
             "id",
-            "first_name",
-            "last_name",
-            "is_verified",
             "followers_count",
             "following_count",
             "last_active",
