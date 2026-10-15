@@ -126,11 +126,11 @@ async def chat(
             detail="Failed to process text.",
         )
 
-    # 3. Retrieve k=15 candidates from Postgres pgvector
+    # 3. Retrieve k=settings.chat_top_k candidates from Postgres pgvector
     raw_candidates = await run_in_threadpool(
         repository.search_by_text,
         query_embedding,
-        15,
+        settings.chat_top_k,
     )
 
     # Save the user's message
