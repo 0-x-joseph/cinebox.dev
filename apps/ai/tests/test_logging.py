@@ -56,12 +56,12 @@ class LoggingTests(unittest.TestCase):
     def test_setup_logging_creates_valid_json_entries(self):
         logger = logging.getLogger("cinebox.test")
         extra_data = {
-            "method": "POST",
-            "path": "/ai/test-endpoint",
-            "status_code": 201,
-            "duration_ms": 42.5,
-            "user_id": "test-user-42",
-            "request_id": "req-12345",
+            "http.request.method": "POST",
+            "url.path": "/ai/test-endpoint",
+            "http.response.status_code": 201,
+            "event.duration": 42500000,
+            "user.id": "test-user-42",
+            "http.request.id": "req-12345",
         }
         logger.info("Test structured message", extra=extra_data)
 
@@ -77,24 +77,31 @@ class LoggingTests(unittest.TestCase):
         # DevOps ECS Schema validations
         self.assertEqual(entry["log.level"], "INFO")
         self.assertEqual(entry["service.name"], "ai")
+        self.assertEqual(entry["service.environment"], os.getenv("ENVIRONMENT", "development"))
+        self.assertTrue(entry["host.name"])
         self.assertEqual(entry["log.logger"], "cinebox.test")
         self.assertEqual(entry["message"], "Test structured message")
-        self.assertEqual(entry["request.id"], "req-12345")
+        self.assertEqual(entry["http.request.id"], "req-12345")
         self.assertEqual(entry["event.dataset"], "ai.application")
         self.assertRegex(entry["@timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 
-        # Additional telemetry fields preserved
-        self.assertEqual(entry["method"], "POST")
-        self.assertEqual(entry["path"], "/ai/test-endpoint")
-        self.assertEqual(entry["status_code"], 201)
-        self.assertEqual(entry["duration_ms"], 42.5)
-        self.assertEqual(entry["user_id"], "test-user-42")
+        # Access fields use the backend's ECS names
+        self.assertEqual(entry["http.request.method"], "POST")
+        self.assertEqual(entry["url.path"], "/ai/test-endpoint")
+        self.assertEqual(entry["http.response.status_code"], 201)
+        self.assertEqual(entry["event.duration"], 42500000)
+        self.assertEqual(entry["user.id"], "test-user-42")
 
         # Deprecated / renamed fields cleaned up
         self.assertNotIn("asctime", entry)
         self.assertNotIn("levelname", entry)
         self.assertNotIn("name", entry)
         self.assertNotIn("request_id", entry)
+        self.assertNotIn("request.id", entry)
+        self.assertNotIn("method", entry)
+        self.assertNotIn("path", entry)
+        self.assertNotIn("status_code", entry)
+        self.assertNotIn("duration_ms", entry)
 
     def test_non_http_system_log_includes_ecs_defaults(self):
         logger = logging.getLogger("cinebox.api")
@@ -117,7 +124,7 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(entry["log.logger"], "cinebox.api")
         self.assertEqual(entry["message"], "Database schema initialized and verified.")
         self.assertEqual(entry["event.dataset"], "ai.application")
-        self.assertTrue(entry.get("request.id"))
+        self.assertTrue(entry.get("http.request.id"))
         self.assertRegex(entry["@timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 
     def test_health_check_probes_are_suppressed_from_logs_but_recorded_in_telemetry(self):
@@ -141,12 +148,12 @@ class LoggingTests(unittest.TestCase):
         # Log file should NOT contain any cinebox.telemetry lines for health checks
         lines = self._read_log_lines()
         telemetry_lines = [l for l in lines if l.get("log.logger") == "cinebox.telemetry"]
-        telemetry_paths = [l.get("path") for l in telemetry_lines]
+        telemetry_paths = [l.get("url.path") for l in telemetry_lines]
         self.assertNotIn("/health/live", telemetry_paths)
         self.assertNotIn("/ai/health", telemetry_paths)
 
     def test_standard_requests_are_logged_to_file(self):
-        response = self.client.get("/?user_id=verified-user-1")
+        response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
 
         for h in logging.getLogger().handlers:
@@ -155,45 +162,79 @@ class LoggingTests(unittest.TestCase):
         lines = self._read_log_lines()
         matching = [
             l for l in lines
-            if l.get("log.logger") == "cinebox.telemetry" and l.get("path") == "/"
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/"
         ]
         self.assertGreaterEqual(len(matching), 1)
         entry = matching[-1]
-        self.assertEqual(entry["method"], "GET")
-        self.assertEqual(entry["path"], "/")
-        self.assertEqual(entry["status_code"], 200)
-        self.assertEqual(entry["user_id"], "verified-user-1")
+        self.assertEqual(entry["http.request.method"], "GET")
+        self.assertEqual(entry["url.path"], "/")
+        self.assertEqual(entry["http.response.status_code"], 200)
+        self.assertGreaterEqual(entry["event.duration"], 0)
         self.assertEqual(entry["log.level"], "INFO")
         self.assertEqual(entry["service.name"], "ai")
         self.assertEqual(entry["log.logger"], "cinebox.telemetry")
         self.assertEqual(entry["event.dataset"], "ai.application")
-        self.assertTrue(entry.get("request.id"))
-        self.assertIn("AI Request:", entry["message"])
+        self.assertTrue(entry.get("http.request.id"))
+        self.assertEqual(entry["message"], "AI Request")
+        self.assertNotIn("user.id", entry, "no token presented -> no user attribution")
+
+    def test_unverified_user_id_is_not_logged_as_user_id(self):
+        """A query-param user_id must never appear as the ECS user.id field."""
+        response = self.client.get("/?user_id=spoofed-user")
+        self.assertEqual(response.status_code, 200)
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        matching = [
+            l for l in self._read_log_lines()
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/"
+        ]
+        self.assertGreaterEqual(len(matching), 1)
+        self.assertNotIn("user.id", matching[-1])
+        self.assertNotIn("spoofed-user", json.dumps(matching[-1]))
+
+    def test_verified_token_is_logged_as_user_id(self):
+        from app.core.auth import create_internal_token
+        from app.core.config import get_settings
+
+        token = create_internal_token(
+            user_id="verified-user-1", secret=get_settings().ai_service_secret
+        )
+        response = self.client.get("/", headers={"X-Internal-Auth": token})
+        self.assertEqual(response.status_code, 200)
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        matching = [
+            l for l in self._read_log_lines()
+            if l.get("log.logger") == "cinebox.telemetry" and l.get("url.path") == "/"
+        ]
+        self.assertGreaterEqual(len(matching), 1)
+        self.assertEqual(matching[-1]["user.id"], "verified-user-1")
 
     def test_slow_request_logged_as_warning(self):
         logger = logging.getLogger("cinebox.telemetry")
         log_extra = {
-            "method": "POST",
-            "path": "/ai/recommend/by-description",
-            "status_code": 200,
-            "duration_ms": 1500.0,
-            "user_id": "test-user",
-            "request_id": "req-slow-1",
+            "http.request.method": "POST",
+            "url.path": "/ai/recommend/by-description",
+            "http.response.status_code": 200,
+            "event.duration": 1500000000,
+            "user.id": "test-user",
+            "http.request.id": "req-slow-1",
         }
-        logger.warning(
-            "Slow AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=1500.0 user_id=test-user req_id=req-slow-1",
-            extra=log_extra,
-        )
+        logger.warning("Slow AI Request", extra=log_extra)
 
         for h in logging.getLogger().handlers:
             h.flush()
 
         lines = self._read_log_lines()
-        slow_lines = [l for l in lines if l.get("request.id") == "req-slow-1"]
+        slow_lines = [l for l in lines if l.get("http.request.id") == "req-slow-1"]
         self.assertEqual(len(slow_lines), 1)
         self.assertEqual(slow_lines[0]["log.level"], "WARNING")
-        self.assertEqual(slow_lines[0]["duration_ms"], 1500.0)
-        self.assertIn("Slow AI Request:", slow_lines[0]["message"])
+        self.assertEqual(slow_lines[0]["event.duration"], 1500000000)
+        self.assertEqual(slow_lines[0]["message"], "Slow AI Request")
 
 
     def test_request_context_is_merged_into_service_layer_logs(self):
@@ -252,7 +293,7 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(entry["http.request.method"], "POST")
         self.assertEqual(entry["client.ip"], "203.0.113.7", "forwarded header wins over peer")
         self.assertEqual(entry["user_agent.original"], "unit-test-agent")
-        self.assertIn("request.id", entry)
+        self.assertIn("http.request.id", entry)
 
     def test_request_context_does_not_leak_between_requests(self):
         """After the request ends the context is reset, so later logs carry no route."""

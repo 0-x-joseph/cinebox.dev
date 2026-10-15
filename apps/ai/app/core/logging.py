@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import os
+import socket
 import uuid
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
@@ -65,9 +66,10 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
         log_record["log.logger"] = record.name
         log_record.pop("name", None)
 
-        # 5. request.id: correlation ID from record / extra / contextvar / fallback UUID
+        # 5. http.request.id: correlation ID from record / extra / contextvar / fallback UUID
         raw_req_id = (
-            log_record.pop("request_id", None)
+            log_record.pop("http.request.id", None)
+            or log_record.pop("request_id", None)
             or log_record.pop("request.id", None)
             or getattr(record, "request_id", None)
             or current_request_id.get()
@@ -76,12 +78,16 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
         log_record.pop("request.id", None)
         if not raw_req_id:
             raw_req_id = str(uuid.uuid4())
-        log_record["request.id"] = str(raw_req_id)
+        log_record["http.request.id"] = str(raw_req_id)
 
-        # 6. event.dataset: ECS dataset classifier
+        # 6. service.environment / host.name: deployment context for cross-service queries
+        log_record["service.environment"] = os.getenv("ENVIRONMENT", "development")
+        log_record["host.name"] = socket.gethostname()
+
+        # 7. event.dataset: ECS dataset classifier
         log_record["event.dataset"] = "ai.application"
 
-        # 7. Request-scoped context: route, client and user-agent for every record
+        # 8. Request-scoped context: route, client and user-agent for every record
         #    emitted while a request is in flight. Explicit `extra=` values win.
         request_context = current_request_context.get()
         if request_context:
