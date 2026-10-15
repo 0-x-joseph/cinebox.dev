@@ -19,7 +19,8 @@ class ParallelConsumerSerializationTests(SimpleTestCase):
         ):
             with self.subTest(case=case_class.__name__):
                 suite = loader.loadTestsFromTestCase(case_class)
-                restored = pickle.loads(ForkingPickler.dumps(suite))
+                # Trusted, locally constructed test objects; no external pickle input.
+                restored = pickle.loads(ForkingPickler.dumps(suite))  # nosec B301
                 self.assertEqual(
                     [case.id() for case in restored],
                     [case.id() for case in suite],
@@ -42,8 +43,9 @@ class ParallelConsumerSerializationTests(SimpleTestCase):
 
         token = marker.set("worker")
         try:
-            first = pickle.loads(payload)
-            second = pickle.loads(payload)
+            # Payload was serialized from our own test object above.
+            first = pickle.loads(payload)  # nosec B301
+            second = pickle.loads(payload)  # nosec B301
         finally:
             marker.reset(token)
 

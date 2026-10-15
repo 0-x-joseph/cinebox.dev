@@ -6,7 +6,6 @@ from django.core.cache import cache
 from django.db import connection, connections
 from django.test import TestCase, TransactionTestCase
 from django.test.testcases import skipUnlessDBFeature
-from django.test.utils import CaptureQueriesContext
 
 from apps.chat.exceptions import (
     BlockedUserError,
@@ -393,14 +392,24 @@ class DirectConversationConcurrencyTests(TransactionTestCase):
         # instead of deadlocking; assert the statement is actually issued.
         if not connection.features.has_select_for_update:
             self.skipTest("backend has no SELECT ... FOR UPDATE")
-        with CaptureQueriesContext(connection) as ctx:
+        locks = []
+
+        def capture_lock(execute, sql, params, many, context):
+            if "FOR UPDATE" in sql:
+                locks.append((sql, tuple(params)))
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(capture_lock):
             ChatService.create_direct(self.alice, self.bob)
-        locks = [q["sql"] for q in ctx.captured_queries if "FOR UPDATE" in q["sql"]]
         self.assertEqual(len(locks), 1)
-        self.assertIn(
-            f'"id" IN ({self.alice.id}, {self.bob.id})', locks[0].replace(" ", " ")
+        sql, params = locks[0]
+        # Assert bound UUID values, not psycopg's quoting/cast representation.
+        self.assertEqual(
+            [uuid.UUID(str(value)) for value in params],
+            sorted([self.alice.id, self.bob.id]),
         )
-        self.assertIn("ORDER BY", locks[0])
+        # Django may order by the selected column's ordinal instead of its name.
+        self.assertRegex(sql, r'ORDER BY (?:1|"users_user"\."id"|"id") ASC')
 
     def test_reverse_caller_reuses_same_conversation(self):
         first, created = ChatService.create_direct(self.alice, self.bob)

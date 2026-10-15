@@ -9,14 +9,14 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-		"django==6.0.5",
+		"django (==6.0.9)",
     "django-environ==0.13.0",
-    "djangorestframework==3.17.1",
+    "djangorestframework (==3.17.2)",
     "djangorestframework-simplejwt==5.5.1",
     "drf-spectacular==0.29.0",
     "psycopg==3.3.4",
     "psycopg-binary==3.3.4",
-    "pyjwt==2.12.1",
+    "pyjwt (==2.13.0)",
     "pyyaml==6.0.3",
     "httpx>=0.28.1",
     "requests>=2.32.0",
@@ -60,7 +60,9 @@ package-mode = false
 dev = [
     "django-stubs (>=6.1.1,<7.0.0)",
     "ruff (==0.17.0)",
-    "pre-commit (>=4.6.2,<5.0.0)"
+    "pre-commit (>=4.6.2,<5.0.0)",
+    "bandit (>=1.9.4,<2.0.0)",
+    "poetry-audit-plugin (>=1.0.0,<2.0.0)",
 ]
 
 [tool.ruff]
@@ -84,3 +86,7 @@ select = ["F", "E", "I"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["apps", "core"]
+
+[tool.bandit]
+# Scan only project code, never installed dependencies or collected assets.
+exclude_dirs = [".venv", "staticfiles", "logs", "run", "reports"]

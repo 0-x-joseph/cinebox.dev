@@ -6,6 +6,7 @@ from asgiref.sync import sync_to_async
 from channels.testing import WebsocketCommunicator as _BaseCommunicator
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connections
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.chat.models import (
@@ -56,6 +57,9 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
         self._asyncioTestContext = contextvars.copy_context()
 
     async def asyncSetUp(self):
+        # The ORM runs on sync_to_async's thread. Close that thread's connection
+        # even after a failed setup/test so PostgreSQL can drop the test database.
+        self.addAsyncCleanup(sync_to_async(connections.close_all))
         await sync_to_async(cache.clear)()
         tag = uuid.uuid4().hex[:10]
         self.alice = await sync_to_async(User.objects.create_user)(

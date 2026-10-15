@@ -168,10 +168,8 @@ poetry run ruff check --fix .
 poetry run ruff format .
 ```
 
-GitHub Actions runs both checks on pushes and pull requests using Python 3.14
-and the same pinned Ruff version. The lint job installs only Ruff; it does not
-need application dependencies, secrets, databases, or Redis. It checks backend
-Python code only and does not run the test suite.
+GitHub Actions runs both checks as part of the backend CI workflow, described
+below, using Python 3.14 and the same pinned Ruff version.
 
 ### Optional pre-commit hooks
 
@@ -186,8 +184,96 @@ poetry run pre-commit run --all-files
 
 If a hook changes files, review and stage them before committing again. Hook
 installation is opt-in; the GitHub Actions checks still enforce the baseline.
-When updating Ruff, keep its dependency pin, `required-version`, workflow
-installation command, and hook revision in sync.
+When updating Ruff, keep its dependency pin, `required-version`, and hook revision
+in sync. CI installs the version from `poetry.lock`.
+
+### Backend CI and security checks
+
+The reusable workflow is `.github/workflows/backend.ci.yml` at the repository
+root. GitHub does not discover workflow files placed inside `backend/`. It contains
+three backend jobs:
+
+- `backend-lint`: Ruff linting and formatting checks.
+- `backend-security`: Bandit source scanning plus auditing all locked dependencies
+  with `poetry-audit-plugin` and Safety's advisory database. Findings and
+  scanner/database errors fail the job; the audit still runs if Bandit fails.
+- `backend-tests`: Django system/migration checks and the full test suite with
+  PostgreSQL 16, plus an uploaded coverage XML report. Cache and Channels use the
+  existing in-memory test configuration; Redis, SMTP, TMDB, AI, and S3 are not needed.
+
+The parent Cinebox workflow owns the main-branch PR/push triggers, secret scan,
+AI/frontend jobs, Compose tests, concurrency, and image publishing. Replace its
+existing backend lint/security job definitions with these reusable-workflow calls:
+
+```yaml
+jobs:
+  backend-lint:
+    uses: ./.github/workflows/backend.ci.yml
+    with:
+      checks: lint
+
+  backend-security:
+    uses: ./.github/workflows/backend.ci.yml
+    with:
+      checks: security
+
+  backend-tests:
+    uses: ./.github/workflows/backend.ci.yml
+    with:
+      checks: tests
+```
+
+This preserves the parent `compose-test.needs` names, including running security
+on pushes to main before Compose/publishing. Calling it without `checks` runs all three
+jobs. This file does not register duplicate PR/push triggers or repeat the parent's
+Compose integration tests. Add `backend-tests` to the parent's `compose-test.needs`
+if that job should wait for the standalone backend suite. The standalone job sets
+`SESSION_COOKIE_SECURE=true` explicitly; keep it enabled for Compose tests too.
+
+Independently of parent calls, **both security scans run daily at 06:00 UTC**;
+scheduled runs skip lint and tests. Manual dispatch can select `all`, `lint`,
+`security`, or `tests`.
+The schedule requires the workflow on the default branch, and GitHub may start it
+later than the requested time.
+
+These jobs do not use production secrets or deploy/publish images. Only the test
+job starts a database, an isolated PostgreSQL service with CI-only credentials.
+Security reports are uploaded even when scans fail, when those reports exist.
+Poetry is pinned to 2.5.1. The security job uses `poetry run poetry audit` so the
+audit plugin from the project's locked dev dependencies is available.
+
+Run security checks locally from `backend/`:
+
+```bash
+poetry check --lock
+poetry run bandit -c pyproject.toml -r apps core manage.py -ll
+poetry run poetry audit --json
+SESSION_COOKIE_SECURE=true poetry run coverage run manage.py test --noinput
+poetry run coverage report
+```
+
+The nested `poetry run poetry audit` uses the plugin installed in the project dev
+environment. If Poetry has the plugin installed in its own environment, `poetry
+audit --json` also works. The audit scans known advisories against locked versions;
+a clean report is not proof that every dependency or application path is secure.
+
+Bandit targets our source code explicitly, not `.venv`. CI blocks medium/high
+findings, while low findings remain available for local review without `-ll`.
+Trusted local pickle round-trips in the parallel-test regression suite have
+line-specific `# nosec B301` justifications; there is no global pickle-rule skip.
+Do not patch dependencies inside `.venv`: upgrade through Poetry and re-audit.
+
+The security dependency update uses Django 6.0.9, DRF 3.17.2, and PyJWT 2.13.0.
+DRF's patched JSON parser buffers `request.body` to enforce Django's upload-size
+limit. The AI proxy regression now checks that JSON already parsed by another
+Request wrapper is still forwarded intact, with upstream HTTP calls mocked.
+The PostgreSQL chat tests assert bound UUIDs and deterministic ordering rather
+than driver-specific SQL rendering. Async consumer tests close their ORM-thread
+connections during cleanup so the test database can be dropped normally.
+Cache parameter fingerprints now use SHA-256. Old cache keys are not reused and
+expire through normal TTLs; no Redis flush is required. The activity migration
+`0004_gdpr_event_choices` records the already-existing GDPR event choices so
+`makemigrations --check` can run cleanly in CI; it does not remove activity data.
 
 ---
 
@@ -367,11 +453,19 @@ successfully scheduling and executing tasks.
 | `migrate` | Exit code of the one-shot job; no HTTP health check |
 
 Beat uses `core.beat.HeartbeatScheduler`, extending Celery's persistent
-scheduler. It updates `/tmp/celerybeat-heartbeat` after each completed tick;
+scheduler. It updates `/app/run/celery/celerybeat-heartbeat` after each completed tick;
 `--max-interval=30` bounds the sleep between ticks even when no task is due.
-`python -m core.beat` checks this heartbeat, `/tmp/celerybeat.pid`, and broker
+`python -m core.beat` checks this heartbeat, `/app/run/celery/celerybeat.pid`, and broker
 connectivity. This catches a stalled scheduler that a PID-only check would miss.
 Worker/Beat have a 60-second startup grace period and three retry attempts.
+
+The PID, heartbeat, and persistent schedule live together in a private directory
+owned by the runtime user (mode `0700`), not shared `/tmp`. The scheduler and
+probe reject a group/world-accessible, foreign-owned, or symlinked directory.
+Locally, the default is `backend/run/celery/`; `CELERY_BEAT_RUNTIME_DIR` can
+override it. Set matching `--pidfile` and `--schedule` paths when overriding the
+directory. Rebuild the image before recreating Beat to provision its private
+runtime directory.
 
 To run the probes manually:
 

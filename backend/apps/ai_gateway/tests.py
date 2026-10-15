@@ -526,17 +526,22 @@ class ProxyViewTests(TestCase):
         headers = kwargs["headers"]
         self.assertIn("boundary=", headers["Content-Type"])
 
-    def test_previously_parsed_stream_still_fails(self):
-        """Documents the limit of parsed-body forwarding: if ANOTHER wrapper
-        already consumed the stream (e.g. middleware parsing first), the view's
-        own request.data raises RawPostDataException for JSON just like
-        request.body would, and the project's exception handler turns it into
-        a 500. The json= branch only rescues the case where .data was parsed on
-        the SAME request object (served from cache). If the consumed-stream
-        symptom appears in production, the fix belongs wherever the first parse
-        happens -- not here."""
+    @mock.patch("httpx.Client.request")
+    def test_previously_parsed_json_body_is_forwarded(self, mock_request):
+        """DRF 3.17.2 buffers JSON via request.body to enforce upload limits.
+
+        A second Request wrapper can consequently re-read the original body;
+        it must neither fail nor forward an empty payload. Keep upstream mocked
+        so this regression never needs a running AI service.
+        """
         from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
         from rest_framework.request import Request
+
+        mock_response = mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"ok": true}'
+        mock_response.headers = {"content-type": "application/json"}
+        mock_request.return_value = mock_response
 
         wsgi_request = self.factory.post(
             "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
@@ -546,7 +551,9 @@ class ProxyViewTests(TestCase):
             wsgi_request, parsers=[JSONParser(), MultiPartParser(), FormParser()]
         ).data
         response = ai_proxy_view(wsgi_request, path="recommend/trending/")
-        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.status_code, 200)
+        mock_request.assert_called_once()
+        self.assertEqual(mock_request.call_args.kwargs["json"], {"hello": "world"})
 
     @mock.patch("httpx.Client.request")
     def test_empty_json_body_forwards_empty_object(self, mock_request):
