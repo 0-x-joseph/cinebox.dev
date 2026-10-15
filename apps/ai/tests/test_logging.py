@@ -402,5 +402,97 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(entry["message"], "AI Request Rejected")
         self.assertEqual(entry["event.outcome"], "failure")
 
+    def test_ecs_field_contract_is_complete_for_a_request_scoped_record(self):
+        """One place that pins the whole contract: if a field is renamed again, this fails."""
+        from app.core.auth import create_internal_token
+        from app.core.config import get_settings
+
+        token = create_internal_token(
+            user_id="contract-user", secret=get_settings().ai_service_secret
+        )
+        response = self.client.get(
+            "/ai/health?probe=1",
+            headers={"X-Internal-Auth": token, "X-Request-ID": "contract-req-1"},
+        )
+        self.assertIn(response.status_code, (200, 503))
+
+        # /ai/health is suppressed from the file; use a normal route for the contract.
+        response = self.client.get(
+            "/",
+            headers={
+                "X-Internal-Auth": token,
+                "X-Request-ID": "contract-req-1",
+                "User-Agent": "contract-agent",
+                "X-Forwarded-For": "198.51.100.4",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        entry = next(
+            l for l in self._read_log_lines()
+            if l.get("http.request.id") == "contract-req-1"
+            and l.get("log.logger") == "cinebox.telemetry"
+        )
+
+        # Core ECS envelope
+        self.assertRegex(entry["@timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
+        self.assertEqual(entry["log.level"], "INFO")
+        self.assertEqual(entry["log.logger"], "cinebox.telemetry")
+        self.assertEqual(entry["message"], "AI Request Completed")
+        self.assertEqual(entry["service.name"], "ai")
+        self.assertIn("service.environment", entry)
+        self.assertTrue(entry["host.name"])
+        self.assertEqual(entry["event.dataset"], "ai.application")
+
+        # Request-scoped context
+        self.assertEqual(entry["http.request.method"], "GET")
+        self.assertEqual(entry["url.path"], "/")
+        self.assertEqual(entry["client.ip"], "198.51.100.4")
+        self.assertEqual(entry["user_agent.original"], "contract-agent")
+        self.assertEqual(entry["user.id"], "contract-user")
+
+        # Access-event taxonomy and response metadata
+        self.assertEqual(entry["http.response.status_code"], 200)
+        self.assertIsInstance(entry["event.duration"], int)
+        self.assertEqual(entry["event.kind"], "event")
+        self.assertEqual(entry["event.category"], ["web"])
+        self.assertEqual(entry["event.type"], ["access"])
+        self.assertEqual(entry["event.outcome"], "success")
+        self.assertIn("url.original", entry)
+        self.assertIn("url.query", entry)
+        self.assertEqual(entry["url.scheme"], "http")
+        self.assertIn("http.version", entry)
+        self.assertEqual(entry["network.protocol"], "http")
+        self.assertIn("http.response.body.bytes", entry)
+
+        # Legacy names must not creep back in
+        for legacy in ("request.id", "user_id", "method", "path", "status_code", "duration_ms"):
+            self.assertNotIn(legacy, entry, f"legacy field {legacy!r} must not be emitted")
+
+    def test_secrets_never_reach_the_log_file(self):
+        from app.core.auth import create_internal_token
+        from app.core.config import get_settings
+
+        token = create_internal_token(
+            user_id="secret-test-user", secret=get_settings().ai_service_secret
+        )
+        self.client.get(
+            "/?token=super-secret-token&api_key=super-secret-key&password=super-secret-pw",
+            headers={"X-Internal-Auth": token},
+        )
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        raw = open(self.log_file, "r", encoding="utf-8").read()
+        self.assertNotIn("super-secret-token", raw)
+        self.assertNotIn("super-secret-key", raw)
+        self.assertNotIn("super-secret-pw", raw)
+        self.assertNotIn(token, raw, "the internal auth token must never be logged")
+        self.assertIn("token=REDACTED", raw)
+
 if __name__ == "__main__":
     unittest.main()
