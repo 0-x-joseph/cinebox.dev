@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     jit_warmup_vision_model_on_startup: bool = Field(default=False)
     jit_rate_limit_per_minute: int = Field(default=30)
     chat_top_k: int = Field(default=30)
+    chat_min_similarity: float = Field(default=0.45)
+    chat_max_citations: int = Field(default=5)
 
 
 @lru_cache
