@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bookmark,
@@ -56,6 +56,8 @@ export function AppNavigation({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLElement>(null);
   function closeSearch() {
     setSearchOpen(false);
     searchToggle.current?.focus();
@@ -68,8 +70,26 @@ export function AppNavigation({ children }: { children: ReactNode }) {
     pathname.startsWith("/media/") ||
     pathname.startsWith("/users/");
 
+  useLayoutEffect(() => {
+    const container = shell.current;
+    const navigation = header.current;
+    if (!visible || !container || !navigation) return;
+
+    const updateHeight = () => {
+      container.style.setProperty("--app-nav-height", `${navigation.getBoundingClientRect().height}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(navigation);
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty("--app-nav-height");
+    };
+  }, [visible]);
+
   return (
     <div
+      ref={shell}
       className={visible ? "app-navigation-shell" : undefined}
       style={
         {
@@ -79,8 +99,8 @@ export function AppNavigation({ children }: { children: ReactNode }) {
       }
     >
       {visible && (
-        <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-          <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 py-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
+        <header ref={header} className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+          <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 pt-2 pb-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
             <div className="col-start-1 row-start-1 flex items-center justify-start gap-3">
               <Link
                 href="/"
