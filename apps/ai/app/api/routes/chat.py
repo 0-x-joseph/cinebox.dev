@@ -50,6 +50,37 @@ def resolve_citation_cap(message: str, config: Settings) -> int:
     return min(max(config.chat_max_citations, requested), config.chat_top_k)
 
 
+# Media-type intent: "movies like X" / "shows like Y". Both or neither -> no constraint.
+_MOVIE_INTENT_RE = re.compile(r"\b(movies?|films?)\b", re.IGNORECASE)
+_TV_INTENT_RE = re.compile(r"\b(tv|shows?|series|episodes?|seasons?|binge)\b", re.IGNORECASE)
+
+# Floor relaxation ladder: start strict, step down until the pool is usable.
+_FLOOR_STEPS = (0.45, 0.40, 0.35)
+
+
+def detect_media_intent(message: str) -> str | None:
+    """Return "movie", "tv", or None when the request is not media-type specific."""
+    wants_movie = bool(_MOVIE_INTENT_RE.search(message))
+    wants_tv = bool(_TV_INTENT_RE.search(message))
+    if wants_movie and not wants_tv:
+        return "movie"
+    if wants_tv and not wants_movie:
+        return "tv"
+    return None
+
+
+def retrieval_floor_ladder(configured: float) -> list[float | None]:
+    """Similarity floors to try, strictest first, ending with no floor at all."""
+    return [*sorted({configured, *_FLOOR_STEPS}, reverse=True), None]
+
+
+def partition_by_intent(candidates: list[dict], intent: str, limit: int) -> list[dict]:
+    """Float the requested media type to the front, backfilling from the rest."""
+    wanted = [c for c in candidates if c.get("content_type") == intent]
+    other = [c for c in candidates if c.get("content_type") != intent]
+    return (wanted + other)[:limit]
+
+
 def get_conversation_repository(
     repository: CatalogRepository = Depends(get_repository),
 ) -> Generator[ConversationRepository, None, None]:
@@ -146,23 +177,32 @@ async def chat(
             detail="Failed to process text.",
         )
 
-    # 3. Retrieve candidates from Postgres pgvector, dropping weak matches below
-    #    the calibrated floor. If that empties the pool, re-query unfiltered so
-    #    the assistant always has something to ground on.
-    raw_candidates = await run_in_threadpool(
-        repository.search_by_text,
-        query_embedding,
-        settings.chat_top_k,
-        settings.chat_min_similarity,
-    )
-    if not raw_candidates:
-        raw_candidates = await run_in_threadpool(
-            repository.search_by_text,
-            query_embedding,
-            settings.chat_top_k,
-        )
-
+    # 3. Retrieve candidates, honouring the media type the user asked for and
+    #    relaxing the similarity floor until the pool is big enough to choose from.
     citation_cap = resolve_citation_cap(req.message, settings)
+    min_pool = max(settings.chat_min_pool, citation_cap * 2)
+    intent = detect_media_intent(req.message)
+
+    async def retrieve(content_type: str | None) -> list[dict]:
+        for floor in retrieval_floor_ladder(settings.chat_min_similarity):
+            rows = await run_in_threadpool(
+                repository.search_by_text,
+                query_embedding,
+                settings.chat_top_k,
+                floor,
+                content_type,
+            )
+            if len(rows) >= min_pool or floor is None:
+                return rows
+        return []
+
+    raw_candidates = await retrieve(intent)
+    if intent is not None and len(raw_candidates) < min_pool:
+        # The requested type is too rare to fill a pool on its own: search mixed
+        # and float the requested type to the front instead of returning nothing.
+        raw_candidates = partition_by_intent(
+            await retrieve(None), intent, settings.chat_top_k
+        )
 
     # Save the user's message
     conv_repo.add_message(conversation_id, user_id, "user", req.message)
