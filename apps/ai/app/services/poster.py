@@ -84,7 +84,10 @@ def fetch_poster_image_sync(
 ) -> Image.Image | None:
     """
     Synchronously downloads a poster from TMDB CDN without caching to disk.
-    Strictly bounded by timeout_s; returns None on failure without raising.
+
+    The transfer is bounded by a total deadline of ``timeout_s``: an HTTP client timeout
+    applies per read, so a slow but steady transfer can otherwise exceed the budget.
+    Returns None on failure or overrun without raising.
     """
     if not poster_path:
         return None
@@ -92,12 +95,21 @@ def fetch_poster_image_sync(
     url = f"https://image.tmdb.org/t/p/{image_size}{poster_path}"
     http_client = client or httpx.Client()
     should_close = client is None
+    deadline = time.monotonic() + timeout_s
 
     try:
-        response = http_client.get(url, timeout=timeout_s)
-        if response.status_code != 200:
-            return None
-        return Image.open(BytesIO(response.content)).convert("RGB")
+        with http_client.stream("GET", url, timeout=timeout_s) as response:
+            if response.status_code != 200:
+                return None
+            chunks: list[bytes] = []
+            for chunk in response.iter_bytes():
+                chunks.append(chunk)
+                if time.monotonic() > deadline:
+                    logger.warning(
+                        f"Poster download exceeded its {timeout_s}s budget: {url}"
+                    )
+                    return None
+            return Image.open(BytesIO(b"".join(chunks))).convert("RGB")
     except Exception as e:
         logger.warning(f"Failed to fetch poster {url} within {timeout_s}s: {e}")
         return None
