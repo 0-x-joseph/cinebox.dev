@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import psycopg
 from psycopg.rows import dict_row
@@ -63,8 +64,15 @@ def get_connection_pool(settings: Settings) -> ConnectionPool | None:
                 kwargs={"row_factory": dict_row},
                 open=True,
             )
+            logger.info(
+                "Database connection pool initialized",
+                extra={"db.pool.min_size": 2, "db.pool.max_size": 10},
+            )
         except Exception as e:
-            logger.warning(f"Could not initialize connection pool: {e}. Falling back to unpooled connections.")
+            logger.warning(
+                f"Could not initialize connection pool: {e}. Falling back to unpooled connections.",
+                extra={"db.pool.initialized": False, "error.type": type(e).__name__},
+            )
             return None
     return _POOL
 
@@ -106,12 +114,31 @@ def get_postgres_connection(settings: Settings) -> psycopg.Connection:
 
     pool = get_connection_pool(settings)
     if pool is not None:
+        checkout_start = time.perf_counter()
         try:
             conn = pool.getconn()
             apply_connection_settings(conn, settings)
+            wait_ms = round((time.perf_counter() - checkout_start) * 1000, 2)
+            if wait_ms >= 50:
+                # Only surface real pool contention; a fast checkout is not interesting.
+                try:
+                    pool_size = pool.get_stats().pool_size
+                except Exception:
+                    pool_size = None
+                logger.info(
+                    "Slow connection pool checkout",
+                    extra={"db.pool.wait_ms": wait_ms, "db.pool.size": pool_size},
+                )
             return PooledConnectionWrapper(conn, pool)
         except Exception as e:
-            logger.warning(f"Failed to get connection from pool: {e}. Falling back to direct connection.")
+            logger.warning(
+                f"Failed to get connection from pool: {e}. Falling back to direct connection.",
+                extra={
+                    "db.pool.fallback": True,
+                    "db.pool.wait_ms": round((time.perf_counter() - checkout_start) * 1000, 2),
+                    "error.type": type(e).__name__,
+                },
+            )
 
     connection = psycopg.connect(database_url, row_factory=dict_row)
     apply_connection_settings(connection, settings)
