@@ -11,7 +11,7 @@ on:
 
 permissions:
   contents: read
-  pull_request: read
+  pull-request: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
