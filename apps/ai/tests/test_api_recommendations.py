@@ -232,5 +232,30 @@ class ApiRecommendationsTests(unittest.TestCase):
         self.assertEqual(extra["recommend.seeds_without_poster_embedding"], 0)
         self.assertFalse(extra["recommend.cold_model_bypass"])
 
+    def test_by_description_resolves_an_unknown_seed_first(self):
+        """A film the catalog has never seen must be ingested before searching."""
+        self.mock_repo.item_exists = lambda tmdb_id, content_type: False
+
+        with self.assertLogs("cinebox.api.recommendations", level="INFO") as captured:
+            response = self.client.post(
+                "/ai/recommend/by-description",
+                json={"tmdb_id": 777, "content_type": "movie"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.mock_jit_service.ensure_item.assert_called_once_with(777, "movie")
+        record = next(r for r in captured.records if r.getMessage() == "Recommendation served")
+        self.assertEqual(record.__dict__["recommend.method"], "description")
+
+    def test_by_description_skips_resolution_for_known_seeds(self):
+        self.mock_repo.item_exists = lambda tmdb_id, content_type: True
+
+        self.client.post(
+            "/ai/recommend/by-description", json={"tmdb_id": 1, "content_type": "movie"}
+        )
+
+        self.mock_jit_service.ensure_item.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

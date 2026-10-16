@@ -144,7 +144,13 @@ def recommend_by_description(
     offset: int = Query(default=0, ge=0),
     repository: CatalogRepository = Depends(get_repository),
     embedder: CatalogEmbedder = Depends(get_embedder),
+    jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
+    # Resolve films the catalog has never seen, so a known title still gets
+    # plot-similar results on the first request instead of a popular backfill.
+    if not repository.item_exists(req.tmdb_id, req.content_type):
+        jit_service.ensure_item(req.tmdb_id, req.content_type)
+
     try:
         results = repository.recommend_by_description(
             req.tmdb_id,
