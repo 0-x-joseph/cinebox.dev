@@ -206,6 +206,16 @@ class LLMService:
         except Exception as e:
             logger.warning(f"Groq streaming failed: {e}")
 
+    def _timed_stream(self, tokens, timing: dict[str, float]):
+        """Wrap a token generator, recording the time to the first token in ``timing``."""
+        started = time.perf_counter()
+        first = True
+        for token in tokens:
+            if first:
+                timing["first_token_ms"] = round((time.perf_counter() - started) * 1000, 2)
+                first = False
+            yield token
+
     def _parse_and_yield_stream(
         self, token_gen, context_items: list[dict], max_citations: int = 5
     ) -> Generator[dict[str, str], None, bool]:
@@ -342,23 +352,43 @@ class LLMService:
 
         # 3. Stream from Primary Provider -> Secondary Provider Fallback
         providers = ["groq", "gemini"] if self.primary_provider == "groq" else ["gemini", "groq"]
+        chain: list[str] = []
+        started = time.perf_counter()
 
         for provider in providers:
+            chain.append(provider)
+            timing: dict[str, float] = {}
             if provider == "gemini":
-                streamed = yield from self._parse_and_yield_stream(
-                    self._stream_gemini(prompt), context_items, max_citations
+                tokens = self._timed_stream(self._stream_gemini(prompt), timing)
+            else:
+                tokens = self._timed_stream(self._stream_groq(prompt), timing)
+
+            streamed = yield from self._parse_and_yield_stream(
+                tokens, context_items, max_citations
+            )
+            if streamed:
+                logger.info(
+                    "RAG response streamed",
+                    extra={
+                        "llm.provider": provider,
+                        "llm.model": self.gemini_primary_model if provider == "gemini" else self.groq_model,
+                        "llm.fallback_chain": chain,
+                        "llm.failed_over": len(chain) > 1,
+                        "llm.time_to_first_token_ms": timing.get("first_token_ms"),
+                        "llm.total_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
                 )
-                if streamed:
-                    return
-            elif provider == "groq":
-                streamed = yield from self._parse_and_yield_stream(
-                    self._stream_groq(prompt), context_items, max_citations
-                )
-                if streamed:
-                    return
+                return
 
         # 4. Last Resort Grounded Fallback
-        logger.error("All LLM providers failed. Emitting graceful catalog fallback message.")
+        logger.error(
+            "All LLM providers failed. Emitting graceful catalog fallback message.",
+            extra={
+                "llm.fallback_chain": chain,
+                "llm.failed_over": True,
+                "llm.total_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
         fallback_sources = [self._source_payload(item) for item in context_items[:max_citations]]
         yield {"event": "sources", "data": json.dumps(fallback_sources)}
         fallback_msg = (
