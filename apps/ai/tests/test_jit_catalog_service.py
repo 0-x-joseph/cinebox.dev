@@ -177,5 +177,65 @@ class JitCatalogServiceTests(unittest.TestCase):
         JitCatalogService._inflight_posters.clear()
 
 
+    def test_ensure_item_logs_ingestion_lifecycle(self) -> None:
+        fake_item = NormalizedCatalogItem(
+            tmdb_id=550,
+            content_type="movie",
+            title="Fight Club",
+            original_title="Fight Club",
+            overview="An insomniac...",
+            original_language="en",
+            release_date="1999-10-15",
+            vote_average=8.4,
+            vote_count=28000,
+            popularity=60.0,
+            adult=False,
+            poster_path="/fc.jpg",
+            backdrop_path=None,
+            genre_ids=[18],
+            people=[],
+            keywords=[],
+        )
+        self.mock_repo.item_exists.return_value = False
+        self.mock_pipeline.fetch_single_item_sync.return_value = fake_item
+        self.mock_embedder.build_text_document.return_value = "Doc"
+        self.mock_embedder.generate_text_embeddings.return_value = [[0.1] * 384]
+
+        with self.assertLogs("cinebox.jit", level="INFO") as captured:
+            self.service.ensure_item(550, "movie")
+
+        record = next(r for r in captured.records if r.getMessage() == "JIT item ingested")
+        extra = record.__dict__
+        self.assertEqual(extra["jit.item"], "movie:550")
+        self.assertFalse(extra["jit.item_exists"])
+        self.assertFalse(extra["jit.backfilled_people"])
+        self.assertIn("jit.tmdb_fetch_ms", extra)
+        self.assertIn("jit.embed_ms", extra)
+
+    def test_ensure_poster_embedding_logs_cold_model_deferral(self) -> None:
+        JitCatalogService._inflight_posters.clear()
+        self.mock_repo.has_poster_embedding.return_value = False
+        self.mock_embedder.is_vision_model_loaded.return_value = False
+        background_tasks = BackgroundTasks()
+
+        with self.assertLogs("cinebox.jit", level="INFO") as captured:
+            result = self.service.ensure_poster_embedding(
+                tmdb_id=550,
+                content_type="movie",
+                poster_path="/fc.jpg",
+                background_tasks=background_tasks,
+            )
+
+        self.assertIsNone(result)
+        record = next(
+            r for r in captured.records if r.getMessage() == "JIT poster embedding deferred to background"
+        )
+        extra = record.__dict__
+        self.assertEqual(extra["jit.item"], "movie:550")
+        self.assertFalse(extra["jit.clip_loaded"])
+        self.assertTrue(extra["jit.deferred_to_background"])
+        self.assertTrue(extra["jit.background_scheduled"])
+        self.assertEqual(len(background_tasks.tasks), 1)
+
 if __name__ == "__main__":
     unittest.main()
