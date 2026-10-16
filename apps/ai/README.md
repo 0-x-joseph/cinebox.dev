@@ -932,6 +932,34 @@ event.outcome: "failure" and service.name: "ai"            # failures only
 service.name: "ai" and event.type: "access"                # access events (sort by event.duration desc)
 ```
 
+### Domain Event Catalogue
+
+Beyond access events, the service emits domain events that make behaviour auditable without reading prompts or database rows.
+
+| Event (`message`) | Logger | Fields | Fires when |
+| :--- | :--- | :--- | :--- |
+| `Chat retrieval resolved` | `cinebox.api.chat` | `chat.conversation_id`, `chat.history_turns`, `chat.message.length`, `chat.expansion.length`, `chat.expansion.preview`, `chat.citations.cap`, `retrieval.k`, `retrieval.min_pool`, `retrieval.floor_used`, `retrieval.pool_before`, `retrieval.pool_after`, `retrieval.media_intent`, `retrieval.fallback_used` | once per chat turn, before streaming |
+| `Chat response completed` | `cinebox.api.chat` | `chat.citations.count`, `chat.citations.ids`, `chat.response.length` | after the SSE stream ends |
+| `Recommendation served` | `cinebox.api.recommendations` | `recommend.method`, `recommend.seed`, `recommend.seeds`, `recommend.results`, `recommend.match_types` — plus `recommend.seeds_without_poster_embedding`, `recommend.cold_model_bypass`, `recommend.background_scheduled` for covers | once per recommendation request |
+| `RAG response streamed` | `cinebox.llm` | `llm.provider`, `llm.model`, `llm.fallback_chain`, `llm.failed_over`, `llm.time_to_first_token_ms`, `llm.total_ms` | when a provider delivers tokens |
+| `JIT item ingested` | `cinebox.jit` | `jit.item`, `jit.item_exists`, `jit.backfilled_people`, `jit.tmdb_fetch_ms`, `jit.embed_ms` | on JIT catalog insertion |
+| `JIT poster embedding deferred to background` | `cinebox.jit` | `jit.item`, `jit.clip_loaded`, `jit.deferred_to_background`, `jit.background_scheduled` | cold CLIP encountered in the request path |
+| `JIT poster embedding stored` / `JIT background poster embedding finished` | `cinebox.jit` | `jit.item`, `jit.poster_download_ms`, `jit.embed_ms`, `jit.stored`, `jit.background_completed_ms` | warm synchronous embed / background worker completion |
+| `Slow connection pool checkout` | `cinebox.db` | `db.pool.wait_ms`, `db.pool.size` | pool checkout takes ≥ 50 ms |
+| Redis fail-open warnings | `cinebox.rate_limiter` | `rate_limit.bypassed`, `rate_limit.scope` (`user` \| `ip`), `rate_limit.subject`, `error.type` | Redis unreachable |
+
+**Worked example — "did cover recommendations fall back to popularity?"** — answerable from logs alone:
+
+```text
+message: "Recommendation served" and recommend.method: "covers"
+
+# then read the fields of the matching line:
+#   recommend.match_types: {"cover": 10}        -> real cover matches
+#   recommend.match_types: {"popularity": 10}   -> fell back
+#   recommend.cold_model_bypass: true           -> CLIP was cold, seed deferred to background
+#   recommend.seeds_without_poster_embedding: 1 -> the seed had no vector to search with
+```
+
 ---
 
 ## 13. Data Attribution & Compliance
