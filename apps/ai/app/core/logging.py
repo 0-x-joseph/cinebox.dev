@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import os
+import socket
 import uuid
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
@@ -13,6 +14,23 @@ from pythonjsonlogger import jsonlogger
 current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "current_request_id", default=None
 )
+
+# Request-scoped ECS context. `TelemetryMiddleware` binds it when a request starts and
+# `ECSJsonFormatter` merges it into every record, so lines emitted from services,
+# repositories or third-party libraries carry the same correlation fields as the access
+# event instead of only the middleware's own line.
+current_request_context: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "current_request_context", default=None
+)
+
+
+def bind_request_context(fields: dict[str, str | None]) -> contextvars.Token:
+    """Bind request-scoped ECS fields for the current context; empty values are dropped."""
+    return current_request_context.set({key: value for key, value in fields.items() if value})
+
+
+def reset_request_context(token: contextvars.Token) -> None:
+    current_request_context.reset(token)
 
 
 class ECSJsonFormatter(jsonlogger.JsonFormatter):
@@ -48,9 +66,10 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
         log_record["log.logger"] = record.name
         log_record.pop("name", None)
 
-        # 5. request.id: correlation ID from record / extra / contextvar / fallback UUID
+        # 5. http.request.id: correlation ID from record / extra / contextvar / fallback UUID
         raw_req_id = (
-            log_record.pop("request_id", None)
+            log_record.pop("http.request.id", None)
+            or log_record.pop("request_id", None)
             or log_record.pop("request.id", None)
             or getattr(record, "request_id", None)
             or current_request_id.get()
@@ -59,10 +78,21 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
         log_record.pop("request.id", None)
         if not raw_req_id:
             raw_req_id = str(uuid.uuid4())
-        log_record["request.id"] = str(raw_req_id)
+        log_record["http.request.id"] = str(raw_req_id)
 
-        # 6. event.dataset: ECS dataset classifier
+        # 6. service.environment / host.name: deployment context for cross-service queries
+        log_record["service.environment"] = os.getenv("ENVIRONMENT", "development")
+        log_record["host.name"] = socket.gethostname()
+
+        # 7. event.dataset: ECS dataset classifier
         log_record["event.dataset"] = "ai.application"
+
+        # 8. Request-scoped context: route, client and user-agent for every record
+        #    emitted while a request is in flight. Explicit `extra=` values win.
+        request_context = current_request_context.get()
+        if request_context:
+            for key, value in request_context.items():
+                log_record.setdefault(key, value)
 
 
 def setup_logging(

@@ -1,4 +1,6 @@
+import logging
 import time
+from collections import Counter
 from collections.abc import Generator
 from functools import lru_cache
 from typing import Literal
@@ -18,7 +20,14 @@ from app.services.embedder import CatalogEmbedder
 from app.services.jit_catalog import JitCatalogService
 from app.services.recommender import HybridRecommenderService
 
+logger = logging.getLogger("cinebox.api.recommendations")
+
 router = APIRouter(prefix="/ai/recommend", tags=["recommendations"])
+
+
+def match_type_counts(results: list[dict]) -> dict[str, int]:
+    """Breakdown of how each recommendation was produced (similarity/cast/cover vs popularity)."""
+    return dict(Counter(item.get("match_type", "unknown") for item in results))
 
 
 @lru_cache(maxsize=1)
@@ -159,6 +168,18 @@ def recommend_by_description(
             )
         else:
             raise
+    logger.info(
+        "Recommendation served",
+        extra={
+            "recommend.method": "description",
+            "recommend.seed": f"{req.content_type}:{req.tmdb_id}",
+            "recommend.limit": limit,
+            "recommend.offset": offset,
+            "recommend.results": len(results),
+            "recommend.match_types": match_type_counts(results),
+            "recommend.client_metadata_supplied": bool(req.overview),
+        },
+    )
     return RecommendationResponse(results=results, source="content-based")
 
 
@@ -190,6 +211,17 @@ def recommend_by_cast(
             )
         else:
             raise
+    logger.info(
+        "Recommendation served",
+        extra={
+            "recommend.method": "cast",
+            "recommend.seed": f"{req.content_type}:{req.tmdb_id}",
+            "recommend.limit": limit,
+            "recommend.offset": offset,
+            "recommend.results": len(results),
+            "recommend.match_types": match_type_counts(results),
+        },
+    )
     return RecommendationResponse(results=results, source="content-based")
 
 
@@ -219,9 +251,17 @@ def recommend_by_covers(
     # If vision model is warm, synchronously embeds within configured budget.
     start_time = time.monotonic()
     budget_s = getattr(jit_service._settings, "jit_covers_budget_s", 1.5)
+    model_ready_at_start = jit_service.vision_model_ready
+    seeds_without_embedding = 0
+    cold_model_bypass = False
 
     for item in req.items:
         if not repository.has_poster_embedding(item.tmdb_id, item.content_type):
+            seeds_without_embedding += 1
+            if not model_ready_at_start:
+                # Cold CLIP is never loaded in the request path; the seed is embedded by a
+                # background task, so this response necessarily falls back to popularity.
+                cold_model_bypass = True
             poster_path = getattr(item, "poster_path", None)
             if not poster_path:
                 ingested = jit_service.ensure_item(item.tmdb_id, item.content_type)
@@ -247,4 +287,19 @@ def recommend_by_covers(
             )
 
     results = repository.recommend_by_covers(seed_tuples, limit=limit, offset=offset)
+    logger.info(
+        "Recommendation served",
+        extra={
+            "recommend.method": "covers",
+            "recommend.seeds": len(req.items),
+            "recommend.seed": ",".join(f"{content_type}:{tmdb_id}" for tmdb_id, content_type in seed_tuples),
+            "recommend.limit": limit,
+            "recommend.offset": offset,
+            "recommend.results": len(results),
+            "recommend.match_types": match_type_counts(results),
+            "recommend.seeds_without_poster_embedding": seeds_without_embedding,
+            "recommend.cold_model_bypass": cold_model_bypass,
+            "recommend.background_scheduled": cold_model_bypass,
+        },
+    )
     return RecommendationResponse(results=results, source="content-based")

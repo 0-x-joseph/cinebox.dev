@@ -29,6 +29,26 @@ def create_internal_token(
     return jwt.encode(payload, secret, algorithm="HS256")
 
 
+def verified_user_id_from_header(token: str | None, settings: Settings) -> str | None:
+    """
+    Best-effort verified user id for telemetry and logging. Never raises.
+
+    Unlike a query parameter or request body field, an internal token's signature is
+    checked before its user_id is trusted, so log attribution cannot be spoofed.
+    """
+    if not token or not token.strip():
+        return None
+    try:
+        payload = jwt.decode(token.strip(), settings.ai_service_secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    user_id = payload.get("user_id")
+    if user_id is None:
+        return None
+    user_id_str = str(user_id).strip()
+    return user_id_str or None
+
+
 def get_current_user_id(
     request: Request,
     settings: Settings = Depends(get_settings),

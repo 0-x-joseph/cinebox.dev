@@ -183,8 +183,17 @@ async def chat(
     min_pool = max(settings.chat_min_pool, citation_cap * 2)
     intent = detect_media_intent(req.message)
 
+    # Retrieval bookkeeping for the log line below: which rung of the floor ladder
+    # satisfied the pool, and how much the strictest rung had left.
+    ladder_stats: dict[str, object] = {
+        "floor_used": None,
+        "pool_before": 0,
+        "pool_after": 0,
+        "fallback_used": False,
+    }
+
     async def retrieve(content_type: str | None) -> list[dict]:
-        for floor in retrieval_floor_ladder(settings.chat_min_similarity):
+        for position, floor in enumerate(retrieval_floor_ladder(settings.chat_min_similarity)):
             rows = await run_in_threadpool(
                 repository.search_by_text,
                 query_embedding,
@@ -192,7 +201,10 @@ async def chat(
                 floor,
                 content_type,
             )
+            if position == 0:
+                ladder_stats["pool_before"] = len(rows)
             if len(rows) >= min_pool or floor is None:
+                ladder_stats["floor_used"] = floor
                 return rows
         return []
 
@@ -200,9 +212,32 @@ async def chat(
     if intent is not None and len(raw_candidates) < min_pool:
         # The requested type is too rare to fill a pool on its own: search mixed
         # and float the requested type to the front instead of returning nothing.
+        ladder_stats["fallback_used"] = True
         raw_candidates = partition_by_intent(
             await retrieve(None), intent, settings.chat_top_k
         )
+    ladder_stats["pool_after"] = len(raw_candidates)
+
+    logger.info(
+        "Chat retrieval resolved",
+        extra={
+            "chat.conversation_id": conversation_id,
+            "chat.history_turns": len(history),
+            "chat.message.length": len(req.message),
+            "chat.expansion.length": len(search_query),
+            "chat.expansion.preview": search_query[:80],
+            "chat.citations.cap": citation_cap,
+            "retrieval.k": settings.chat_top_k,
+            "retrieval.min_pool": min_pool,
+            "retrieval.floor_used": (
+                ladder_stats["floor_used"] if ladder_stats["floor_used"] is not None else "unfiltered"
+            ),
+            "retrieval.pool_before": ladder_stats["pool_before"],
+            "retrieval.pool_after": ladder_stats["pool_after"],
+            "retrieval.media_intent": intent or "none",
+            "retrieval.fallback_used": ladder_stats["fallback_used"],
+        },
+    )
 
     # Save the user's message
     conv_repo.add_message(conversation_id, user_id, "user", req.message)
@@ -213,6 +248,7 @@ async def chat(
         yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
 
         full_response = []
+        cited_ids: list[str] = []
         # Then stream the actual RAG response (LLM selects cited sources from raw_candidates pool)
         response_events = llm_service.stream_rag_response(
             req.message,
@@ -221,7 +257,15 @@ async def chat(
             max_citations=citation_cap,
         )
         async for event in iterate_in_threadpool(response_events):
-            if event["event"] == "message":
+            if event["event"] == "sources":
+                try:
+                    cited_ids = [
+                        f"{item.get('content_type', 'movie')}:{item['tmdb_id']}"
+                        for item in json.loads(event["data"])
+                    ]
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    cited_ids = []
+            elif event["event"] == "message":
                 try:
                     data = json.loads(event["data"])
                     if "token" in data:
@@ -229,6 +273,16 @@ async def chat(
                 except json.JSONDecodeError:
                     pass
             yield event
+
+        logger.info(
+            "Chat response completed",
+            extra={
+                "chat.conversation_id": conversation_id,
+                "chat.citations.count": len(cited_ids),
+                "chat.citations.ids": cited_ids,
+                "chat.response.length": len("".join(full_response)),
+            },
+        )
 
         # Finally, save the assistant's response to the database
         if full_response:
