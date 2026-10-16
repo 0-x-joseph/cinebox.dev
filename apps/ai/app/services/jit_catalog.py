@@ -23,7 +23,8 @@ class JitCatalogService:
     and database upserts with strict latency budgets and non-blocking background jobs.
     """
 
-    _inflight_posters: set[tuple[int, str]] = set()
+    # key -> monotonic start time, so an abandoned job cannot block retries forever
+    _inflight_posters: dict[tuple[int, str], float] = {}
     _inflight_lock = threading.Lock()
 
     def __init__(
@@ -226,17 +227,30 @@ class JitCatalogService:
             return False
 
         key = (tmdb_id, content_type)
+        now = time.monotonic()
+        ttl_s = getattr(self._settings, "jit_inflight_ttl_s", 300.0)
         with self._inflight_lock:
-            if key in self._inflight_posters:
+            started = self._inflight_posters.get(key)
+            if started is not None and (now - started) < ttl_s:
                 logger.info(
                     "JIT poster job already in flight",
                     extra={
                         "jit.item": f"{content_type}:{tmdb_id}",
                         "jit.inflight_dedup_hit": True,
+                        "jit.inflight_age_s": round(now - started, 1),
                     },
                 )
                 return False
-            self._inflight_posters.add(key)
+            if started is not None:
+                logger.warning(
+                    "Reclaimed a stale JIT poster job",
+                    extra={
+                        "jit.item": f"{content_type}:{tmdb_id}",
+                        "jit.inflight_age_s": round(now - started, 1),
+                        "jit.inflight_ttl_s": ttl_s,
+                    },
+                )
+            self._inflight_posters[key] = now
 
         background_tasks.add_task(
             self._background_poster_worker,
@@ -247,6 +261,29 @@ class JitCatalogService:
             embedder=self._embedder,
         )
         return True
+
+    @staticmethod
+    def _load_vision_model_with_timeout(embedder: CatalogEmbedder, timeout_s: float) -> bool:
+        """
+        Load the vision model in a daemon thread, bounded by ``timeout_s``.
+
+        The underlying model load has no timeout of its own and can stall on a slow or
+        unreachable model host. Bounding it here keeps a stalled load from occupying the
+        worker (and its in-flight key) indefinitely; the thread is left to finish on its
+        own and the next request can retry.
+        """
+        done = threading.Event()
+
+        def _load() -> None:
+            try:
+                embedder.load_vision_model()
+            except Exception:
+                pass
+            finally:
+                done.set()
+
+        threading.Thread(target=_load, name="clip-model-load", daemon=True).start()
+        return done.wait(timeout=timeout_s)
 
     @classmethod
     def _background_poster_worker(
@@ -283,7 +320,20 @@ class JitCatalogService:
             if not image:
                 return
 
-            # Compute CLIP embeddings (will load model if cold without blocking requests)
+            # Load the vision model with a bound before using it: an unbounded load can
+            # stall on the model host and would hold this job (and its in-flight key).
+            if not embedder.is_vision_model_loaded():
+                load_timeout_s = getattr(settings, "jit_model_load_timeout_s", 120.0)
+                if not cls._load_vision_model_with_timeout(embedder, load_timeout_s):
+                    logger.warning(
+                        "Vision model load timed out; seed left unembedded for a later retry",
+                        extra={
+                            "jit.item": item_key,
+                            "jit.model_load_timeout_s": load_timeout_s,
+                        },
+                    )
+                    return
+
             embeddings = embedder.generate_poster_embeddings([image])
             if not embeddings:
                 return
@@ -317,4 +367,4 @@ class JitCatalogService:
                 },
             )
             with cls._inflight_lock:
-                cls._inflight_posters.discard(key)
+                cls._inflight_posters.pop(key, None)

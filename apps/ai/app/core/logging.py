@@ -35,15 +35,21 @@ def reset_request_context(token: contextvars.Token) -> None:
 
 class ECSJsonFormatter(jsonlogger.JsonFormatter):
     """
-    Formats log records to comply with the DevOps ECS (Elastic Common Schema) JSON specification:
+    Formats log records to comply with the Elastic Common Schema (ECS) JSON specification:
     {
-      "@timestamp": "2026-09-26T11:05:14.456Z",
+      "@timestamp": "2026-10-16T01:39:51.297Z",
       "log.level": "INFO",
+      "log.logger": "cinebox.telemetry",
+      "message": "AI Request Completed",
       "service.name": "ai",
-      "log.logger": "cinebox.api",
-      "message": "...",
-      "request.id": "...",
-      "event.dataset": "ai.application"
+      "service.environment": "development",
+      "host.name": "ai-api",
+      "event.dataset": "ai.application",
+      "http.request.id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
+      "http.request.method": "GET",
+      "url.path": "/ai/recommend/for-you",
+      "user.id": "4d7788a0-c635-4864-9515-458ac7b2a7f",
+      "event.outcome": "success"
     }
     """
 

@@ -1,7 +1,7 @@
 """Credential redaction for logged URLs.
 
-Mirrors ``project_backend/backend/core/logging.py`` so both services redact the same
-parameter names, and a token can never end up in a log line.
+Query parameter values whose names appear in ``SENSITIVE_QUERY_PARAMS`` are replaced
+with ``REDACTED`` before a URL is written to a log record.
 """
 
 from __future__ import annotations

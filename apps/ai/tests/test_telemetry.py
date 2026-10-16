@@ -33,7 +33,7 @@ class TelemetryTests(unittest.TestCase):
         self.assertIn("/", summary["route_counts"])
 
     def test_unverified_user_id_sources_are_not_attributed(self):
-        """Query parameters and request bodies are not authentication (Section 7)."""
+        """Query parameters and request bodies are not authentication, so they are not logged."""
         self.client.get("/?user_id=query-param-user")
         self.client.post(
             "/ai/data/import?format=json",

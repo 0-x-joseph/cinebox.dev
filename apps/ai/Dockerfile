@@ -43,9 +43,11 @@ ENV PATH="/opt/venv/bin:$PATH" \
 # Create non-root application user
 RUN groupadd -r appuser && useradd -r -g appuser -d /home/appuser -m appuser
 
-# Pre-bake SentenceTransformer model weights for offline execution and fast cold boot
+# Pre-bake SentenceTransformer model weights for offline execution and fast cold boot.
+# Both models ship in the image: the text encoder for retrieval, and the vision encoder
+# for cover-art similarity, which would otherwise be downloaded on first use.
 RUN mkdir -p /home/appuser/.cache/huggingface && \
-    python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')" && \
+    python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2'); SentenceTransformer('clip-ViT-B-32')" && \
     chown -R appuser:appuser /home/appuser
 
 # Copy application source code
