@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     jit_covers_budget_s: float = Field(default=1.5)
     jit_warmup_vision_model_on_startup: bool = Field(default=False)
     jit_rate_limit_per_minute: int = Field(default=30)
+    jit_model_load_timeout_s: float = Field(default=120.0)
+    jit_inflight_ttl_s: float = Field(default=300.0)
     chat_top_k: int = Field(default=30)
     chat_min_similarity: float = Field(default=0.40)
     chat_max_citations: int = Field(default=5)

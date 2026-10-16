@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -236,6 +237,55 @@ class JitCatalogServiceTests(unittest.TestCase):
         self.assertTrue(extra["jit.deferred_to_background"])
         self.assertTrue(extra["jit.background_scheduled"])
         self.assertEqual(len(background_tasks.tasks), 1)
+
+    def test_stale_inflight_job_is_reclaimed(self) -> None:
+        """A worker that dies must not block retries forever."""
+        self.mock_settings.jit_inflight_ttl_s = 300.0
+        JitCatalogService._inflight_posters.clear()
+        key = (550, "movie")
+        JitCatalogService._inflight_posters[key] = time.monotonic() - 10_000
+
+        background_tasks = BackgroundTasks()
+        scheduled = self.service.schedule_poster_embedding_job(
+            tmdb_id=550,
+            content_type="movie",
+            poster_path="/fc.jpg",
+            background_tasks=background_tasks,
+        )
+
+        self.assertTrue(scheduled, "a job older than the TTL must be reschedulable")
+        self.assertEqual(len(background_tasks.tasks), 1)
+        JitCatalogService._inflight_posters.clear()
+
+    def test_fresh_inflight_job_is_still_deduplicated(self) -> None:
+        self.mock_settings.jit_inflight_ttl_s = 300.0
+        JitCatalogService._inflight_posters.clear()
+        background_tasks = BackgroundTasks()
+
+        first = self.service.schedule_poster_embedding_job(
+            tmdb_id=551, content_type="movie", poster_path="/x.jpg", background_tasks=background_tasks
+        )
+        second = self.service.schedule_poster_embedding_job(
+            tmdb_id=551, content_type="movie", poster_path="/x.jpg", background_tasks=background_tasks
+        )
+
+        self.assertTrue(first)
+        self.assertFalse(second, "a fresh job must still deduplicate")
+        self.assertEqual(len(background_tasks.tasks), 1)
+        JitCatalogService._inflight_posters.clear()
+
+    def test_vision_model_load_is_bounded(self) -> None:
+        """A stalled model load must return instead of hanging the worker."""
+
+        class HangingEmbedder:
+            def load_vision_model(self) -> None:
+                time.sleep(30)
+
+        started = time.monotonic()
+        loaded = JitCatalogService._load_vision_model_with_timeout(HangingEmbedder(), 0.2)
+
+        self.assertFalse(loaded)
+        self.assertLess(time.monotonic() - started, 5.0)
 
 if __name__ == "__main__":
     unittest.main()
