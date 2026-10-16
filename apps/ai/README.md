@@ -962,6 +962,15 @@ message: "Recommendation served" and recommend.method: "covers"
 
 ---
 
+### JIT enrichment — operational notes
+
+- **Unknown films are resolved on demand.** All three recommenders (`by-description`, `by-cast`, `by-covers`) resolve a film the catalog has never seen *before* searching, so a title the frontend knows about gets real results on the first request instead of a popular backfill. Each resolution costs one TMDB call (`jit.tmdb_fetch_ms` in the logs) and writes the full row, credits and keywords included.
+- **The vision model ships in the image.** Both encoders are baked in and `HF_HUB_OFFLINE=1` is set, so a missing model fails immediately instead of reaching the model host. A cold model is still never loaded in the request path: the first cover request for an unembedded seed returns popular titles while the seed is embedded in the background — measured at **~1 s** from the image cache, against **~43 s** when the model had to be downloaded.
+- **Background jobs are bounded.** The model load is capped by `JIT_MODEL_LOAD_TIMEOUT_S`, and a poster job older than `JIT_INFLIGHT_TTL_S` is reclaimed, so a stalled or dead worker cannot block that item forever.
+- **To remove the first-request window entirely**, set `JIT_WARMUP_VISION_MODEL_ON_STARTUP=true`: the vision model loads at boot. This delays startup and holds roughly 600 MB resident, so it is off by default.
+
+---
+
 ## 13. Data Attribution & Compliance
 
 <p align="left">
