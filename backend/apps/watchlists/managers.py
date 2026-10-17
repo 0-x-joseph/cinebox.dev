@@ -1,5 +1,7 @@
 from django.db import models
 
+from apps.social.models import Block
+
 
 class WatchlistQuerySet(models.QuerySet):
     def public(self):
@@ -19,6 +21,12 @@ class WatchlistQuerySet(models.QuerySet):
             | models.Q(visibility="public")
             | models.Q(
                 visibility="followers_only", user__follower_relations__follower=viewer
+            )
+            & ~models.Q(
+                user__in=Block.objects.filter(blocker=viewer).values("blocked_id")
+            )
+            & ~models.Q(
+                user__in=Block.objects.filter(blocked=viewer).values("blocker_id")
             )
         ).distinct()
 

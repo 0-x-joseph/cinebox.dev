@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -57,6 +58,8 @@ def toggle_follow(request, user_id):
         invalidate_follow_caches(request.user, target_user)
 
         return Response({"status": follow_status}, status.HTTP_200_OK)
+    except PermissionDenied as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
     except Http404:
         return Response(
             {"error": "UserId does not exist"}, status=status.HTTP_404_NOT_FOUND

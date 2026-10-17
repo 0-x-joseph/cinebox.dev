@@ -41,13 +41,17 @@ PAGE_PARAM = OpenApiParameter(
 toggle_follow_schema = extend_schema(
     tags=TAGS,
     summary="Follow or unfollow a user",
-    description="Toggles the relationship and returns the resulting state.",
+    description=(
+        "Toggles the relationship and returns the resulting state. Creating a "
+        "follow is forbidden when either user has blocked the other."
+    ),
     parameters=[USER_ID_PARAM],
     request=None,
     responses={
         200: FollowStatusSerializer,
         400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
     },
 )

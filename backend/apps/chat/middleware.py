@@ -12,8 +12,7 @@ from ipaddress import ip_address
 
 from channels.db import database_sync_to_async
 from dj_rest_auth.app_settings import api_settings
-from django.contrib.auth import get_user_model
-from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import AccessToken
 
 logger = logging.getLogger("trans")
@@ -70,18 +69,9 @@ def _client_ip(scope) -> str | None:
 @database_sync_to_async
 def _get_user(token: str):
     try:
-        validated = AccessToken(token)
-    except TokenError, InvalidToken, Exception:
-        return None
-    user_id = validated.get("user_id")
-    if user_id is None:
-        return None
-    User = get_user_model()
-    try:
-        user = User.objects.filter(pk=user_id, is_active=True).first()
+        return JWTAuthentication().get_user(AccessToken(token))
     except Exception:
         return None
-    return user
 
 
 class JWTAuthMiddleware:

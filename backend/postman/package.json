@@ -1,0 +1,15 @@
+{
+  "name": "cinebox-postman-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Postman Desktop and Newman API tests against the real Compose stack",
+  "scripts": {
+    "prepare:fixtures": "python3 tools/prepare.py",
+    "generate": "python3 tools/generate.py",
+    "test": "node tools/run.cjs",
+    "check:coverage": "python3 tools/check_coverage.py"
+  },
+  "devDependencies": {
+    "newman": "6.2.3"
+  }
+}

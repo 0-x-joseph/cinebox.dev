@@ -46,7 +46,11 @@ class BlockSerializer(serializers.ModelSerializer):
 class CreateBlockSerializer(serializers.Serializer):
     user_id = serializers.UUIDField()
     reason = serializers.CharField(
-        max_length=255, required=False, allow_blank=True, default=""
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Private note, visible only to the person creating the block.",
     )
 
 
@@ -61,6 +65,14 @@ class BlockedUserSerializer(serializers.Serializer):
     user_id = serializers.UUIDField()
     username = serializers.CharField()
     reason = serializers.CharField()
+    created_at = serializers.CharField()
+
+
+class BlockerUserSerializer(serializers.Serializer):
+    """Public relationship metadata, never another user's private block note."""
+
+    user_id = serializers.UUIDField()
+    username = serializers.CharField()
     created_at = serializers.CharField()
 
 

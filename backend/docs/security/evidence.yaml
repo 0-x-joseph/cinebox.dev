@@ -1,0 +1,133 @@
+date: '2026-10-17'
+target: local backend source with disposable SQLite test databases
+baseline: f5820fd
+artifacts:
+  - /tmp/opencode/security-hardening-proof-1.txt
+  - /tmp/opencode/security-hardening-proof-2.txt
+  - /tmp/opencode/security-hardening-proof-3.txt
+  - /tmp/opencode/security-hardening-cookie-siblings-before.txt
+  - /tmp/opencode/security-hardening-open-ws-before.txt
+  - /tmp/opencode/security-hardening-focused-after.txt
+  - /tmp/opencode/security-hardening-full-final.txt
+  - /tmp/opencode/security-hardening-bandit.json
+  - /tmp/opencode/security-hardening-dependency-audit.json
+note: >-
+  Temporary artifact paths are local-session provenance, not portable report
+  attachments. The observed markers below are copied from those outputs;
+  regression tests in the repository are the durable reproduction artifacts.
+verification:
+  full_suite:
+    command: sh scripts/test-security.sh apps core --parallel 4 --verbosity 1
+    observed: 'Ran 613 tests in 95.985s; OK (skipped=2)'
+    limitation: Two PostgreSQL row-locking tests skipped on SQLite.
+  focused_suite:
+    command: sh scripts/test-security.sh --verbosity 1
+    observed: 'Ran 37 tests in 43.264s; OK'
+  authentication_suite:
+    observed: 'Ran 114 tests in 70.144s; OK'
+  profile_export_suites:
+    observed: 'Ran 58 tests in 30.747s; OK'
+  bandit:
+    threshold: medium-and-high
+    findings: 0
+    errors: 0
+  dependency_audit:
+    observed: '"vulnerabilities": []'
+evidence:
+  - evidence_id: OBS-001
+    finding: SEC-001
+    phase: validate
+    type: response
+    source: API
+    actor: user_a
+    signal: old_access_returns_private_profile_after_password_change
+    action: >-
+      Login A; POST /api/v1/auth/password/change/ with old_password=Str0ngPass!23,
+      new_password1=AnotherCinema!42, new_password2=AnotherCinema!42;
+      GET /api/v1/users/me/ with Authorization: Bearer <original-access>.
+    expected: '401, no private user data'
+    actual: "200; response contained 'username': 'user', 'email': 'user@test.dev'"
+    marker: "AssertionError: 200 != 401"
+    confidence: 1.0
+    impact: Private account access persists after password change.
+    reproducible: true
+    chain_candidate: false
+  - evidence_id: OBS-002
+    finding: SEC-001
+    phase: validate
+    type: response
+    source: API
+    actor: user_a
+    signal: old_refresh_restores_authenticated_identity
+    action: >-
+      After the same password change, POST /api/v1/auth/token/refresh/ with
+      Cookie: refresh-token=<original-refresh>, JSON {}; then GET
+      /api/v1/users/me/ using the response cookie.
+    expected: '(401, None) for refresh status and authenticated username'
+    actual: "(200, 'user')"
+    marker: "AssertionError: Tuples differ: (200, 'user') != (401, None)"
+    confidence: 1.0
+    impact: Password recovery does not stop refresh-token reuse.
+    reproducible: true
+    chain_candidate: false
+  - evidence_id: OBS-003
+    finding: SEC-001
+    phase: validate
+    type: response
+    source: API
+    actor: user_b
+    signal: private_message_delivered_to_revoked_open_socket
+    action: >-
+      Connect A/B to /ws/chat/<their-conversation-id>/ with access cookies;
+      change A's password using set_password/save; B sends
+      {"action":"send","body":"Private after recovery"}.
+    expected: 'A socket closes 4401 without receiving private message'
+    actual: 'A socket received websocket.send with the private message body'
+    marker: '"body": "Private after recovery"'
+    confidence: 1.0
+    impact: Private messages remain readable on a previously authenticated socket.
+    reproducible: true
+    chain_candidate: false
+  - evidence_id: OBS-004
+    finding: SEC-002
+    phase: validate
+    type: response
+    source: API
+    actor: guest
+    signal: cross_origin_form_sets_authenticated_cookie
+    action: >-
+      Using APIClient(enforce_csrf_checks=True), POST multipart form to
+      /api/v1/auth/token/refresh/ with refresh=<user B refresh token>,
+      Origin: https://attacker.invalid, no CSRF header/cookie; then GET
+      /api/v1/users/me/ with the response cookies.
+    expected: '(403, False, None) for status, access-cookie present, username'
+    actual: "(200, True, 'other')"
+    marker: "AssertionError: Tuples differ: (200, True, 'other') != (403, False, None)"
+    sibling: >-
+      POST /api/v1/auth/token/ with multipart username=other,
+      password=Str0ngPass!23 and the same origin also produced
+      (200, True, 'other'). Registration returned 201 for a forged form.
+    confidence: 1.0
+    impact: Server accepts forged credential-entry requests and sets account cookies.
+    reproducible: true
+    chain_candidate: false
+  - evidence_id: OBS-005
+    finding: SEC-003
+    phase: validate
+    type: diff
+    source: API
+    actor: user_a
+    signal: profile_email_changes_without_identity_verification
+    action: >-
+      Login A; PATCH /api/v1/users/me/ with JSON
+      {"email":"attacker@example.invalid"}; refresh A's model from the database.
+    expected: '200 with email ignored, keeping user@test.dev per existing API contract'
+    actual: '200 and stored email attacker@example.invalid'
+    marker: "AssertionError: 'attacker@example.invalid' != 'user@test.dev'"
+    sibling: >-
+      Repeating with B's verified email persisted other@test.dev;
+      observed marker: AssertionError: 'other@test.dev' != 'user@test.dev'.
+    confidence: 1.0
+    impact: Account identity can bypass the documented read-only profile boundary.
+    reproducible: true
+    chain_candidate: false
