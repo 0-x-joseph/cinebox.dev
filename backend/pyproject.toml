@@ -75,6 +75,8 @@ extend-exclude = [
     "staticfiles",
     "logs",
     "db.sqlite3*",
+    # Postman test tooling: generator DSL and in-container scripts, not app code.
+    "postman",
 ]
 
 [tool.ruff.lint]
