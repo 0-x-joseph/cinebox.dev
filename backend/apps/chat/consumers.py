@@ -1,8 +1,8 @@
 """WebSocket consumers for chat and presence.
 
-Auth is enforced by JWTAuthMiddleware (scope["user"]); consumers only
-re-check it defensively. All DB/cache work goes through services, called
-via database_sync_to_async so model instances never cross threads —
+Auth is enforced on connection by JWTAuthMiddleware and revalidated before
+frames/events so open sockets cannot bypass expiry or password recovery.
+Domain DB/cache work goes through services via database_sync_to_async;
 services return plain dicts.
 """
 
@@ -25,6 +25,7 @@ from apps.chat.exceptions import (
     InvalidMessageError,
     NotParticipantError,
 )
+from apps.chat.middleware import _get_user, extract_ws_token
 from apps.chat.services import (
     ChatService,
     ConversationAccessService,
@@ -52,7 +53,22 @@ def _dumps(data) -> str:
     return json.dumps(data, default=_json_default)
 
 
-class ChatConsumer(AsyncWebsocketConsumer):
+class RevalidatingWebsocketConsumer(AsyncWebsocketConsumer):
+    """Do not let an open socket outlive the authority of its original JWT."""
+
+    async def require_current_authentication(self):
+        if getattr(self, "authentication_revoked", False):
+            return False
+        user = await _get_user(extract_ws_token(self.scope))
+        if user is None:
+            self.authentication_revoked = True
+            await self.close(code=CLOSE_UNAUTHORIZED)
+            return False
+        self.scope["user"] = user
+        return True
+
+
+class ChatConsumer(RevalidatingWebsocketConsumer):
     """One socket per open conversation: ws/chat/<conversation_id>/.
 
     Client frames (JSON):
@@ -107,6 +123,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @chat_receive_schema
     async def receive(self, text_data=None, bytes_data=None):
+        if not await self.require_current_authentication():
+            return
         try:
             payload = json.loads(text_data or "")
         except TypeError, ValueError:
@@ -153,6 +171,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @chat_message_schema
     async def chat_message(self, event):
+        if not await self.require_current_authentication():
+            return
         user = self.scope.get("user")
         if await database_sync_to_async(self._is_blocked)(
             user, event["message"]["sender"]
@@ -180,7 +200,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         await self.send_json({"type": "error", "code": code, "detail": detail})
 
 
-class PresenceConsumer(AsyncWebsocketConsumer):
+class PresenceConsumer(RevalidatingWebsocketConsumer):
     """Online/offline tracking: ws/presence/."""
 
     async def connect(self):
@@ -226,6 +246,8 @@ class PresenceConsumer(AsyncWebsocketConsumer):
 
     @presence_receive_schema
     async def receive(self, text_data=None, bytes_data=None):
+        if not await self.require_current_authentication():
+            return
         try:
             payload = json.loads(text_data or "")
         except TypeError, ValueError:
@@ -239,6 +261,8 @@ class PresenceConsumer(AsyncWebsocketConsumer):
 
     @presence_event_schema
     async def presence_event(self, event):
+        if not await self.require_current_authentication():
+            return
         await self.send(
             text_data=_dumps(
                 {
