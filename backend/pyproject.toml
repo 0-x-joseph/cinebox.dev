@@ -16,7 +16,7 @@ dependencies = [
     "drf-spectacular==0.29.0",
     "psycopg==3.3.4",
     "psycopg-binary==3.3.4",
-    "pyjwt (==2.13.0)",
+    "pyjwt (==2.15.1)",
     "pyyaml==6.0.3",
     "httpx>=0.28.1",
     "requests>=2.32.0",
