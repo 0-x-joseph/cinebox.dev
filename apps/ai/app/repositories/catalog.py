@@ -13,6 +13,32 @@ from app.pipelines.ingest_catalog import (
 from app.services.embedder import GENRE_MAP
 
 
+def build_profile_seed_map(
+    user_interacted_items: list[dict],
+) -> dict[tuple[int, str], dict[str, Any]]:
+    """
+    Collapse a user's interactions into one seed entry per title.
+
+    The strongest signal wins: the highest weight, and among events of equal
+    weight the most recent one (callers pass interactions ordered newest first).
+    Each entry keeps the action, rating and timestamp of the event that won, so
+    the recommendation reason can describe what the user actually did.
+    """
+    seed_map: dict[tuple[int, str], dict[str, Any]] = {}
+    for item in user_interacted_items:
+        key = (item["tmdb_id"], item["content_type"])
+        weight = max(0.1, float(item.get("weight", 1.0)))
+        existing = seed_map.get(key)
+        if existing is None or weight > existing["weight"]:
+            seed_map[key] = {
+                "weight": weight,
+                "action": item.get("action"),
+                "rating_value": item.get("rating_value"),
+                "created_at": item.get("created_at"),
+            }
+    return seed_map
+
+
 class CatalogRepository:
     SIMILARITY_CUTOFF: float = 0.45
 
@@ -1164,12 +1190,10 @@ class CatalogRepository:
         # Lookup embeddings and titles for user items
         clauses = []
         params: list[object] = []
-        weights_map = {}
+        seed_map = build_profile_seed_map(user_interacted_items)
         for item in user_interacted_items:
-            key = (item["tmdb_id"], item["content_type"])
             clauses.append("(tmdb_id = %s AND content_type = %s)")
             params.extend([item["tmdb_id"], item["content_type"]])
-            weights_map[key] = max(0.1, float(item.get("weight", 1.0)))
 
         cursor = self._connection.execute(
             f"""
@@ -1195,7 +1219,8 @@ class CatalogRepository:
 
         for r in rows:
             key = (r["tmdb_id"], r["content_type"])
-            w = weights_map.get(key, 1.0)
+            seed = seed_map.get(key)
+            w = seed["weight"] if seed else 1.0
             emb = r["text_embedding"]
             if isinstance(emb, str):
                 vec = np.array(json.loads(emb) if emb.startswith("[") else [float(x) for x in emb.strip("[]").split(",")], dtype=np.float32)
