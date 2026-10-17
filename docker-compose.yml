@@ -44,11 +44,15 @@ services:
       context: ./backend
       dockerfile: ./docker/Dockerfile
     image: api
-    command: python manage.py migrate --noinput
+    command: >-
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py bootstrap_bucket_policy"
     environment: *backend-env
     depends_on:
       backend-db:
         condition: service_healthy
+      seaweed-setup:
+        condition: service_completed_successfully
       
 
   api:
