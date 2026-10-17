@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 from fastapi import BackgroundTasks
 
@@ -22,7 +23,8 @@ class JitCatalogService:
     and database upserts with strict latency budgets and non-blocking background jobs.
     """
 
-    _inflight_posters: set[tuple[int, str]] = set()
+    # key -> monotonic start time, so an abandoned job cannot block retries forever
+    _inflight_posters: dict[tuple[int, str], float] = {}
     _inflight_lock = threading.Lock()
 
     def __init__(
@@ -36,6 +38,11 @@ class JitCatalogService:
         self._pipeline = pipeline
         self._embedder = embedder
         self._settings = settings
+
+    @property
+    def vision_model_ready(self) -> bool:
+        """True when the CLIP model is already in memory (no cold-start bypass needed)."""
+        return self._embedder.is_vision_model_loaded()
 
     def ensure_item(
         self,
@@ -51,26 +58,40 @@ class JitCatalogService:
         """
         try:
             exists = self._repository.item_exists(tmdb_id, content_type)
+            backfilling_people = False
             if exists:
                 if not require_people:
                     return None
                 if self._repository.has_people(tmdb_id, content_type):
                     return None
+                backfilling_people = True
 
             # Fetch fresh metadata with credits and keywords in 1 TMDB call
+            fetch_start = time.perf_counter()
             item = self._pipeline.fetch_single_item_sync(
                 content_type=content_type,
                 tmdb_id=tmdb_id,
                 language="en-US",
                 apply_quality_gate=False,
             )
+            fetch_ms = round((time.perf_counter() - fetch_start) * 1000, 2)
             if not item:
+                logger.info(
+                    "JIT item fetch returned nothing",
+                    extra={
+                        "jit.item": f"{content_type}:{tmdb_id}",
+                        "jit.item_exists": exists,
+                        "jit.tmdb_fetch_ms": fetch_ms,
+                    },
+                )
                 return None
 
             # Build semantic representation and compute text embedding
+            embed_start = time.perf_counter()
             text_document = self._embedder.build_text_document(item)
             embeddings = self._embedder.generate_text_embeddings([text_document])
             text_embedding = embeddings[0] if embeddings else None
+            embed_ms = round((time.perf_counter() - embed_start) * 1000, 2)
 
             # Idempotently insert full item and its child tables
             self._repository.insert_jit_full_item(
@@ -79,11 +100,22 @@ class JitCatalogService:
                 text_embedding=text_embedding,
                 embedding_version=getattr(self._embedder, "embedding_version", 1),
             )
+            logger.info(
+                "JIT item ingested",
+                extra={
+                    "jit.item": f"{content_type}:{tmdb_id}",
+                    "jit.item_exists": exists,
+                    "jit.backfilled_people": backfilling_people,
+                    "jit.tmdb_fetch_ms": fetch_ms,
+                    "jit.embed_ms": embed_ms,
+                },
+            )
             return item
         except Exception as e:
             logger.warning(
                 f"JIT ingestion failed for {content_type}:{tmdb_id}: {e}",
                 exc_info=True,
+                extra={"jit.item": f"{content_type}:{tmdb_id}"},
             )
             return None
 
@@ -108,24 +140,49 @@ class JitCatalogService:
             if self._repository.has_poster_embedding(tmdb_id, content_type):
                 return None
 
+            item_key = f"{content_type}:{tmdb_id}"
+
             # Cold model protection: never load CLIP in the request path
             if not self._embedder.is_vision_model_loaded():
+                scheduled = False
                 if background_tasks is not None:
-                    self.schedule_poster_embedding_job(
+                    scheduled = self.schedule_poster_embedding_job(
                         tmdb_id=tmdb_id,
                         content_type=content_type,
                         poster_path=poster_path,
                         background_tasks=background_tasks,
                     )
+                logger.info(
+                    "JIT poster embedding deferred to background",
+                    extra={
+                        "jit.item": item_key,
+                        "jit.clip_loaded": False,
+                        "jit.deferred_to_background": True,
+                        "jit.background_scheduled": scheduled,
+                    },
+                )
                 return None
 
             # Vision model is warm: bounded synchronous poster download
             timeout = time_budget_s or self._settings.jit_poster_download_timeout_s
+            download_start = time.perf_counter()
             image = fetch_poster_image_sync(poster_path, timeout_s=timeout)
+            download_ms = round((time.perf_counter() - download_start) * 1000, 2)
             if not image:
+                logger.info(
+                    "JIT poster download failed or timed out",
+                    extra={
+                        "jit.item": item_key,
+                        "jit.clip_loaded": True,
+                        "jit.poster_download_ms": download_ms,
+                        "jit.timeout_s": timeout,
+                    },
+                )
                 return None
 
+            embed_start = time.perf_counter()
             embeddings = self._embedder.generate_poster_embeddings([image])
+            embed_ms = round((time.perf_counter() - embed_start) * 1000, 2)
             if not embeddings:
                 return None
 
@@ -136,11 +193,21 @@ class JitCatalogService:
                 poster_embedding=poster_emb,
                 version=getattr(self._embedder, "poster_embedding_version", 1),
             )
+            logger.info(
+                "JIT poster embedding stored",
+                extra={
+                    "jit.item": item_key,
+                    "jit.clip_loaded": True,
+                    "jit.poster_download_ms": download_ms,
+                    "jit.embed_ms": embed_ms,
+                },
+            )
             return poster_emb
         except Exception as e:
             logger.warning(
                 f"Failed to ensure synchronous poster embedding for {content_type}:{tmdb_id}: {e}",
                 exc_info=True,
+                extra={"jit.item": f"{content_type}:{tmdb_id}"},
             )
             return None
 
@@ -160,10 +227,30 @@ class JitCatalogService:
             return False
 
         key = (tmdb_id, content_type)
+        now = time.monotonic()
+        ttl_s = getattr(self._settings, "jit_inflight_ttl_s", 300.0)
         with self._inflight_lock:
-            if key in self._inflight_posters:
+            started = self._inflight_posters.get(key)
+            if started is not None and (now - started) < ttl_s:
+                logger.info(
+                    "JIT poster job already in flight",
+                    extra={
+                        "jit.item": f"{content_type}:{tmdb_id}",
+                        "jit.inflight_dedup_hit": True,
+                        "jit.inflight_age_s": round(now - started, 1),
+                    },
+                )
                 return False
-            self._inflight_posters.add(key)
+            if started is not None:
+                logger.warning(
+                    "Reclaimed a stale JIT poster job",
+                    extra={
+                        "jit.item": f"{content_type}:{tmdb_id}",
+                        "jit.inflight_age_s": round(now - started, 1),
+                        "jit.inflight_ttl_s": ttl_s,
+                    },
+                )
+            self._inflight_posters[key] = now
 
         background_tasks.add_task(
             self._background_poster_worker,
@@ -174,6 +261,29 @@ class JitCatalogService:
             embedder=self._embedder,
         )
         return True
+
+    @staticmethod
+    def _load_vision_model_with_timeout(embedder: CatalogEmbedder, timeout_s: float) -> bool:
+        """
+        Load the vision model in a daemon thread, bounded by ``timeout_s``.
+
+        The underlying model load has no timeout of its own and can stall on a slow or
+        unreachable model host. Bounding it here keeps a stalled load from occupying the
+        worker (and its in-flight key) indefinitely; the thread is left to finish on its
+        own and the next request can retry.
+        """
+        done = threading.Event()
+
+        def _load() -> None:
+            try:
+                embedder.load_vision_model()
+            except Exception:
+                pass
+            finally:
+                done.set()
+
+        threading.Thread(target=_load, name="clip-model-load", daemon=True).start()
+        return done.wait(timeout=timeout_s)
 
     @classmethod
     def _background_poster_worker(
@@ -189,6 +299,9 @@ class JitCatalogService:
         Manages its own database connection lifecycle and deduplication cleanup.
         """
         key = (tmdb_id, content_type)
+        item_key = f"{content_type}:{tmdb_id}"
+        started = time.perf_counter()
+        stored = False
         try:
             if not poster_path:
                 return
@@ -207,7 +320,20 @@ class JitCatalogService:
             if not image:
                 return
 
-            # Compute CLIP embeddings (will load model if cold without blocking requests)
+            # Load the vision model with a bound before using it: an unbounded load can
+            # stall on the model host and would hold this job (and its in-flight key).
+            if not embedder.is_vision_model_loaded():
+                load_timeout_s = getattr(settings, "jit_model_load_timeout_s", 120.0)
+                if not cls._load_vision_model_with_timeout(embedder, load_timeout_s):
+                    logger.warning(
+                        "Vision model load timed out; seed left unembedded for a later retry",
+                        extra={
+                            "jit.item": item_key,
+                            "jit.model_load_timeout_s": load_timeout_s,
+                        },
+                    )
+                    return
+
             embeddings = embedder.generate_poster_embeddings([image])
             if not embeddings:
                 return
@@ -222,13 +348,23 @@ class JitCatalogService:
                     poster_embedding=poster_emb,
                     version=getattr(embedder, "poster_embedding_version", 1),
                 )
+                stored = True
             finally:
                 conn.close()
         except Exception as e:
             logger.warning(
                 f"Background poster embedding failed for {content_type}:{tmdb_id}: {e}",
                 exc_info=True,
+                extra={"jit.item": item_key},
             )
         finally:
+            logger.info(
+                "JIT background poster embedding finished",
+                extra={
+                    "jit.item": item_key,
+                    "jit.stored": stored,
+                    "jit.background_completed_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
             with cls._inflight_lock:
-                cls._inflight_posters.discard(key)
+                cls._inflight_posters.pop(key, None)

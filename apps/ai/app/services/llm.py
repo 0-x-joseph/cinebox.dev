@@ -206,7 +206,19 @@ class LLMService:
         except Exception as e:
             logger.warning(f"Groq streaming failed: {e}")
 
-    def _parse_and_yield_stream(self, token_gen, context_items: list[dict]) -> Generator[dict[str, str], None, bool]:
+    def _timed_stream(self, tokens, timing: dict[str, float]):
+        """Wrap a token generator, recording the time to the first token in ``timing``."""
+        started = time.perf_counter()
+        first = True
+        for token in tokens:
+            if first:
+                timing["first_token_ms"] = round((time.perf_counter() - started) * 1000, 2)
+                first = False
+            yield token
+
+    def _parse_and_yield_stream(
+        self, token_gen, context_items: list[dict], max_citations: int = 5
+    ) -> Generator[dict[str, str], None, bool]:
         """
         Consumes tokens from provider, parses the initial JSON array of citation keys,
         emits the filtered 'sources' event first, then streams remaining prose as 'message' events.
@@ -246,14 +258,18 @@ class LLMService:
                         if item and item not in cited_items:
                             cited_items.append(item)
 
-                    cited_sources = [self._source_payload(item) for item in cited_items]
+                    # Hard guarantee: never emit more source cards than this turn
+                    # allows, whatever the model decided to cite.
+                    cited_sources = [
+                        self._source_payload(item) for item in cited_items
+                    ][:max_citations]
                     yield {"event": "sources", "data": json.dumps(cited_sources)}
                     prefix_done = True
                     rem_text = buffer[array_end + 1:].lstrip("`\r\n ")
                     if rem_text:
                         yield {"event": "message", "data": json.dumps({"token": rem_text})}
                 elif len(buffer) > 300 or "\n\n" in buffer:
-                    fallback_sources = [self._source_payload(item) for item in context_items[:5]]
+                    fallback_sources = [self._source_payload(item) for item in context_items[:max_citations]]
                     yield {"event": "sources", "data": json.dumps(fallback_sources)}
                     prefix_done = True
                     yield {"event": "message", "data": json.dumps({"token": buffer})}
@@ -261,7 +277,7 @@ class LLMService:
                 yield {"event": "message", "data": json.dumps({"token": token})}
 
         if not prefix_done and streamed_any:
-            fallback_sources = [self._source_payload(item) for item in context_items[:5]]
+            fallback_sources = [self._source_payload(item) for item in context_items[:max_citations]]
             yield {"event": "sources", "data": json.dumps(fallback_sources)}
             if buffer:
                 yield {"event": "message", "data": json.dumps({"token": buffer})}
@@ -277,7 +293,11 @@ class LLMService:
         }
 
     def stream_rag_response(
-        self, query: str, context_items: list[dict], history: list[dict] | None = None
+        self,
+        query: str,
+        context_items: list[dict],
+        history: list[dict] | None = None,
+        max_citations: int = 5,
     ) -> Generator[dict[str, str], None, None]:
         """
         Streams grounded RAG response:
@@ -288,7 +308,7 @@ class LLMService:
         # If no API keys at all, mock response (offline / test mode)
         if not self.gemini_client and not self.groq_client:
             logger.warning("No LLM API keys provided. Returning mock response.")
-            sources = [self._source_payload(item) for item in context_items[:5]]
+            sources = [self._source_payload(item) for item in context_items[:max_citations]]
             yield {"event": "sources", "data": json.dumps(sources)}
             yield {"event": "message", "data": json.dumps({"token": "[MOCK] No API key provided. Matching titles are shown above."})}
             return
@@ -309,11 +329,22 @@ class LLMService:
 
         prompt = (
             "You are CineBox AI, an expert movie and TV show assistant.\n"
-            "Answer the user's question based strictly on the following catalog context.\n\n"
+            "Answer the user's question based strictly on the following catalog context.\n"
+            "The catalog holds tens of thousands of titles; the context below is only a "
+            "retrieval subset. Never state or imply that the titles below are the only "
+            "matches in the catalog, and never call the list exhaustive.\n\n"
             "IMPORTANT FORMATTING INSTRUCTIONS:\n"
-            "1. On the very first line, output ONLY a JSON array containing the exact citation_key strings of relevant titles you will cite. Example: [\"movie:1368881\", \"tv:309798\"] or [] if none match.\n"
-            "2. After the JSON array on a new line, provide your natural, helpful, grounded answer explaining why the chosen titles fit the user's request.\n"
-            "3. If the context does not contain relevant information, state that clearly and do not invent movies or facts.\n\n"
+            "1. On the very first line, output ONLY a JSON array containing the exact citation_key "
+            f"strings of relevant titles you will cite, at most {max_citations}. "
+            "Example: [\"movie:1368881\", \"tv:309798\"] or [] if none match.\n"
+            "2. After the JSON array on a new line, provide your natural, helpful, grounded answer "
+            "explaining why the chosen titles fit the user's request.\n"
+            f"3. Cite at most {max_citations} titles, ranked by relevance. If the user asks for a "
+            "specific number of titles, cite that many (never more than the maximum above) as long "
+            "as the context holds enough relevant titles. If more relevant titles exist beyond "
+            "what you cite, tell the user they can ask for more.\n"
+            "4. If the context does not contain relevant information, state that clearly and do not "
+            "invent movies or facts.\n\n"
             f"CONTEXT:\n{context_str}\n\n"
             f"{history_str}"
             f"USER QUESTION: {query}"
@@ -321,24 +352,44 @@ class LLMService:
 
         # 3. Stream from Primary Provider -> Secondary Provider Fallback
         providers = ["groq", "gemini"] if self.primary_provider == "groq" else ["gemini", "groq"]
+        chain: list[str] = []
+        started = time.perf_counter()
 
         for provider in providers:
+            chain.append(provider)
+            timing: dict[str, float] = {}
             if provider == "gemini":
-                streamed = yield from self._parse_and_yield_stream(
-                    self._stream_gemini(prompt), context_items
+                tokens = self._timed_stream(self._stream_gemini(prompt), timing)
+            else:
+                tokens = self._timed_stream(self._stream_groq(prompt), timing)
+
+            streamed = yield from self._parse_and_yield_stream(
+                tokens, context_items, max_citations
+            )
+            if streamed:
+                logger.info(
+                    "RAG response streamed",
+                    extra={
+                        "llm.provider": provider,
+                        "llm.model": self.gemini_primary_model if provider == "gemini" else self.groq_model,
+                        "llm.fallback_chain": chain,
+                        "llm.failed_over": len(chain) > 1,
+                        "llm.time_to_first_token_ms": timing.get("first_token_ms"),
+                        "llm.total_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
                 )
-                if streamed:
-                    return
-            elif provider == "groq":
-                streamed = yield from self._parse_and_yield_stream(
-                    self._stream_groq(prompt), context_items
-                )
-                if streamed:
-                    return
+                return
 
         # 4. Last Resort Grounded Fallback
-        logger.error("All LLM providers failed. Emitting graceful catalog fallback message.")
-        fallback_sources = [self._source_payload(item) for item in context_items[:5]]
+        logger.error(
+            "All LLM providers failed. Emitting graceful catalog fallback message.",
+            extra={
+                "llm.fallback_chain": chain,
+                "llm.failed_over": True,
+                "llm.total_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
+        fallback_sources = [self._source_payload(item) for item in context_items[:max_citations]]
         yield {"event": "sources", "data": json.dumps(fallback_sources)}
         fallback_msg = (
             "I found the relevant options listed above in our catalog matching your request, "

@@ -1258,19 +1258,41 @@ class CatalogRepository:
         results.sort(key=lambda r: r["score"], reverse=True)
         return results
 
-    def search_by_text(self, query_embedding: list[float], limit: int = 5) -> list[dict]:
-        """Search for items based on raw text embedding (e.g. from a user query)."""
+    def search_by_text(
+        self,
+        query_embedding: list[float],
+        limit: int = 5,
+        min_similarity: float | None = None,
+        content_type: str | None = None,
+    ) -> list[dict]:
+        """Search for items based on raw text embedding (e.g. from a user query).
+
+        When min_similarity is given, candidates scoring below it are dropped
+        (calibrated cutoff, see notebooks 03, 07 and 08). When content_type is
+        given, only that media type is searched — callers should keep a mixed
+        fallback for when the requested type is too rare to fill a pool.
+        """
+        where_clause = "text_embedding IS NOT NULL"
+        params: list = [query_embedding]
+        if content_type is not None:
+            where_clause += " AND content_type = %s"
+            params.append(content_type)
+        if min_similarity is not None:
+            where_clause += " AND 1 - (text_embedding <=> %s::vector) >= %s"
+            params.extend([query_embedding, min_similarity])
+        params.extend([query_embedding, limit])
+
         cursor = self._connection.execute(
-            """
+            f"""
             SELECT 
                 tmdb_id, content_type, title, poster_path, text_document,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
-            WHERE text_embedding IS NOT NULL
+            WHERE {where_clause}
             ORDER BY text_embedding <=> %s::vector
             LIMIT %s
             """,
-            (query_embedding, query_embedding, limit),
+            tuple(params),
         )
         results = [
             {

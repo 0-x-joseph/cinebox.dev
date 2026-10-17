@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -176,6 +177,115 @@ class JitCatalogServiceTests(unittest.TestCase):
         # Cleanup
         JitCatalogService._inflight_posters.clear()
 
+
+    def test_ensure_item_logs_ingestion_lifecycle(self) -> None:
+        fake_item = NormalizedCatalogItem(
+            tmdb_id=550,
+            content_type="movie",
+            title="Fight Club",
+            original_title="Fight Club",
+            overview="An insomniac...",
+            original_language="en",
+            release_date="1999-10-15",
+            vote_average=8.4,
+            vote_count=28000,
+            popularity=60.0,
+            adult=False,
+            poster_path="/fc.jpg",
+            backdrop_path=None,
+            genre_ids=[18],
+            people=[],
+            keywords=[],
+        )
+        self.mock_repo.item_exists.return_value = False
+        self.mock_pipeline.fetch_single_item_sync.return_value = fake_item
+        self.mock_embedder.build_text_document.return_value = "Doc"
+        self.mock_embedder.generate_text_embeddings.return_value = [[0.1] * 384]
+
+        with self.assertLogs("cinebox.jit", level="INFO") as captured:
+            self.service.ensure_item(550, "movie")
+
+        record = next(r for r in captured.records if r.getMessage() == "JIT item ingested")
+        extra = record.__dict__
+        self.assertEqual(extra["jit.item"], "movie:550")
+        self.assertFalse(extra["jit.item_exists"])
+        self.assertFalse(extra["jit.backfilled_people"])
+        self.assertIn("jit.tmdb_fetch_ms", extra)
+        self.assertIn("jit.embed_ms", extra)
+
+    def test_ensure_poster_embedding_logs_cold_model_deferral(self) -> None:
+        JitCatalogService._inflight_posters.clear()
+        self.mock_repo.has_poster_embedding.return_value = False
+        self.mock_embedder.is_vision_model_loaded.return_value = False
+        background_tasks = BackgroundTasks()
+
+        with self.assertLogs("cinebox.jit", level="INFO") as captured:
+            result = self.service.ensure_poster_embedding(
+                tmdb_id=550,
+                content_type="movie",
+                poster_path="/fc.jpg",
+                background_tasks=background_tasks,
+            )
+
+        self.assertIsNone(result)
+        record = next(
+            r for r in captured.records if r.getMessage() == "JIT poster embedding deferred to background"
+        )
+        extra = record.__dict__
+        self.assertEqual(extra["jit.item"], "movie:550")
+        self.assertFalse(extra["jit.clip_loaded"])
+        self.assertTrue(extra["jit.deferred_to_background"])
+        self.assertTrue(extra["jit.background_scheduled"])
+        self.assertEqual(len(background_tasks.tasks), 1)
+
+    def test_stale_inflight_job_is_reclaimed(self) -> None:
+        """A worker that dies must not block retries forever."""
+        self.mock_settings.jit_inflight_ttl_s = 300.0
+        JitCatalogService._inflight_posters.clear()
+        key = (550, "movie")
+        JitCatalogService._inflight_posters[key] = time.monotonic() - 10_000
+
+        background_tasks = BackgroundTasks()
+        scheduled = self.service.schedule_poster_embedding_job(
+            tmdb_id=550,
+            content_type="movie",
+            poster_path="/fc.jpg",
+            background_tasks=background_tasks,
+        )
+
+        self.assertTrue(scheduled, "a job older than the TTL must be reschedulable")
+        self.assertEqual(len(background_tasks.tasks), 1)
+        JitCatalogService._inflight_posters.clear()
+
+    def test_fresh_inflight_job_is_still_deduplicated(self) -> None:
+        self.mock_settings.jit_inflight_ttl_s = 300.0
+        JitCatalogService._inflight_posters.clear()
+        background_tasks = BackgroundTasks()
+
+        first = self.service.schedule_poster_embedding_job(
+            tmdb_id=551, content_type="movie", poster_path="/x.jpg", background_tasks=background_tasks
+        )
+        second = self.service.schedule_poster_embedding_job(
+            tmdb_id=551, content_type="movie", poster_path="/x.jpg", background_tasks=background_tasks
+        )
+
+        self.assertTrue(first)
+        self.assertFalse(second, "a fresh job must still deduplicate")
+        self.assertEqual(len(background_tasks.tasks), 1)
+        JitCatalogService._inflight_posters.clear()
+
+    def test_vision_model_load_is_bounded(self) -> None:
+        """A stalled model load must return instead of hanging the worker."""
+
+        class HangingEmbedder:
+            def load_vision_model(self) -> None:
+                time.sleep(30)
+
+        started = time.monotonic()
+        loaded = JitCatalogService._load_vision_model_with_timeout(HangingEmbedder(), 0.2)
+
+        self.assertFalse(loaded)
+        self.assertLess(time.monotonic() - started, 5.0)
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ class TelemetryTests(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_telemetry_captures_request_metrics(self):
-        response = self.client.get("/?user_id=test-user-1")
+        response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
 
         events = self.collector.get_recent_events(10)
@@ -22,7 +22,9 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(last_event["method"], "GET")
         self.assertEqual(last_event["path"], "/")
         self.assertEqual(last_event["status_code"], 200)
-        self.assertEqual(last_event["user_id"], "test-user-1")
+        self.assertIsNone(
+            last_event["user_id"], "an unverified request must carry no user attribution"
+        )
         self.assertGreater(last_event["duration_ms"], 0.0)
 
         summary = self.collector.get_summary()
@@ -30,19 +32,19 @@ class TelemetryTests(unittest.TestCase):
         self.assertIn("200", summary["status_codes"])
         self.assertIn("/", summary["route_counts"])
 
-    def test_telemetry_captures_user_id_from_post_body(self):
+    def test_unverified_user_id_sources_are_not_attributed(self):
+        """Query parameters and request bodies are not authentication, so they are not logged."""
+        self.client.get("/?user_id=query-param-user")
         self.client.post(
             "/ai/data/import?format=json",
-            json={
-                "user_id": "post-body-user",
-                "interactions": [{"tmdb_id": 1, "content_type": "movie", "action": "like"}]
-            }
+            json={"user_id": "post-body-user", "interactions": []},
         )
-        # Even if endpoint fails or succeeds, telemetry should record user_id
-        events = self.collector.get_recent_events(5)
-        self.assertGreaterEqual(len(events), 1)
+
+        events = self.collector.get_recent_events(10)
+        query_event = [e for e in events if e["path"] == "/"][-1]
         post_event = [e for e in events if e["path"] == "/ai/data/import"][-1]
-        self.assertEqual(post_event["user_id"], "post-body-user")
+        self.assertIsNone(query_event["user_id"], "query-param user_id must not be trusted")
+        self.assertIsNone(post_event["user_id"], "body user_id must not be trusted")
         self.assertEqual(post_event["method"], "POST")
 
     def test_telemetry_captures_user_id_from_internal_auth_token(self):
