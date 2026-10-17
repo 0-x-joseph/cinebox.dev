@@ -15,8 +15,13 @@ x-backend-env: &backend-env
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
   REDIS_CHANNEL_URL: redis://redis-channels:6379/0
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+  AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+  AWS_STORAGE_BUCKET_NAME: cinebox-media
+  AWS_S3_REGION_NAME: us-east-1
+  SEAWEEDFS_ENDPOINT: http://object-storage:8333
+  SEAWEEDFS_ASSET_HOST: localhost
+  SEAWEEDFS_PUBLIC_URL: http://localhost:8333
 
 
 
@@ -39,11 +44,15 @@ services:
       context: ./backend
       dockerfile: ./docker/Dockerfile
     image: api
-    command: python manage.py migrate --noinput
+    command: >-
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py bootstrap_bucket_policy"
     environment: *backend-env
     depends_on:
       backend-db:
         condition: service_healthy
+      seaweed-setup:
+        condition: service_completed_successfully
       
 
   api:
@@ -87,14 +96,16 @@ services:
       context: ./infrastructure/nginx
       dockerfile: ./Dockerfile
     ports:
-      - "8080:80"
+      - "80:80"
       - "443:443"
     volumes:
       - certs:/etc/nginx/certs
       - staticfiles:/var/www/static:ro
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
+      front-end:
+        condition: service_healthy
     restart: unless-stopped
       
     
@@ -205,6 +216,8 @@ services:
     environment:
       ELASTIC_S3_ACCESS_KEY: ${ELASTIC_S3_ACCESS_KEY}
       ELASTIC_S3_SECRET_KEY: ${ELASTIC_S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
 
     volumes:
       - ./monitoring/elk/seaweedfs/setup-snapshot-storage.sh:/setup/setup-snapshot-storage.sh:ro
