@@ -1,8 +1,11 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 
-from apps.social.models import Follow
+from apps.social.models import Block, Follow
 from apps.social.serializers import FollowSerializer
+from apps.social.services.block import lock_user_pair
 from core.cache import CACHE_VERSION, cache_delete, cached
 
 User = get_user_model()
@@ -12,6 +15,13 @@ FOLLOW_LIST_TTL = 300
 
 @transaction.atomic
 def follow_user(follower, target_user):
+    lock_user_pair(follower, target_user)
+    # Authorization must use committed DB state, not a cached negative block.
+    if Block.objects.filter(
+        Q(blocker=follower, blocked=target_user)
+        | Q(blocker=target_user, blocked=follower)
+    ).exists():
+        raise PermissionDenied("Following is not allowed between blocked users.")
     follow_obj, created = Follow.objects.get_or_create(
         follower=follower, following=target_user
     )

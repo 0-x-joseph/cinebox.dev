@@ -379,6 +379,23 @@ def move_item_to_watchlist(user, media, from_watchlist_id, to_watchlist_id):
 _UNSET = object()
 
 
+def _currently_visible(rows, viewer):
+    """Cache data, not authorization: recheck visibility/relations on every read.
+
+    Per-viewer list keys cannot all be enumerated when visibility or a follower
+    relationship changes. Checking current DB permissions also protects keys
+    populated before deployment and legacy follow/block combinations.
+    """
+    if not rows:
+        return rows
+    allowed = set(
+        Watchlist.objects.filter(pk__in=[row.pk for row in rows])
+        .visible_to(viewer)
+        .values_list("pk", flat=True)
+    )
+    return [row for row in rows if row.pk in allowed]
+
+
 def get_user_watchlists(user, viewer=_UNSET):
     if viewer is _UNSET:
         viewer = user
@@ -393,7 +410,7 @@ def get_user_watchlists(user, viewer=_UNSET):
             .with_item_count()
         )
 
-    return cached(key, TTL_MEDIUM, load)
+    return _currently_visible(cached(key, TTL_MEDIUM, load), viewer)
 
 
 def get_watchlist_detail(watchlist_id, viewer):
@@ -405,16 +422,9 @@ def get_watchlist_detail(watchlist_id, viewer):
         )
 
     watchlist = cached(key, TTL_MEDIUM, load)
-    # Compare by id: cached `watchlist.user` may be a stale instance.
-    viewer_id = getattr(viewer, "id", None)
-    if viewer_id and watchlist.user_id == viewer_id:
-        return watchlist
-    if watchlist.visibility == "public":
-        return watchlist
-    if watchlist.visibility == "followers_only" and viewer_id:
-        if watchlist.user.follower_relations.filter(follower_id=viewer_id).exists():
-            return watchlist
-    raise PermissionDenied("You don't have access to this watchlist.")
+    if not Watchlist.objects.filter(pk=watchlist_id).visible_to(viewer).exists():
+        raise PermissionDenied("You don't have access to this watchlist.")
+    return watchlist
 
 
 def get_watchlist_items(watchlist_id, viewer, status=None, ordering="-added_at"):
@@ -476,7 +486,7 @@ def get_watchlists_containing(media, viewer=None, limit=20):
         qs = qs.visible_to(viewer) if viewer else qs.public()
         return list(qs.with_owner().with_item_count().distinct()[:limit])
 
-    return cached(key, TTL_MEDIUM, load)
+    return _currently_visible(cached(key, TTL_MEDIUM, load), viewer)
 
 
 def get_user_watchlist_status_for_media(user, media):
