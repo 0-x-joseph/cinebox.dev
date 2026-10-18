@@ -61,6 +61,25 @@ def seed_rank(
     )
 
 
+def describe_profile_seed(seed: dict[str, Any] | None, title: str) -> str:
+    """
+    Describe why a title was recommended from the interaction that won the seed
+    ranking: a rating reports its value, a watchlist entry its list, a view its
+    playback. Anything else falls back to a like.
+    """
+    action = (seed or {}).get("action")
+    if action == "rate":
+        rating = (seed or {}).get("rating_value")
+        if rating is None:
+            return f"Because you rated {title}"
+        return f"Because you rated {title} {float(rating):g}"
+    if action == "watchlist":
+        return f"Because {title} is on your watchlist"
+    if action == "view":
+        return f"Because you watched {title}"
+    return f"Because you liked {title}"
+
+
 class CatalogRepository:
     SIMILARITY_CUTOFF: float = 0.45
 
@@ -1255,6 +1274,7 @@ class CatalogRepository:
 
         top_seed_row = max(rows, key=lambda r: seed_rank(r, seed_map))
         top_seed_title = top_seed_row["title"]
+        top_seed = seed_map.get((top_seed_row["tmdb_id"], top_seed_row["content_type"]))
 
         if total_weight > 0 and centroid is not None:
             centroid = (centroid / total_weight).tolist()
@@ -1295,7 +1315,7 @@ class CatalogRepository:
                 "title": row["title"],
                 "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
-                "reason": f"Because you liked {top_seed_title}",
+                "reason": describe_profile_seed(top_seed, top_seed_title),
             }
             for row in cursor.fetchall()
         ]
