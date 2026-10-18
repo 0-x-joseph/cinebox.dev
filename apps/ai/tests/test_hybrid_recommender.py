@@ -113,5 +113,33 @@ class HybridRecommenderServiceTests(unittest.TestCase):
         self.assertEqual(response["results"][0]["reason"], "Users who enjoyed Movie 0 also liked this")
 
 
+    def test_hybrid_label_requires_collaborative_candidates(self):
+        """Established user on a mature platform is content-based when CF finds nothing."""
+        self.mock_interaction_repo.get_user_interactions.return_value = [
+            {"tmdb_id": i, "content_type": "movie", "action": "like", "weight": 3.0}
+            for i in range(10)
+        ]
+        self.mock_interaction_repo.get_user_interacted_keys.return_value = {(i, "movie") for i in range(10)}
+        self.mock_interaction_repo.get_platform_stats.return_value = {
+            "total_positive_interactions": 200,
+            "distinct_active_users": 25,
+        }
+        self.mock_interaction_repo.get_item_cooccurrences.return_value = []
+        self.mock_catalog_repo.recommend_by_profile_embedding.return_value = [
+            {
+                "tmdb_id": 400,
+                "content_type": "movie",
+                "title": "Content Movie",
+                "score": 0.8,
+                "reason": "Because you liked Movie 0",
+            }
+        ]
+
+        response = self.service.recommend_for_you("user-no-overlap", limit=10, offset=0)
+
+        self.assertEqual(response["source"], "content-based")
+        self.assertEqual(len(response["results"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
