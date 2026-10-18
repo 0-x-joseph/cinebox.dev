@@ -2,9 +2,13 @@ import unittest
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+import numpy as np
+
 from app.repositories.catalog import (
     build_profile_seed_map,
+    closest_seed_reasons,
     describe_profile_seed,
+    parse_embedding,
     seed_rank,
 )
 
@@ -222,6 +226,50 @@ class DescribeProfileSeedTests(unittest.TestCase):
 
     def test_missing_metadata_falls_back_to_liked(self) -> None:
         self.assertEqual(describe_profile_seed(None, "Hostile"), "Because you liked Hostile")
+
+
+class ClosestSeedReasonsTests(unittest.TestCase):
+    def test_each_result_gets_the_reason_of_its_nearest_seed(self) -> None:
+        seeds = [
+            ("Comedy Seed", "Because you liked Comedy Seed", np.array([1.0, 0.0], dtype=np.float32)),
+            ("Horror Seed", "Because you rated Horror Seed 8", np.array([0.0, 1.0], dtype=np.float32)),
+        ]
+
+        reasons = closest_seed_reasons(
+            [
+                np.array([0.9, 0.1], dtype=np.float32),
+                np.array([0.1, 0.9], dtype=np.float32),
+            ],
+            seeds,
+        )
+
+        self.assertEqual(
+            reasons,
+            ["Because you liked Comedy Seed", "Because you rated Horror Seed 8"],
+        )
+
+    def test_ties_resolve_to_the_first_seed_in_the_given_order(self) -> None:
+        seeds = [
+            ("First", "Because you liked First", np.array([1.0, 0.0], dtype=np.float32)),
+            ("Second", "Because you liked Second", np.array([1.0, 0.0], dtype=np.float32)),
+        ]
+
+        reasons = closest_seed_reasons([np.array([1.0, 0.0], dtype=np.float32)], seeds)
+
+        self.assertEqual(reasons, ["Because you liked First"])
+
+    def test_no_results_produce_no_reasons(self) -> None:
+        seeds = [("A", "Because you liked A", np.array([1.0], dtype=np.float32))]
+
+        self.assertEqual(closest_seed_reasons([], seeds), [])
+
+
+class ParseEmbeddingTests(unittest.TestCase):
+    def test_parses_postgres_vector_literal(self) -> None:
+        self.assertEqual(list(parse_embedding("[1.0,2.5,3.0]")), [1.0, 2.5, 3.0])
+
+    def test_accepts_sequences(self) -> None:
+        self.assertEqual(list(parse_embedding([1, 2, 3])), [1.0, 2.0, 3.0])
 
 
 if __name__ == "__main__":

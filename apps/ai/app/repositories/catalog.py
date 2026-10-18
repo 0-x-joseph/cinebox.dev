@@ -80,6 +80,45 @@ def describe_profile_seed(seed: dict[str, Any] | None, title: str) -> str:
     return f"Because you liked {title}"
 
 
+def parse_embedding(value: Any) -> Any:
+    """Return a pgvector column value as a float32 numpy array."""
+    import json
+
+    import numpy as np
+
+    if isinstance(value, str):
+        return np.array(
+            json.loads(value)
+            if value.startswith("[")
+            else [float(x) for x in value.strip("[]").split(",")],
+            dtype=np.float32,
+        )
+    return np.array(value, dtype=np.float32)
+
+
+def closest_seed_reasons(
+    result_vectors: list[Any],
+    seed_entries: list[tuple[str, str, Any]],
+) -> list[str]:
+    """
+    Return the reason of the seed each recommendation is closest to, so every
+    result explains itself instead of repeating one profile-wide reason.
+
+    Seeds are expected in a deterministic order (see seed_rank) because the
+    closest seed is resolved by the first maximum when distances tie.
+    """
+    import numpy as np
+
+    if not result_vectors:
+        return []
+
+    seed_matrix = np.array([vec for _, _, vec in seed_entries], dtype=np.float32)
+    seed_reasons = [reason for _, reason, _ in seed_entries]
+    result_matrix = np.array(result_vectors, dtype=np.float32)
+    closest = np.argmax(result_matrix @ seed_matrix.T, axis=1)
+    return [seed_reasons[int(index)] for index in closest]
+
+
 class CatalogRepository:
     SIMILARITY_CUTOFF: float = 0.45
 
@@ -1248,10 +1287,10 @@ class CatalogRepository:
         if not rows:
             return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
 
-        # Parse text embeddings and calculate weighted centroid
-        import json
-
-        import numpy as np
+        # Order the seeds deterministically, then build the weighted centroid and
+        # keep each seed's own reason for the per-item explanation below.
+        rows = sorted(rows, key=lambda r: seed_rank(r, seed_map), reverse=True)
+        seed_entries: list[tuple[str, str, Any]] = []
 
         centroid = None
         total_weight = 0.0
@@ -1260,21 +1299,14 @@ class CatalogRepository:
             key = (r["tmdb_id"], r["content_type"])
             seed = seed_map.get(key)
             w = seed["weight"] if seed else 1.0
-            emb = r["text_embedding"]
-            if isinstance(emb, str):
-                vec = np.array(json.loads(emb) if emb.startswith("[") else [float(x) for x in emb.strip("[]").split(",")], dtype=np.float32)
-            else:
-                vec = np.array(emb, dtype=np.float32)
+            vec = parse_embedding(r["text_embedding"])
+            seed_entries.append((r["title"], describe_profile_seed(seed, r["title"]), vec))
 
             if centroid is None:
                 centroid = w * vec
             else:
                 centroid += w * vec
             total_weight += w
-
-        top_seed_row = max(rows, key=lambda r: seed_rank(r, seed_map))
-        top_seed_title = top_seed_row["title"]
-        top_seed = seed_map.get((top_seed_row["tmdb_id"], top_seed_row["content_type"]))
 
         if total_weight > 0 and centroid is not None:
             centroid = (centroid / total_weight).tolist()
@@ -1299,7 +1331,7 @@ class CatalogRepository:
 
         query = f"""
             SELECT 
-                tmdb_id, content_type, title, poster_path,
+                tmdb_id, content_type, title, poster_path, text_embedding,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -1308,6 +1340,15 @@ class CatalogRepository:
             LIMIT %s OFFSET %s
         """
         cursor = self._connection.execute(query, tuple(search_params))
+        result_rows = cursor.fetchall()
+
+        # Explain each recommendation with the seed it is closest to, instead of
+        # repeating one profile-wide reason on every result.
+        reasons = closest_seed_reasons(
+            [parse_embedding(row["text_embedding"]) for row in result_rows],
+            seed_entries,
+        )
+
         results = [
             {
                 "tmdb_id": row["tmdb_id"],
@@ -1315,9 +1356,9 @@ class CatalogRepository:
                 "title": row["title"],
                 "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
-                "reason": describe_profile_seed(top_seed, top_seed_title),
+                "reason": reason,
             }
-            for row in cursor.fetchall()
+            for row, reason in zip(result_rows, reasons)
         ]
         results.sort(key=lambda r: r["score"], reverse=True)
         return results
