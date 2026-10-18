@@ -39,6 +39,28 @@ def build_profile_seed_map(
     return seed_map
 
 
+def seed_rank(
+    row: dict,
+    seed_map: dict[tuple[int, str], dict[str, Any]],
+) -> tuple:
+    """
+    Ranking key for profile seeds: highest weight first, then the most recent
+    interaction, then the lowest id. Ordering is fully determined by the data,
+    so the chosen seed no longer depends on the order the database returns rows.
+    """
+    key = (row["tmdb_id"], row["content_type"])
+    seed = seed_map.get(key)
+    if seed is None:
+        return (1.0, float("-inf"), -int(row["tmdb_id"]), str(row["content_type"]))
+    created_at = seed.get("created_at")
+    return (
+        float(seed["weight"]),
+        created_at.timestamp() if created_at is not None else float("-inf"),
+        -int(row["tmdb_id"]),
+        str(row["content_type"]),
+    )
+
+
 class CatalogRepository:
     SIMILARITY_CUTOFF: float = 0.45
 
@@ -1214,8 +1236,6 @@ class CatalogRepository:
 
         centroid = None
         total_weight = 0.0
-        top_seed_title = rows[0]["title"]
-        max_seed_weight = -1.0
 
         for r in rows:
             key = (r["tmdb_id"], r["content_type"])
@@ -1233,9 +1253,8 @@ class CatalogRepository:
                 centroid += w * vec
             total_weight += w
 
-            if w > max_seed_weight:
-                max_seed_weight = w
-                top_seed_title = r["title"]
+        top_seed_row = max(rows, key=lambda r: seed_rank(r, seed_map))
+        top_seed_title = top_seed_row["title"]
 
         if total_weight > 0 and centroid is not None:
             centroid = (centroid / total_weight).tolist()
