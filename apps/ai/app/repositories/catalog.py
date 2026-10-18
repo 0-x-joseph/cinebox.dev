@@ -13,6 +13,112 @@ from app.pipelines.ingest_catalog import (
 from app.services.embedder import GENRE_MAP
 
 
+def build_profile_seed_map(
+    user_interacted_items: list[dict],
+) -> dict[tuple[int, str], dict[str, Any]]:
+    """
+    Collapse a user's interactions into one seed entry per title.
+
+    The strongest signal wins: the highest weight, and among events of equal
+    weight the most recent one (callers pass interactions ordered newest first).
+    Each entry keeps the action, rating and timestamp of the event that won, so
+    the recommendation reason can describe what the user actually did.
+    """
+    seed_map: dict[tuple[int, str], dict[str, Any]] = {}
+    for item in user_interacted_items:
+        key = (item["tmdb_id"], item["content_type"])
+        weight = max(0.1, float(item.get("weight", 1.0)))
+        existing = seed_map.get(key)
+        if existing is None or weight > existing["weight"]:
+            seed_map[key] = {
+                "weight": weight,
+                "action": item.get("action"),
+                "rating_value": item.get("rating_value"),
+                "created_at": item.get("created_at"),
+            }
+    return seed_map
+
+
+def seed_rank(
+    row: dict,
+    seed_map: dict[tuple[int, str], dict[str, Any]],
+) -> tuple:
+    """
+    Ranking key for profile seeds: highest weight first, then the most recent
+    interaction, then the lowest id. Ordering is fully determined by the data,
+    so the chosen seed no longer depends on the order the database returns rows.
+    """
+    key = (row["tmdb_id"], row["content_type"])
+    seed = seed_map.get(key)
+    if seed is None:
+        return (1.0, float("-inf"), -int(row["tmdb_id"]), str(row["content_type"]))
+    created_at = seed.get("created_at")
+    return (
+        float(seed["weight"]),
+        created_at.timestamp() if created_at is not None else float("-inf"),
+        -int(row["tmdb_id"]),
+        str(row["content_type"]),
+    )
+
+
+def describe_profile_seed(seed: dict[str, Any] | None, title: str) -> str:
+    """
+    Describe why a title was recommended from the interaction that won the seed
+    ranking: a rating reports its value, a watchlist entry its list, a view its
+    playback. Anything else falls back to a like.
+    """
+    action = (seed or {}).get("action")
+    if action == "rate":
+        rating = (seed or {}).get("rating_value")
+        if rating is None:
+            return f"Because you rated {title}"
+        return f"Because you rated {title} {float(rating):g}"
+    if action == "watchlist":
+        return f"Because {title} is on your watchlist"
+    if action == "view":
+        return f"Because you watched {title}"
+    return f"Because you liked {title}"
+
+
+def parse_embedding(value: Any) -> Any:
+    """Return a pgvector column value as a float32 numpy array."""
+    import json
+
+    import numpy as np
+
+    if isinstance(value, str):
+        return np.array(
+            json.loads(value)
+            if value.startswith("[")
+            else [float(x) for x in value.strip("[]").split(",")],
+            dtype=np.float32,
+        )
+    return np.array(value, dtype=np.float32)
+
+
+def closest_seed_reasons(
+    result_vectors: list[Any],
+    seed_entries: list[tuple[str, str, Any]],
+) -> list[str]:
+    """
+    Return the reason of the seed each recommendation is closest to, so every
+    result explains itself instead of repeating one profile-wide reason.
+
+    Seeds are expected in a deterministic order (see seed_rank) because the
+    closest seed is resolved by the first maximum when distances tie.
+    """
+    import numpy as np
+
+    if not result_vectors:
+        return []
+
+    seed_matrix = np.array([vec for _, _, vec in seed_entries], dtype=np.float32)
+    seed_reasons = [reason for _, reason, _ in seed_entries]
+    result_matrix = np.array(result_vectors, dtype=np.float32)
+    closest = np.argmax(result_matrix @ seed_matrix.T, axis=1)
+    return [seed_reasons[int(index)] for index in closest]
+
+
 class CatalogRepository:
     SIMILARITY_CUTOFF: float = 0.45
 
@@ -1164,12 +1270,10 @@ class CatalogRepository:
         # Lookup embeddings and titles for user items
         clauses = []
         params: list[object] = []
-        weights_map = {}
+        seed_map = build_profile_seed_map(user_interacted_items)
         for item in user_interacted_items:
-            key = (item["tmdb_id"], item["content_type"])
             clauses.append("(tmdb_id = %s AND content_type = %s)")
             params.extend([item["tmdb_id"], item["content_type"]])
-            weights_map[key] = max(0.1, float(item.get("weight", 1.0)))
 
         cursor = self._connection.execute(
             f"""
@@ -1183,34 +1287,26 @@ class CatalogRepository:
         if not rows:
             return self.get_popular_items(limit=limit, offset=offset, exclude_keys=exclude_keys)
 
-        # Parse text embeddings and calculate weighted centroid
-        import json
-
-        import numpy as np
+        # Order the seeds deterministically, then build the weighted centroid and
+        # keep each seed's own reason for the per-item explanation below.
+        rows = sorted(rows, key=lambda r: seed_rank(r, seed_map), reverse=True)
+        seed_entries: list[tuple[str, str, Any]] = []
 
         centroid = None
         total_weight = 0.0
-        top_seed_title = rows[0]["title"]
-        max_seed_weight = -1.0
 
         for r in rows:
             key = (r["tmdb_id"], r["content_type"])
-            w = weights_map.get(key, 1.0)
-            emb = r["text_embedding"]
-            if isinstance(emb, str):
-                vec = np.array(json.loads(emb) if emb.startswith("[") else [float(x) for x in emb.strip("[]").split(",")], dtype=np.float32)
-            else:
-                vec = np.array(emb, dtype=np.float32)
+            seed = seed_map.get(key)
+            w = seed["weight"] if seed else 1.0
+            vec = parse_embedding(r["text_embedding"])
+            seed_entries.append((r["title"], describe_profile_seed(seed, r["title"]), vec))
 
             if centroid is None:
                 centroid = w * vec
             else:
                 centroid += w * vec
             total_weight += w
-
-            if w > max_seed_weight:
-                max_seed_weight = w
-                top_seed_title = r["title"]
 
         if total_weight > 0 and centroid is not None:
             centroid = (centroid / total_weight).tolist()
@@ -1235,7 +1331,7 @@ class CatalogRepository:
 
         query = f"""
             SELECT 
-                tmdb_id, content_type, title, poster_path,
+                tmdb_id, content_type, title, poster_path, text_embedding,
                 1 - (text_embedding <=> %s::vector) AS score
             FROM catalog_items
             WHERE text_embedding IS NOT NULL
@@ -1244,6 +1340,15 @@ class CatalogRepository:
             LIMIT %s OFFSET %s
         """
         cursor = self._connection.execute(query, tuple(search_params))
+        result_rows = cursor.fetchall()
+
+        # Explain each recommendation with the seed it is closest to, instead of
+        # repeating one profile-wide reason on every result.
+        reasons = closest_seed_reasons(
+            [parse_embedding(row["text_embedding"]) for row in result_rows],
+            seed_entries,
+        )
+
         results = [
             {
                 "tmdb_id": row["tmdb_id"],
@@ -1251,9 +1356,9 @@ class CatalogRepository:
                 "title": row["title"],
                 "poster_path": row.get("poster_path"),
                 "score": round(row["score"], 4),
-                "reason": f"Because you liked {top_seed_title}",
+                "reason": reason,
             }
-            for row in cursor.fetchall()
+            for row, reason in zip(result_rows, reasons)
         ]
         results.sort(key=lambda r: r["score"], reverse=True)
         return results
