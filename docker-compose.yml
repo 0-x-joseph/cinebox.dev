@@ -78,6 +78,7 @@ x-ai-env: &ai-env
   JIT_COVERS_BUDGET_S: ${JIT_COVERS_BUDGET_S:-1.5}
   JIT_WARMUP_VISION_MODEL_ON_STARTUP: ${JIT_WARMUP_VISION_MODEL_ON_STARTUP:-false}
   JIT_RATE_LIMIT_PER_MINUTE: ${JIT_RATE_LIMIT_PER_MINUTE:-30}
+  HF_HUB_OFFLINE: "1"
 
 
 services:
@@ -274,14 +275,21 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    shm_size: 1g
+    command: postgres -c shared_buffers=512MB -c maintenance_work_mem=1GB -c hnsw.ef_search=100
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./apps/ai/data/seed:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB} && psql -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB} -c 'SELECT 1 FROM catalog_items LIMIT 1;'",
+        ]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      start_period: 10s
     restart: unless-stopped
   
   ai-redis:
