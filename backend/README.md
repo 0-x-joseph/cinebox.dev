@@ -602,6 +602,12 @@ Consequences for a client:
   cookie. `JWT_AUTH_COOKIE_USE_CSRF` turns that check on for cookie-authenticated
   requests. Django also has to see `csrf.get_token()` called once, e.g. from a GET
   endpoint, so the cookie exists.
+- This includes **login, registration, MFA verification, passkey login, and
+  refresh**, even before authentication or after the access cookie expires.
+  Bootstrap with `GET /api/v1/health/live/`, then send the CSRF header with the
+  POST. Credential-entry views ignore expired/revoked access cookies so users
+  can sign in again. A bearer header does not exempt cookie-issuing endpoints
+  from CSRF.
 - `JWTCookieAuthentication` is first in `DEFAULT_AUTHENTICATION_CLASSES` but
   prefers an `Authorization: Bearer` header when one is present, so the chat
     WebSocket handshake (which authenticates via the HttpOnly cookie) is
@@ -613,6 +619,7 @@ The access cookie lives 5 minutes, so the SPA must renew it:
 
 ```txt
 POST /api/v1/auth/token/refresh/    no body; reads the refresh-token cookie
+  X-CSRFToken: <csrftoken cookie value>
   → 200 Set-Cookie: access-token=…   (and refresh-token, if rotated)
         {}                            no token in the body
 ```
@@ -627,6 +634,18 @@ The library's refresh view returns `access` in the body, which would hand the
 token back to JavaScript on every rotation;
 `CookiesOnlyTokenRefreshView` (`apps/authentication/views/refresh.py`) strips it
 so the response matches the login contract. Another documented workaround.
+
+JWTs are bound to the current password hash (`CHECK_REVOKE_TOKEN`), including
+the refresh serializer. Changing or resetting a password invalidates previously
+issued access/refresh tokens. **Deploying this hardening signs out existing JWT
+sessions**, because older tokens lack the binding claim; users must sign in again.
+The profile endpoint treats email as read-only, as its API contract specifies;
+changing email requires a separately designed reauthentication/verification flow.
+
+See [the security assessment](docs/security/assessment.md) for evidence,
+regression tests, limitations, and the remaining assessment backlog.
+The [live API assessment](docs/security/live-assessment.md) adds a disposable
+PostgreSQL/Redis/Daphne lab, actual HTTP/WebSocket probes and privacy fixes.
 
 ### The `csrftoken` cookie
 
@@ -1398,6 +1417,14 @@ to leak into logs. A `?token=` query parameter is rejected with close code `4401
 (as are missing/invalid cookies), as are bearer tokens offered via
 `Sec-WebSocket-Protocol` (accepting them would put the secret back in
 JavaScript-reachable memory). No subprotocol is negotiated.
+
+Authentication is rechecked before processing incoming frames or delivering
+chat/presence events. Password changes, account disabling/deletion, or expiry
+close the socket with `4401` on its next activity, before delivering the event.
+An idle socket is not proactively closed by a timer. On expiry, refresh the
+access cookie with CSRF and reconnect; refreshing cookies does not update the
+credential on an already-open socket. Revalidation adds a database lookup per
+frame/event; load testing this cost remains follow-up work.
 
 Cross-site hijacking is stopped by `AllowedHostsOriginValidator` plus the
 cookie's `SameSite=Lax` (withheld on cross-site handshakes, which are never

@@ -8,6 +8,7 @@ and the response shapes that changed (the cookie-based login) are not ambiguous.
 from contextlib import redirect_stderr
 from io import StringIO
 
+from django.conf import settings
 from django.test import SimpleTestCase
 from django.urls import URLPattern, URLResolver
 from rest_framework import status
@@ -59,7 +60,7 @@ class AuthenticationRouteTests(AuthTestMixin, APITestCase):
             "passkeys/login/begin/", "post", status.HTTP_200_OK, data={}
         )
         self.assertIn("session_id", begin.data)
-        self.assertEqual(begin.data["rpId"], "cinebox.dev")
+        self.assertEqual(begin.data["rpId"], settings.REST_AUTH["PASSKEY_RP_ID"])
 
     def test_mfa_and_passkey_prefixes_are_not_doubled(self):
         """The MFA sub-app ships its own "mfa/" prefix, so it mounts unprefixed."""

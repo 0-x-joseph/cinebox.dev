@@ -25,7 +25,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Setup environ
 env = environ.Env()
-env.read_env(BASE_DIR / ".env")
+if env.bool("DJANGO_READ_DOT_ENV_FILE", default=True):
+    env.read_env(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -568,6 +569,8 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,
     "UPDATE_LAST_LOGIN": False,
+    # Password changes/resets must revoke JWTs, not only Django sessions.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 AUTH_USER_MODEL = "users.User"

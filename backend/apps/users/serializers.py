@@ -72,6 +72,7 @@ class UserMeSerializer(ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "email",
             "followers_count",
             "following_count",
             "last_active",

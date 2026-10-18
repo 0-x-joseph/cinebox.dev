@@ -107,6 +107,66 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatConsumerTests(CommunicatorTestCase):
+    async def change_alice_password(self):
+        def change():
+            self.alice.set_password("ChangedCinemaPassword!42")
+            self.alice.save(update_fields=["password"])
+
+        await sync_to_async(change)()
+
+    async def test_password_change_revokes_cookie_on_new_connection(self):
+        conv, _ = await self.make_direct()
+        await self.change_alice_password()
+        comm = self.track(
+            WebsocketCommunicator(
+                application,
+                f"/ws/chat/{conv.id}/",
+                headers=self.cookie_headers(self.alice_token),
+            )
+        )
+        connected, code = await comm.connect()
+        self.assertFalse(connected)
+        self.assertEqual(code, 4401)
+
+    async def test_password_change_revokes_an_already_open_socket(self):
+        conv, _ = await self.make_direct()
+        comm = self.track(
+            WebsocketCommunicator(
+                application,
+                f"/ws/chat/{conv.id}/",
+                headers=self.cookie_headers(self.alice_token),
+            )
+        )
+        self.assertTrue((await comm.connect())[0])
+        await self.change_alice_password()
+        await comm.send_json_to({"action": "ping"})
+        output = await comm.receive_output(timeout=2)
+        self.assertEqual(output, {"type": "websocket.close", "code": 4401})
+
+    async def test_password_change_blocks_delivery_to_an_open_socket(self):
+        conv, _ = await self.make_direct()
+        alice = self.track(
+            WebsocketCommunicator(
+                application,
+                f"/ws/chat/{conv.id}/",
+                headers=self.cookie_headers(self.alice_token),
+            )
+        )
+        bob = self.track(
+            WebsocketCommunicator(
+                application,
+                f"/ws/chat/{conv.id}/",
+                headers=self.cookie_headers(self.bob_token),
+            )
+        )
+        self.assertTrue((await alice.connect())[0])
+        self.assertTrue((await bob.connect())[0])
+        await self.change_alice_password()
+        await bob.send_json_to({"action": "send", "body": "Private after recovery"})
+        output = await alice.receive_output(timeout=2)
+        self.assertEqual(output, {"type": "websocket.close", "code": 4401})
+        self.assertEqual((await bob.receive_json_from())["type"], "message")
+
     async def test_connect_ok_via_cookie(self):
         conv, _ = await self.make_direct()
         comm = self.track(

@@ -1,0 +1,68 @@
+scope: >-
+  Local source and isolated Django test databases for backend/. No deployed
+  services, real credentials, existing databases, or third-party security tests.
+technology_stack:
+  - Python 3.14 / Django 6 / Django REST Framework
+  - django-allauth / dj-rest-auth / SimpleJWT
+  - Channels / Celery / PostgreSQL / Redis / S3-compatible storage
+archetype_hypotheses: [social-content, recommendation-api]
+assets:
+  - Account identity, email addresses, password hashes, MFA and passkeys
+  - Access/refresh cookies and OAuth sessions
+  - Private messages, watchlists, notifications and personal-data exports
+actors: [guest, user_a, user_b, staff, background_worker, external_identity_provider]
+permissions:
+  - Guests can register, authenticate, recover accounts and read public resources.
+  - Users can update their own profile and access their own private resources.
+  - Chat history requires conversation membership.
+  - Export status, download, email and deletion require export ownership.
+  - Staff use Django admin session authentication.
+workflows:
+  - Password login -> optional MFA challenge -> JWT cookies
+  - OAuth callback -> Django session -> CSRF-protected JWT exchange
+  - Passkey registration and login
+  - Refresh/logout/password change/password reset
+  - Profile update and avatar upload
+  - Conversation creation -> message send/history
+  - Export request -> worker generation -> authenticated download/email -> expiry
+trust_boundaries:
+  - Browser cookies and CSRF checks versus explicit bearer credentials
+  - User A versus user B object ownership and private data
+  - Authentication before versus after password recovery
+  - Django account email versus allauth verified email records
+  - Backend versus external AI/TMDB/OAuth/mail/storage services
+state_changes:
+  - Unauthenticated -> password verified -> MFA verified -> authenticated
+  - Old password -> changed/reset password; old credentials must lose authority
+  - Unverified email -> verified email; profile edits must not bypass verification
+  - Export pending -> ready/failed -> expired/revoked
+sibling_endpoints:
+  - {path: /api/v1/auth/token/, auth_required: password, data_exposed: user-or-MFA-challenge}
+  - {path: /api/v1/auth/mfa/verify/, auth_required: challenge-and-factor, data_exposed: JWT-cookies}
+  - {path: /api/v1/auth/token/refresh/, auth_required: refresh-token, data_exposed: access-cookie}
+  - {path: /api/v1/auth/session/, auth_required: session-and-CSRF, data_exposed: JWT-cookies}
+  - {path: /api/v1/users/me/, auth_required: access-token, data_exposed: own-profile-and-email}
+  - {path: /api/v1/gdpr/, auth_required: access-token-and-ownership, data_exposed: personal-data-export}
+opportunities:
+  - {surface: authentication-lifecycle, score: 95, reasons: [account-recovery, multiple-authentication-paths]}
+  - {surface: profile-email, score: 90, reasons: [writable-identity-field, independent-email-records]}
+  - {surface: private-resource-ownership, score: 85, reasons: [chat, exports, watchlist-caching]}
+hypotheses:
+  - workflow: password recovery
+    assumption: Existing tokens cannot retain access after password change/reset.
+    break_test: Replay original access and refresh tokens after changing the password.
+    expected_evidence: Old credentials rejected; newly issued credentials work.
+  - workflow: cookie refresh
+    assumption: Cookie issuance enforces CSRF even without a valid access cookie.
+    break_test: Submit refresh cookies and body-supplied tokens without CSRF headers.
+    expected_evidence: Forged requests rejected without setting authentication cookies.
+  - workflow: profile email
+    assumption: Profile updates cannot silently change recovery/export destinations.
+    break_test: PATCH a new email with access credentials but no reauthentication.
+    expected_evidence: Identity change refused without a dedicated verified flow.
+task_graph:
+  - Model -> auth regression probes -> reproduce failures -> validate -> fix -> full tests -> report
+stop_conditions:
+  - Stop any test that would contact a deployment or third-party service.
+  - Do not claim findings based only on source patterns or dependency versions.
+  - Record untested areas and unresolved leads separately from confirmed findings.

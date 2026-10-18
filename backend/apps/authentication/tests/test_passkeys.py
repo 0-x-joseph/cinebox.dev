@@ -9,6 +9,7 @@ the stored credentials.
 from unittest.mock import patch
 
 from dj_rest_auth.passkeys.models import WebAuthnCredential
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -129,7 +130,7 @@ class PasskeyRouteTests(AuthTestMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertEqual(len(response.data["session_id"]), 32)
         # The assertion options must be scoped to the configured relying party.
-        self.assertEqual(response.data["rpId"], "cinebox.dev")
+        self.assertEqual(response.data["rpId"], settings.REST_AUTH["PASSKEY_RP_ID"])
 
     def test_login_begin_answers_an_unknown_address_identically(self):
         """An unknown address must not be distinguishable from a known one.

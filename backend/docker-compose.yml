@@ -219,6 +219,8 @@ services:
       timeout: 15s
       start_period: 60s
       retries: 3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       migrate:
         condition: service_completed_successfully
