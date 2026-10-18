@@ -1,0 +1,318 @@
+name: Cinebox CI
+
+on:
+  pull_request:
+    branches: 
+      - main
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+
+  secret-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Scan for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+
+    
+
+  backend-ci:
+    uses: ./.github/workflows/backend.ci.yml
+    with:
+      checks: all
+
+  ai-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Ruff
+        run: pip install ruff
+
+      - name: Lint AI
+        working-directory: apps/ai
+        run: ruff check .
+
+  ai-security:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Bandit and pip-audit
+        run: |
+          python -m pip install --upgrade "setuptools>=83.0.0" bandit pip-audit
+
+      - name: Bandit
+        run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
+
+      - name: pip-audit
+        working-directory : apps/ai
+        run: |
+          pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir .
+          pip-audit
+
+
+
+  frontend-quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout 
+        uses: actions/checkout@v4
+      
+      - name: Set up NodeJS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      
+      - name: Install frontend dependencies
+        working-directory: front-end
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: front-end
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: front-end
+        run: npm run build
+
+   
+  compose-test:
+    needs:
+      - secret-scan
+      - backend-ci
+      - ai-lint
+      - ai-security
+      - frontend-quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create CI .env
+        run: |
+          cat > .env <<'EOF'
+          SECRET_KEY=ci-secret-key-only-for-tests
+          DB_NAME=cinebox
+          DB_USER=cinebox
+          DB_PASSWORD=ci-backend-db-password
+          TMDB_API_KEY=ci-dummy-tmdb-key
+          AI_SERVICE_SECRET=ci-ai-shared-secret-only-for-tests
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=ci-ai-db-password
+          POSTGRES_DB=cinesphere_ai
+          GEMINI_API_KEY=ci-dummy-gemini-key
+          GROQ_API_KEY=ci-dummy-groq-key
+          PRIMARY_LLM_PROVIDER=gemini
+          ENVIRONMENT=test
+          GF_SECURITY_ADMIN_USER=ci-admin
+          GF_SECURITY_ADMIN_PASSWORD=ci-grafana-password-only-for-tests
+          S3_ACCESS_KEY=ci-media-access-key
+          S3_SECRET_KEY=ci-media-secret-key
+          ELASTIC_S3_ACCESS_KEY=ci-elastic-snapshot-access-key
+          ELASTIC_S3_SECRET_KEY=ci-elastic-snapshot-secret-key
+          ELASTIC_PASSWORD=ci-elastic-password-only-for-tests
+          KIBANA_SYSTEM_PASSWORD=ci-kibana-system-password-only-for-tests
+          KIBANA_SECURITY_ENCRYPTION_KEY=ci-kibana-security-encryption-key-0001
+          KIBANA_SAVED_OBJECTS_ENCRYPTION_KEY=ci-kibana-saved-objects-key-0001
+          KIBANA_REPORTING_ENCRYPTION_KEY=ci-kibana-reporting-encryption-key-0001
+          EOF
+      
+      - name: Create CI Discord secret file
+        run : |
+          mkdir -p .secrets 
+          printf '%s' 'https://discord.invalid/api/webhooks/ci-only' > .secrets/discord_webhook_url
+
+      - name: Validate compose
+        run: docker compose config
+
+      - name: Build test services
+        run: docker compose build api ai-api
+
+      - name: Start test services
+        run: |
+          timeout 8m docker compose up -d --wait api ai-api
+
+      - name: Show container status
+        if: always()
+        run: docker compose ps -a
+
+      - name: Verify backend and AI health
+        run: |
+          docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
+          docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"
+      
+      - name: Run backend tests
+        run: docker compose exec -T api python manage.py test
+
+      - name: Run AI tests
+        run: docker compose exec -T ai-api python -m unittest discover -s tests
+      
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
+
+
+  publish-images:
+    needs: [compose-test]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Github container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      
+
+      - name: Build backend image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/docker/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+
+
+      - name: Scan backend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+      
+
+      - name: Build AI image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/ai
+          file: ./apps/ai/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+
+      - name: Scan AI image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          skip-setup-trivy: true
+
+
+      - name: Build frontend image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./front-end
+          file: ./front-end/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+
+
+      - name: Scan frontend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          skip-setup-trivy: true
+
+
+      - name: Build Nginx image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: ./infrastructure/nginx
+          file: ./infrastructure/nginx/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+
+
+      - name: Scan Nginx image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          skip-setup-trivy: true
+      
+      - name: Push approved images
+        run: |
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}

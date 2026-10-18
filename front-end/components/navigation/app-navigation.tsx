@@ -1,0 +1,189 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Bookmark,
+  Compass,
+  Home,
+  MessagesSquare,
+  Search,
+  UserRound,
+  X,
+} from "lucide-react";
+import { ChatAvatar } from "@/components/chat/chat-avatar";
+import { Notifications } from "./notifications";
+import GooeyDock from "@/components/ui/gooey-dock";
+
+import Link from "next/link";
+import { getSession } from "@/lib/auth-session";
+
+const requiresLogin = (path: string) => ["/home", "/profile", "/watchlists", "/chat", "/chat-user"].some((route) => path === route || path.startsWith(`${route}/`));
+
+const destinations = [
+  { href: "/home", label: "Home", icon: Home },
+  { href: "/discover", label: "Discover", icon: Compass },
+  { href: "/watchlists", label: "Watchlists", icon: Bookmark },
+  { href: "/chat-user", label: "Messages", icon: MessagesSquare },
+  { href: "/chat", label: "AI Chat", icon: ChatAvatar },
+  { href: "/profile", label: "Profile", icon: UserRound },
+];
+
+export function AppNavigation({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [session, setSession] = useState<{ path: string; signedIn: boolean; userId?: string | number } | null>(null);
+  const protectedPage = requiresLogin(pathname);
+  useEffect(() => {
+    let active = true;
+    let request = 0;
+    const sync = () => {
+      const current = ++request;
+      void getSession().catch(() => null).then((user) => {
+        const signedIn = !!user;
+        if (!active || current !== request) return;
+        setSession({ path: pathname, signedIn, userId: user?.id });
+        if (!signedIn && requiresLogin(pathname)) {
+          router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
+        }
+      });
+    };
+    sync();
+    window.addEventListener("auth-session-changed", sync);
+    window.addEventListener("storage", sync);
+    return () => { active = false; window.removeEventListener("auth-session-changed", sync); window.removeEventListener("storage", sync); };
+  }, [pathname, router]);
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLElement>(null);
+  function closeSearch() {
+    setSearchOpen(false);
+    searchToggle.current?.focus();
+  }
+  const visible =
+    pathname === "/" ||
+    destinations.some(
+      ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
+    ) ||
+    pathname.startsWith("/media/") ||
+    pathname.startsWith("/users/");
+
+  useLayoutEffect(() => {
+    const container = shell.current;
+    const navigation = header.current;
+    if (!visible || !container || !navigation) return;
+
+    const updateHeight = () => {
+      container.style.setProperty("--app-nav-height", `${navigation.getBoundingClientRect().height}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(navigation);
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty("--app-nav-height");
+    };
+  }, [visible]);
+
+  return (
+    <div
+      ref={shell}
+      className={visible ? "app-navigation-shell" : undefined}
+      style={
+        {
+          "--app-nav-height": visible ? undefined : "0px",
+          paddingTop: "var(--app-nav-height, 0px)",
+        } as CSSProperties
+      }
+    >
+      {visible && (
+        <header ref={header} className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+          <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 pt-2 pb-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
+            <div className="col-start-1 row-start-1 flex items-center justify-start gap-3">
+              <Link
+                href="/"
+                aria-label="CineBox home"
+                className="text-xl font-black tracking-tight text-[#45f0d0] sm:text-2xl"
+              >
+                CineBox<span className="text-white">.</span>
+              </Link>
+            </div>
+
+            <GooeyDock
+              className="col-span-2 row-start-2 mt-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mt-0"
+              items={destinations.map((item) => ({
+                ...item,
+                href: session && !session.signedIn && requiresLogin(item.href) ? `/login?next=${encodeURIComponent(item.href)}` : item.href,
+                active:
+                  pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`) ||
+                  (item.href === "/home" && pathname === "/"),
+              }))}
+            />
+
+            <div className="relative col-start-2 row-start-1 flex items-center gap-2 min-w-0 justify-self-end lg:col-start-3">
+              {session?.signedIn && <Notifications key={session.userId} />}
+              <button
+                ref={searchToggle}
+                type="button"
+                aria-label={searchOpen ? "Close search" : "Open search"}
+                aria-expanded={searchOpen}
+                aria-controls="app-search"
+                onClick={() => setSearchOpen((open) => !open)}
+                className="grid size-11 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"
+              >
+                {searchOpen ? (
+                  <X className="size-5" />
+                ) : (
+                  <Search className="size-5" />
+                )}
+              </button>
+
+              {searchOpen && (
+                <form
+                  id="app-search"
+                  role="search"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      closeSearch();
+                    }
+                  }}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    router.push(
+                      query.trim()
+                        ? `/discover?q=${encodeURIComponent(query.trim())}`
+                        : "/discover",
+                    );
+                    closeSearch();
+                  }}
+                  className="absolute right-0 top-full z-50 mt-3 flex w-[min(24rem,calc(100vw-1.5rem))] items-center rounded-full border border-white/20 bg-[#102022] shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
+                >
+                  <input
+                    autoFocus
+                    aria-label="Search movies and TV"
+                    placeholder="Search movies and TV…"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    className="h-11 w-full min-w-0 rounded-l-full bg-transparent pl-4 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#45f0d0]"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Search"
+                    className="grid size-11 shrink-0 place-items-center rounded-full text-[#45f0d0] focus-visible:outline-2"
+                  >
+                    <Search className="size-5" />
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+      {protectedPage && (session?.path !== pathname || !session.signedIn) ? <main className="min-h-[calc(100dvh-var(--app-nav-height,0px))] bg-[#080c0d]" aria-busy="true"><p role="status" className="sr-only">Checking your session…</p></main> : children}
+    </div>
+  );
+}

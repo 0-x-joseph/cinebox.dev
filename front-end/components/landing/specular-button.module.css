@@ -1,0 +1,99 @@
+.specularButton {
+  --sb-radius: 18px;
+  --sb-tint: #ffffff;
+  --sb-tint-opacity: 0;
+  --sb-blur: 0px;
+  --sb-text-color: #f5f5f5;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  overflow: visible;
+  border: none;
+  border-radius: var(--sb-radius);
+  background: color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 8%),
+    0 12px 32px rgb(69 240 208 / 18%),
+    0 8px 24px rgb(0 0 0 / 28%);
+  color: var(--sb-text-color);
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  backdrop-filter: blur(var(--sb-blur));
+  transition:
+    transform 150ms ease,
+    background-color 150ms ease;
+  -webkit-backdrop-filter: blur(var(--sb-blur));
+}
+
+.specularButton:hover {
+  transform: translateY(-1px);
+}
+
+.specularButton:active {
+  transform: scale(0.97);
+}
+
+.specularButton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sb-text-color) 62%, transparent);
+  outline-offset: 4px;
+}
+
+.specularButton:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.specularButton:disabled:hover,
+.specularButton:disabled:active {
+  transform: none;
+}
+
+.sm {
+  padding: 10px 22px;
+  font-size: 0.85rem;
+}
+
+.md {
+  padding: 14px 30px;
+  font-size: 1rem;
+}
+
+.lg {
+  padding: 18px 40px;
+  font-size: 1.05rem;
+}
+
+.fx {
+  position: absolute;
+  z-index: 1;
+  inset: -20px;
+  pointer-events: none;
+}
+
+.fx canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.label {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specularButton {
+    transition: none;
+  }
+
+  .specularButton:hover,
+  .specularButton:active {
+    transform: none;
+  }
+}

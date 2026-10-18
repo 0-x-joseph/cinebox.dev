@@ -1,0 +1,9 @@
+.root { position: relative; width: 100%; }
+.track { position: relative; width: 100%; }
+.stage { position: sticky; top: 0; width: 100%; overflow: hidden; background: #05070b; }
+.frame { position: absolute; inset: 0; overflow: hidden; clip-path: inset(19% 26% 19% 26% round 12px); will-change: clip-path; }
+.media { object-fit: cover; object-position: center; transform: scale(1.28); transform-origin: center; will-change: transform; }
+.scrim { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(to top, rgba(0,0,0,.86), rgba(0,0,0,.08) 48%, rgba(0,0,0,.42)); }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 8%; text-align: center; opacity: 0; will-change: opacity, transform; }
+.title { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 7%; color: #fff; font-size: var(--se-title-size, 4rem); font-weight: 800; line-height: 1; text-align: center; text-shadow: 0 3px 28px rgba(0,0,0,.64); pointer-events: none; will-change: opacity, transform; }
+.hint { position: absolute; right: 0; bottom: 1.4rem; left: 0; color: rgba(255,255,255,.58); font-size: .72rem; letter-spacing: .22em; text-align: center; text-transform: uppercase; pointer-events: none; will-change: opacity, transform; }

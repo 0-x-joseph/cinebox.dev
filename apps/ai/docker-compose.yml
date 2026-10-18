@@ -1,0 +1,60 @@
+services:
+  ai-db:
+    image: pgvector/pgvector:pg16
+    container_name: ai-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cinebox_ai
+    ports:
+      - "5432:5432"
+    shm_size: 1g
+    command: postgres -c shared_buffers=512MB -c maintenance_work_mem=1GB -c hnsw.ef_search=100
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+      - ./data/seed:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d cinebox_ai && psql -h 127.0.0.1 -U postgres -d cinebox_ai -c 'SELECT 1 FROM catalog_items LIMIT 1;'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:alpine
+    container_name: ai-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  ai-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-api
+    
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinebox_ai
+      REDIS_URL: redis://redis:6379/0
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-cinebox-dev-secret-key-32chars-min-len}
+      PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      # Model weights are baked into the image; fail fast instead of reaching the
+      # model host if one is ever missing.
+      HF_HUB_OFFLINE: "1"
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      ai-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
