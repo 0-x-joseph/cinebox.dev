@@ -1,0 +1,5 @@
+services:
+  ai-db:
+    volumes:
+      - ./data/pgdata-full:/var/lib/postgresql/data
+      - ./apps/ai/data/seed-full:/docker-entrypoint-initdb.d:ro
