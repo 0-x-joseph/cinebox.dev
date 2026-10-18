@@ -1,20 +1,32 @@
-.PHONY: help up down restart build logs ps migrate test clean
+.PHONY: help up down restart build logs ps migrate test clean up-full seed-download catalog-status
 
 help:
 	@echo "Available commands:"
-	@echo "  make up		 Start the application"
-	@echo "  make down		 Stop the application"
-	@echo "  make restart	 Restart the application"
-	@echo "  make build      Rebuild all container images"
-	@echo "  make logs		 Follow logs for all containers"
-	@echo "  make ps		 Show container status"
-	@echo "  make migrate	 Run backend database migrations manually"
-	@echo "  make test		 Run test suites across both services"
-	@echo "  make clean		 Tear down stack, volumes, and orphaned containers"
+	@echo "  make up		 		Start the application"
+	@echo "  make down		 		Stop the application"
+	@echo "  make restart	 		Restart the application"
+	@echo "  make build      		Rebuild all container images"
+	@echo "  make logs		 		Follow logs for all containers"
+	@echo "  make ps		 		Show container status"
+	@echo "  make migrate	 		Run backend database migrations manually"
+	@echo "  make test		 		Run test suites across both services"
+	@echo "  make clean		 		Tear down stack, volumes, and orphaned containers"
+	@echo "  make seed-download		Downloads the full seed only when it is missing or fails checksum verification."
+	@echo "  make up-full	 		Full project mode: complete AI catalog for demos and realistic testing."
+	@echo "  make catalog-status	Shows the catalog currently used by the running AI database."
 
 
 up:
 	docker compose up -d --build
+
+seed-download:
+	$(MAKE) -C apps/ai seed-download
+
+up-full: seed-download
+	docker compose -f docker-compose.yml -f docker-compose.ai-full.yml up -d --build
+
+catalog-status:
+	docker compose exec -T ai-db psql -U postgres -d cinesphere_ai -c "SELECT count(*) AS catalog_titles FROM catalog_items;"
 
 down:
 	docker compose down
