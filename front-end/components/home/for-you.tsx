@@ -38,7 +38,7 @@ export function ForYou() {
   }, [])
   const active = items[selected]
   return <section className={styles.section} aria-labelledby="for-you-heading">
-    <header className={styles.heading}><div><p>YOUR NEXT GREAT WATCH</p><h2 id="for-you-heading">For You<span>.</span></h2></div><span>A little discovery. A story that stays.</span></header>
+    <header className={styles.heading}><div><p>YOUR NEXT GREAT WATCH</p><h2 id="for-you-heading">For You<span>.</span></h2></div><Link className={styles.cta} href="/foryou">See all picks <ArrowRight size={16} /></Link></header>
     {loading ? <div className={styles.loading} role="status"><div className={styles.skeletons} aria-hidden><i /><i /><i /></div><p>Finding your next watch…</p></div> : error ? <FeedbackAlert tone="error" ><p>{error}</p><button onClick={() => { setLoading(true); setError(""); setRevision(value => value + 1) }}>Try again <ArrowRight size={15} /></button></FeedbackAlert> : !active ? <div className={styles.state}><Film size={32} /><h3>Your next favorite is out there.</h3><p>Explore and rate a few titles to help shape your recommendations.</p><Link href="/discover">Explore titles <ArrowRight size={15} /></Link></div> : <>
       <Carousel_003 activeIndex={selected} onSelect={setSelected} slides={items.map((item, index) => ({
         id: `${item.content_type}:${item.tmdb_id}`,
