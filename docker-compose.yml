@@ -55,7 +55,7 @@ x-backend-env: &backend-env
   AWS_S3_REGION_NAME: us-east-1
   SEAWEEDFS_ENDPOINT: http://object-storage:8333
   SEAWEEDFS_ASSET_HOST: localhost
-  SEAWEEDFS_PUBLIC_URL: http://localhost:8333
+  SEAWEEDFS_PUBLIC_URL: https://localhost
 
 
 
@@ -90,7 +90,10 @@ services:
     command: >-
       sh -c "python manage.py migrate --noinput &&
              python manage.py bootstrap_bucket_policy"
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      AWS_ACCESS_KEY_ID: ${S3_BOOTSTRAP_ACCESS_KEY:?required}
+      AWS_SECRET_KEY_ID: ${S3_BOOTSTRAP_SECRET_KEY:?required}
     depends_on:
       backend-db:
         condition: service_healthy
