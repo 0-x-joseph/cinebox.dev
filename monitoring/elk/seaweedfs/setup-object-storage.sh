@@ -30,6 +30,14 @@ ensure_bucket "cinebox-media"
 ensure_bucket "cinebox-elasticsearch-snapshots"
 
 
+run_shell "s3.configure \
+  -user=cinebox-bootstrap \
+  -actions=Admin,Read,Write,List,Tagging \
+  -buckets=cinebox-media \
+  -access_key=${S3_BOOTSTRAP_ACCESS_KEY} \
+  -secret_key=${S3_BOOTSTRAP_SECRET_KEY} \
+  -apply"
+
 echo "Configuring Django identity..."
 
 run_shell "s3.configure \
