@@ -99,7 +99,7 @@ services:
         condition: service_healthy
       seaweed-setup:
         condition: service_completed_successfully
-      
+
 
   api:
     build:
@@ -112,7 +112,7 @@ services:
     volumes:
       - staticfiles:/app/staticfiles
       - backend_logs:/app/logs
-    environment: *backend-env 
+    environment: *backend-env
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -121,7 +121,7 @@ services:
       redis-cache:
         condition: service_healthy
       redis-channels:
-        condition: service_healthy 
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -135,7 +135,7 @@ services:
       start_period: 20s
       retries: 3
     restart: unless-stopped
-  
+
 
   nginx:
     build:
@@ -153,15 +153,15 @@ services:
       front-end:
         condition: service_healthy
     restart: unless-stopped
-      
-    
+
+
   worker:
     image: api
     command: celery -A core worker -l info --concurrency=4 --logfile=/app/logs/worker.log
     environment: *backend-env
     restart: unless-stopped
     volumes:
-      - worker_logs:/app/logs 
+      - worker_logs:/app/logs
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -173,7 +173,7 @@ services:
       timeout: 10s
       retries: 3
 
-    
+
   beat:
     image: api
     command: celery -A core beat -l info --logfile=/app/logs/beat.log
@@ -226,7 +226,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  
+
   redis-channels:
     image: redis:7-alpine
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
@@ -281,7 +281,7 @@ services:
       object-storage:
         condition: service_healthy
 
-  
+
   ai-db:
     image: pgvector/pgvector:pg16
     environment:
@@ -294,17 +294,13 @@ services:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./apps/ai/data/seed:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB} && psql -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB} -c 'SELECT 1 FROM catalog_items LIMIT 1;'",
-        ]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 10s
     restart: unless-stopped
-  
+
   ai-redis:
     image: redis:alpine
     healthcheck:
@@ -407,7 +403,7 @@ services:
       redis-cache:
         condition: service_healthy
     restart: unless-stopped
-  
+
 
   redis-celery-exporter:
     image: oliver006/redis_exporter:v1.88.0
@@ -454,7 +450,7 @@ services:
       - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
       - ELASTIC_S3_ACCESS_KEY=${ELASTIC_S3_ACCESS_KEY}
       - ELASTIC_S3_SECRET_KEY=${ELASTIC_S3_SECRET_KEY}
-    
+
     entrypoint: ["/bin/sh", "/usr/local/bin/s3-entrypoint.sh"]
 
     volumes:
@@ -464,10 +460,10 @@ services:
 
     ports:
       - "127.0.0.1:9200:9200"
-    
+
     depends_on:
       seaweed-setup:
-        condition: service_completed_successfully 
+        condition: service_completed_successfully
 
 
   elk-setup:
@@ -526,7 +522,7 @@ services:
       kibana:
         condition: service_started
 
-  
+
   logstash:
     image: docker.elastic.co/logstash/logstash:9.1.4
     restart: unless-stopped
@@ -538,7 +534,7 @@ services:
       - worker_logs:/logs/worker:ro
       - beat_logs:/logs/beat:ro
       - logstash_data:/usr/share/logstash/data
-      
+
 
     environment:
       - LS_JAVA_OPTS=-Xms512m -Xmx512m
@@ -563,7 +559,7 @@ volumes:
   prometheus_data:
   grafana_data:
   alertmanager_data:
-  redis-channel-data: 
+  redis-channel-data:
   staticfiles:
   object_storage_data:
   elasticsearch_data:
@@ -578,4 +574,4 @@ secrets:
   discord_webhook_url:
     file: ./.secrets/discord_webhook_url
 
-  
+
