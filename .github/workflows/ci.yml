@@ -336,7 +336,8 @@ jobs:
           docker system df
 
 
-      - name: Build Nginx image locally
+
+      - name: Build Nginx image
         uses: docker/build-push-action@v6
         with:
           context: ./infrastructure/nginx
@@ -345,7 +346,6 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
 
-
       - name: Scan Nginx image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -353,13 +353,20 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
-      
-      - name: Push approved images
+
+      - name: Push verified Nginx image
+        run: docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+
+      - name: Cleanup Nginx image
+        if: always()
         run: |
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
+      
