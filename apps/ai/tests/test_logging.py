@@ -472,6 +472,20 @@ class LoggingTests(unittest.TestCase):
         for legacy in ("request.id", "user_id", "method", "path", "status_code", "duration_ms"):
             self.assertNotIn(legacy, entry, f"legacy field {legacy!r} must not be emitted")
 
+    def test_library_log_messages_are_redacted(self):
+        """A third-party request logger must not leak credentials in its message."""
+        logging.getLogger("httpx2").warning(
+            'HTTP Request: GET http://testserver/?token=super-secret-token&api_key=super-secret-key "HTTP/1.1 200 OK"'
+        )
+
+        for h in logging.getLogger().handlers:
+            h.flush()
+
+        raw = open(self.log_file, "r", encoding="utf-8").read()
+        self.assertNotIn("super-secret-token", raw)
+        self.assertNotIn("super-secret-key", raw)
+        self.assertIn("token=REDACTED", raw)
+
     def test_secrets_never_reach_the_log_file(self):
         from app.core.auth import create_internal_token
         from app.core.config import get_settings

@@ -6,6 +6,7 @@ with ``REDACTED`` before a URL is written to a log record.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlencode
 
@@ -26,6 +27,18 @@ SENSITIVE_QUERY_PARAMS = frozenset(
     }
 )
 REDACTED = "REDACTED"
+
+# Matches `?token=…` / `&api_key=…` inside free text, e.g. a library request log line.
+_SENSITIVE_QUERY_VALUE = re.compile(
+    r"(?i)([?&](?:" + "|".join(sorted(SENSITIVE_QUERY_PARAMS)) + r")=)[^&\s\"]+"
+)
+
+
+def redact_text(text: str) -> str:
+    """Mask credential values inside free text, e.g. a library's request log line."""
+    if not text:
+        return text
+    return _SENSITIVE_QUERY_VALUE.sub(rf"\1{REDACTED}", text)
 
 
 def redact_query_string(query: Any) -> str:
