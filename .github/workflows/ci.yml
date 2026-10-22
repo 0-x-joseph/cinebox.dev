@@ -260,6 +260,15 @@ jobs:
       - name: Push verified backend image
         run: docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
 
+      - name: Cleanup backend image
+        if: always()
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
+      
 
       - name: Scan AI image
         uses: aquasecurity/trivy-action@v0.36.0
