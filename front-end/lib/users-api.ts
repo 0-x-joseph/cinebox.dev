@@ -1,6 +1,7 @@
 import { cookieFetch } from "@/lib/auth-session"
 
 export interface PublicProfile {
+  created_at?: string
   id: string | number
   username: string
   display_name: string
