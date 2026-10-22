@@ -263,6 +263,12 @@ jobs:
       packages: write
 
     steps:
+
+      - name: Check disk usage
+        run: |
+          df -h
+          docker system df
+          docker images
       # ------------------------------------
       # SETUP
       # ------------------------------------
@@ -324,6 +330,13 @@ jobs:
           load: true
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+          
+      - name: Check disk usage
+        run: |
+          df -h
+          docker system df
+          docker images
 
       - name: Scan AI image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
