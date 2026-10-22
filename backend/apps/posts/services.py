@@ -393,12 +393,15 @@ class PostService:
         return cls._overlay_my_vote(user, items), total
 
     @classmethod
-    def list_movies_by_author(cls, author, *, limit=10, offset=0, viewer=None):
-        """Movie comments and replies, newest first, with bounded joined reads."""
+    def list_movies_by_author(
+        cls, author, *, limit=10, offset=0, viewer=None, include_tv=False
+    ):
+        """Movie comments/replies, optionally including TV, newest first."""
         enforce_profile_content_access(author, viewer)
+        media_types = ("movie", "tv") if include_tv else ("movie",)
         qs = cls._annotated(
             Post.objects.select_related("author", "media").filter(
-                author=author, media__media_type="movie", is_deleted=False
+                author=author, media__media_type__in=media_types, is_deleted=False
             )
         ).order_by("-created_at", "-pk")
         total = qs.count()

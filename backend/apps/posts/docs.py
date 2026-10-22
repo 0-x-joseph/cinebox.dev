@@ -139,8 +139,9 @@ user_movie_posts_schema = extend_schema(
     tags=TAGS,
     summary="List a user's movie comments, newest first",
     description=(
-        "Includes top-level posts and replies on movies, excluding deleted posts "
-        "and TV comments. Each result adds media_title, media_poster, media_year "
+        "Includes top-level posts and replies on movies, excluding deleted posts. "
+        "Set include_tv=true to include TV posts and replies as well (default false). "
+        "Each result adds media_title, media_poster, media_year "
         "(null when unknown), and tmdb_id. Public profiles allow anonymous reads; "
         "private profiles are owner-only and blocks in either direction deny access."
     ),
