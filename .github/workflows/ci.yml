@@ -181,7 +181,7 @@ jobs:
 
       - name: Verify backend and AI health
         run: |
-          docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8001/health/ready')/').status == 200"
+          docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
           docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready').status == 200"
       
       - name: Run backend tests
