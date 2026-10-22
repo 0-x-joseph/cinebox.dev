@@ -301,30 +301,7 @@ jobs:
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      - name: Build frontend image locally
+      - name: Build frontend image
         uses: docker/build-push-action@v6
         with:
           context: ./front-end
@@ -341,9 +318,22 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
+      
+      - name: Push verified frontend image
+        run: docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+
+      - name: Cleanup AI image
+        if: always()
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
 
 
       - name: Build Nginx image locally
