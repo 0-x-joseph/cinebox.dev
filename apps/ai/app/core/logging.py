@@ -11,6 +11,8 @@ from pathlib import Path
 
 from pythonjsonlogger import jsonlogger
 
+from app.core.redaction import redact_text
+
 current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "current_request_id", default=None
 )
@@ -55,6 +57,11 @@ class ECSJsonFormatter(jsonlogger.JsonFormatter):
 
     def add_fields(self, log_record: dict, record: logging.LogRecord, message_dict: dict) -> None:
         super().add_fields(log_record, record, message_dict)
+
+        # Library loggers can embed request URLs in free-text messages. Sanitize
+        # them here so credentials never reach the log file, whatever emitted them.
+        if isinstance(log_record.get("message"), str):
+            log_record["message"] = redact_text(log_record["message"])
 
         # 1. @timestamp: ISO 8601 with 3-digit millisecond precision and UTC Z suffix
         dt = datetime.fromtimestamp(record.created, tz=timezone.utc)
@@ -163,5 +170,6 @@ def setup_logging(
 
     # Suppress verbose third-party loggers
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
