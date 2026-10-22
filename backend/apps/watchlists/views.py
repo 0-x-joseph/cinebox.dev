@@ -3,6 +3,7 @@ import logging
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
@@ -22,6 +23,7 @@ from apps.watchlists.permissions import (
     enforce_object_permission,
 )
 from apps.watchlists.serializers import (
+    PublicUserWatchlistsPageSerializer,
     WatchlistDetailSerializer,
     WatchlistItemSerializer,
     WatchlistSerializer,
@@ -160,6 +162,36 @@ def user_watchlists(request, username):
         )
 
     return Response(WatchlistSerializer(watchlist).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    tags=["Watchlists"],
+    summary="List a user's public watchlists with title counts",
+    description=(
+        "Only visibility=public lists are returned, even for owners and followers. "
+        "item_count is the number of titles in each list. Newest lists come first. "
+        "Public profiles allow anonymous reads; private profiles are owner-only. "
+        "Blocks in either direction deny access."
+    ),
+    parameters=[
+        OpenApiParameter("username", str, OpenApiParameter.PATH),
+        OpenApiParameter("page", int, default=1),
+        OpenApiParameter("page_size", int, default=20, description="Maximum 100."),
+    ],
+    responses={
+        200: PublicUserWatchlistsPageSerializer,
+        403: OpenApiResponse(description="Private profile or blocked relationship."),
+        404: OpenApiResponse(description="User or page not found."),
+    },
+)
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def user_public_watchlists(request, username):
+    owner = get_object_or_404(User, username=username)
+    data = services.get_user_public_watchlists(owner, viewer=request.user)
+    paginator = WatchlistPagination()
+    page = paginator.paginate_queryset(data, request)
+    return paginator.get_paginated_response(WatchlistSerializer(page, many=True).data)
 
 
 @api_view(["GET"])
