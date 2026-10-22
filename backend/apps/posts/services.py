@@ -15,6 +15,7 @@ from apps.posts.exceptions import (
     PostNotFound,
 )
 from apps.posts.models import Post
+from apps.users.services import enforce_profile_content_access
 from core.cache import (
     cache_bump_version,
     cache_delete,
@@ -390,3 +391,27 @@ class PostService:
         total = qs.count()
         items = [cls._row_to_base(row) for row in qs[offset : offset + limit]]
         return cls._overlay_my_vote(user, items), total
+
+    @classmethod
+    def list_movies_by_author(cls, author, *, limit=10, offset=0, viewer=None):
+        """Movie comments and replies, newest first, with bounded joined reads."""
+        enforce_profile_content_access(author, viewer)
+        qs = cls._annotated(
+            Post.objects.select_related("author", "media").filter(
+                author=author, media__media_type="movie", is_deleted=False
+            )
+        ).order_by("-created_at", "-pk")
+        total = qs.count()
+        items = []
+        for row in qs[offset : offset + limit]:
+            item = cls._row_to_base(row)
+            item.update(
+                media_title=row.media.title,
+                media_poster=row.media.poster_path,
+                media_year=(
+                    row.media.release_date.year if row.media.release_date else None
+                ),
+                tmdb_id=row.media.tmdb_id,
+            )
+            items.append(item)
+        return cls._overlay_my_vote(viewer, items), total

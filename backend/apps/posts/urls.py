@@ -13,4 +13,9 @@ urlpatterns = [
     path("<int:post_id>/reply/", views.reply_view, name="reply"),
     path("<int:post_id>/thread/", views.thread_view, name="thread"),
     path("media/<str:media_id>/feed/", views.feed_view, name="feed"),
+    path(
+        "user/<str:username>/movies/",
+        views.user_movie_posts_view,
+        name="user-movie-posts",
+    ),
 ]
