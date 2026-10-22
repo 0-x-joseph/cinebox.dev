@@ -34,7 +34,7 @@ class CreatePostSerializer(serializers.Serializer):
 
 
 class UserMoviePostSerializer(PostSerializer):
-    """Movie metadata accompanying a user's non-deleted comments."""
+    """Media metadata accompanying a user's non-deleted comments."""
 
     media_title = serializers.CharField(read_only=True)
     media_poster = serializers.CharField(read_only=True, allow_null=True)
@@ -50,6 +50,7 @@ class UserMoviePostsPageSerializer(serializers.Serializer):
 class UserMoviePostsQuerySerializer(serializers.Serializer):
     limit = serializers.IntegerField(default=10, min_value=1, max_value=100)
     offset = serializers.IntegerField(default=0, min_value=0)
+    include_tv = serializers.BooleanField(default=False)
 
 
 class ReplySerializer(serializers.Serializer):

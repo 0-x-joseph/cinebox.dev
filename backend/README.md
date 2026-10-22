@@ -1261,7 +1261,8 @@ GET|POST|PUT|DELETE /api/v1/ai/<path>   Everything else proxied through
 
 - `GET /api/v1/posts/user/<username>/movies/?limit=10&offset=0` returns
   non-deleted movie posts and replies by that user, newest first (post ID breaks
-  timestamp ties). TV comments are excluded. Each post retains its existing
+  timestamp ties). TV comments are excluded by default; add `include_tv=true`
+  to include TV posts and replies in the same paginated feed. Each post retains its existing
   fields and adds `media_title`, `media_poster`, `media_year`, and `tmdb_id`.
   Unknown posters/years are `null`. `limit` defaults to 10 (range 1–100), and
   `offset` defaults to 0; invalid values return `400`.
