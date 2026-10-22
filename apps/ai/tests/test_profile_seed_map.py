@@ -221,7 +221,7 @@ class DescribeProfileSeedTests(unittest.TestCase):
     def test_view_wording(self) -> None:
         self.assertEqual(
             describe_profile_seed({"action": "view"}, "Colony"),
-            "Because you watched Colony",
+            "Because you viewed Colony",
         )
 
     def test_missing_metadata_falls_back_to_liked(self) -> None:
