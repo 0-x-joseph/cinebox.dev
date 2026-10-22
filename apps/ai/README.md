@@ -450,7 +450,7 @@ curl 'http://127.0.0.1:8000/ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716
 }
 ```
 *`source` can be `popular-fallback`, `content-based`, or `hybrid`.*
-*`reason` describes the interaction that seeded the recommendation: `Because you liked X`, `Because you rated X 8.5`, `Because X is on your watchlist`, or `Because you watched X`.*
+*`reason` describes the interaction that seeded the recommendation: `Because you liked X`, `Because you rated X 8.5`, `Because X is on your watchlist`, or `Because you viewed X`.*
 
 #### 8.3.2 Similar by Description (Semantic Text Similarity)
 
