@@ -1210,6 +1210,7 @@ GET /api/v1/media/search/movies/<query>/         GET /api/v1/media/search/tv/<qu
 # posts/  (discussion threads, +1/-1, hot ranking)
 POST   /api/v1/posts/                   Create a post
 GET    /api/v1/posts/me/                My posts
+GET    /api/v1/posts/user/<username>/movies/?limit=10&offset=0
 GET    /api/v1/posts/<post_id>/         A post
 PATCH  /api/v1/posts/<post_id>/edit/    Edit
 DELETE /api/v1/posts/<post_id>/delete/  Delete
@@ -1241,6 +1242,7 @@ GET    /api/v1/preferences/ratings/summary/               My summary
 GET    /api/v1/watchlist/public/  trending/  by-media/<media_id>/  mine/
 GET    /api/v1/watchlist/user/<username>/             Also POST to create one
 GET    /api/v1/watchlist/user/<username>/search/
+GET    /api/v1/watchlist/user/<username>/public/?page=1
 GET    /api/v1/watchlist/<watchlist_id>/              Also PATCH, DELETE
 POST   /api/v1/watchlist/<watchlist_id>/set-default/
 GET    /api/v1/watchlist/<watchlist_id>/items/        POST to add an item
@@ -1254,6 +1256,35 @@ GET    /api/v1/watchlist/toggle/<media_id>/          Also POST
 POST /api/v1/ai/chat/      Chat relay
 GET|POST|PUT|DELETE /api/v1/ai/<path>   Everything else proxied through
 ```
+
+### Profile collections
+
+- `GET /api/v1/posts/user/<username>/movies/?limit=10&offset=0` returns
+  non-deleted movie posts and replies by that user, newest first (post ID breaks
+  timestamp ties). TV comments are excluded. Each post retains its existing
+  fields and adds `media_title`, `media_poster`, `media_year`, and `tmdb_id`.
+  Unknown posters/years are `null`. `limit` defaults to 10 (range 1–100), and
+  `offset` defaults to 0; invalid values return `400`.
+- `GET /api/v1/watchlist/user/<username>/public/?page=1` returns only public
+  watchlists, newest first, with `item_count` for the number of titles in each.
+  Private and followers-only lists are excluded even for owners and followers.
+  Pages default to 20 lists; `page_size` is capped at 100. An invalid or
+  out-of-range page returns `404` (an empty collection's first page returns `200`).
+
+Both collections allow anonymous reads of public profiles. Private-profile
+collections are owner-only, regardless of follower status. An authenticated
+viewer blocked in either direction receives `403`; an unknown username returns
+`404`. Authorization and list visibility are checked against the database on
+each request, not reused from cached collection data.
+
+Responses use the standard envelope: rows are in `data`, totals in
+`meta.pagination.count`, and watchlist navigation in `meta.pagination.next` and
+`meta.pagination.previous`.
+
+The existing authenticated `GET /api/v1/users/<username>/` profile response also
+includes read-only `created_at` (ISO 8601) for “Member since.” Its authentication
+and private-profile response behavior are unchanged. No database migration is
+required for these additions.
 
 ---
 
