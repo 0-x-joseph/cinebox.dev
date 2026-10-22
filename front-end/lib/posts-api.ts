@@ -22,6 +22,15 @@ export interface Post {
   updated_at: string
 }
 
+export interface PublicMovieComment extends Post {
+  media_title: string
+  media_poster: string | null
+  media_year: number | null
+  media_type: "movie" | "tv"
+  media_tmdb_id: number
+  is_spoiler?: boolean
+}
+
 export type VoteValue = 1 | -1
 export interface VoteState {
   post_id: number
@@ -65,6 +74,17 @@ function postList(result: Post[] | PostPage): Post[] {
 }
 
 export const postsApi = {
+  async byPublicAuthor(username: string, offset = 0) {
+    type CommentPayload = Omit<PublicMovieComment, "media_tmdb_id" | "media_type"> & { tmdb_id?: number; media_tmdb_id?: number }
+    const page = await request<{ results: CommentPayload[]; count: number }>(`posts/user/${encodeURIComponent(username)}/movies/?include_tv=true&limit=10&offset=${offset}`)
+    return { ...page, results: page.results.map((comment): PublicMovieComment => {
+      const tmdbId = comment.tmdb_id ?? comment.media_tmdb_id
+      if (!Number.isSafeInteger(tmdbId) || tmdbId! <= 0) throw new Error("This comment is missing its media identifier.")
+      const mediaType = /_(movie|tv)$/.exec(String(comment.media))?.[1]
+      if (mediaType !== "movie" && mediaType !== "tv") throw new Error("This comment is missing its media type.")
+      return { ...comment, media_type: mediaType, media_tmdb_id: tmdbId! }
+    }) }
+  },
   async feed(media: MediaId, sort: PostSort, offset = 0) {
     const result = await request<Post[] | PostPage>(`posts/media/${encodeURIComponent(media)}/feed?sort=${sort}&limit=${POSTS_PER_PAGE}&offset=${offset}`, { optionalAuth: true })
     const posts = postList(result)
