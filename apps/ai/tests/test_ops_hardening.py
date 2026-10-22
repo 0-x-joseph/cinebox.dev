@@ -36,6 +36,44 @@ class OpsHardeningTests(unittest.TestCase):
 
     @patch("app.api.health.get_postgres_connection")
     @patch("app.api.health.RateLimiter")
+    def test_health_unhealthy_when_vector_extension_missing(self, mock_limiter_cls, mock_db_conn):
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = None
+        mock_conn = MagicMock()
+        mock_conn.__enter__.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_db_conn.return_value = mock_conn
+
+        mock_limiter = MagicMock()
+        mock_limiter.ping.return_value = True
+        mock_limiter_cls.return_value = mock_limiter
+
+        response = self.client.get("/ai/health")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"]["dependencies"]["database"], "vector_extension_missing")
+
+    @patch("app.api.health.get_postgres_connection")
+    @patch("app.api.health.RateLimiter")
+    def test_health_unhealthy_when_catalog_is_empty(self, mock_limiter_cls, mock_db_conn):
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.side_effect = [(1,), (False,)]  # vector present, catalog empty
+        mock_conn = MagicMock()
+        mock_conn.__enter__.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_db_conn.return_value = mock_conn
+
+        mock_limiter = MagicMock()
+        mock_limiter.ping.return_value = True
+        mock_limiter_cls.return_value = mock_limiter
+
+        response = self.client.get("/ai/health")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"]["dependencies"]["catalog"], "empty")
+
+    @patch("app.api.health.get_postgres_connection")
+    @patch("app.api.health.RateLimiter")
     def test_health_degraded_when_redis_down(self, mock_limiter_cls, mock_db_conn):
         # Mock database OK
         mock_cursor = MagicMock()

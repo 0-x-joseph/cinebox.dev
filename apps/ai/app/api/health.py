@@ -20,7 +20,8 @@ def live() -> dict[str, str]:
 def health_check(response: Response) -> dict[str, Any]:
     """
     Readiness & diagnostics endpoint.
-    - Database (Postgres + pgvector) is critical: returns 503 if unreachable.
+    - Database (Postgres + pgvector) is critical: returns 503 if unreachable,
+      if the vector extension is missing, or if the catalog is empty.
     - Redis (rate limiting) is non-critical: reports 'degraded' (200 OK) if unreachable.
     """
     settings = get_settings()
@@ -28,15 +29,27 @@ def health_check(response: Response) -> dict[str, Any]:
     is_healthy = True
     is_degraded = False
 
-    # 1. Check PostgreSQL connection & vector extension
+    # 1. Check PostgreSQL connection, pgvector extension and a usable catalog
     try:
         with get_postgres_connection(settings) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
-                # Also verify pgvector extension exists
+                # The vector extension is required for every recommendation query.
                 cur.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
                 has_vector = cur.fetchone() is not None
-                dependencies["database"] = "ok" if has_vector else "vector_extension_missing"
+                if not has_vector:
+                    dependencies["database"] = "vector_extension_missing"
+                    is_healthy = False
+                else:
+                    # An empty catalog cannot answer a single request usefully, so
+                    # the service must not report itself ready.
+                    cur.execute("SELECT EXISTS (SELECT 1 FROM catalog_items) AS has_catalog")
+                    row = cur.fetchone()
+                    has_catalog = bool(row["has_catalog"] if hasattr(row, "keys") else row[0])
+                    dependencies["database"] = "ok"
+                    dependencies["catalog"] = "ok" if has_catalog else "empty"
+                    if not has_catalog:
+                        is_healthy = False
     except Exception as e:
         dependencies["database"] = f"error: {str(e)}"
         is_healthy = False
