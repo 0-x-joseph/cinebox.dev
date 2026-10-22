@@ -247,16 +247,6 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL
       
-
-      - name: Build AI image locally
-        uses: docker/build-push-action@v6
-        with:
-          context: ./apps/ai
-          file: ./apps/ai/Dockerfile
-          load: true
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
-      
       - name: Push verified backend image
         run: docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
 
@@ -281,6 +271,57 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL
           skip-setup-trivy: true
+
+      - name: Build AI image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/ai
+          file: ./apps/ai/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+      - name: Check disk after AI build
+        run: |
+          df -h /
+          docker system df
+          docker images
+      
+      - name: Push verified AI image
+        run: docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+      - name: Cleanup AI image
+        if: always()
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
       - name: Build frontend image locally
