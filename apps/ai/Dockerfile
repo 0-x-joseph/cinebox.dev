@@ -64,7 +64,7 @@ RUN mkdir -p /app/data/logs && chown -R appuser:appuser /app/data
 
 USER appuser
 
-EXPOSE 8001
+EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -f http://localhost:8000/health/ready || exit 1

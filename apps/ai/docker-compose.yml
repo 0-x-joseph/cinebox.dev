@@ -38,7 +38,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: ai-api
-    
+    ports:
+      - "8000:8000"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinebox_ai
       REDIS_URL: redis://redis:6379/0
