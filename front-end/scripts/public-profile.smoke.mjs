@@ -7,7 +7,7 @@ const me = { ...member, id: 1, username: 'viewer', is_private: false }
 let followed = false, blocked = false, guest = false, failComments = false
 let privateFetched = false
 const calls = []
-const comment = id => ({ id, author: '2', author_username: 'amira', media: id === 2 ? '101_tv' : '101_movie', media_title: 'A real movie', tmdb_id: 101, media_poster: null, media_year: 2024, title: 'A thought', body: id === 1 ? 'SECRET SPOILER BODY' : 'Another comment', is_spoiler: id === 1, created_at: '2026-01-01T00:00:00Z', upvotes: 3, replies_count: 2, my_vote: null })
+const comment = id => ({ id, author: '2', author_username: 'amira', media: id === 2 ? '101_tv' : '101_movie', media_title: 'A real movie', tmdb_id: 101, media_poster: null, media_year: 2024, title: 'A thought', body: id === 1 ? 'SECRET SPOILER BODY' : 'Another comment. '.repeat(20), is_spoiler: id === 1, created_at: '2026-01-01T00:00:00Z', upvotes: 3, replies_count: 2, my_vote: null })
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await context.addInitScript(() => localStorage.setItem('theme', 'dark'))
@@ -16,7 +16,7 @@ try {
     const url = new URL(route.request().url()), path = url.pathname.replace(/\/$/, '')
     calls.push(path + url.search)
     if (path.includes('/watchlist/user/') && !path.endsWith('/public')) privateFetched = true
-    const reply = (data, status = 200) => route.fulfill({ status, json: { success: status < 400, data } })
+    const reply = (data, status = 200) => route.fulfill({ status, json: data && Array.isArray(data.results) ? { success: status < 400, data: data.results, meta: { pagination: { count: data.count, next: data.next ?? null } } } : { success: status < 400, data } })
     if (path.endsWith('/users/me')) return reply(me, guest ? 401 : 200)
     if (path.endsWith('/auth/token/refresh')) return reply({}, 401)
     if (path.endsWith('/users/missing')) return reply({}, 404)
@@ -53,13 +53,16 @@ try {
   await page.getByRole('heading', { name: 'Amira', exact: true }).waitFor({ timeout: 15000 }).catch(async error => { console.error(await page.locator('body').innerText(), calls, errors); throw error })
   await page.getByText('Cinema collection', { exact: true }).waitFor()
   await page.getByRole('link', { name: 'View discussion' }).first().waitFor()
+  assert.equal(await page.locator('article img').count(), 0, 'Profile comments are text-only')
   assert.equal(await page.getByRole('link', { name: 'View discussion' }).first().getAttribute('href'), '/media/movie/101#discussion')
   assert.equal(await page.getByText('SECRET SPOILER BODY', { exact: true }).count(), 0)
   await page.getByRole('button', { name: 'Spoiler · Reveal comment' }).click()
   await page.getByText('SECRET SPOILER BODY', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Hide spoiler' }).click()
   await page.getByRole('button', { name: 'Load more comments' }).click()
-  await page.getByText('Another comment', { exact: true }).waitFor()
+  await page.getByText('Another comment. '.repeat(20).trim(), { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'See more', exact: true }).click()
+  await page.getByRole('button', { name: 'See less', exact: true }).click()
   assert.equal(await page.getByRole('link', { name: 'View discussion' }).nth(1).getAttribute('href'), '/media/tv/101#discussion')
   assert.equal(await page.getByRole('button', { name: 'Spoiler · Reveal comment' }).count(), 1)
   await page.getByRole('button', { name: 'Follow @amira', exact: true }).click()

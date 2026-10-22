@@ -31,3 +31,26 @@
 .traceRow { position:relative; min-height:28px; animation:resolve 320ms ease-out both; }
 .traceRow>svg { color:#85b6a3; }
 @media(prefers-reduced-motion:reduce) { .traceGrid { transition:none; }.traceRow { animation:none; } }
+
+/* Markdown blocks stay inside the chat column, including wide tables and code. */
+.response,.prose { min-width:0; max-width:100%; }
+.prose { white-space:normal; }
+.prose :is(h1,h2,h3,h4,h5,h6) { margin:22px 0 10px; font-weight:650; line-height:1.4; color:#f0faf6; }
+.prose h1 { font-size:22px; }.prose h2 { font-size:19px; }.prose :is(h3,h4,h5,h6) { font-size:16px; }
+.prose li { margin-bottom:8px; }.prose li p { margin-bottom:8px; }
+.prose a { color:var(--response-accent); text-decoration:underline; text-underline-offset:3px; }
+.prose a.citation { text-decoration:none; }
+.prose blockquote { border-left:3px solid var(--response-accent); padding:8px 16px; margin:16px 0; background:#45f0d008; color:#b5cdc3; }
+.prose blockquote p:last-child { margin-bottom:0; }
+.prose code { font-family:ui-monospace,monospace; font-size:.9em; background:#ffffff0b; border-radius:4px; padding:2px 5px; }
+.prose pre { max-width:100%; overflow-x:auto; padding:16px; margin:16px 0; background:#070e0c; border:1px solid #ffffff18; border-radius:10px; white-space:pre; }
+.prose pre code { padding:0; background:none; overflow-wrap:normal; }
+.prose hr { border:0; border-top:1px solid #ffffff18; margin:20px 0; }
+.tableWrap { max-width:100%; overflow-x:auto; margin:16px 0; border:1px solid #ffffff20; border-radius:10px; }
+.tableWrap:focus-visible,.prose a:focus-visible { outline:2px solid var(--response-accent); outline-offset:3px; }
+.prose table { width:100%; border-collapse:collapse; font-size:13px; line-height:1.6; }
+.prose th,.prose td { min-width:90px; padding:12px 14px; text-align:left; vertical-align:top; border-bottom:1px solid #ffffff12; }
+.prose th { background:#45f0d012; color:#d4fff0; font-weight:650; white-space:nowrap; }
+.prose td { min-width:130px; }.prose tbody tr:last-child td { border-bottom:0; }
+.prose tbody tr:nth-child(even) { background:#ffffff03; }
+.prose input[type=checkbox] { margin-right:8px; accent-color:var(--response-accent); }
