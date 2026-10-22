@@ -73,11 +73,12 @@ export function PublicCollections({ username, preview, viewAll }: { username: st
 function Comment({ comment, profile }: { comment: PublicMovieComment; profile: PublicProfile }) {
   const [post, setPost] = useState(comment)
   const [revealed, setRevealed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const lock = useRef(false)
   const movieHref = `/media/${post.media_type}/${post.media_tmdb_id}`
-  const poster = tmdbImage(post.media_poster, "w500")
+  const long = post.body.length > 180 || post.body.split("\n").length > 3
   async function vote() {
     if (lock.current) return
     lock.current = true; setBusy(true); setError("")
@@ -86,15 +87,16 @@ function Comment({ comment, profile }: { comment: PublicMovieComment; profile: P
     finally { lock.current = false; setBusy(false) }
   }
   return <article className={styles.comment}>
-    <ProfileAvatar user={profile} small />
     <div className={styles.commentContent}>
       <div className={styles.commentAuthor}><Link href={`/users/${encodeURIComponent(profile.username)}`}>{profile.username}</Link><time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}</time></div>
-      <div className={styles.commentMovie}>
-        <Link href={movieHref} aria-label={`View ${post.media_title}`} className={styles.moviePoster}>{poster ? <Image src={poster} alt="" fill unoptimized sizes="64px" onError={event => { event.currentTarget.style.opacity = "0" }} /> : <Film size={24} />}</Link>
-        <div><h3>{post.media_title}{post.media_year ? ` (${post.media_year})` : ""}</h3><Link href={`${movieHref}#discussion`} className={styles.mintLink}>View discussion <ArrowUpRight size={13} /></Link>
-          {post.is_spoiler && !revealed ? <button className={styles.spoiler} onClick={() => setRevealed(true)} aria-expanded={false}>Spoiler · Reveal comment</button> : <div className={styles.commentBody}>{post.title && <h4>{post.title}</h4>}<p>{post.body}</p>{post.is_spoiler && <button className={styles.mintLink} onClick={() => setRevealed(false)} aria-expanded={true}>Hide spoiler</button>}</div>}
-        </div>
-      </div>
+      <p className={styles.commentContext}>{post.parent ? "Replied on" : "Commented on"} <Link href={movieHref}>{post.media_title}{post.media_year ? ` (${post.media_year})` : ""}</Link></p>
+      {post.is_spoiler && !revealed ? <button className={styles.spoiler} onClick={() => setRevealed(true)} aria-expanded={false}>Spoiler · Reveal comment</button> : <div className={styles.commentBody}>
+        {post.title && <h4>{post.title}</h4>}
+        <p className={!expanded ? styles.commentExcerpt : undefined}>{post.body}</p>
+        {long && <button className={styles.mintLink} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? "See less" : "See more"}</button>}
+        {post.is_spoiler && <button className={styles.mintLink} onClick={() => setRevealed(false)} aria-expanded={true}>Hide spoiler</button>}
+      </div>}
+      <Link href={`${movieHref}#discussion`} className={styles.mintLink}>View discussion <ArrowUpRight size={13} /></Link>
       <div className={styles.commentActions}><button disabled={busy || !!error} aria-label={post.my_vote === 1 ? "Remove upvote" : "Upvote comment"} aria-pressed={post.my_vote === 1} onClick={() => void vote()}><ArrowBigUp size={18} /> {post.upvotes}</button><Link href={`${movieHref}#discussion`}><MessageCircle size={16} /> {post.replies_count} replies</Link></div>
       {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
     </div>
