@@ -1,5 +1,5 @@
-name: Cinebox CI
 
+name: Cinebox CI
 
 on:
   pull_request:
@@ -24,7 +24,6 @@ on:
           - frontend
           - nginx
 
-
 permissions:
   contents: read
   pull-requests: read
@@ -33,11 +32,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-
 jobs:
 
+  # ========================================
+  # SECRET SCANNING - PR ONLY
+  # ========================================
+
   secret-scan:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
@@ -45,22 +47,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Scan for committed secrets
         uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-    
+  # ========================================
+  # BACKEND CI - PR ONLY
+  # ========================================
 
   backend-ci:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/backend.ci.yml
     with:
       checks: all
 
+  # ========================================
+  # AI LINT - PR ONLY
+  # ========================================
+
   ai-lint:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
@@ -71,7 +79,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
+          cache: pip
 
       - name: Install Ruff
         run: pip install ruff
@@ -80,51 +88,57 @@ jobs:
         working-directory: apps/ai
         run: ruff check .
 
+  # ========================================
+  # AI SECURITY - PR ONLY
+  # ========================================
+
   ai-security:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
+          cache: pip
 
       - name: Install Bandit and pip-audit
         run: |
           python -m pip install --upgrade "setuptools>=83.0.0" bandit pip-audit
 
       - name: Bandit
-        run: bandit -r apps/ai/ -ll -x "apps/ai/tests/" 
+        run: bandit -r apps/ai/ -ll -x "apps/ai/tests/"
 
       - name: pip-audit
-        working-directory : apps/ai
+        working-directory: apps/ai
         run: |
-          pip install --no-cache-dir torch>=2.0.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir "torch>=2.0.0" --index-url https://download.pytorch.org/whl/cpu
           pip install --no-cache-dir .
           pip-audit
 
-
+  # ========================================
+  # FRONTEND QUALITY - PR ONLY
+  # ========================================
 
   frontend-quality:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout 
+      - name: Checkout
         uses: actions/checkout@v4
-      
+
       - name: Set up NodeJS
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: front-end/package-lock.json
-      
+
       - name: Install frontend dependencies
         working-directory: front-end
         run: npm ci
@@ -137,16 +151,21 @@ jobs:
         working-directory: front-end
         run: npm run build
 
-   
+  # ========================================
+  # DOCKER COMPOSE TEST - PR ONLY
+  # ========================================
+
   compose-test:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     needs:
       - secret-scan
       - backend-ci
       - ai-lint
       - ai-security
       - frontend-quality
+
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -179,10 +198,10 @@ jobs:
           KIBANA_SAVED_OBJECTS_ENCRYPTION_KEY=ci-kibana-saved-objects-key-0001
           KIBANA_REPORTING_ENCRYPTION_KEY=ci-kibana-reporting-encryption-key-0001
           EOF
-      
+
       - name: Create CI Discord secret file
-        run : |
-          mkdir -p .secrets 
+        run: |
+          mkdir -p .secrets
           printf '%s' 'https://discord.invalid/api/webhooks/ci-only' > .secrets/discord_webhook_url
 
       - name: Validate compose
@@ -203,13 +222,13 @@ jobs:
         run: |
           docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
           docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"
-      
+
       - name: Run backend tests
         run: docker compose exec -T api python manage.py test
 
       - name: Run AI tests
         run: docker compose exec -T ai-api python -m unittest discover -s tests
-      
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs --tail=200
@@ -218,13 +237,21 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  # ========================================
+  # PUBLISH DOCKER IMAGES
+  # PUSH TO MAIN OR MANUAL
+  # ========================================
 
   publish-images:
-    if: github.event_name != 'workflow_dispatch'
-    needs: [compose-test]
     if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      ${{
+        github.ref == 'refs/heads/main' &&
+        (
+          github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch'
+        )
+      }}
+
     runs-on: ubuntu-latest
 
     permissions:
@@ -232,22 +259,29 @@ jobs:
       packages: write
 
     steps:
+      # ------------------------------------
+      # SETUP
+      # ------------------------------------
+
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Login to Github container Registry
+      - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      
+      # ------------------------------------
+      # BACKEND IMAGE
+      # ------------------------------------
 
       - name: Build backend image locally
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
         uses: docker/build-push-action@v6
         with:
           context: ./backend
@@ -256,8 +290,8 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
 
-
       - name: Scan backend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
@@ -266,9 +300,13 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
-      
+
+      # ------------------------------------
+      # AI IMAGE
+      # ------------------------------------
 
       - name: Build AI image locally
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: docker/build-push-action@v6
         with:
           context: ./apps/ai
@@ -277,8 +315,8 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
 
-
       - name: Scan AI image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
@@ -289,8 +327,12 @@ jobs:
           severity: CRITICAL
           skip-setup-trivy: true
 
+      # ------------------------------------
+      # FRONTEND IMAGE
+      # ------------------------------------
 
       - name: Build frontend image locally
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
         uses: docker/build-push-action@v6
         with:
           context: ./front-end
@@ -299,8 +341,8 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
 
-
       - name: Scan frontend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
@@ -311,8 +353,12 @@ jobs:
           severity: CRITICAL
           skip-setup-trivy: true
 
+      # ------------------------------------
+      # NGINX IMAGE
+      # ------------------------------------
 
       - name: Build Nginx image locally
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
         uses: docker/build-push-action@v6
         with:
           context: ./infrastructure/nginx
@@ -321,8 +367,8 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
 
-
       - name: Scan Nginx image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
@@ -332,10 +378,27 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
-      
-      - name: Push approved images
+
+      # ====================================
+      # PUSH APPROVED IMAGES
+      # ====================================
+
+      - name: Push backend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
         run: |
           docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
+
+      - name: Push AI image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
+        run: |
           docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+      - name: Push frontend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
+        run: |
           docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
+
+      - name: Push Nginx image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
+        run: |
           docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
