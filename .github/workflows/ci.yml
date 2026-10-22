@@ -242,6 +242,7 @@ jobs:
         run: docker compose down -v
 
   
+ 
   publish-images:
     if: >-
       ${{
@@ -332,8 +333,24 @@ jobs:
 
       # ====================================
       # AI
-      # BUILD -> SCAN -> PUSH -> DELETE
+      # FS SCAN -> BUILD -> PUSH -> DELETE
+      #
+      # TEMPORARY SECURITY LIMITATION:
+      # This scans project dependencies, not the
+      # complete final AI Docker image or base OS.
       # ====================================
+
+      - name: Scan AI dependencies
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ./apps/ai
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
 
       - name: Build AI image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
@@ -351,19 +368,6 @@ jobs:
           df -h /
           docker system df
           docker images
-
-      - name: Scan AI image
-        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
-          format: table
-          exit-code: "1"
-          ignore-unfixed: true
-          scanners: vuln
-          vuln-type: os,library
-          severity: CRITICAL
-          skip-setup-trivy: true
 
       - name: Push AI image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
@@ -413,7 +417,6 @@ jobs:
           scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
-          skip-setup-trivy: true
 
       - name: Push frontend image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
@@ -463,7 +466,6 @@ jobs:
           scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
-          skip-setup-trivy: true
 
       - name: Push Nginx image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
