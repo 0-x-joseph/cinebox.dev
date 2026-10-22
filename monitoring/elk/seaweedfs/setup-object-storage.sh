@@ -6,6 +6,10 @@ run_shell() {
     weed shell -master=object-storage:9333
 }
 
+configure_identity() {
+  run_shell "$1" >/dev/null
+}
+
 echo "waiting for SeaweedFS..."
 
 until printf '%s\n' "s3.bucket.list" "exit" \
@@ -30,7 +34,7 @@ ensure_bucket "cinebox-media"
 ensure_bucket "cinebox-elasticsearch-snapshots"
 
 
-run_shell "s3.configure \
+configure_identity "s3.configure \
   -user=cinebox-bootstrap \
   -actions=Admin,Read,Write,List,Tagging \
   -buckets=cinebox-media \
@@ -40,7 +44,7 @@ run_shell "s3.configure \
 
 echo "Configuring Django identity..."
 
-run_shell "s3.configure \
+configure_identity "s3.configure \
   -user=cinebox-app \
   -actions=Read,Write,List,Tagging \
   -buckets=cinebox-media \
@@ -50,7 +54,7 @@ run_shell "s3.configure \
 
 echo "Configuring Elasticsearch identity..."
 
-run_shell "s3.configure \
+configure_identity "s3.configure \
   -user=elasticsearch-snapshots \
   -actions=Read,Write,List,Tagging \
   -buckets=cinebox-elasticsearch-snapshots \
