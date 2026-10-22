@@ -321,6 +321,12 @@ jobs:
       # AI IMAGE
       # ------------------------------------
 
+      - name: Reclaim BuildKit cache before AI image build
+        run: |
+          docker builder prune -af
+          docker system df
+          df -h
+
       - name: Build AI image locally
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: docker/build-push-action@v6
@@ -339,7 +345,6 @@ jobs:
           docker images
 
       - name: Scan AI image
-        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
@@ -348,6 +353,7 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
+          scanners: vuln
           skip-setup-trivy: true
 
 
