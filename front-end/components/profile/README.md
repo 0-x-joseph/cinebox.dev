@@ -184,13 +184,10 @@ pagination, comment deduplication, spoiler concealment, retries, blocked/private
 missing/guest states and widths 320–1440. Backend `apps.posts.test_public_profile`
 tests real ORM filtering and access rules against an isolated test database.
 
-### Movie and TV comments
+### Current backend compatibility
 
-The public section is now labeled Comments and requests
-`posts/user/{username}/movies/?include_tv=true&limit=10&offset=0`.
-The existing endpoint retains movie-only behavior by default; `include_tv=true`
-includes TV posts and replies, with unchanged privacy/block/deletion checks.
-The client accepts `tmdb_id` or `media_tmdb_id` and derives movie/TV routing
-from the existing media primary key. The active backend source for this update
-is `/home/black-wolf/backend/ft_transcendence/backend`; its posts service and
-query serializer were updated and applied to the local API container.
+Backend commits `cc7a8ed` and `b86241c` add `include_tv=true` to the public
+comments endpoint. The frontend sends
+`posts/user/{username}/movies/?include_tv=true&limit=10&offset=0` to include
+movie and TV posts/replies. Pagination, privacy and block checks are unchanged.
+The client accepts `tmdb_id` and maps the media key to the correct detail route.
