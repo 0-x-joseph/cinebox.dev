@@ -55,9 +55,26 @@ export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: strin
     const request = initialQuery
       ? (filter === "movie" ? mediaApi.searchMovies(initialQuery, { page }) : filter === "tv" ? mediaApi.searchTv(initialQuery, { page }) : mediaApi.search(initialQuery, { page })).then(data => [data])
       : Promise.all((filter === "all" ? ["movie", "tv"] as const : [filter]).map(load))
-    request.then(pages => {
+    request.then(async pages => {
+      let matches = uniqueMedia(pages.flatMap(value => value.results))
+      if (initialQuery && activeGenre !== null) {
+        // Search does not support genres. Resolve this page only, with bounded concurrency.
+        const names = new Map(matches.map(item => [mediaKey(item), (item.media_type === "movie" ? genres.movies : genres.tv).find(genre => genre.id === activeGenre)?.name]))
+        const accepted = new Set<string>()
+        let cursor = 0
+        await Promise.all(Array.from({ length: Math.min(4, matches.length) }, async () => {
+          while (cursor < matches.length && !cancelled) {
+            const item = matches[cursor++]
+            const name = names.get(mediaKey(item))
+            if (!name) continue
+            const detail = await (item.media_type === "movie" ? mediaApi.movie(item.tmdb_id) : mediaApi.tv(item.tmdb_id))
+            if (detail.genres.includes(name)) accepted.add(mediaKey(item))
+          }
+        }))
+        matches = matches.filter(item => accepted.has(mediaKey(item)))
+      }
       if (cancelled) return
-      setResults(uniqueMedia(pages.flatMap(value => value.results)))
+      setResults(matches)
       setTotalPages(Math.max(1, ...pages.map(value => Math.min(value.total_pages, 500))))
       setHasNext(pages.some(value => value.next !== undefined ? value.next !== null : page < value.total_pages))
       setTotalKnown(pages.every(value => value.totalKnown !== false))
@@ -73,13 +90,12 @@ export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: strin
     return () => { cancelled = true }
   }, [initialQuery, filter, activeGenre, page, revision, genres])
   const visibleGenres = useMemo(() => {
-    if (initialQuery) return []
     if (filter === "movie") return genres.movies
     if (filter === "tv") return genres.tv
     const unique = new Map<number, Genre>()
     for (const genre of [...genres.movies, ...genres.tv]) unique.set(genre.id, genre)
     return [...unique.values()]
-  }, [filter, genres, initialQuery])
+  }, [filter, genres])
   function chooseFilter(next: Filter) {
     if (next === filter) return
     setFilter(next); setActiveGenre(null); setPage(1); setUpdating(true); setError("")
@@ -106,23 +122,23 @@ export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: strin
         onSelect={chooseGenre}
       />
 
-      <section className="border-b border-white/10">
+      {!initialQuery && <section className="border-b border-white/10">
         <div className="mx-auto max-w-[1280px] px-5 pt-12 md:px-8 md:pt-16">
           <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Live from CineBox API</p>
-          <h1 className="mt-3 text-4xl font-black md:text-6xl">{initialQuery ? `Results for “${initialQuery}”` : "Discover what is moving now."}</h1>
+          <h1 className="mt-3 text-4xl font-black md:text-6xl">Discover what is moving now.</h1>
         </div>
         <div className="h-[500px] md:h-[590px]">
           {loading || updating ? <div className="grid h-full place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div> : circularItems.length > 0 ? (
             <CircularGallery onSelect={(index) => router.push(circularItems[index].href)} items={circularItems} bend={2} borderRadius={0.045} textColor="#ffffff" font="700 30px sans-serif" scrollSpeed={2} scrollEase={0.06} />
           ) : <div className="grid h-full place-items-center text-white/45">No media is available right now.</div>}
         </div>
-      </section>
+      </section>}
 
       <section ref={resultsTop} className="mx-auto max-w-[1280px] scroll-mt-32 px-5 pt-16 pb-40 md:px-8 md:py-24">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">Selected spotlight</p>
-            <h2 className="mt-2 text-3xl font-black md:text-5xl">Open a new world</h2>
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#45f0d0]">{initialQuery ? "Search results" : "Selected spotlight"}</p>
+            {initialQuery ? <h1 className="mt-2 text-3xl font-black break-words md:text-5xl">Results for “{initialQuery}”</h1> : <h2 className="mt-2 text-3xl font-black md:text-5xl">Open a new world</h2>}
           </div>
           <div className="flex border border-white/15 p-1" role="group" aria-label="Media type">
             {mediaFilters.map(({ label, value }) => (
@@ -131,6 +147,7 @@ export function DiscoverExperience({ initialQuery = "" }: { initialQuery?: strin
           </div>
         </div>
 
+        {initialQuery && <p className="mt-4 text-sm text-white/60">Genre filters apply to the current search results page.{activeGenre !== null && <button className="ml-3 min-h-11 text-[#45f0d0] underline" onClick={() => chooseGenre(activeGenre)}>Clear genre filter</button>}</p>}
         {error && <FeedbackAlert tone="error" >{error}<button className="ml-4 min-h-11 underline" onClick={() => { setUpdating(true); setRevision(value => value + 1) }}>Try again</button></FeedbackAlert>}
         <div className="relative mt-10 min-h-96">
           {updating && <div className="absolute inset-0 z-10 grid place-items-center bg-black/55"><LoaderCircle className="h-7 w-7 animate-spin text-[#45f0d0]" /></div>}
