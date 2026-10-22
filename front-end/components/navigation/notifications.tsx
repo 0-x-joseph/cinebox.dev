@@ -88,7 +88,7 @@ export function Notifications() {
 
   return <Popover open={open} onOpenChange={changeOpen}>
     <PopoverTrigger asChild>
-      <button type="button" aria-label={`Open notifications${count ? `, ${count} unread` : ""}`} className="relative grid size-11 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]">
+      <button type="button" aria-label={`Open notifications${count ? `, ${count} unread` : ""}`} className="relative grid size-12 sm:size-14 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]">
         <Bell size={20} aria-hidden />
         {!!count && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#45f0d0] px-1 text-center text-[10px] font-bold leading-5 text-[#080c0d]">{count > 99 ? "99+" : count}</span>}
       </button>
