@@ -76,7 +76,7 @@ def describe_profile_seed(seed: dict[str, Any] | None, title: str) -> str:
     if action == "watchlist":
         return f"Because {title} is on your watchlist"
     if action == "view":
-        return f"Because you watched {title}"
+        return f"Because you viewed {title}"
     return f"Because you liked {title}"
 
 
