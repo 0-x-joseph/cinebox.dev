@@ -189,7 +189,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
           ref={header}
           className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl"
         >
-          <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 pt-2 pb-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
+          <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
             <div className="col-start-1 row-start-1 flex items-center justify-start gap-3">
               <Link
                 href="/"
@@ -229,12 +229,12 @@ export function AppNavigation({ children }: { children: ReactNode }) {
                 aria-expanded={searchOpen}
                 aria-controls="app-search"
                 onClick={() => setSearchOpen((open) => !open)}
-                className="grid size-11 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"
+                className="grid size-12 sm:size-14 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"
               >
                 {searchOpen ? (
-                  <X className="size-5" />
+                  <X className="size-6" />
                 ) : (
-                  <Search className="size-5" />
+                  <Search className="size-6" />
                 )}
               </button>
 
@@ -275,7 +275,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
                     aria-label="Search"
                     className="grid size-11 shrink-0 place-items-center rounded-full text-[#45f0d0] focus-visible:outline-2"
                   >
-                    <Search className="size-5" />
+                    <Search className="size-6" />
                   </button>
                 </form>
               )}
