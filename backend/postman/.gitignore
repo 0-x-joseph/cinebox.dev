@@ -1,0 +1,7 @@
+node_modules/
+reports/
+environments/Compose.local.postman_environment.json
+*.local.json
+__pycache__/
+# Generated from the live schema on first run; regenerate with npm run prepare:fixtures
+openapi.json

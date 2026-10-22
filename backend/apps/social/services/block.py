@@ -11,7 +11,7 @@ from apps.social.exceptions import (
     CannotBlockSelfError,
     NotBlockedError,
 )
-from apps.social.models import Block
+from apps.social.models import Block, Follow
 from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
 
 CACHE_VERSION = "v1"
@@ -38,6 +38,17 @@ def _pair_key(user_a_id, user_b_id):
     return f"social:{CACHE_VERSION}:pair:{lo}:{hi}:blocked"
 
 
+def lock_user_pair(user_a, user_b):
+    """Serialize follow/block writes on the same pair, in deterministic order."""
+    user_model = type(user_a)
+    list(
+        user_model.objects.filter(pk__in=[user_a.pk, user_b.pk])
+        .order_by("pk")
+        .select_for_update()
+        .values_list("pk", flat=True)
+    )
+
+
 class BlockService:
     @classmethod
     def _invalidate_user(cls, user_id):
@@ -62,6 +73,8 @@ class BlockService:
         if blocker.id == blocked.id:
             raise CannotBlockSelfError("You cannot block yourself.")
 
+        lock_user_pair(blocker, blocked)
+
         block, created = Block.objects.get_or_create(
             blocker=blocker,
             blocked=blocked,
@@ -70,6 +83,17 @@ class BlockService:
         if not created:
             raise AlreadyBlockedError("User is already blocked.")
 
+        # Do not leave pre-existing follower authority active after a block.
+        Follow.objects.filter(
+            Q(follower=blocker, following=blocked)
+            | Q(follower=blocked, following=blocker)
+        ).delete()
+        from apps.social.services.follow import invalidate_follow_caches
+        from apps.users.services import invalidate_user_profile
+
+        invalidate_follow_caches(blocker, blocked)
+        invalidate_user_profile(blocker.username)
+        invalidate_user_profile(blocked.username)
         cls._invalidate(blocker.id, blocked.id)
         return block
 

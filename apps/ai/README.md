@@ -450,6 +450,7 @@ curl 'http://127.0.0.1:8000/ai/recommend/for-you?user_id=550e8400-e29b-41d4-a716
 }
 ```
 *`source` can be `popular-fallback`, `content-based`, or `hybrid`.*
+*`reason` describes the interaction that seeded the recommendation: `Because you liked X`, `Because you rated X 8.5`, `Because X is on your watchlist`, or `Because you viewed X`.*
 
 #### 8.3.2 Similar by Description (Semantic Text Similarity)
 
@@ -859,28 +860,115 @@ Structured logging is initialized on FastAPI application startup via `setup_logg
 
 ### Telemetry Middleware & Probe Suppression
 
-Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, user attribution, and correlation request IDs.
+Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, verified user attribution, and correlation request IDs.
 
 - **Probe Noise Suppression**: High-frequency container health probes (`/health/live`, `/ai/health`, `/health`) are automatically suppressed from disk and console logs to prevent log volume bloat and disk thrashing, while remaining accurately recorded in internal in-memory telemetry metrics.
-- **Slow Request Detection**: Any request taking longer than `1000.0 ms` (`SLOW_REQUEST_THRESHOLD_MS`) is automatically flagged and logged at `WARNING` severity.
-- **Error Response Tracking**: Client errors (HTTP 4xx) and server exceptions (HTTP 5xx) are automatically logged at `WARNING` or `ERROR` severity with error payloads.
+- **Severity by outcome**: HTTP 5xx is logged at `ERROR` (`AI Request Failed`), HTTP 4xx at `WARNING` (`AI Request Rejected`), a slow 2xx at `WARNING` (`Slow AI Request`), and a normal 2xx at `INFO` (`AI Request Completed`). The slow threshold is `1000.0 ms`.
+- **Credential redaction**: query-string values for `token`, `api_key`, `password`, `secret`, `code`, `state`, … are replaced with `REDACTED` before any URL is logged (`app/core/redaction.py`, same parameter list as the backend).
+
+### ECS Field Contract
+
+Field names match `project_backend`'s Elastic Common Schema, so one Kibana query spans both services.
+
+| Field | Source | Notes |
+| :--- | :--- | :--- |
+| `@timestamp` | formatter | ISO-8601, millisecond precision, UTC `Z` |
+| `log.level`, `log.logger` | formatter | e.g. `INFO`, `cinebox.telemetry` |
+| `service.name`, `service.environment`, `host.name` | formatter | `ai`, deployment environment, container hostname |
+| `event.dataset` | formatter | `ai.application` |
+| `http.request.id` | middleware | from `X-Request-ID`, else a generated UUID |
+| `http.request.method`, `url.path` | middleware | propagated to **every** record of the request |
+| `client.ip`, `user_agent.original` | middleware | first `X-Forwarded-For` hop, else peer address |
+| `user.id` | middleware | **verified** internal JWT only — never a query parameter or body value |
+| `http.response.status_code` | middleware | |
+| `event.duration` | middleware | nanoseconds (integer) |
+| `event.kind`, `event.category`, `event.type`, `event.outcome` | middleware | `event`, `["web"]`, `["access"]`, `success` \| `failure` |
+| `url.original`, `url.query`, `url.scheme` | middleware | query string is credential-redacted |
+| `http.version`, `network.protocol` | middleware | e.g. `1.1`, `http` |
+| `http.response.body.bytes` | middleware | omitted (`null`) for streaming responses such as chat SSE |
+
+**Request context propagation:** route, client and identity fields are bound to a `ContextVar` for the duration of a request, so a line emitted from a service, repository or third-party library carries the same `http.request.id`, `url.path` and `client.ip` as the access event — not just the middleware's own line.
 
 ### Sample Structured JSON Log Entry
 
 ```json
 {
-  "asctime": "2026-09-17T21:14:40Z",
-  "name": "cinebox.telemetry",
-  "levelname": "INFO",
-  "message": "AI Request: method=POST path=/ai/recommend/by-description status=200 duration_ms=42.5 user_id=u_123 req_id=9d28bc94-2795-46ae-9541-b841793782b5",
-  "method": "POST",
-  "path": "/ai/recommend/by-description",
-  "status_code": 200,
-  "duration_ms": 42.5,
-  "user_id": "u_123",
-  "request_id": "9d28bc94-2795-46ae-9541-b841793782b5"
+  "@timestamp": "2026-10-16T01:39:51.297Z",
+  "log.level": "INFO",
+  "log.logger": "cinebox.telemetry",
+  "message": "AI Request Completed",
+  "service.name": "ai",
+  "service.environment": "development",
+  "host.name": "ai-api",
+  "event.dataset": "ai.application",
+  "event.kind": "event",
+  "event.category": ["web"],
+  "event.type": ["access"],
+  "event.outcome": "success",
+  "event.duration": 63180000,
+  "http.request.id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
+  "http.request.method": "GET",
+  "url.path": "/ai/recommend/for-you",
+  "url.original": "http://ai-api:8000/ai/recommend/for-you?user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+  "url.query": "user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+  "url.scheme": "http",
+  "http.version": "1.1",
+  "network.protocol": "http",
+  "http.response.status_code": 200,
+  "http.response.body.bytes": 1234,
+  "client.ip": "172.18.0.1",
+  "user_agent.original": "Mozilla/5.0 ...",
+  "user.id": "4d7788a0-c635-4864-9515-458ac7b2a7ff"
 }
 ```
+
+### Querying the logs
+
+Logstash already ingests `data/logs/ai.log` (`codec => json`) into the shared `cinebox-logstash-*` index, so these work in Kibana Discover as-is:
+
+```text
+service.name: "ai" and event.dataset: "ai.application"     # everything from this service
+user.id: "4d7788a0-c635-4864-9515-458ac7b2a7ff"            # one user, both services
+event.outcome: "failure" and service.name: "ai"            # failures only
+service.name: "ai" and event.type: "access"                # access events (sort by event.duration desc)
+```
+
+### Domain Event Catalogue
+
+Beyond access events, the service emits domain events that make behaviour auditable without reading prompts or database rows.
+
+| Event (`message`) | Logger | Fields | Fires when |
+| :--- | :--- | :--- | :--- |
+| `Chat retrieval resolved` | `cinebox.api.chat` | `chat.conversation_id`, `chat.history_turns`, `chat.message.length`, `chat.expansion.length`, `chat.expansion.preview`, `chat.citations.cap`, `retrieval.k`, `retrieval.min_pool`, `retrieval.floor_used`, `retrieval.pool_before`, `retrieval.pool_after`, `retrieval.media_intent`, `retrieval.fallback_used` | once per chat turn, before streaming |
+| `Chat response completed` | `cinebox.api.chat` | `chat.citations.count`, `chat.citations.ids`, `chat.response.length` | after the SSE stream ends |
+| `Recommendation served` | `cinebox.api.recommendations` | `recommend.method`, `recommend.seed`, `recommend.seeds`, `recommend.results`, `recommend.match_types` — plus `recommend.seeds_without_poster_embedding`, `recommend.cold_model_bypass`, `recommend.background_scheduled` for covers | once per recommendation request |
+| `RAG response streamed` | `cinebox.llm` | `llm.provider`, `llm.model`, `llm.fallback_chain`, `llm.failed_over`, `llm.time_to_first_token_ms`, `llm.total_ms` | when a provider delivers tokens |
+| `JIT item ingested` | `cinebox.jit` | `jit.item`, `jit.item_exists`, `jit.backfilled_people`, `jit.tmdb_fetch_ms`, `jit.embed_ms` | on JIT catalog insertion |
+| `JIT poster embedding deferred to background` | `cinebox.jit` | `jit.item`, `jit.clip_loaded`, `jit.deferred_to_background`, `jit.background_scheduled` | cold CLIP encountered in the request path |
+| `JIT poster embedding stored` / `JIT background poster embedding finished` | `cinebox.jit` | `jit.item`, `jit.poster_download_ms`, `jit.embed_ms`, `jit.stored`, `jit.background_completed_ms` | warm synchronous embed / background worker completion |
+| `Slow connection pool checkout` | `cinebox.db` | `db.pool.wait_ms`, `db.pool.size` | pool checkout takes ≥ 50 ms |
+| Redis fail-open warnings | `cinebox.rate_limiter` | `rate_limit.bypassed`, `rate_limit.scope` (`user` \| `ip`), `rate_limit.subject`, `error.type` | Redis unreachable |
+
+**Worked example — "did cover recommendations fall back to popularity?"** — answerable from logs alone:
+
+```text
+message: "Recommendation served" and recommend.method: "covers"
+
+# then read the fields of the matching line:
+#   recommend.match_types: {"cover": 10}        -> real cover matches
+#   recommend.match_types: {"popularity": 10}   -> fell back
+#   recommend.cold_model_bypass: true           -> CLIP was cold, seed deferred to background
+#   recommend.seeds_without_poster_embedding: 1 -> the seed had no vector to search with
+```
+
+---
+
+### JIT enrichment — operational notes
+
+- **Unknown films are resolved on demand.** All three recommenders (`by-description`, `by-cast`, `by-covers`) resolve a film the catalog has never seen *before* searching, so a title the frontend knows about gets real results on the first request instead of a popular backfill. Each resolution costs one TMDB call (`jit.tmdb_fetch_ms` in the logs) and writes the full row, credits and keywords included.
+- **The vision model ships in the image.** Both encoders are baked in and `HF_HUB_OFFLINE=1` is set, so a missing model fails immediately instead of reaching the model host. A cold model is still never loaded in the request path: the first cover request for an unembedded seed returns popular titles while the seed is embedded in the background — measured at **~1 s** from the image cache, against **~43 s** when the model had to be downloaded.
+- **Background jobs are bounded.** The model load is capped by `JIT_MODEL_LOAD_TIMEOUT_S`, and a poster job older than `JIT_INFLIGHT_TTL_S` is reclaimed, so a stalled or dead worker cannot block that item forever.
+- **To remove the first-request window entirely**, set `JIT_WARMUP_VISION_MODEL_ON_STARTUP=true`: the vision model loads at boot. This delays startup and holds roughly 600 MB resident, so it is off by default.
 
 ---
 

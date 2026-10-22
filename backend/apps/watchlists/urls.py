@@ -19,6 +19,11 @@ urlpatterns = [
         name="user-watchlists",
     ),
     path(
+        "user/<str:username>/public/",
+        views.user_public_watchlists,
+        name="user-public-watchlists",
+    ),
+    path(
         "user/<str:username>/search/",
         views.search_watchlists,
         name="search-user-watchlists",

@@ -197,6 +197,8 @@ jobs:
           KIBANA_SECURITY_ENCRYPTION_KEY=ci-kibana-security-encryption-key-0001
           KIBANA_SAVED_OBJECTS_ENCRYPTION_KEY=ci-kibana-saved-objects-key-0001
           KIBANA_REPORTING_ENCRYPTION_KEY=ci-kibana-reporting-encryption-key-0001
+          S3_BOOTSTRAP_ACCESS_KEY=ci-bootstrap-access-key
+          S3_BOOTSTRAP_SECRET_KEY=ci-bootstrap-secret-key
           EOF
 
       - name: Create CI Discord secret file
@@ -223,6 +225,8 @@ jobs:
           docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
           docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/live').status == 200"
 
+          docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready').status == 200"
+      
       - name: Run backend tests
         run: docker compose exec -T api python manage.py test
 

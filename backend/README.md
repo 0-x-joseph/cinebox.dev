@@ -602,6 +602,12 @@ Consequences for a client:
   cookie. `JWT_AUTH_COOKIE_USE_CSRF` turns that check on for cookie-authenticated
   requests. Django also has to see `csrf.get_token()` called once, e.g. from a GET
   endpoint, so the cookie exists.
+- This includes **login, registration, MFA verification, passkey login, and
+  refresh**, even before authentication or after the access cookie expires.
+  Bootstrap with `GET /api/v1/health/live/`, then send the CSRF header with the
+  POST. Credential-entry views ignore expired/revoked access cookies so users
+  can sign in again. A bearer header does not exempt cookie-issuing endpoints
+  from CSRF.
 - `JWTCookieAuthentication` is first in `DEFAULT_AUTHENTICATION_CLASSES` but
   prefers an `Authorization: Bearer` header when one is present, so the chat
     WebSocket handshake (which authenticates via the HttpOnly cookie) is
@@ -613,6 +619,7 @@ The access cookie lives 5 minutes, so the SPA must renew it:
 
 ```txt
 POST /api/v1/auth/token/refresh/    no body; reads the refresh-token cookie
+  X-CSRFToken: <csrftoken cookie value>
   → 200 Set-Cookie: access-token=…   (and refresh-token, if rotated)
         {}                            no token in the body
 ```
@@ -627,6 +634,18 @@ The library's refresh view returns `access` in the body, which would hand the
 token back to JavaScript on every rotation;
 `CookiesOnlyTokenRefreshView` (`apps/authentication/views/refresh.py`) strips it
 so the response matches the login contract. Another documented workaround.
+
+JWTs are bound to the current password hash (`CHECK_REVOKE_TOKEN`), including
+the refresh serializer. Changing or resetting a password invalidates previously
+issued access/refresh tokens. **Deploying this hardening signs out existing JWT
+sessions**, because older tokens lack the binding claim; users must sign in again.
+The profile endpoint treats email as read-only, as its API contract specifies;
+changing email requires a separately designed reauthentication/verification flow.
+
+See [the security assessment](docs/security/assessment.md) for evidence,
+regression tests, limitations, and the remaining assessment backlog.
+The [live API assessment](docs/security/live-assessment.md) adds a disposable
+PostgreSQL/Redis/Daphne lab, actual HTTP/WebSocket probes and privacy fixes.
 
 ### The `csrftoken` cookie
 
@@ -1191,6 +1210,7 @@ GET /api/v1/media/search/movies/<query>/         GET /api/v1/media/search/tv/<qu
 # posts/  (discussion threads, +1/-1, hot ranking)
 POST   /api/v1/posts/                   Create a post
 GET    /api/v1/posts/me/                My posts
+GET    /api/v1/posts/user/<username>/movies/?limit=10&offset=0
 GET    /api/v1/posts/<post_id>/         A post
 PATCH  /api/v1/posts/<post_id>/edit/    Edit
 DELETE /api/v1/posts/<post_id>/delete/  Delete
@@ -1222,6 +1242,7 @@ GET    /api/v1/preferences/ratings/summary/               My summary
 GET    /api/v1/watchlist/public/  trending/  by-media/<media_id>/  mine/
 GET    /api/v1/watchlist/user/<username>/             Also POST to create one
 GET    /api/v1/watchlist/user/<username>/search/
+GET    /api/v1/watchlist/user/<username>/public/?page=1
 GET    /api/v1/watchlist/<watchlist_id>/              Also PATCH, DELETE
 POST   /api/v1/watchlist/<watchlist_id>/set-default/
 GET    /api/v1/watchlist/<watchlist_id>/items/        POST to add an item
@@ -1235,6 +1256,36 @@ GET    /api/v1/watchlist/toggle/<media_id>/          Also POST
 POST /api/v1/ai/chat/      Chat relay
 GET|POST|PUT|DELETE /api/v1/ai/<path>   Everything else proxied through
 ```
+
+### Profile collections
+
+- `GET /api/v1/posts/user/<username>/movies/?limit=10&offset=0` returns
+  non-deleted movie posts and replies by that user, newest first (post ID breaks
+  timestamp ties). TV comments are excluded by default; add `include_tv=true`
+  to include TV posts and replies in the same paginated feed. Each post retains its existing
+  fields and adds `media_title`, `media_poster`, `media_year`, and `tmdb_id`.
+  Unknown posters/years are `null`. `limit` defaults to 10 (range 1–100), and
+  `offset` defaults to 0; invalid values return `400`.
+- `GET /api/v1/watchlist/user/<username>/public/?page=1` returns only public
+  watchlists, newest first, with `item_count` for the number of titles in each.
+  Private and followers-only lists are excluded even for owners and followers.
+  Pages default to 20 lists; `page_size` is capped at 100. An invalid or
+  out-of-range page returns `404` (an empty collection's first page returns `200`).
+
+Both collections allow anonymous reads of public profiles. Private-profile
+collections are owner-only, regardless of follower status. An authenticated
+viewer blocked in either direction receives `403`; an unknown username returns
+`404`. Authorization and list visibility are checked against the database on
+each request, not reused from cached collection data.
+
+Responses use the standard envelope: rows are in `data`, totals in
+`meta.pagination.count`, and watchlist navigation in `meta.pagination.next` and
+`meta.pagination.previous`.
+
+The existing authenticated `GET /api/v1/users/<username>/` profile response also
+includes read-only `created_at` (ISO 8601) for “Member since.” Its authentication
+and private-profile response behavior are unchanged. No database migration is
+required for these additions.
 
 ---
 
@@ -1398,6 +1449,14 @@ to leak into logs. A `?token=` query parameter is rejected with close code `4401
 (as are missing/invalid cookies), as are bearer tokens offered via
 `Sec-WebSocket-Protocol` (accepting them would put the secret back in
 JavaScript-reachable memory). No subprotocol is negotiated.
+
+Authentication is rechecked before processing incoming frames or delivering
+chat/presence events. Password changes, account disabling/deletion, or expiry
+close the socket with `4401` on its next activity, before delivering the event.
+An idle socket is not proactively closed by a timer. On expiry, refresh the
+access cookie with CSRF and reconnect; refreshing cookies does not update the
+credential on an already-open socket. Revalidation adds a database lookup per
+frame/event; load testing this cost remains follow-up work.
 
 Cross-site hijacking is stopped by `AllowedHostsOriginValidator` plus the
 cookie's `SameSite=Lax` (withheld on cross-site handshakes, which are never

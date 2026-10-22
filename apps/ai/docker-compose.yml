@@ -38,7 +38,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: ai-api
-    
+    ports:
+      - "8000:8000"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@ai-db:5432/cinebox_ai
       REDIS_URL: redis://redis:6379/0
@@ -46,6 +47,9 @@ services:
       PRIMARY_LLM_PROVIDER: ${PRIMARY_LLM_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      # Model weights are baked into the image; fail fast instead of reaching the
+      # model host if one is ever missing.
+      HF_HUB_OFFLINE: "1"
     env_file:
       - path: .env
         required: false

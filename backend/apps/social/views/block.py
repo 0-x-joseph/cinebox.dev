@@ -18,6 +18,7 @@ from apps.social.exceptions import (
 )
 from apps.social.serializers import (
     BlockedUserSerializer,
+    BlockerUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
     CreateBlockSerializer,
@@ -96,12 +97,11 @@ def list_blockers_view(request):
         {
             "user_id": b.blocker_id,
             "username": b.blocker.username,
-            "reason": b.reason,
             "created_at": b.created_at.isoformat(),
         }
         for b in qs
     ]
-    return Response(BlockedUserSerializer(data, many=True).data)
+    return Response(BlockerUserSerializer(data, many=True).data)
 
 
 @block_status_schema

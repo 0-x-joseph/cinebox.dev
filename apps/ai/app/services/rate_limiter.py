@@ -42,7 +42,10 @@ class RateLimiter:
         try:
             return bool(self.redis.ping())
         except Exception as e:
-            logger.warning(f"Redis ping failed: {str(e)}")
+            logger.warning(
+                f"Redis ping failed: {str(e)}",
+                extra={"redis.available": False, "error.type": type(e).__name__},
+            )
             return False
 
     def check_rate_limit(
@@ -63,7 +66,15 @@ class RateLimiter:
             retry_after = max(int(ttl), 0) if ttl is not None and ttl > 0 else window_seconds
             return RateLimitResult(current <= max_requests, retry_after)
         except Exception as e:
-            logger.warning(f"Redis unavailable during rate limit check for user '{user_id}': {e}. Failing open.")
+            logger.warning(
+                f"Redis unavailable during rate limit check for user '{user_id}': {e}. Failing open.",
+                extra={
+                    "rate_limit.bypassed": True,
+                    "rate_limit.scope": "user",
+                    "rate_limit.subject": user_id,
+                    "error.type": type(e).__name__,
+                },
+            )
             TelemetryCollector.get_instance().record_rate_limit_bypass()
             return RateLimitResult(True, 0)
 
@@ -84,7 +95,13 @@ class RateLimiter:
             return RateLimitResult(current <= max_requests, retry_after)
         except Exception as e:
             logger.warning(
-                f"Redis unavailable during JIT rate limit check for IP '{client_ip}': {e}. Failing open."
+                f"Redis unavailable during JIT rate limit check for IP '{client_ip}': {e}. Failing open.",
+                extra={
+                    "rate_limit.bypassed": True,
+                    "rate_limit.scope": "ip",
+                    "rate_limit.subject": client_ip,
+                    "error.type": type(e).__name__,
+                },
             )
             TelemetryCollector.get_instance().record_rate_limit_bypass()
             return RateLimitResult(True, 0)

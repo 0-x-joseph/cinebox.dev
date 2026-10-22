@@ -54,3 +54,10 @@ class WatchlistDetailSerializer(WatchlistSerializer):
 
     class Meta(WatchlistSerializer.Meta):
         fields = WatchlistSerializer.Meta.fields + ["items"]
+
+
+class PublicUserWatchlistsPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    next = serializers.URLField(read_only=True, allow_null=True)
+    previous = serializers.URLField(read_only=True, allow_null=True)
+    results = WatchlistSerializer(many=True, read_only=True)

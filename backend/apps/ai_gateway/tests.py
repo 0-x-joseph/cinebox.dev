@@ -600,6 +600,28 @@ class ProxyViewTests(TestCase):
         self.assertEqual(kwargs["extra"]["ai_gateway.path"], "recommend/by-covers")
         self.assertEqual(kwargs["extra"]["ai_gateway.method"], "POST")
 
+    @mock.patch("httpx.Client.request")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_response_does_not_leak_upstream_error_detail(
+        self, mock_logger, mock_request
+    ):
+        """The exception text carries internal host/port detail; it belongs in
+        the log, not in the API response."""
+        mock_request.side_effect = ConnectionError(
+            "[Errno 111] Connection refused to host.docker.internal:8000"
+        )
+        user = User.objects.create_user(username="leakcheck", password="pw12345")
+
+        request = self.factory.get("/api/ai/recommend/for-you")
+        force_authenticate(request, user=user)
+        response = ai_proxy_view(request, path="recommend/for-you")
+
+        self.assertEqual(response.status_code, 502)
+        body = response.content.decode()
+        self.assertNotIn("Errno", body)
+        self.assertNotIn("host.docker.internal", body)
+        self.assertNotIn("8000", body)
+
 
 class ChatRelayTests(TestCase):
     def setUp(self):
@@ -612,11 +634,36 @@ class ChatRelayTests(TestCase):
 
     @mock.patch("apps.ai_gateway.views.httpx.Client")
     @mock.patch("apps.ai_gateway.views.logger")
-    def test_midstream_failure_is_logged(self, mock_logger, mock_client):
+    def test_midstream_failure_is_logged_and_closed(self, mock_logger, mock_client):
         """Once streaming starts the status is committed, so logging is the
-        only diagnostic a mid-stream upstream failure gets."""
-        mock_client.return_value.__enter__.return_value.stream.side_effect = (
-            ConnectionError("reset")
+        only diagnostic a mid-stream upstream failure gets. The stream must also
+        end cleanly instead of raising at the client."""
+        stream = mock_client.return_value.stream.return_value.__enter__.return_value
+        stream.iter_raw.side_effect = ConnectionError("reset")
+
+        from apps.ai_gateway.views import ai_chat_relay
+
+        request = self._authed(
+            self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
+        )
+        response = ai_chat_relay(request)
+        # The generator logs and finishes rather than propagating the error.
+        self.assertEqual(b"".join(response.streaming_content), b"")
+        mock_logger.error.assert_called_once()
+        args, kwargs = mock_logger.error.call_args
+        self.assertEqual(args[0], "AI chat relay stream failed")
+        self.assertTrue(kwargs.get("exc_info"))
+        mock_client.return_value.close.assert_called()
+
+    @mock.patch("apps.ai_gateway.views.httpx.Client")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_unreachable_upstream_returns_502_not_a_truncated_stream(
+        self, mock_logger, mock_client
+    ):
+        """Connecting before committing to 200 avoids a stream that can never
+        deliver anything: the client otherwise waits until it times out."""
+        mock_client.return_value.stream.return_value.__enter__.side_effect = (
+            ConnectionError("[Errno 111] Connection refused")
         )
 
         from apps.ai_gateway.views import ai_chat_relay
@@ -625,9 +672,26 @@ class ChatRelayTests(TestCase):
             self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
         )
         response = ai_chat_relay(request)
-        with self.assertRaises(ConnectionError):
-            b"".join(response.streaming_content)
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn(b"Errno", response.content)
+        self.assertNotIn(b"host.docker.internal", response.content)
         mock_logger.error.assert_called_once()
-        args, kwargs = mock_logger.error.call_args
-        self.assertEqual(args[0], "AI chat relay stream failed")
-        self.assertTrue(kwargs.get("exc_info"))
+        mock_client.return_value.close.assert_called_once()
+
+    @mock.patch("apps.ai_gateway.views.httpx.Client")
+    @mock.patch("apps.ai_gateway.views.logger")
+    def test_upstream_error_status_is_not_relayed_as_success(
+        self, mock_logger, mock_client
+    ):
+        """A 500 from the AI service must not be streamed as 200 text/event-stream."""
+        upstream = mock_client.return_value.stream.return_value.__enter__.return_value
+        upstream.raise_for_status.side_effect = RuntimeError(
+            "500 Internal Server Error"
+        )
+
+        from apps.ai_gateway.views import ai_chat_relay
+
+        request = self._authed(
+            self.factory.post("/api/ai/chat/", {"message": "hi"}, format="json")
+        )
+        self.assertEqual(ai_chat_relay(request).status_code, 502)

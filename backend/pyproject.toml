@@ -16,7 +16,7 @@ dependencies = [
     "drf-spectacular==0.29.0",
     "psycopg==3.3.4",
     "psycopg-binary==3.3.4",
-    "pyjwt (==2.13.0)",
+    "pyjwt (==2.15.1)",
     "pyyaml==6.0.3",
     "httpx>=0.28.1",
     "requests>=2.32.0",
@@ -42,7 +42,7 @@ dependencies = [
     "ecs-logging (>=2.3.0,<3.0.0)",
     "django-storages[s3] (>=1.14.6,<2.0.0)",
     "boto3 (>=1.43.107,<2.0.0)",
-    "Pillow (>=11.0.0,<13.0.0)",
+    "Pillow (>=13.0.0,<14.0.0)",
     "dj-control-room[cache,celery,redis,signals,urls] (>=1.8.1,<2.0.0)",
     "coverage (>=7.16.2,<8.0.0)",
 ]
@@ -75,6 +75,8 @@ extend-exclude = [
     "staticfiles",
     "logs",
     "db.sqlite3*",
+    # Postman test tooling: generator DSL and in-container scripts, not app code.
+    "postman",
 ]
 
 [tool.ruff.lint]

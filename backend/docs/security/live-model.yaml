@@ -1,0 +1,41 @@
+scope: >-
+  Live loopback-only Daphne API, disposable PostgreSQL 16 and Redis 7 containers,
+  synthetic accounts created through HTTP. Extends application-model.yaml.
+technology_stack: [Django, DRF, Daphne, PostgreSQL-16, Redis-7, Channels]
+archetype_hypotheses: [social-content]
+assets: [private-watchlists, messages, notification-inboxes, personal-data-exports]
+actors: [guest, owner, attacker, outsider]
+permissions:
+  - Private lists and exports require ownership.
+  - Followers-only lists require an authorized follower relationship.
+  - Blocks must not be bypassed to resume prohibited interactions.
+  - Chat history requires participation.
+workflows:
+  - Create users -> login -> mutate/read own resources -> swap identities/IDs.
+  - Warm caches -> change visibility or follow/block state -> repeat reads.
+trust_boundaries: [user-to-user, authorization-after-revocation, cached-versus-current-state]
+state_changes: [public-to-private, following-to-unfollowed, allowed-to-blocked]
+sibling_endpoints:
+  - {path: /api/v1/watchlist/, auth_required: varies-by-visibility, data_exposed: lists-and-items}
+  - {path: /api/v1/chat/conversations/, auth_required: participant, data_exposed: messages}
+  - {path: /api/v1/gdpr/, auth_required: owner, data_exposed: personal-data}
+opportunities:
+  - {surface: privacy-state-transitions, score: 95, reasons: [cached-objects, multiple-read-routes]}
+hypotheses:
+  - workflow: block/follow/watchlist
+    assumption: Blocked users cannot bypass a block by following again.
+    break_test: Block attacker; attacker follows owner; try followers-only content.
+    expected_evidence: Forbidden operations, no restricted content in response.
+  - workflow: private-resource access
+    assumption: Another user's ID never substitutes for ownership.
+    break_test: Swap watchlist, conversation, notification and export IDs across accounts.
+    expected_evidence: 403/404 and no owner-only markers.
+  - workflow: cache revocation
+    assumption: Visibility changes/revoked follower rights affect all read paths.
+    break_test: Warm lists/by-media/detail; revoke rights; reread as same viewer.
+    expected_evidence: No private watchlist markers in formerly accessible routes.
+task_graph: [launch-isolated-stack, HTTP-baselines, multi-user-probes, capture-proof, fix, restart, replay]
+stop_conditions:
+  - No probing deployed hosts or existing databases/containers.
+  - No high-volume brute force, external callbacks or denial-of-service tests.
+  - Record configuration differences; do not call disabled integrations vulnerable.

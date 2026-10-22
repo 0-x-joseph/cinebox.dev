@@ -1,6 +1,4 @@
-from dj_rest_auth.mfa.views import MFALoginView
 from dj_rest_auth.registration.views import (
-    RegisterView,
     ResendEmailVerificationView,
     VerifyEmailView,
 )
@@ -10,10 +8,17 @@ from dj_rest_auth.views import (
     PasswordResetConfirmView,
     PasswordResetView,
 )
-from django.urls import include, path
+from django.urls import include, path, re_path
 
 # Import applies OpenAPI annotations to the authentication views.
 from apps.authentication import docs  # noqa: F401
+from apps.authentication.views.cookies import (
+    CookieMFALoginView,
+    CookieMFAVerifyView,
+    CookiePasskeyLoginBeginView,
+    CookiePasskeyLoginCompleteView,
+    CookieRegisterView,
+)
 from apps.authentication.views.email import (
     email_confirm_redirect,
     email_verification_sent,
@@ -33,7 +38,7 @@ from apps.authentication.views.social import (
 )
 
 urlpatterns = [
-    path("register/", RegisterView.as_view(), name="register"),
+    path("register/", CookieRegisterView.as_view(), name="register"),
     path(
         "register/verify-email/",
         VerifyEmailView.as_view(),
@@ -54,7 +59,7 @@ urlpatterns = [
         email_verification_sent,
         name="account_email_verification_sent",
     ),
-    path("token/", MFALoginView.as_view(), name="rest_login"),
+    path("token/", CookieMFALoginView.as_view(), name="rest_login"),
     # Step 4 of the social flow: redeem the allauth session for the JWT cookies.
     path("session/", SessionLoginView.as_view(), name="rest_session_login"),
     # Cookie rotation. dj_rest_auth.urls provides this too, but this project
@@ -97,14 +102,25 @@ urlpatterns = [
     ),
     # Declared before the include so it wins the match: the library's activation
     # view cannot round-trip this project's UUID primary key.
-    path(
-        "mfa/totp/activate/",
+    re_path(
+        r"^mfa/totp/activate/?$",
         UUIDSafeTOTPActivateView.as_view(),
         name="mfa_totp_activate",
     ),
     # Second factor: TOTP enrolment, recovery codes, and the login step.
+    re_path(r"^mfa/verify/?$", CookieMFAVerifyView.as_view(), name="mfa_verify"),
     path("", include("dj_rest_auth.mfa.urls")),
     # Passwordless: passkey registration, login, list, rename, delete.
+    re_path(
+        r"^passkeys/login/begin/?$",
+        CookiePasskeyLoginBeginView.as_view(),
+        name="passkey_login_begin",
+    ),
+    re_path(
+        r"^passkeys/login/complete/?$",
+        CookiePasskeyLoginCompleteView.as_view(),
+        name="passkey_login_complete",
+    ),
     path("passkeys/", include("dj_rest_auth.passkeys.urls")),
     # allauth owns the OAuth2 redirect and callback; only these routes are ours.
     path("social/42/login/", forty_two_login, name="forty_two_login"),

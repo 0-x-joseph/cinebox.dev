@@ -43,8 +43,9 @@ class UserPublicSerializer(ModelSerializer):
             "followers_count",
             "following_count",
             "timezone",
+            "created_at",
         ]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "created_at"]
 
 
 class UserMeSerializer(ModelSerializer):
@@ -72,6 +73,7 @@ class UserMeSerializer(ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "email",
             "followers_count",
             "following_count",
             "last_active",

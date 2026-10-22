@@ -3,13 +3,13 @@
 ## Social profiles
 
 `/users/{username}` is the community profile, with a follow/unfollow action,
-live counts, paginated follower/following dialogs, profile sharing and exact
-username lookup. `/profile` remains the account editor; its Public profile link
+live follower counts, a paginated followers dialog, public watchlists, movie
+comments and profile sharing. `/profile` remains the account editor; its Public profile link
 opens the community view. Owners see Edit profile instead of a self-follow button.
 Private profiles stay hidden from other viewers. All social endpoints require
 authentication; a username lookup is navigation, not a user-search API.
 
-The client calls all five existing social endpoints through `/backend/api/v1`:
+The shared social client supports these existing endpoints through `/backend/api/v1`:
 `followers/{username}`, `followers/{username}/count`,
 `following/{username}/count`, `followings/{username}`, and
 `toggle-follow/{user_id}` under `social/`. Django wraps list records in `data`
@@ -139,3 +139,55 @@ failed-save recovery, pagination and mobile widths. The explicit live suite uses
 the running Docker backend, creates temporary accounts/media, verifies real
 writes and reload persistence, and removes its fixtures in `finally`. It accepts
 `TEST_BASE_URL` and `TEST_BACKEND_CONTAINER` (default `backend-api-1`).
+
+## Public profile overview (October 2026)
+
+The public member route now has Overview, Public watchlists, Movie comments,
+and a paginated Followers dialog. There is no Following section. The existing
+account editor and owner Edit profile action remain unchanged. Authentication is
+still required by the profile/social APIs; signed-out visitors get a login link
+that returns to this profile. Activity panels wait for the block-status check.
+
+New backend contract (implemented in the sibling repository
+`/home/black-wolf/Desktop/ft_transcendence/backend`):
+
+- `GET posts/user/{username}/movies/?limit=10&offset=0`: authenticated read of
+  existing movie posts and replies, newest first with ID as a tie breaker.
+  Returns `{count, results}`; each existing Post includes `media_title`,
+  `media_poster`, `media_year`, and `media_tmdb_id`. Deleted posts and TV posts
+  are excluded. Private profiles (except self) and either block direction return
+  404. Limit/offset follow the existing discussion conventions.
+- `GET watchlist/user/{username}/public/?page=1`: public-profile mode
+  applies visibility filtering in the database before pagination, even for owners.
+  The dedicated GET-only route fails closed on older servers. It checks private profiles and blocks. It never returns private/followers-only
+  lists. Cards use authorized `GET watchlist/{id}` for up to four poster images.
+- `UserPublicSerializer` now exposes read-only `created_at` for member-since.
+
+Existing calls: `users/me`, `users/{username}`, `social/followers/{username}`,
+`social/followers/{username}/count`, `social/followings/{viewer}` (relationship
+lookup only), `social/toggle-follow/{id}`, and `social/blocks/{id}/status/`.
+Comment upvotes use the existing posts reaction endpoints. Replies link to the
+movie's `#discussion` section: the application does not load a specific comment
+from a URL, so arbitrary `#post-ID` links would be unreliable.
+
+The current backend Post has no spoiler metadata. The frontend honors optional
+`is_spoiler` by withholding both title and body until explicit reveal, but does
+not infer spoiler status from text. No fake comments or profile-post model exist.
+
+Deploy/rebuild the backend with these source changes alongside the frontend;
+the running Docker image does not mount the backend source. No migration is needed.
+Previously cached public identity responses can omit `created_at` until expiry.
+
+Validation: `node scripts/public-profile.smoke.mjs` (default localhost:3000,
+mocked API responses) covers navigation, follow, dialog pagination/focus, list
+pagination, comment deduplication, spoiler concealment, retries, blocked/private/
+missing/guest states and widths 320–1440. Backend `apps.posts.test_public_profile`
+tests real ORM filtering and access rules against an isolated test database.
+
+### Current backend compatibility
+
+Backend commits `cc7a8ed` and `b86241c` add `include_tv=true` to the public
+comments endpoint. The frontend sends
+`posts/user/{username}/movies/?include_tv=true&limit=10&offset=0` to include
+movie and TV posts/replies. Pagination, privacy and block checks are unchanged.
+The client accepts `tmdb_id` and maps the media key to the correct detail route.

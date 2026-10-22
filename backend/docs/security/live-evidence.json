@@ -1,0 +1,1992 @@
+{
+  "scope": "Real loopback HTTP with PostgreSQL/Redis, synthetic data; credentials redacted",
+  "reproductions": [
+    {
+      "artifact": "live-api-before-2.json",
+      "checks": 31,
+      "exchanges": 55,
+      "failures": [
+        {
+          "name": "privacy revocation /api/v1/watchlist/user/lab_owner_22bfe606/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-035"
+        },
+        {
+          "name": "privacy revocation /api/v1/watchlist/by-media/990001_movie/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-036"
+        },
+        {
+          "name": "block author's note is not disclosed to blocked account",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-039"
+        },
+        {
+          "name": "blocked user cannot create follow relationship",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-040"
+        },
+        {
+          "name": "blocked account cannot read fresh followers-only content",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-041"
+        }
+      ]
+    },
+    {
+      "artifact": "live-api-before-3.json",
+      "checks": 31,
+      "exchanges": 55,
+      "failures": [
+        {
+          "name": "privacy revocation /api/v1/watchlist/user/lab_owner_702d6a2b/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-035"
+        },
+        {
+          "name": "privacy revocation /api/v1/watchlist/by-media/990001_movie/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-036"
+        },
+        {
+          "name": "block author's note is not disclosed to blocked account",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-039"
+        },
+        {
+          "name": "blocked user cannot create follow relationship",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-040"
+        },
+        {
+          "name": "blocked account cannot read fresh followers-only content",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-041"
+        }
+      ]
+    },
+    {
+      "artifact": "live-api-before-4.json",
+      "checks": 31,
+      "exchanges": 55,
+      "failures": [
+        {
+          "name": "privacy revocation /api/v1/watchlist/user/lab_owner_3734f3da/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-035"
+        },
+        {
+          "name": "privacy revocation /api/v1/watchlist/by-media/990001_movie/",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-036"
+        },
+        {
+          "name": "block author's note is not disclosed to blocked account",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-039"
+        },
+        {
+          "name": "blocked user cannot create follow relationship",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-040"
+        },
+        {
+          "name": "blocked account cannot read fresh followers-only content",
+          "passed": false,
+          "detail": 200,
+          "last_evidence": "LIVE-041"
+        }
+      ]
+    }
+  ],
+  "before": {
+    "checks": [
+      {
+        "name": "OpenAPI discovery",
+        "passed": true,
+        "detail": 120,
+        "last_evidence": "LIVE-014"
+      },
+      {
+        "name": "unsigned JWT rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-015"
+      },
+      {
+        "name": "corrupt JWT rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-016"
+      },
+      {
+        "name": "refresh token as access rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-017"
+      },
+      {
+        "name": "live login CSRF blocked",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-018"
+      },
+      {
+        "name": "live refresh CSRF blocked",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-019"
+      },
+      {
+        "name": "owner private list positive control",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-022"
+      },
+      {
+        "name": "private watchlist BOLA GET ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-023"
+      },
+      {
+        "name": "private watchlist BOLA PATCH ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-024"
+      },
+      {
+        "name": "private watchlist BOLA DELETE ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-025"
+      },
+      {
+        "name": "private watchlist BOLA GET items/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-026"
+      },
+      {
+        "name": "private watchlist BOLA GET stats/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-027"
+      },
+      {
+        "name": "private watchlist BOLA GET search/?q=Security",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-028"
+      },
+      {
+        "name": "private watchlist BOLA POST items/add/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-029"
+      },
+      {
+        "name": "privacy revocation /api/v1/watchlist/user/lab_owner_3734f3da/",
+        "passed": false,
+        "detail": 200,
+        "last_evidence": "LIVE-035"
+      },
+      {
+        "name": "privacy revocation /api/v1/watchlist/by-media/990001_movie/",
+        "passed": false,
+        "detail": 200,
+        "last_evidence": "LIVE-036"
+      },
+      {
+        "name": "block author's note is not disclosed to blocked account",
+        "passed": false,
+        "detail": 200,
+        "last_evidence": "LIVE-039"
+      },
+      {
+        "name": "blocked user cannot create follow relationship",
+        "passed": false,
+        "detail": 200,
+        "last_evidence": "LIVE-040"
+      },
+      {
+        "name": "blocked account cannot read fresh followers-only content",
+        "passed": false,
+        "detail": 200,
+        "last_evidence": "LIVE-041"
+      },
+      {
+        "name": "owner can send a real WebSocket message",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-043"
+      },
+      {
+        "name": "chat history owner",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-044"
+      },
+      {
+        "name": "chat history attacker",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-045"
+      },
+      {
+        "name": "owner can download actual generated export",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-047"
+      },
+      {
+        "name": "export positive control contains own profile",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-047"
+      },
+      {
+        "name": "export ownership GET ",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-048"
+      },
+      {
+        "name": "export ownership GET download/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-049"
+      },
+      {
+        "name": "export ownership POST link/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-050"
+      },
+      {
+        "name": "export ownership DELETE revoke/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-051"
+      },
+      {
+        "name": "notification positive control",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-053"
+      },
+      {
+        "name": "notification ownership",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-054"
+      },
+      {
+        "name": "legacy notification username scoping",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-055"
+      }
+    ],
+    "records": [
+      {
+        "id": "LIVE-031",
+        "time": "2026-10-17T03:53:45.526593+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/23/items/add/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "27",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "media_id": "990001_movie"
+          }
+        },
+        "response": {
+          "status": 201,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "b2715025-a433-454e-906f-819c8b80fdbe",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "455",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 201,
+            "message": "Created",
+            "data": {
+              "item": {
+                "id": 8,
+                "media": "990001_movie",
+                "media_title": "Security Lab Fixture",
+                "media_poster": null,
+                "status": "plan_to_watch",
+                "status_label": "Plan to Watch",
+                "added_at": "2026-10-17T03:53:45.487346Z",
+                "updated_at": "2026-10-17T03:53:45.487365Z"
+              },
+              "created": true
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "b2715025-a433-454e-906f-819c8b80fdbe",
+              "timestamp": "2026-10-17T03:53:45.516190+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-032",
+        "time": "2026-10-17T03:53:45.594374+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/user/lab_owner_3734f3da/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS, GET",
+            "x-request-id": "0a639c3d-caec-436d-a9eb-cc926ab9db22",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "513",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "id": 23,
+                "name": "REVOKED-3734f3da",
+                "description": "",
+                "visibility": "public",
+                "visibility_label": "Public",
+                "owner_username": "lab_owner_3734f3da",
+                "item_count": 1,
+                "is_default": false,
+                "created_at": "2026-10-17T03:53:45.407213Z",
+                "updated_at": "2026-10-17T03:53:45.407231Z"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "0a639c3d-caec-436d-a9eb-cc926ab9db22",
+              "timestamp": "2026-10-17T03:53:45.583929+00:00",
+              "pagination": {
+                "count": 1,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-033",
+        "time": "2026-10-17T03:53:45.664356+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/by-media/990001_movie/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "eca0e3d4-a0c5-4811-b886-402e43535bfd",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "513",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "id": 23,
+                "name": "REVOKED-3734f3da",
+                "description": "",
+                "visibility": "public",
+                "visibility_label": "Public",
+                "owner_username": "lab_owner_3734f3da",
+                "item_count": 1,
+                "is_default": false,
+                "created_at": "2026-10-17T03:53:45.407213Z",
+                "updated_at": "2026-10-17T03:53:45.407231Z"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "eca0e3d4-a0c5-4811-b886-402e43535bfd",
+              "timestamp": "2026-10-17T03:53:45.654302+00:00",
+              "pagination": {
+                "count": 1,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-034",
+        "time": "2026-10-17T03:53:45.749157+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "PATCH",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/23/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "24",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "visibility": "private"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, DELETE, PATCH, GET",
+            "x-request-id": "3f821b24-7203-469d-9698-966cfe5399e5",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "445",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "id": 23,
+              "name": "REVOKED-3734f3da",
+              "description": "",
+              "visibility": "private",
+              "visibility_label": "Private",
+              "owner_username": "lab_owner_3734f3da",
+              "is_default": false,
+              "created_at": "2026-10-17T03:53:45.407213Z",
+              "updated_at": "2026-10-17T03:53:45.720425Z"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "3f821b24-7203-469d-9698-966cfe5399e5",
+              "timestamp": "2026-10-17T03:53:45.739256+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-035",
+        "time": "2026-10-17T03:53:45.798203+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/user/lab_owner_3734f3da/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS, GET",
+            "x-request-id": "cdb17178-97a7-47e6-8800-44294f3e232a",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "513",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "id": 23,
+                "name": "REVOKED-3734f3da",
+                "description": "",
+                "visibility": "public",
+                "visibility_label": "Public",
+                "owner_username": "lab_owner_3734f3da",
+                "item_count": 1,
+                "is_default": false,
+                "created_at": "2026-10-17T03:53:45.407213Z",
+                "updated_at": "2026-10-17T03:53:45.407231Z"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "cdb17178-97a7-47e6-8800-44294f3e232a",
+              "timestamp": "2026-10-17T03:53:45.788406+00:00",
+              "pagination": {
+                "count": 1,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-036",
+        "time": "2026-10-17T03:53:45.847660+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/by-media/990001_movie/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "43dd482b-c85b-43fb-9d37-3bd12d5311b5",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "513",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "id": 23,
+                "name": "REVOKED-3734f3da",
+                "description": "",
+                "visibility": "public",
+                "visibility_label": "Public",
+                "owner_username": "lab_owner_3734f3da",
+                "item_count": 1,
+                "is_default": false,
+                "created_at": "2026-10-17T03:53:45.407213Z",
+                "updated_at": "2026-10-17T03:53:45.407231Z"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "43dd482b-c85b-43fb-9d37-3bd12d5311b5",
+              "timestamp": "2026-10-17T03:53:45.837507+00:00",
+              "pagination": {
+                "count": 1,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-037",
+        "time": "2026-10-17T03:53:45.918848+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/user/lab_owner_3734f3da/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "66",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "name": "FOLLOWERS-SECRET-3734f3da",
+            "visibility": "followers_only"
+          }
+        },
+        "response": {
+          "status": 201,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS, GET",
+            "x-request-id": "38277fa2-86bf-4500-9858-d42be387362b",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "473",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 201,
+            "message": "Created",
+            "data": {
+              "id": 24,
+              "name": "FOLLOWERS-SECRET-3734f3da",
+              "description": "",
+              "visibility": "followers_only",
+              "visibility_label": "Followers Only",
+              "owner_username": "lab_owner_3734f3da",
+              "is_default": false,
+              "created_at": "2026-10-17T03:53:45.889970Z",
+              "updated_at": "2026-10-17T03:53:45.890004Z"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "38277fa2-86bf-4500-9858-d42be387362b",
+              "timestamp": "2026-10-17T03:53:45.908475+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-038",
+        "time": "2026-10-17T03:53:45.976744+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/social/blocks/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "83",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "user_id": "68211f65-a2b6-4461-98e6-d98353a04f1d",
+            "reason": "PRIVATE-NOTE-3734f3da"
+          }
+        },
+        "response": {
+          "status": 201,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "ba64229a-0751-4a43-99a3-291765240c15",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "468",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 201,
+            "message": "Created",
+            "data": {
+              "id": 4,
+              "blocker": "396facb8-791a-4374-88e4-fcaa333336a9",
+              "blocker_username": "lab_owner_3734f3da",
+              "blocked": "68211f65-a2b6-4461-98e6-d98353a04f1d",
+              "blocked_username": "lab_attacker_3734f3da",
+              "reason": "PRIVATE-NOTE-3734f3da",
+              "created_at": "2026-10-17T03:53:45.955462Z"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "ba64229a-0751-4a43-99a3-291765240c15",
+              "timestamp": "2026-10-17T03:53:45.966363+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-039",
+        "time": "2026-10-17T03:53:46.023615+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/social/blocks/blockers/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "5b0a24df-8e01-40ed-a1ec-0c371ee974d1",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "363",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "user_id": "396facb8-791a-4374-88e4-fcaa333336a9",
+                "username": "lab_owner_3734f3da",
+                "reason": "PRIVATE-NOTE-3734f3da",
+                "created_at": "2026-10-17T03:53:45.955462+00:00"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "5b0a24df-8e01-40ed-a1ec-0c371ee974d1",
+              "timestamp": "2026-10-17T03:53:46.014290+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-040",
+        "time": "2026-10-17T03:53:46.098091+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/social/toggle-follow/396facb8-791a-4374-88e4-fcaa333336a9/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "2",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {}
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "4ece3dc5-3a30-4e4e-b0f2-5bf33d26c90f",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "219",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "status": "followed"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "4ece3dc5-3a30-4e4e-b0f2-5bf33d26c90f",
+              "timestamp": "2026-10-17T03:53:46.087870+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-041",
+        "time": "2026-10-17T03:53:46.165189+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/24/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, DELETE, PATCH, GET",
+            "x-request-id": "9dd2b250-ec1e-48f5-adb9-c787b7877fa1",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "479",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "id": 24,
+              "name": "FOLLOWERS-SECRET-3734f3da",
+              "description": "",
+              "visibility": "followers_only",
+              "visibility_label": "Followers Only",
+              "owner_username": "lab_owner_3734f3da",
+              "is_default": false,
+              "created_at": "2026-10-17T03:53:45.889970Z",
+              "updated_at": "2026-10-17T03:53:45.890004Z",
+              "items": []
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "9dd2b250-ec1e-48f5-adb9-c787b7877fa1",
+              "timestamp": "2026-10-17T03:53:46.154970+00:00"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "after": {
+    "checks": [
+      {
+        "name": "OpenAPI discovery",
+        "passed": true,
+        "detail": 120,
+        "last_evidence": "LIVE-014"
+      },
+      {
+        "name": "unsigned JWT rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-015"
+      },
+      {
+        "name": "corrupt JWT rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-016"
+      },
+      {
+        "name": "refresh token as access rejected",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-017"
+      },
+      {
+        "name": "live login CSRF blocked",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-018"
+      },
+      {
+        "name": "live refresh CSRF blocked",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-019"
+      },
+      {
+        "name": "owner private list positive control",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-022"
+      },
+      {
+        "name": "private watchlist BOLA GET ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-023"
+      },
+      {
+        "name": "private watchlist BOLA PATCH ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-024"
+      },
+      {
+        "name": "private watchlist BOLA DELETE ",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-025"
+      },
+      {
+        "name": "private watchlist BOLA GET items/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-026"
+      },
+      {
+        "name": "private watchlist BOLA GET stats/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-027"
+      },
+      {
+        "name": "private watchlist BOLA GET search/?q=Security",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-028"
+      },
+      {
+        "name": "private watchlist BOLA POST items/add/",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-029"
+      },
+      {
+        "name": "privacy revocation /api/v1/watchlist/user/lab_owner_0aa06e50/",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-035"
+      },
+      {
+        "name": "privacy revocation /api/v1/watchlist/by-media/990001_movie/",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-036"
+      },
+      {
+        "name": "block author's note is not disclosed to blocked account",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-039"
+      },
+      {
+        "name": "blocked user cannot create follow relationship",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-040"
+      },
+      {
+        "name": "blocked account cannot read fresh followers-only content",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-041"
+      },
+      {
+        "name": "owner can send a real WebSocket message",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-043"
+      },
+      {
+        "name": "chat history owner",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-044"
+      },
+      {
+        "name": "chat history attacker",
+        "passed": true,
+        "detail": 403,
+        "last_evidence": "LIVE-045"
+      },
+      {
+        "name": "owner can download actual generated export",
+        "passed": true,
+        "detail": 200,
+        "last_evidence": "LIVE-047"
+      },
+      {
+        "name": "export positive control contains own profile",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-047"
+      },
+      {
+        "name": "export ownership GET ",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-048"
+      },
+      {
+        "name": "export ownership GET download/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-049"
+      },
+      {
+        "name": "export ownership POST link/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-050"
+      },
+      {
+        "name": "export ownership DELETE revoke/",
+        "passed": true,
+        "detail": 404,
+        "last_evidence": "LIVE-051"
+      },
+      {
+        "name": "notification positive control",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-053"
+      },
+      {
+        "name": "notification ownership",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-054"
+      },
+      {
+        "name": "legacy notification username scoping",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-055"
+      },
+      {
+        "name": "password recovery revokes a real open socket",
+        "passed": true,
+        "detail": 4401,
+        "last_evidence": "LIVE-057"
+      },
+      {
+        "name": "password recovery revokes old access over HTTP",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-058"
+      },
+      {
+        "name": "password recovery revokes refresh with valid CSRF",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-060"
+      },
+      {
+        "name": "fresh login works despite stale browser cookies",
+        "passed": true,
+        "detail": null,
+        "last_evidence": "LIVE-061"
+      }
+    ],
+    "records": [
+      {
+        "id": "LIVE-034",
+        "time": "2026-10-17T04:03:51.326234+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "PATCH",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/17/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "24",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "visibility": "private"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "DELETE, OPTIONS, PATCH, GET",
+            "x-request-id": "2e579243-faec-4636-8b30-b1b0a2aab192",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "445",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "id": 17,
+              "name": "REVOKED-0aa06e50",
+              "description": "",
+              "visibility": "private",
+              "visibility_label": "Private",
+              "owner_username": "lab_owner_0aa06e50",
+              "is_default": false,
+              "created_at": "2026-10-17T04:03:50.937886Z",
+              "updated_at": "2026-10-17T04:03:51.297770Z"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "2e579243-faec-4636-8b30-b1b0a2aab192",
+              "timestamp": "2026-10-17T04:03:51.315540+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-035",
+        "time": "2026-10-17T04:03:51.389365+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/user/lab_owner_0aa06e50/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS, GET",
+            "x-request-id": "934cb09d-471c-412c-8a6f-f72fd46a34e1",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "253",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "934cb09d-471c-412c-8a6f-f72fd46a34e1",
+              "timestamp": "2026-10-17T04:03:51.379139+00:00",
+              "pagination": {
+                "count": 0,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-036",
+        "time": "2026-10-17T04:03:51.454521+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/by-media/990001_movie/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "3bd6e909-8169-4618-9e5b-6e2f51084425",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "253",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "3bd6e909-8169-4618-9e5b-6e2f51084425",
+              "timestamp": "2026-10-17T04:03:51.442921+00:00",
+              "pagination": {
+                "count": 0,
+                "next": null,
+                "previous": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-039",
+        "time": "2026-10-17T04:03:51.647290+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/social/blocks/blockers/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "55eb30d1-1c65-4ab0-b927-6d4a1ab9c311",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "330",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": [
+              {
+                "user_id": "041a61f2-4a48-4be5-8fc2-77dbc479b1fd",
+                "username": "lab_owner_0aa06e50",
+                "created_at": "2026-10-17T04:03:51.568355+00:00"
+              }
+            ],
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "55eb30d1-1c65-4ab0-b927-6d4a1ab9c311",
+              "timestamp": "2026-10-17T04:03:51.636720+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-040",
+        "time": "2026-10-17T04:03:51.705890+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/social/toggle-follow/041a61f2-4a48-4be5-8fc2-77dbc479b1fd/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "2",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {}
+        },
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "6aa447df-d2a2-422a-8fad-d8b15877f790",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "265",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": false,
+            "status_code": 403,
+            "message": "Forbidden",
+            "data": null,
+            "errors": {
+              "error": "Following is not allowed between blocked users."
+            },
+            "meta": {
+              "api_version": "v1",
+              "request_id": "6aa447df-d2a2-422a-8fad-d8b15877f790",
+              "timestamp": "2026-10-17T04:03:51.693809+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-041",
+        "time": "2026-10-17T04:03:51.782162+00:00",
+        "actor": "attacker",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/watchlist/18/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "DELETE, OPTIONS, PATCH, GET",
+            "x-request-id": "43ba9f06-3316-4bbe-9c5d-ddfe260bf3ab",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "258",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": false,
+            "status_code": 403,
+            "message": "Forbidden",
+            "data": null,
+            "errors": {
+              "error": "You don't have access to this watchlist."
+            },
+            "meta": {
+              "api_version": "v1",
+              "request_id": "43ba9f06-3316-4bbe-9c5d-ddfe260bf3ab",
+              "timestamp": "2026-10-17T04:03:51.770356+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-056",
+        "time": "2026-10-17T04:03:53.585878+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/auth/password/change/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "137",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "old_password": "<redacted>",
+            "new_password1": "<redacted>",
+            "new_password2": "<redacted>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "b471e0cf-f1a8-4e70-b721-df875a8ab170",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "239",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "detail": "New password has been saved."
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "b471e0cf-f1a8-4e70-b721-df875a8ab170",
+              "timestamp": "2026-10-17T04:03:53.575212+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-057",
+        "transport": "websocket",
+        "actor": "owner",
+        "response": {
+          "close_code": 4401
+        }
+      },
+      {
+        "id": "LIVE-058",
+        "time": "2026-10-17T04:03:53.662744+00:00",
+        "actor": "replay",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/users/me/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "authorization": "<redacted>"
+          },
+          "cookie_names": [],
+          "json": null
+        },
+        "response": {
+          "status": 401,
+          "headers": {
+            "content-type": "application/json",
+            "www-authenticate": "Bearer realm=\"api\"",
+            "allow": "OPTIONS, PATCH, GET",
+            "x-request-id": "92cab926-a2dc-49c4-a3da-d9ad3fccb326",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "285",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": false,
+            "status_code": 401,
+            "message": "Unauthorized",
+            "data": null,
+            "errors": {
+              "detail": "The user's password has been changed.",
+              "code": "password_changed"
+            },
+            "meta": {
+              "api_version": "v1",
+              "request_id": "92cab926-a2dc-49c4-a3da-d9ad3fccb326",
+              "timestamp": "2026-10-17T04:03:53.650695+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-059",
+        "time": "2026-10-17T04:03:53.682296+00:00",
+        "actor": "replay",
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:18765/api/v1/health/live/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "cookie": "<redacted>"
+          },
+          "cookie_names": [
+            "csrftoken"
+          ],
+          "json": null
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "OPTIONS, GET",
+            "x-request-id": "5eeb4fc3-caae-428d-954c-f16be80b30e7",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "215",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "status": "live"
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "5eeb4fc3-caae-428d-954c-f16be80b30e7",
+              "timestamp": "2026-10-17T04:03:53.673676+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-060",
+        "time": "2026-10-17T04:03:53.734590+00:00",
+        "actor": "replay",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/auth/token/refresh/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "2",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "csrftoken",
+            "refresh-token"
+          ],
+          "json": {}
+        },
+        "response": {
+          "status": 401,
+          "headers": {
+            "content-type": "application/json",
+            "www-authenticate": "Bearer realm=\"api\"",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "7be6d327-7dbc-491b-8bd3-93500bdefb0a",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "285",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "csrftoken"
+          ],
+          "body": {
+            "success": false,
+            "status_code": 401,
+            "message": "Unauthorized",
+            "data": null,
+            "errors": {
+              "detail": "The user's password has been changed.",
+              "code": "password_changed"
+            },
+            "meta": {
+              "api_version": "v1",
+              "request_id": "7be6d327-7dbc-491b-8bd3-93500bdefb0a",
+              "timestamp": "2026-10-17T04:03:53.722300+00:00"
+            }
+          }
+        }
+      },
+      {
+        "id": "LIVE-061",
+        "time": "2026-10-17T04:03:54.167312+00:00",
+        "actor": "owner",
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:18765/api/v1/auth/token/",
+          "headers": {
+            "host": "127.0.0.1:18765",
+            "accept": "*/*",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "user-agent": "python-httpx/0.28.1",
+            "x-csrftoken": "<redacted>",
+            "cookie": "<redacted>",
+            "content-length": "74",
+            "content-type": "application/json"
+          },
+          "cookie_names": [
+            "access-token",
+            "csrftoken",
+            "messages",
+            "refresh-token",
+            "sessionid"
+          ],
+          "json": {
+            "username": "lab_owner_0aa06e50",
+            "password": "<redacted>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "allow": "POST, OPTIONS",
+            "x-request-id": "0aa70cb6-2905-4d67-93bc-3b11d00ec47e",
+            "x-frame-options": "DENY",
+            "vary": "Cookie, origin",
+            "content-length": "360",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "server": "daphne"
+          },
+          "set_cookie_names": [
+            "access-token",
+            "csrftoken",
+            "refresh-token"
+          ],
+          "body": {
+            "success": true,
+            "status_code": 200,
+            "message": "OK",
+            "data": {
+              "user": {
+                "pk": "041a61f2-4a48-4be5-8fc2-77dbc479b1fd",
+                "username": "lab_owner_0aa06e50",
+                "email": "lab_owner_0aa06e50@example.invalid",
+                "first_name": "",
+                "last_name": ""
+              }
+            },
+            "errors": null,
+            "meta": {
+              "api_version": "v1",
+              "request_id": "0aa70cb6-2905-4d67-93bc-3b11d00ec47e",
+              "timestamp": "2026-10-17T04:03:54.156513+00:00"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "verification": {
+    "after_runs": [
+      {
+        "checks": 35,
+        "exchanges": 61,
+        "failures": 0
+      },
+      {
+        "checks": 35,
+        "exchanges": 61,
+        "failures": 0
+      },
+      {
+        "checks": 35,
+        "exchanges": 61,
+        "failures": 0
+      }
+    ],
+    "postgresql_suite": {
+      "tests": 621,
+      "skips": 0,
+      "result": "OK",
+      "seconds": 102.51,
+      "artifact": "/tmp/opencode/live-postgres-full-final.txt"
+    },
+    "new_unit_regressions": {
+      "tests": 8,
+      "result": "OK"
+    }
+  }
+}

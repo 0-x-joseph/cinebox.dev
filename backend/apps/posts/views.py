@@ -1,7 +1,7 @@
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.media.models import Media
@@ -14,6 +14,7 @@ from apps.posts.docs import (
     reply_schema,
     thread_schema,
     update_post_schema,
+    user_movie_posts_schema,
 )
 from apps.posts.exceptions import (
     DepthLimitExceeded,
@@ -26,8 +27,11 @@ from apps.posts.serializers import (
     PostSerializer,
     ReplySerializer,
     UpdatePostSerializer,
+    UserMoviePostSerializer,
+    UserMoviePostsQuerySerializer,
 )
 from apps.posts.services import FEED_MAX_LIMIT, PostService
+from apps.users.models import User
 
 
 def _serialize(payload):
@@ -213,3 +217,18 @@ def my_posts_view(request):
         request.user, limit=limit, offset=offset, user=request.user
     )
     return Response({"count": total, "results": _serialize_many(items)})
+
+
+@user_movie_posts_schema
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def user_movie_posts_view(request, username):
+    owner = get_object_or_404(User, username=username)
+    query = UserMoviePostsQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    items, total = PostService.list_movies_by_author(
+        owner, viewer=request.user, **query.validated_data
+    )
+    return Response(
+        {"count": total, "results": UserMoviePostSerializer(items, many=True).data}
+    )

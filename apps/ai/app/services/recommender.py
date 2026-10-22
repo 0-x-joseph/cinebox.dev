@@ -109,10 +109,12 @@ class HybridRecommenderService:
             }
 
         # Process CF candidates
+        cf_contributed = False
         for item in cf_candidates:
             key = (item["tmdb_id"], item["content_type"])
             if key in seen_keys:
                 continue
+            cf_contributed = True
             if key not in candidate_pool:
                 candidate_pool[key] = {
                     "tmdb_id": item["tmdb_id"],
@@ -160,4 +162,5 @@ class HybridRecommenderService:
             )
             return {"results": results, "source": "popular-fallback"}
 
-        return {"results": paginated_results, "source": "hybrid"}
+        source = "hybrid" if cf_contributed else "content-based"
+        return {"results": paginated_results, "source": source}

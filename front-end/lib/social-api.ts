@@ -18,6 +18,11 @@ async function list(username: string, kind: ConnectionKind, page = 1) {
 
 export const socialApi = {
   list,
+  async followerCount(username: string) {
+    const result = await authenticatedRequest<{ followers: number }>(`social/followers/${encodeURIComponent(username)}/count`)
+    if (!Number.isInteger(result?.followers) || result!.followers < 0) throw new Error("Couldn’t load follower count.")
+    return result!.followers
+  },
   async counts(username: string) {
     const name = encodeURIComponent(username)
     const [followers, following] = await Promise.all([

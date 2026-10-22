@@ -1,23 +1,44 @@
 from __future__ import annotations
 
 import collections
-import json
 import logging
 import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from ipaddress import ip_address
 from typing import Any, Callable
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.core.logging import current_request_id
+from app.core.auth import verified_user_id_from_header
+from app.core.config import get_settings
+from app.core.logging import (
+    bind_request_context,
+    current_request_id,
+    reset_request_context,
+)
+from app.core.redaction import redact_query_string
 
 logger = logging.getLogger("cinebox.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_MS = 1000.0
+
+
+def client_ip(request: Request) -> str | None:
+    """Best-effort client address. The reverse proxy must overwrite forwarded headers."""
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    peer = request.client.host if request.client else None
+    for candidate in (forwarded, peer):
+        if not candidate:
+            continue
+        try:
+            return str(ip_address(candidate))
+        except ValueError:
+            continue
+    return None
 
 
 @dataclass
@@ -101,6 +122,25 @@ class TelemetryCollector:
 
 
 
+def response_bytes(response: Response) -> int | None:
+    """Size of a buffered response body; None for streaming responses (e.g. chat SSE)."""
+    body = getattr(response, "body", None)
+    if body is None:
+        return None
+    try:
+        return len(body)
+    except Exception:
+        return None
+
+
+def original_url(request: Request) -> str:
+    """Absolute URL with a credential-redacted query string."""
+    query = redact_query_string(request.query_params)
+    host = request.headers.get("host") or request.url.netloc
+    base = f"{request.url.scheme}://{host}{request.url.path}"
+    return f"{base}?{query}" if query else base
+
+
 class TelemetryMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         if request.url.path == "/metrics":
@@ -110,38 +150,31 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         req_token = current_request_id.set(request_id)
 
-        # Extract user_id from query params or headers
-        user_id = request.query_params.get("user_id") or request.headers.get("X-User-ID") or request.headers.get("user_id")
+        # Propagate route + client context to every record emitted during this request.
+        # Attribution comes only from a *verified* internal token. Query parameters and
+        # request bodies are not authentication, so they must never be published as
+        # user.id — an unverified id in an ECS field would be misleading.
+        user_id = verified_user_id_from_header(
+            request.headers.get("X-Internal-Auth"), get_settings()
+        )
 
-        if not user_id:
-            internal_token = request.headers.get("X-Internal-Auth")
-            if internal_token:
-                try:
-                    import jwt
-                    unverified = jwt.decode(internal_token.strip(), options={"verify_signature": False})
-                    if isinstance(unverified, dict) and unverified.get("user_id"):
-                        user_id = str(unverified["user_id"])
-                except Exception:
-                    pass
-
-        # If not present in query or headers, check JSON request body
-        if not user_id and request.method in ("POST", "PUT", "PATCH"):
-            content_type = request.headers.get("content-type", "")
-            if "application/json" in content_type:
-                try:
-                    body_bytes = await request.body()
-                    if body_bytes:
-                        body_json = json.loads(body_bytes)
-                        if isinstance(body_json, dict) and "user_id" in body_json and body_json["user_id"]:
-                            user_id = str(body_json["user_id"])
-                except Exception:
-                    pass
+        context_token = bind_request_context(
+            {
+                "url.path": request.url.path,
+                "http.request.method": request.method,
+                "client.ip": client_ip(request),
+                "user_agent.original": request.headers.get("user-agent"),
+                "user.id": user_id,
+            }
+        )
 
         error_msg: str | None = None
         status_code = 500
+        response_size: int | None = None
         try:
             response = await call_next(request)
             status_code = response.status_code
+            response_size = response_bytes(response)
             return response
         except Exception as e:
             error_msg = str(e)
@@ -165,27 +198,37 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
                 # Suppress noisy health check probes from disk/console logging
                 if request.url.path not in HEALTH_CHECK_PATHS:
+                    failed = event.status_code >= 400 or bool(event.error)
                     log_extra = {
-                        "method": event.method,
-                        "path": event.path,
-                        "status_code": event.status_code,
-                        "duration_ms": event.duration_ms,
-                        "user_id": event.user_id or "Anonymous",
-                        "request_id": event.request_id,
+                        "http.request.method": event.method,
+                        "url.path": event.path,
+                        "url.original": original_url(request),
+                        "url.query": redact_query_string(request.query_params),
+                        "url.scheme": request.url.scheme,
+                        "http.version": request.scope.get("http_version"),
+                        "network.protocol": "http",
+                        "http.response.status_code": event.status_code,
+                        "http.response.body.bytes": response_size,
+                        "event.duration": int(event.duration_ms * 1_000_000),
+                        "http.request.id": event.request_id,
+                        "event.kind": "event",
+                        "event.category": ["web"],
+                        "event.type": ["access"],
+                        "event.outcome": "failure" if failed else "success",
                     }
+                    if event.user_id:
+                        log_extra["user.id"] = event.user_id
                     if event.error:
                         log_extra["error"] = event.error
 
-                    msg = (
-                        f"method={event.method} path={event.path} status={event.status_code} "
-                        f"duration_ms={event.duration_ms} user_id={event.user_id or '-'} req_id={event.request_id}"
-                    )
-
-                    if event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
-                        logger.warning(f"Slow AI Request: {msg}", extra=log_extra)
+                    if event.status_code >= 500:
+                        logger.error("AI Request Failed", extra=log_extra)
                     elif event.status_code >= 400 or event.error:
-                        logger.warning(f"AI Error Response: {msg}", extra=log_extra)
+                        logger.warning("AI Request Rejected", extra=log_extra)
+                    elif event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
+                        logger.warning("Slow AI Request", extra=log_extra)
                     else:
-                        logger.info(f"AI Request: {msg}", extra=log_extra)
+                        logger.info("AI Request Completed", extra=log_extra)
             finally:
                 current_request_id.reset(req_token)
+                reset_request_context(context_token)

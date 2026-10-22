@@ -31,24 +31,48 @@ def ai_chat_relay(request):
         else json.loads(request.body.decode("utf-8"))
     )
 
+    # Open the upstream stream first. Connecting here means an unreachable AI
+    # service produces the same clean 502 as ai_proxy_view instead of committing
+    # to 200 + text/event-stream headers and then raising mid-generator, which
+    # leaves the client waiting on a truncated stream until it times out.
+    client = httpx.Client(timeout=60.0)
+    try:
+        upstream = client.stream(
+            "POST",
+            f"{settings.AI_SERVICE_URL}/ai/chat",
+            json=payload,
+            headers=headers,
+        )
+        upstream_resp = upstream.__enter__()
+        upstream_resp.raise_for_status()
+    except Exception:
+        client.close()
+        logger.error(
+            "AI chat relay could not reach the AI service",
+            exc_info=True,
+            extra={"user.id": str(request.user.id)},
+        )
+        return HttpResponse(
+            json.dumps({"detail": "AI service proxy error"}),
+            status=502,
+            content_type="application/json",
+        )
+
     def event_stream():
         try:
-            with httpx.Client(timeout=60.0) as client:
-                with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/ai/chat",
-                    json=payload,
-                    headers=headers,
-                ) as upstream_resp:
-                    for chunk in upstream_resp.iter_raw():
-                        yield chunk
+            for chunk in upstream_resp.iter_raw():
+                yield chunk
         except Exception:
+            # Headers are already sent, so this cannot change the status code.
+            # Log it and close cleanly; the client sees a truncated stream.
             logger.error(
                 "AI chat relay stream failed",
                 exc_info=True,
                 extra={"user.id": str(request.user.id)},
             )
-            raise
+        finally:
+            upstream.__exit__(None, None, None)
+            client.close()
 
     return StreamingHttpResponse(event_stream(), content_type="text/event-stream")
 
@@ -109,7 +133,7 @@ def ai_proxy_view(request, path: str):
                     "content-type", "application/json"
                 ),
             )
-    except Exception as e:
+    except Exception:
         logger.error(
             "AI service proxy error",
             exc_info=True,
@@ -123,8 +147,10 @@ def ai_proxy_view(request, path: str):
                 "ai_gateway.method": request.method,
             },
         )
+        # The exception text can carry internal host/port detail, so it is logged
+        # rather than returned to the caller.
         return HttpResponse(
-            json.dumps({"detail": f"AI service proxy error: {str(e)}"}),
+            json.dumps({"detail": "AI service proxy error"}),
             status=502,
             content_type="application/json",
         )

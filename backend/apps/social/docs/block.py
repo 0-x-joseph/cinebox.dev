@@ -3,6 +3,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 
 from apps.social.serializers import (
     BlockedUserSerializer,
+    BlockerUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
     CreateBlockSerializer,
@@ -42,7 +43,11 @@ PAGE_SIZE_PARAM = OpenApiParameter(
 block_user_schema = extend_schema(
     tags=TAGS,
     summary="Block a user",
-    description="Creates a directional block from the authenticated user to `user_id`.",
+    description=(
+        "Creates a directional block from the authenticated user to `user_id`. "
+        "The reason is a private note visible only to its author. Existing follow "
+        "relationships in both directions are removed."
+    ),
     request=CreateBlockSerializer,
     responses={
         201: BlockSerializer,
@@ -75,7 +80,8 @@ list_blockers_schema = extend_schema(
     tags=TAGS,
     summary="List users who blocked me",
     parameters=[PAGE_PARAM, PAGE_SIZE_PARAM],
-    responses={200: BlockedUserSerializer(many=True), 401: UNAUTHORIZED},
+    description="Returns relationship metadata without other users' private notes.",
+    responses={200: BlockerUserSerializer(many=True), 401: UNAUTHORIZED},
 )
 
 block_status_schema = extend_schema(

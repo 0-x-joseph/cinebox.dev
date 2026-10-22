@@ -53,6 +53,33 @@ class TestRateLimiter(unittest.TestCase):
         allowed = broken_limiter.check_rate_limit("u_broken", max_requests=1)
         self.assertTrue(allowed)
 
+    def test_rate_limiter_logs_bypass_with_structured_fields(self):
+        bad_settings = Settings(redis_url="redis://localhost:9999/0")
+        broken_limiter = RateLimiter(bad_settings)
+
+        with self.assertLogs("cinebox.rate_limiter", level="WARNING") as captured:
+            broken_limiter.check_rate_limit("u_bypass", max_requests=1)
+
+        record = next(r for r in captured.records if "Failing open" in r.getMessage())
+        extra = record.__dict__
+        self.assertTrue(extra["rate_limit.bypassed"])
+        self.assertEqual(extra["rate_limit.scope"], "user")
+        self.assertEqual(extra["rate_limit.subject"], "u_bypass")
+        self.assertIn("error.type", extra)
+
+    def test_jit_rate_limiter_logs_bypass_scope_ip(self):
+        bad_settings = Settings(redis_url="redis://localhost:9999/0")
+        broken_limiter = RateLimiter(bad_settings)
+
+        with self.assertLogs("cinebox.rate_limiter", level="WARNING") as captured:
+            broken_limiter.check_jit_rate_limit("203.0.113.9")
+
+        record = next(r for r in captured.records if "Failing open" in r.getMessage())
+        extra = record.__dict__
+        self.assertTrue(extra["rate_limit.bypassed"])
+        self.assertEqual(extra["rate_limit.scope"], "ip")
+        self.assertEqual(extra["rate_limit.subject"], "203.0.113.9")
+
     def test_rate_limiter_returns_retry_after_and_unpacks(self):
         self._require_redis()
         user_id = "test_user_retry"

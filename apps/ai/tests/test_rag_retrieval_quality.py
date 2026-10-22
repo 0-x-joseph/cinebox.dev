@@ -8,7 +8,12 @@ from app.services.llm import LLMService
 
 class RAGRetrievalQualityTests(unittest.TestCase):
     def setUp(self):
-        self.settings = Settings(gemini_api_key="mock-api-key")
+        # Pin the provider so this test never depends on the ambient .env value
+        # (e.g. PRIMARY_LLM_PROVIDER=groq) and can never reach a live API.
+        self.settings = Settings(
+            gemini_api_key="mock-api-key",
+            primary_llm_provider="gemini",
+        )
         self.service = LLMService(self.settings)
 
     def test_prepare_search_expansion_fallback_without_client(self):
@@ -81,6 +86,81 @@ class RAGRetrievalQualityTests(unittest.TestCase):
         self.assertEqual(sources_data[0]["content_type"], "movie")
         self.assertEqual(sources_data[1]["tmdb_id"], 102)
 
+
+    def test_stream_rag_response_truncates_citations_to_cap(self):
+        items = [
+            {"tmdb_id": i, "content_type": "movie", "title": f"T{i}", "text_document": "x"}
+            for i in range(1, 9)
+        ]
+        service = LLMService(Settings(gemini_api_key="mock-api-key", primary_llm_provider="gemini"))
+        service.gemini_client = object()
+
+        def fake_tokens():
+            yield '["movie:1","movie:2","movie:3","movie:4","movie:5","movie:6","movie:7","movie:8"]\n'
+            yield "Here are the picks."
+
+        service._stream_gemini = lambda prompt, temperature=None: fake_tokens()
+
+        events = list(service.stream_rag_response("give me 8 movies", items, max_citations=3))
+        self.assertEqual(events[0]["event"], "sources")
+        sources = json.loads(events[0]["data"])
+        self.assertEqual(len(sources), 3, "server-side cap must truncate the citation list")
+
+    def test_stream_rag_response_logs_provider_and_timings(self):
+        items = [
+            {"tmdb_id": i, "content_type": "movie", "title": f"T{i}", "text_document": "x"}
+            for i in range(1, 4)
+        ]
+        service = LLMService(Settings(gemini_api_key="mock-api-key", primary_llm_provider="gemini"))
+        service.gemini_client = object()
+
+        def fake_tokens():
+            yield '["movie:1"]\n'
+            yield "Answer."
+
+        service._stream_gemini = lambda prompt, temperature=None: fake_tokens()
+
+        with self.assertLogs("cinebox.llm", level="INFO") as captured:
+            list(service.stream_rag_response("q", items, max_citations=3))
+
+        record = next(r for r in captured.records if r.getMessage() == "RAG response streamed")
+        extra = record.__dict__
+        self.assertEqual(extra["llm.provider"], "gemini")
+        self.assertFalse(extra["llm.failed_over"])
+        self.assertEqual(extra["llm.fallback_chain"], ["gemini"])
+        self.assertIn("llm.model", extra)
+        self.assertIn("llm.time_to_first_token_ms", extra)
+        self.assertIn("llm.total_ms", extra)
+
+    def test_stream_rag_response_logs_provider_failover(self):
+        items = [
+            {"tmdb_id": i, "content_type": "movie", "title": f"T{i}", "text_document": "x"}
+            for i in range(1, 4)
+        ]
+        service = LLMService(
+            Settings(
+                gemini_api_key="mock-api-key",
+                groq_api_key="mock-api-key",
+                primary_llm_provider="gemini",
+            )
+        )
+        service.gemini_client = object()
+        service.groq_client = object()
+        service._stream_gemini = lambda prompt, temperature=None: iter([])
+
+        def groq_tokens():
+            yield "Answer from the fallback provider."
+
+        service._stream_groq = lambda prompt, temperature=None: groq_tokens()
+
+        with self.assertLogs("cinebox.llm", level="INFO") as captured:
+            list(service.stream_rag_response("q", items, max_citations=3))
+
+        record = next(r for r in captured.records if r.getMessage() == "RAG response streamed")
+        extra = record.__dict__
+        self.assertEqual(extra["llm.provider"], "groq")
+        self.assertTrue(extra["llm.failed_over"])
+        self.assertEqual(extra["llm.fallback_chain"], ["gemini", "groq"])
 
 if __name__ == "__main__":
     unittest.main()

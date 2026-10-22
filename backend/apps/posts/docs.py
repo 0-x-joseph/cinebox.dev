@@ -1,4 +1,4 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
 from apps.posts.common import (
     FORBIDDEN,
@@ -17,6 +17,8 @@ from apps.posts.serializers import (
     PostSerializer,
     ReplySerializer,
     UpdatePostSerializer,
+    UserMoviePostsPageSerializer,
+    UserMoviePostsQuerySerializer,
 )
 
 TAGS = ["Posts"]
@@ -130,5 +132,27 @@ my_posts_schema = extend_schema(
     responses={
         200: PostSerializer(many=True),
         401: UNAUTHORIZED,
+    },
+)
+
+user_movie_posts_schema = extend_schema(
+    tags=TAGS,
+    summary="List a user's movie comments, newest first",
+    description=(
+        "Includes top-level posts and replies on movies, excluding deleted posts. "
+        "Set include_tv=true to include TV posts and replies as well (default false). "
+        "Each result adds media_title, media_poster, media_year "
+        "(null when unknown), and tmdb_id. Public profiles allow anonymous reads; "
+        "private profiles are owner-only and blocks in either direction deny access."
+    ),
+    parameters=[
+        OpenApiParameter("username", str, OpenApiParameter.PATH),
+        UserMoviePostsQuerySerializer,
+    ],
+    responses={
+        200: UserMoviePostsPageSerializer,
+        400: VALIDATION_ERROR,
+        403: FORBIDDEN,
+        404: NOT_FOUND,
     },
 )
