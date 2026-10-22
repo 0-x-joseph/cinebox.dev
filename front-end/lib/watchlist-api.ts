@@ -61,6 +61,7 @@ export async function resolveMediaId(media: MediaItem) {
   return detail.id
 }
 export const watchlistApi = {
+  publicByUser: async (username: string, page = 1) => pageOf(await watchRequest<Page<Watchlist>>(`user/${encodeURIComponent(username)}/public/?page=${page}`, { optionalAuth: true })),
   mine: async (page = 1) => pageOf(await watchRequest<Page<Watchlist>>(`mine?page=${page}`)),
   browse: async (kind: "public" | "trending") => pageOf(await watchRequest<Watchlist[]>(kind, { optionalAuth: true })),
   user: async (username: string, page = 1, q = "") => pageOf(await watchRequest<Page<Watchlist>>(`user/${encodeURIComponent(username)}${q ? "/search" : ""}?${query({ page, q })}`, { optionalAuth: true })),
