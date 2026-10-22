@@ -241,11 +241,7 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  # ========================================
-  # PUBLISH DOCKER IMAGES
-  # PUSH TO MAIN OR MANUAL
-  # ========================================
-
+  
   publish-images:
     if: >-
       ${{
@@ -263,15 +259,9 @@ jobs:
       packages: write
 
     steps:
-
-      - name: Check disk usage
-        run: |
-          df -h
-          docker system df
-          docker images
-      # ------------------------------------
+      # ====================================
       # SETUP
-      # ------------------------------------
+      # ====================================
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -286,11 +276,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # ------------------------------------
-      # BACKEND IMAGE
-      # ------------------------------------
+      - name: Check initial disk usage
+        run: |
+          df -h /
+          docker system df
 
-      - name: Build backend image locally
+      # ====================================
+      # BACKEND
+      # BUILD -> SCAN -> PUSH -> DELETE
+      # ====================================
+
+      - name: Build backend image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
         uses: docker/build-push-action@v6
         with:
@@ -308,26 +304,38 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
 
-      - name: Check disk usage
+      - name: Push backend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
         run: |
-          df -h
-          docker system df
-          docker images
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
 
-      # ------------------------------------
-      # AI IMAGE
-      # ------------------------------------
-
-      - name: Reclaim BuildKit cache before AI image build
+      - name: Cleanup backend image
+        if: >-
+          ${{
+            always() &&
+            (
+              github.event_name == 'push' ||
+              inputs.image == 'all' ||
+              inputs.image == 'backend'
+            )
+          }}
         run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }} || true
+          docker buildx prune -af
           docker builder prune -af
+          df -h /
           docker system df
-          df -h
 
-      - name: Build AI image locally
+      # ====================================
+      # AI
+      # BUILD -> SCAN -> PUSH -> DELETE
+      # ====================================
+
+      - name: Build AI image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: docker/build-push-action@v6
         with:
@@ -337,37 +345,54 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
 
-          
-      - name: Check disk usage
+      - name: Check disk after AI build
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         run: |
-          df -h
+          df -h /
           docker system df
           docker images
 
       - name: Scan AI image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
-          scanners: vuln
           skip-setup-trivy: true
 
-
-      - name: Check disk usage
+      - name: Push AI image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
         run: |
-          df -h
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
+
+      - name: Cleanup AI image
+        if: >-
+          ${{
+            always() &&
+            (
+              github.event_name == 'push' ||
+              inputs.image == 'all' ||
+              inputs.image == 'ai'
+            )
+          }}
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
           docker system df
-          docker images
 
-      # ------------------------------------
-      # FRONTEND IMAGE
-      # ------------------------------------
+      # ====================================
+      # FRONTEND
+      # BUILD -> SCAN -> PUSH -> DELETE
+      # ====================================
 
-      - name: Build frontend image locally
+      - name: Build frontend image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
         uses: docker/build-push-action@v6
         with:
@@ -385,15 +410,39 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
 
-      # ------------------------------------
-      # NGINX IMAGE
-      # ------------------------------------
+      - name: Push frontend image
+        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
+        run: |
+          docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
 
-      - name: Build Nginx image locally
+      - name: Cleanup frontend image
+        if: >-
+          ${{
+            always() &&
+            (
+              github.event_name == 'push' ||
+              inputs.image == 'all' ||
+              inputs.image == 'frontend'
+            )
+          }}
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
+
+      # ====================================
+      # NGINX
+      # BUILD -> SCAN -> PUSH -> DELETE
+      # ====================================
+
+      - name: Build Nginx image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
         uses: docker/build-push-action@v6
         with:
@@ -411,30 +460,29 @@ jobs:
           format: table
           exit-code: "1"
           ignore-unfixed: true
+          scanners: vuln
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
-
-      # ====================================
-      # PUSH APPROVED IMAGES
-      # ====================================
-
-      - name: Push backend image
-        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'backend'
-        run: |
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-api:${{ github.sha }}
-
-      - name: Push AI image
-        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ai'
-        run: |
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-ai:${{ github.sha }}
-
-      - name: Push frontend image
-        if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'frontend'
-        run: |
-          docker push ghcr.io/${{ github.repository_owner }}/cinebox-frontend:${{ github.sha }}
 
       - name: Push Nginx image
         if: github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'nginx'
         run: |
           docker push ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }}
+
+      - name: Cleanup Nginx image
+        if: >-
+          ${{
+            always() &&
+            (
+              github.event_name == 'push' ||
+              inputs.image == 'all' ||
+              inputs.image == 'nginx'
+            )
+          }}
+        run: |
+          docker image rm ghcr.io/${{ github.repository_owner }}/cinebox-nginx:${{ github.sha }} || true
+          docker buildx prune -af
+          docker builder prune -af
+          df -h /
+          docker system df
