@@ -147,3 +147,13 @@
 .safetyControls summary { cursor: pointer; padding: 12px 0; }
 @media(max-width: 850px) { .below { grid-template-columns: minmax(0, 1fr); } .profileSidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 @media(max-width: 540px) { .cover { height: 158px; padding: 20px; } .coverType { font-size: 26px; } .identity { padding: 0 20px; } .avatar { width: 88px; height: 88px; margin-top: -40px; } .profileTabs { gap: 0 20px; } .profileTabs button { font-size: 12px; } .collections, .profileSidebar { grid-template-columns: minmax(0, 1fr); } .collage { height: 175px; } .comment { padding: 12px; gap: 8px; } .comment>.smallAvatar { width: 30px; height: 30px; font-size: 11px; } .commentMovie { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; } .below { padding: 20px 0; } }
+
+/* Compact, text-only activity entries. */
+.comment { display:block; padding:16px 0; margin:0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; }
+.commentAuthor { margin-bottom:4px; }
+.commentContext { margin-bottom:8px; font-size:13px; }
+.commentContext a { color:#dbf2e9; font-weight:500; }
+.commentContext a:hover { color:var(--accent); text-decoration:underline; }
+.commentExcerpt { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.commentActions { margin-top:0; display:inline-flex; margin-left:16px; gap:12px; }
+.comment .spoiler { width:auto; margin-top:4px; }
