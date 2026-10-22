@@ -305,6 +305,12 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL
 
+      - name: Check disk usage
+        run: |
+          df -h
+          docker system df
+          docker images
+
       # ------------------------------------
       # AI IMAGE
       # ------------------------------------
@@ -330,6 +336,13 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL
           skip-setup-trivy: true
+
+
+      - name: Check disk usage
+        run: |
+          df -h
+          docker system df
+          docker images
 
       # ------------------------------------
       # FRONTEND IMAGE
