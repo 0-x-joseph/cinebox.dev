@@ -33,6 +33,25 @@ class CreatePostSerializer(serializers.Serializer):
     body = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class UserMoviePostSerializer(PostSerializer):
+    """Movie metadata accompanying a user's non-deleted comments."""
+
+    media_title = serializers.CharField(read_only=True)
+    media_poster = serializers.CharField(read_only=True, allow_null=True)
+    media_year = serializers.IntegerField(read_only=True, allow_null=True)
+    tmdb_id = serializers.IntegerField(read_only=True)
+
+
+class UserMoviePostsPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    results = UserMoviePostSerializer(many=True, read_only=True)
+
+
+class UserMoviePostsQuerySerializer(serializers.Serializer):
+    limit = serializers.IntegerField(default=10, min_value=1, max_value=100)
+    offset = serializers.IntegerField(default=0, min_value=0)
+
+
 class ReplySerializer(serializers.Serializer):
     title = serializers.CharField(
         max_length=300, required=False, allow_blank=True, default=""

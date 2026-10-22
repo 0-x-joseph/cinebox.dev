@@ -71,7 +71,8 @@ get_user_schema = extend_schema(
     tags=TAGS,
     summary="Get a public user profile",
     description=(
-        "Returns a user's public profile. "
+        "Returns a user's public profile, including read-only created_at for "
+        "the account's membership date. "
         "Private accounts respond with 204 and no body."
     ),
     parameters=[

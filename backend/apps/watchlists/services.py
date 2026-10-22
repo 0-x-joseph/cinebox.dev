@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.activity.choices import EventType
 from apps.activity.services import log
+from apps.users.services import enforce_profile_content_access
 from apps.watchlists.models import Watchlist, WatchlistItem
 from core.cache import cache_delete, cached
 
@@ -411,6 +412,17 @@ def get_user_watchlists(user, viewer=_UNSET):
         )
 
     return _currently_visible(cached(key, TTL_MEDIUM, load), viewer)
+
+
+def get_user_public_watchlists(owner, viewer=None):
+    enforce_profile_content_access(owner, viewer)
+    return (
+        Watchlist.objects.owned_by(owner)
+        .public()
+        .with_owner()
+        .with_item_count()
+        .order_by("-created_at", "-pk")
+    )
 
 
 def get_watchlist_detail(watchlist_id, viewer):
