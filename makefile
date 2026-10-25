@@ -10,7 +10,8 @@ help:
 	@echo "  make ps		 		Show container status"
 	@echo "  make migrate	 		Run backend database migrations manually"
 	@echo "  make test		 		Run test suites across both services"
-	@echo "  make clean		 		Tear down stack, volumes, and orphaned containers"
+	@echo "  make clean		 		Tear down stack, and orphaned containers"
+	@echo "	 make reset-data		Tear down stack, volumes, and orphaned containers"
 	@echo "  make seed-download		Downloads the full seed only when it is missing or fails checksum verification."
 	@echo "  make up-full	 		Full project mode: complete AI catalog for demos and realistic testing."
 	@echo "  make catalog-status	Shows the catalog currently used by the running AI database."
@@ -55,4 +56,11 @@ test:
 	@echo "==> Ai Tests completed."
 
 clean:
+	docker compose down --remove-orphans
+
+reset-data:
+	@echo "WARNING: This will delete Compose-managed volumes."
+	@printf "Type DELETE to continue: "; \
+	read answer; \
+	test "$$answer" = "DELETE" || exit 1
 	docker compose down -v --remove-orphans
