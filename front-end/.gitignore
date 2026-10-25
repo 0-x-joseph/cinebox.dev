@@ -42,3 +42,9 @@ next-env.d.ts
 
 # Local backend certificate; refresh from the running nginx container
 /certificates/*.crt
+
+# Playwright output and session cookies
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.auth/
