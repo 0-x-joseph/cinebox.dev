@@ -26,18 +26,25 @@ export async function csrfHeaders(): Promise<Record<string, string>> {
   return { "X-CSRFToken": decodeURIComponent(token) }
 }
 
-export async function cookieFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
+export async function cookieFetch(path: string, init: RequestInit = {}, retry = true, sessionProbe = false): Promise<Response> {
   const send = async () => {
     const headers = new Headers(init.headers)
     if (!["GET", "HEAD", "OPTIONS"].includes(init.method ?? "GET")) {
       for (const [name, value] of Object.entries(await csrfHeaders())) headers.set(name, value)
     }
-    return fetch(`/backend/api/v1/${path.replace(/^\//, "")}`, { ...init, headers, credentials: "same-origin", cache: "no-store" })
+    if (sessionProbe) headers.set("X-Cinebox-Session-Probe", "1")
+    const response = await fetch(`/backend/api/v1/${path.replace(/^\//, "")}`, { ...init, headers, credentials: "same-origin", cache: "no-store" })
+    // Optional probes have an empty successful transport response when signed out.
+    // Preserve the internal unauthorized result so refresh/guest handling stays explicit.
+    if (sessionProbe && response.status === 204 && response.headers.get("X-Cinebox-Session-State") === "guest") {
+      return Response.json({ detail: "No active session." }, { status: 401 })
+    }
+    return response
   }
   let response = await send()
   if (response.status === 401 && retry) {
-    await response.body?.cancel()
-    refreshing ??= cookieFetch("auth/token/refresh/", { method: "POST" }, false)
+    await response.arrayBuffer()
+    refreshing ??= cookieFetch("auth/token/refresh/", { method: "POST" }, false, true)
       .then(response => {
         if (!response.ok && response.status !== 400 && response.status !== 401) throw new Error("We could not reconnect. Please try again.")
         return response.ok
@@ -49,7 +56,7 @@ export async function cookieFetch(path: string, init: RequestInit = {}, retry = 
 }
 
 export function getSession(): Promise<SessionUser | null> {
-  sessionLoading ??= cookieFetch("users/me/").then(async response => {
+  sessionLoading ??= cookieFetch("users/me/", {}, true, true).then(async response => {
     if (response.status === 401) return null
     if (!response.ok) throw new Error("We could not check your session. Please try again.")
     const payload = await response.json()
