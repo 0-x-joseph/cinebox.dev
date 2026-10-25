@@ -68,7 +68,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
       ) : (
         <>
           <div className="relative h-64 overflow-hidden bg-[#142522] sm:h-80 md:h-[460px]">
-            {detail.backdrop_path && <Image src={detail.backdrop_path} alt="" fill priority unoptimized sizes="100vw" className="object-cover object-[center_35%]" onError={(event) => { event.currentTarget.style.opacity = "0" }} />}
+            {detail.backdrop_path && <Image src={detail.backdrop_path} alt="" fill loading="eager" unoptimized sizes="100vw" className="object-cover object-[center_35%]" onError={(event) => { event.currentTarget.style.opacity = "0" }} />}
             <div className="absolute inset-0 bg-gradient-to-t from-[#090d0e] via-[#090d0e]/20 to-[#090d0e]/10" />
             <div className="absolute inset-0 bg-gradient-to-r from-[#090d0e]/50 via-transparent to-[#090d0e]/30" />
           </div>
@@ -77,7 +77,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
             <div className="grid grid-cols-[100px_minmax(0,1fr)] items-end gap-5 sm:grid-cols-[160px_minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
               <div className="relative aspect-[2/3] overflow-hidden rounded-md border border-white/15 bg-[#172020] shadow-2xl">
                 <div className="absolute inset-0 grid place-items-center"><Film size={32} className="text-white/30" /><span className="sr-only">{detail.title} poster</span></div>
-                {detail.poster_path && <Image src={detail.poster_path} alt={`${detail.title} poster`} fill priority unoptimized sizes="(min-width: 768px) 220px, (min-width: 640px) 160px, 100px" className="object-cover" onError={(event) => { event.currentTarget.style.opacity = "0" }} />}
+                {detail.poster_path && <Image src={detail.poster_path} alt={`${detail.title} poster`} fill loading="eager" unoptimized sizes="(min-width: 768px) 220px, (min-width: 640px) 160px, 100px" className="object-cover" onError={(event) => { event.currentTarget.style.opacity = "0" }} />}
               </div>
               <div className="min-w-0 pb-1 md:pb-5">
                 <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#45f0d0] sm:text-xs">CineBox / {label}</p>
