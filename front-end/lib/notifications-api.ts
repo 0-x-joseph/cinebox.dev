@@ -1,4 +1,4 @@
-import { cookieFetch } from "./auth-session"
+import { cookieFetch, getSession } from "./auth-session"
 
 export interface InboxNotification {
   id: number
@@ -11,6 +11,12 @@ export interface InboxNotification {
 export interface NotificationPage { results: InboxNotification[]; next: string | null }
 
 async function request<T>(path: string, method = "GET", signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
+  if (!await getSession()) {
+    window.dispatchEvent(new Event("auth-session-changed"))
+    throw new Error("Your session expired. Please sign in again.")
+  }
+  signal?.throwIfAborted()
   const response = await cookieFetch(`notifications/${path}`, { method, signal })
   if (!response.ok) throw new Error(response.status === 401 ? "Your session expired. Please sign in again." : "Couldn’t update notifications. Please try again.")
   const payload = await response.json()
