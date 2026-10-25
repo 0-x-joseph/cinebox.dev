@@ -11,9 +11,9 @@ import { SaveDialog } from "@/components/watchlist/save-dialog"
 import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import styles from "./for-you-experience.module.css"
 
-function Artwork({ src, hero = false }: { src: string | null; hero?: boolean }) {
+function Artwork({ src, hero = false, eager = false }: { src: string | null; hero?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState(false)
-  return src && !failed ? <Image src={src} alt="" fill unoptimized sizes={hero ? "100vw" : "(max-width: 600px) 44vw, (max-width: 1000px) 25vw, 15vw"} priority={hero} onError={() => setFailed(true)} /> : <div className={styles.fallback}><Film size={48} aria-hidden="true" /></div>
+  return src && !failed ? <Image src={src} alt="" fill unoptimized sizes={hero ? "100vw" : "(max-width: 600px) 44vw, (max-width: 1000px) 25vw, 15vw"} loading={hero || eager ? "eager" : "lazy"} onError={() => setFailed(true)} /> : <div className={styles.fallback}><Film size={48} aria-hidden="true" /></div>
 }
 
 function WatchlistButton({ item, detail, compact = false }: { item: Recommendation; detail?: MediaDetail | null; compact?: boolean }) {
@@ -43,7 +43,7 @@ function WatchlistButton({ item, detail, compact = false }: { item: Recommendati
   </div>
 }
 
-function RecommendationCard({ item, rank }: { item: Recommendation; rank: number }) {
+function RecommendationCard({ item, rank, eager = false }: { item: Recommendation; rank: number; eager?: boolean }) {
   const ref = useRef<HTMLElement>(null)
   const [detail, setDetail] = useState<MediaDetail | null>(null)
   useEffect(() => {
@@ -58,16 +58,16 @@ function RecommendationCard({ item, rank }: { item: Recommendation; rank: number
     return () => { cancelled = true; observer.disconnect() }
   }, [item.content_type, item.tmdb_id])
   return <article ref={ref} className={styles.card}>
-    <Link href={`/media/${item.content_type}/${item.tmdb_id}`} className={styles.cover} aria-label={`View details for ${item.title}`}><Artwork src={item.poster_path} /></Link>
+    <Link href={`/media/${item.content_type}/${item.tmdb_id}`} className={styles.cover} aria-label={`View details for ${item.title}`}><Artwork src={item.poster_path} eager={eager} /></Link>
     <div className={styles.cardBody}>
       <div className={styles.cardTopline}><span>Pick {String(rank).padStart(2, "0")}</span>{item.score !== undefined && <span title="Recommendation score supplied by CineBox, not a movie rating">Score {item.score.toFixed(3)}</span>}</div>
       <div className={styles.cardHeading}><Link href={`/media/${item.content_type}/${item.tmdb_id}`} className={styles.cardTitle} title={item.title}><h3>{item.title}</h3></Link><WatchlistButton item={item} detail={detail} compact /></div>
       <div className={styles.cardMeta}>{detail?.release_date && <span>{detail.release_date.slice(0, 4)} · </span>}<span>{item.content_type === "tv" ? "TV series" : "Movie"}</span></div>
       <div className={styles.ratingSlot}>{!!detail?.vote_average && <span className={styles.rating}>TMDB <Star size={12} aria-hidden="true" /> <strong>{detail.vote_average.toFixed(1)}</strong> / 10</span>}</div>
       <div className={styles.genres}>{detail?.genres?.slice(0, 2).map(genre => <span key={genre}>{genre}</span>)}</div>
-      <div className={styles.cardReason} data-viewers={item.reason?.startsWith("Users who enjoyed") || undefined}><span className={styles.reasonLabel}>{item.reason?.startsWith("Users who enjoyed") ? <Users size={12} /> : <Sparkles size={12} />} {item.reason?.startsWith("Users who enjoyed") ? "Similar viewers" : "Why this pick"}</span><p>{item.reason?.trim() || "No recommendation reason provided."}</p></div>
-      {detail?.overview && <p className={styles.overviewPreview}>{detail.overview}</p>}
-      {detail?.overview && <details className={styles.story}><summary>About this title</summary><p>{detail.overview}</p></details>}
+      {/* <div className={styles.cardReason} data-viewers={item.reason?.startsWith("Users who enjoyed") || undefined}><span className={styles.reasonLabel}>{item.reason?.startsWith("Users who enjoyed") ? <Users size={12} /> : <Sparkles size={12} />} {item.reason?.startsWith("Users who enjoyed") ? "Similar viewers" : "Why this pick"}</span><p>{item.reason?.trim() || "No recommendation reason provided."}</p></div> */}
+      {/* {detail?.overview && <p className={styles.overviewPreview}>{detail.overview}</p>} */}
+      {/* {detail?.overview && <details className={styles.story}><summary>About this title</summary><p>{detail.overview}</p></details>} */}
       <Link className={styles.exploreLink} href={`/media/${item.content_type}/${item.tmdb_id}`}>Explore {item.content_type === "tv" ? "series" : "film"} <ArrowRight size={14} /></Link>
     </div>
   </article>
@@ -149,7 +149,7 @@ export function ForYouExperience() {
         </div>
       {active && <section className={styles.hero} aria-label="Featured recommendation">
         <div className={styles.heroImage}><Artwork key={info?.backdrop_path || active.poster_path || activeKey} src={info?.backdrop_path || active.poster_path} hero /></div><div className={styles.heroShade} />
-        <div className={styles.heroPoster}><Artwork key={activeKey} src={active.poster_path} /><span className={styles.posterBadge}>{active.content_type === "tv" ? "SERIES" : "FILM"}</span></div>
+        <div className={styles.heroPoster}><Artwork key={activeKey} src={active.poster_path} eager /><span className={styles.posterBadge}>{active.content_type === "tv" ? "SERIES" : "FILM"}</span></div>
         <div className={styles.heroContent}><div className={styles.spotlightLine}><span className={styles.eyebrow}>IN THE SPOTLIGHT · {String(Math.min(spotlight, items.length - 1) + 1).padStart(2, "0")} / {items.length}</span><div><button aria-label="Previous spotlight" disabled={items.length < 2} onClick={() => setSpotlight(value => (Math.min(value, items.length - 1) - 1 + items.length) % items.length)}><ChevronLeft size={18} /></button><button aria-label="Next spotlight" disabled={items.length < 2} onClick={() => setSpotlight(value => (value + 1) % items.length)}><ChevronRight size={18} /></button></div></div><h2 title={active.title}>{active.title}</h2>
           <div className={styles.metadata} tabIndex={0} aria-label="Title facts">{active.score !== undefined && <span className={styles.matchScore} title="Recommendation score, not a movie rating">#{rankOf(active)} in this selection · Score {active.score.toFixed(3)}</span>}{info?.release_date && <span>{info.release_date.slice(0, 4)}</span>}<span>{active.content_type === "tv" ? "TV series" : "Movie"}</span>{!!info?.runtime && info.runtime > 0 && <span>{Math.floor(info.runtime / 60) > 0 ? `${Math.floor(info.runtime / 60)}h ` : ""}{info.runtime % 60 ? `${info.runtime % 60}m` : ""}</span>}{!!info?.vote_average && <span className={styles.rating}>TMDB <Star size={13} aria-hidden="true" /> <strong>{info.vote_average.toFixed(1)}</strong> / 10</span>}</div>
           <div className={styles.genres} tabIndex={0} aria-label="Title genres">{info?.genres?.map(genre => <span key={genre}>{genre}</span>)}</div>
@@ -162,10 +162,10 @@ export function ForYouExperience() {
         <header className={styles.collectionHeading}><span className={styles.eyebrow}>KEEP EXPLORING</span><h2 id="recommendations-heading">Explore your recommendations</h2><p>Every pick has a place. See the reason behind yours.</p></header>
 
         {error && <FeedbackAlert tone="error">{error}<button disabled={loading} onClick={() => goTo(requestedOffset)}>Try again</button></FeedbackAlert>}
-        {items.length ? <div className={styles.grid}>{items.map(item => <RecommendationCard key={`${item.content_type}:${item.tmdb_id}`} item={item} rank={rankOf(item)} />)}</div> : <div className={styles.state}><Film size={30} /><h3>{filtered ? "No picks match these filters on this page." : "Your next discovery is still out there."}</h3>{filtered ? <button className={styles.secondary} onClick={() => { setFormat("all"); setSourceFilter("all"); setReasonFilter("all"); setSpotlight(0) }}>Clear filters</button> : <Link className={styles.secondary} href="/discover">Discover titles <ArrowRight size={16} /></Link>}</div>}
+        {items.length ? <div className={styles.grid}>{items.map(item => <RecommendationCard key={`${item.content_type}:${item.tmdb_id}`} item={item} rank={rankOf(item)} eager={item.poster_path === active?.poster_path} />)}</div> : <div className={styles.state}><Film size={30} /><h3>{filtered ? "No picks match these filters on this page." : "Your next discovery is still out there."}</h3>{filtered ? <button className={styles.secondary} onClick={() => { setFormat("all"); setSourceFilter("all"); setReasonFilter("all"); setSpotlight(0) }}>Clear filters</button> : <Link className={styles.secondary} href="/discover">Discover titles <ArrowRight size={16} /></Link>}</div>}
         <p className={styles.filterNote}>Filters and rankings apply to this selection. Recommendation scores come from CineBox; TMDB ratings reflect audience reviews. Similar-viewer picks are identified by their recommendation explanation.</p>
       </section>
-      <aside className={styles.explanation}><div><Sparkles size={20} /><h2>A little more about your picks</h2></div><p>Content picks reflect the profile built from your activity. Similar-viewer recommendations highlight titles enjoyed by people with overlapping taste. The reason on each card explains the connection; the recommendation score determines its rank within this selection.</p><p>Keep rating titles and updating your watchlists to help CineBox learn what you enjoy. TMDB ratings are audience scores, separate from your recommendation ranking.</p></aside>
+      <aside className={styles.explanation}><div><h2>A little more about your picks</h2></div><p>Content picks reflect the profile built from your activity. Similar-viewer recommendations highlight titles enjoyed by people with overlapping taste. The reason on each card explains the connection; the recommendation score determines its rank within this selection.</p><p>Keep rating titles and updating your watchlists to help CineBox learn what you enjoy. TMDB ratings are audience scores, separate from your recommendation ranking.</p></aside>
       <footer className={styles.footer}><Link href="/profile/analytics">Refine your taste profile <ArrowRight size={15} /></Link><nav className={styles.pagination} aria-label="Recommendation pages"><button className={styles.secondary} disabled={loading || offset === 0} onClick={() => goTo(Math.max(0, offset - PAGE_SIZE))}><ArrowLeft size={16} /> Previous</button><span>{range}</span><button className={styles.primary} disabled={loading || !feed?.hasMore} onClick={() => goTo(feed?.nextOffset ?? offset + PAGE_SIZE)}>Next picks <ArrowRight size={16} /></button></nav><button className={styles.refresh} disabled={loading} onClick={() => goTo(offset)}><RefreshCw size={14} /> Refresh</button></footer>
     </>}
   </div></main>
