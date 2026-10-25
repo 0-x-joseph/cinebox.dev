@@ -57,7 +57,8 @@ def get_movie(request, tmdb_id):
     try:
         client = TMDBClient()
         data = services.get_media_detail(tmdb_id, "movie", client)
-        log_with_req(request, EventType.MOVIE_VIEW, MediaSerializer(data).data)
+        if request.query_params.get("view") == "true":
+            log_with_req(request, EventType.MOVIE_VIEW, MediaSerializer(data).data)
         return Response(data, status=status.HTTP_200_OK)
     except MediaNotFoundError as e:
         return Response({"error": e.message}, status=e.status_code)
@@ -100,7 +101,8 @@ def get_tvshow(request, tmdb_id):
     try:
         client = TMDBClient()
         data = services.get_media_detail(tmdb_id, "tv", client)
-        log_with_req(request, EventType.TV_VIEW, MediaSerializer(data).data)
+        if request.query_params.get("view") == "true":
+            log_with_req(request, EventType.TV_VIEW, MediaSerializer(data).data)
         return Response(data, status=status.HTTP_200_OK)
     except MediaNotFoundError as e:
         return Response({"error": e.message}, status=e.status_code)
