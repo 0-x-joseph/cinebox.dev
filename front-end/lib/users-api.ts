@@ -1,4 +1,4 @@
-import { cookieFetch } from "@/lib/auth-session"
+import { cookieFetch, getSession } from "@/lib/auth-session"
 
 export interface PublicProfile {
   created_at?: string
@@ -71,7 +71,7 @@ export const usersApi = {
     return authenticatedRequest<{ avatar: string }>("users/me/avatar/", { method: "POST", body })
   },
   removeAvatar: () => authenticatedRequest("users/me/avatar/", { method: "DELETE" }),
-  me: () => authenticatedRequest<UserProfile>("users/me"),
+  me: async () => await getSession() as UserProfile | null,
   public: (username: string) => authenticatedRequest<PublicProfile>(`users/${encodeURIComponent(username)}`),
   update: (body: FormData) => authenticatedRequest<{ message: string }>("users/me", { method: "PATCH", body }),
 }
