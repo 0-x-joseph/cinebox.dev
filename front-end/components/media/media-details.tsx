@@ -29,7 +29,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
 
   useEffect(() => {
     let cancelled = false
-    const request = mediaType === "movie" ? mediaApi.movie(tmdbId) : mediaApi.tv(tmdbId)
+    const request = mediaType === "movie" ? mediaApi.movie(tmdbId, { view: true }) : mediaApi.tv(tmdbId, { view: true })
     request
       .then((data) => {
         if (!cancelled) {

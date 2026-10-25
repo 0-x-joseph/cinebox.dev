@@ -94,6 +94,15 @@
           responseHeaders.set("x-cinebox-session-state", "guest")
           return new Response(null, { status: 204, headers: responseHeaders })
         }
+        // A missing personal rating is an empty optional value, not a failed page.
+        // Keep all other 404s, write failures and authentication errors unchanged.
+        if (request.method === "GET" && response.status === 404 &&
+          /^\/api\/v1\/preferences\/media\/[^/]+\/my-rate\/$/.test(backendPath)) {
+          await response.arrayBuffer()
+          responseHeaders.delete("content-type")
+          responseHeaders.set("cache-control", "no-store")
+          return new Response(null, { status: 204, headers: responseHeaders })
+        }
         if (responseHeaders.get("content-type")?.includes("text/event-stream")) {
           responseHeaders.set("cache-control", "no-cache, no-transform")
           responseHeaders.set("x-accel-buffering", "no")
