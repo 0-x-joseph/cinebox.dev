@@ -1,7 +1,6 @@
 "use client";
 
 import { useId } from "react";
-import { motion, useReducedMotion } from "framer-motion";
 
 export type AvatarColor =
   | "blue"
@@ -223,7 +222,6 @@ function Avatar({
   className = "",
 }: AvatarProps) {
   const uid = useId();
-  const reduceMotion = useReducedMotion();
   const noiseId = `av-n${uid.replace(/\W/g, "")}`;
   const preset = PRESETS[color] ?? PRESETS.blue;
   const dims = SIZE[size] ?? SIZE.md;
@@ -231,18 +229,12 @@ function Avatar({
   return (
     <>
       <style>{BLINK_KEYFRAMES}</style>
-      <motion.span
+      <span
         aria-label={decorative ? undefined : "CineBox AI avatar"}
         aria-hidden={decorative || undefined}
         role={decorative ? undefined : "img"}
-        whileTap={reduceMotion ? undefined : { scaleX: 1.15, scaleY: 1.3 }}
-        transition={{
-          type: "tween",
-          duration: 0.8,
-          ease: [0.34, 1.56, 0.64, 1],
-        }}
         className={[
-          "relative inline-flex shrink-0 items-center justify-center overflow-hidden",
+          "relative inline-flex shrink-0 items-center justify-center overflow-hidden motion-safe:transition-transform motion-safe:duration-300 motion-safe:active:scale-110",
           dims.orb,
           SHAPE_RADIUS[shape],
           className,
@@ -329,19 +321,19 @@ function Avatar({
           ].join(" ")}
         >
           <Eye
-            blinking={blinking && !reduceMotion}
+            blinking={blinking}
             delayMs={0}
             irisGradient={preset.iris}
             sizeClass={dims.eye}
           />
           <Eye
-            blinking={blinking && !reduceMotion}
+            blinking={blinking}
             delayMs={60}
             irisGradient={preset.iris}
             sizeClass={dims.eye}
           />
         </span>
-      </motion.span>
+      </span>
     </>
   );
 }
