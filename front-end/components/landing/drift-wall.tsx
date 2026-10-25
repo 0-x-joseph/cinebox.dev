@@ -341,7 +341,7 @@ export function DriftWall({
                             alt={item.title ?? ""}
                             width={342}
                             height={513}
-                            loading="lazy"
+                            loading="eager"
                             sizes="(max-width: 640px) 126px, 168px"
                             decoding="async"
                             draggable={false}
