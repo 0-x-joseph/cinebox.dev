@@ -229,6 +229,7 @@ services:
 
   redis-channels:
     image: redis:7-alpine
+    restart: unless-stopped
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
       - redis-channel-data:/data
