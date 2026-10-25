@@ -40,7 +40,7 @@ export function HomeDashboard({ featured, movies, loading, error, retry }: { fea
 
     <ParallaxComponent className={styles.cinema} aria-label="Featured titles">
       <div className={styles.backdrop} data-parallax-layer="1">
-        {backdropSrc && <Image src={backdropSrc} alt="" fill priority unoptimized sizes="100vw" className="object-cover object-[65%_30%]" />}
+        {backdropSrc && <Image src={backdropSrc} alt="" fill loading="eager" unoptimized sizes="100vw" className="object-cover object-[65%_30%]" />}
       </div>
       <div className={styles.scrim} data-parallax-layer="2" />
       <div className={styles.feature} data-parallax-layer="3">

@@ -49,7 +49,7 @@ export function ChatWorkspace({ expanded = false, conversations, active, busy, e
   }
   return <div className={`${styles.workspace} ${expanded ? styles.expanded : styles.compact}`}>
     {expanded && <aside className={styles.sidebar} data-open={historyOpen}>
-      <Link href="/home" className={styles.brand}>CineBox<span> / AI</span></Link>
+      {/* <Link href="/home" className={styles.brand}>CineBox<span> / AI</span></Link> */}
       <Button onClick={() => { onNew(); setHistoryOpen(false); input.current?.focus() }} disabled={busy} className={styles.newChat}><Plus />New conversation</Button>
       <p className={styles.label}>YOUR CONVERSATIONS</p>
       <p className={styles.historyNotice}>Chats saved on this browser.</p>

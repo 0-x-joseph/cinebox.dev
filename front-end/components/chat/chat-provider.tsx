@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { chatApi, decodeHistory, type ChatConversation, type ChatMessage } from "@/lib/chat-api"
-import { usersApi } from "@/lib/users-api"
+import { getSession } from "@/lib/auth-session"
 import { ChatLauncher, ChatWorkspace, type ChatWorkspaceProps } from "./chat-workspace"
 import styles from "./chat.module.css"
 
@@ -31,7 +31,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const request = ++version
       setReady(false)
       try {
-        const user = await usersApi.me()
+        const user = await getSession()
         if (disposed || request !== version) return
         const id = user ? String(user.id) : null
         if (id !== currentOwner.current) {

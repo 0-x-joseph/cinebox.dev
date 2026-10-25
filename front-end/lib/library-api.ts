@@ -1,4 +1,5 @@
-import { authenticatedRequest } from "./users-api"
+import { getSession } from "./auth-session"
+import { authenticatedRequest, ProfileError } from "./users-api"
 import { mediaApi, type MediaId } from "./media-api"
 import { resolveMediaId, watchlistApi } from "./watchlist-api"
 
@@ -9,6 +10,7 @@ export type Library = { saved: Entry[]; reactions: Entry[] }
 export async function loadMediaLibrary(path: string): Promise<Library> {
   const match = /^\/media\/(movie|tv)\/(\d+)\/?$/.exec(path)
   if (!match) return { saved: [], reactions: [] }
+  if (!await getSession()) throw new ProfileError(401, "Sign in to manage your library.")
   const [, type, tmdbId] = match
   const media = await (type === "tv" ? mediaApi.tv(Number(tmdbId)) : mediaApi.movie(Number(tmdbId)))
   const id = await resolveMediaId(media)

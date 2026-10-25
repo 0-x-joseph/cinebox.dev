@@ -190,6 +190,9 @@ const queryString = (params?: QueryParams) => {
   return `?${query.toString()}`
 }
 
+// Only detail-page visits opt in; card enrichment and other background reads do not.
+type DetailOptions = { view?: boolean }
+
 export const mediaApi = {
   trending: (window?: "day" | "week") => get<MediaCollectionPayload>(`/trending${window ? queryString({ time_window: window }) : ""}`).then(normalizeItems),
   genres: () => get<Genres>("/genres"),
@@ -198,6 +201,6 @@ export const mediaApi = {
   search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
   searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
   searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
-  movie: (tmdbId: number) => get<MediaDetailPayload>(`/movies/${tmdbId}`).then(normalizeDetail),
-  tv: (tmdbId: number) => get<MediaDetailPayload>(`/tv/${tmdbId}`).then(normalizeDetail),
+  movie: (tmdbId: number, options: DetailOptions = {}) => get<MediaDetailPayload>(`/movies/${tmdbId}${options.view ? "?view=true" : ""}`).then(normalizeDetail),
+  tv: (tmdbId: number, options: DetailOptions = {}) => get<MediaDetailPayload>(`/tv/${tmdbId}${options.view ? "?view=true" : ""}`).then(normalizeDetail),
 }

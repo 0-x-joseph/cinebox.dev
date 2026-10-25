@@ -119,8 +119,8 @@ async function resolveFont(font: string, fontUrl?: string): Promise<string> {
       }
     }
     return resolved;
-  } catch (error) {
-    console.error('CircularGallery: unable to load font from', fontUrl, error);
+  } catch {
+    // Optional custom font: keep the working fallback without console noise.
     return font;
   }
 }

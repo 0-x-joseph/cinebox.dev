@@ -114,7 +114,7 @@ export function ProfileComments({ profile }: { profile: PublicProfile }) {
     let active = true
     postsApi.byPublicAuthor(profile.username, offset).then(result => {
       if (!active) return
-      setItems(previous => [...new Map([...previous, ...result.results].map(post => [post.id, post])).values()])
+      setItems(previous => [...new Map([...previous, ...result.results.filter(post => !post.is_deleted)].map(post => [post.id, post])).values()])
       const end = offset + result.results.length
       setNext(result.results.length && end < result.count ? end : null)
     }).catch(() => { if (active) setError("Comments couldn’t be loaded. Please try again.") }).finally(() => { if (active) setLoading(false) })

@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Bell } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -99,7 +101,7 @@ export function Notifications() {
         {!!count && <button type="button" disabled={saving || loading} onClick={() => void markRead()} className="text-xs text-[#45f0d0] hover:underline disabled:opacity-50">Mark all as read</button>}
       </div>
       <div role="separator" className="h-px bg-white/10" />
-      {error && <div role="alert" className="p-3 text-sm text-red-300">{error} <button disabled={loading || saving} onClick={() => void load(page || 1)} className="underline">Retry</button></div>}
+      {error && <FeedbackAlert tone="error">{error} <button disabled={loading || saving} onClick={() => void load(page || 1)} className="underline">Retry</button></FeedbackAlert>}
       {!loading && !error && !items.length && <p className="p-6 text-center text-sm text-white/60">You’re all caught up. No notifications yet.</p>}
       <ul aria-label="Inbox" aria-busy={loading} className="max-h-[min(26rem,60dvh)] overflow-y-auto">
         {items.map(item => <li key={item.id}>

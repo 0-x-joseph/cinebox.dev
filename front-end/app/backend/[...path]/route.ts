@@ -1,8 +1,3 @@
-// Allow self-signed certificates in local development
-    if (process.env.NODE_ENV !== "production") {
-      process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
-    }
-
     const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN?.trim()
 
     type RouteContext = { params: Promise<{ path?: string[] }> }
@@ -29,6 +24,7 @@
         const headers = new Headers(request.headers)
         headers.delete("host")
         headers.delete("content-length")
+        headers.delete("x-cinebox-session-probe")
 
         const body =
           request.method === "GET" || request.method === "HEAD"
@@ -85,6 +81,28 @@
         responseHeaders.delete("content-encoding")
         responseHeaders.delete("transfer-encoding")
         responseHeaders.delete("connection")
+        // Only optional identity/renewal probes may represent signed-out as no content.
+        // Protected resources, login failures, permission errors and outages retain their status.
+        const optionalSession = request.headers.get("x-cinebox-session-probe") === "1" && (
+          (request.method === "GET" && backendPath === "/api/v1/users/me/") ||
+          (request.method === "POST" && backendPath === "/api/v1/auth/token/refresh/")
+        )
+        if (optionalSession && response.status === 401) {
+          await response.arrayBuffer()
+          responseHeaders.delete("content-type")
+          responseHeaders.set("cache-control", "no-store")
+          responseHeaders.set("x-cinebox-session-state", "guest")
+          return new Response(null, { status: 204, headers: responseHeaders })
+        }
+        // A missing personal rating is an empty optional value, not a failed page.
+        // Keep all other 404s, write failures and authentication errors unchanged.
+        if (request.method === "GET" && response.status === 404 &&
+          /^\/api\/v1\/preferences\/media\/[^/]+\/my-rate\/$/.test(backendPath)) {
+          await response.arrayBuffer()
+          responseHeaders.delete("content-type")
+          responseHeaders.set("cache-control", "no-store")
+          return new Response(null, { status: 204, headers: responseHeaders })
+        }
         if (responseHeaders.get("content-type")?.includes("text/event-stream")) {
           responseHeaders.set("cache-control", "no-cache, no-transform")
           responseHeaders.set("x-accel-buffering", "no")
@@ -95,7 +113,8 @@
           headers: responseHeaders,
         })
       } catch (error: unknown) {
-        console.error("Proxy Error:", error)
+        if (request.signal.aborted) return new Response(null, { status: 499 })
+        console.error("Backend proxy request failed:", error instanceof Error ? error.message : "Unknown error")
         return Response.json(
           { error: "Proxy connection failed", details: error instanceof Error ? error.message : "Unknown proxy error" },
           { status: 502 }

@@ -74,3 +74,12 @@ Backend setup:
 - Use `localhost` consistently during local development; do not mix it with `127.0.0.1`. Start sign-in from the CineBox buttons so the backend creates the OAuth session and state before authorization.
 
 Run `TEST_BASE_URL=http://localhost:3000 node scripts/auth-social.smoke.mjs` against the running frontend. This browser test covers buttons, mobile overflow, provider navigation, cancellation, incomplete registration, CSRF headers, session-exchange failure/success, token storage and the return destination with mocked provider/token responses. Actual provider consent requires valid backend credentials and a real account.
+
+### Playwright Test runner
+
+The maintained desktop/mobile E2E setup is documented in
+[docs/e2e-testing.md](docs/e2e-testing.md). Run `npm run test:e2e:mocked` without a
+backend, or configure a dedicated test account and run `npm run test:e2e:live`.
+Use `npm run test:e2e:ui`, `npm run test:e2e:headed`, and
+`npm run test:e2e:report` for interactive runs and reports. Existing standalone
+smoke scripts remain separate; see the guide for their known limitations.

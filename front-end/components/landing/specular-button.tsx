@@ -174,7 +174,9 @@ export function SpecularButton({
     const button = buttonRef.current
     const fx = fxRef.current
 
-    if (!button || !fx) {
+    // Keep the styled button, but avoid a continuously animated GPU surface
+    // when the user requests reduced motion.
+    if (!button || !fx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return
     }
 
