@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { motion, useReducedMotion } from "framer-motion"
+import { motion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -16,9 +16,17 @@ interface GooeyDockProps {
   }[]
 }
 
+const motionQuery = "(prefers-reduced-motion: reduce)"
+function subscribeMotion(change: () => void) {
+  const query = window.matchMedia(motionQuery)
+  query.addEventListener("change", change)
+  return () => query.removeEventListener("change", change)
+}
+const motionSnapshot = () => window.matchMedia(motionQuery).matches
+
 export default function GooeyDock({ items, className }: GooeyDockProps) {
   const [hovered, setHovered] = React.useState<number | null>(null)
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = React.useSyncExternalStore(subscribeMotion, motionSnapshot, () => true)
   const filterId = `goo-${React.useId().replace(/:/g, "")}`
 
   return <nav aria-label="App navigation" className={cn("flex justify-center", className)}>
