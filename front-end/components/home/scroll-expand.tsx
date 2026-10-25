@@ -164,7 +164,7 @@ export function ScrollExpand({
         <div ref={stageRef} className={styles.stage}>
           <div ref={frameRef} className={styles.frame}>
             {src ? (
-              <Image ref={mediaRef} src={src} alt={alt} fill priority unoptimized sizes="100vw" className={styles.media} />
+              <Image ref={mediaRef} src={src} alt={alt} fill loading="eager" unoptimized sizes="100vw" className={styles.media} />
             ) : (
               <div ref={mediaRef} className={`${styles.media} bg-[#0b0d10]`} />
             )}
