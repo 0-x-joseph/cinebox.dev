@@ -47,6 +47,7 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
   const locked = disabled || busy || mode !== null
   const longBody = post.body.length > 500 || post.body.split("\n").length > 6
   const date = new Date(post.created_at)
+  if (post.is_deleted) return null
   return <article ref={article} tabIndex={-1} id={`post-${post.id}`} aria-label={post.is_deleted ? "Deleted post" : post.title || `Reply by ${post.author_username ?? "a viewer"}`} className={styles.post}>
     <div className="flex items-start gap-3">
       <span aria-hidden="true" className={styles.avatar} data-muted={post.is_deleted || undefined}>{post.is_deleted ? "–" : (post.author_username ?? "?").slice(0, 2).toUpperCase()}</span>
@@ -63,7 +64,7 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
           </DropdownMenuContent></DropdownMenu>}
         </div>
         {parentName && <p className="mb-2 text-xs text-muted-foreground">Replying to <span className="text-primary">@{parentName}</span></p>}
-        {post.is_deleted ? <p className="mt-1 text-sm italic text-muted-foreground">This post was deleted. The conversation is still here.</p> : <>
+        {<>
           {post.title && <h3 className="break-words text-[15px] font-semibold leading-6 [overflow-wrap:anywhere]">{post.title}</h3>}
           {post.body && <p id={`post-body-${post.id}`} className={`mt-1 whitespace-pre-wrap break-words text-[15px] leading-6 text-foreground/90 [overflow-wrap:anywhere] ${longBody && !expanded ? "line-clamp-6" : ""}`}>{post.body}</p>}
           {longBody && <Button variant="link" className="h-auto min-h-11 px-0 font-normal" aria-expanded={expanded} aria-controls={`post-body-${post.id}`} onClick={() => setExpanded(!expanded)}>{expanded ? "Show less" : "Show more"}</Button>}
@@ -84,7 +85,7 @@ function PostItem({ post: savedPost, viewer, loginHref, onUpdate, onReply, disab
       <PostComposer mode={mode} initial={mode === "edit" ? post : undefined} viewer={viewer} loginHref={loginHref} onCancel={closeEditor} onSubmit={(fields) => mode === "edit" ? postsApi.edit(post.id, fields) : postsApi.reply(post.id, fields)} onSaved={(saved) => { if (mode === "reply") onReply(saved); else onUpdate(saved); closeEditor() }} />
     </div>}
     {mode === "delete" && <div role="group" aria-label="Confirm deletion" className="mt-4 space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
-      <p className="text-sm">Delete this post? Its text will be removed, but replies will stay. This can’t be undone.</p>
+      <p className="text-sm">Delete this post? It will disappear from the discussion. This can’t be undone.</p>
       <div className="flex flex-wrap gap-2"><Button variant="destructive" className="min-h-11 rounded-full" disabled={busy} onClick={() => void mutate(() => postsApi.remove(post.id))}>{busy ? "Deleting…" : "Delete permanently"}</Button><Button variant="ghost" className="min-h-11 rounded-full" disabled={busy} onClick={() => { closeEditor(); setError(null) }}>Keep post</Button></div>
     </div>}
   </article>
@@ -103,19 +104,23 @@ export function PostThread({ post, viewer, loginHref, onUpdate }: { post: Post; 
     try {
       const thread = await postsApi.thread(post.id)
       const root = thread.find((item) => item.id === post.id)
-      if (root) onUpdate(root)
-      setReplies(thread.filter((item) => item.id !== post.id))
+      if (root) onUpdate({ ...root, replies_count: thread.filter(item => item.id !== post.id && !item.is_deleted).length })
+      setReplies(thread.filter((item) => item.id !== post.id && !item.is_deleted))
       if (focusId) requestAnimationFrame(() => document.getElementById(`post-${focusId}`)?.focus({ preventScroll: true }))
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Replies couldn’t load. Please try again.") }
     finally { lock.current = false; setLoading(false) }
   }
   function updated(saved: Post) {
     if (saved.id === post.id) onUpdate(saved)
-    else setReplies((current) => current.map((item) => item.id === saved.id ? saved : item))
+    else {
+      setReplies((current) => saved.is_deleted ? current.filter(item => item.id !== saved.id) : current.map((item) => item.id === saved.id ? saved : item))
+      if (saved.is_deleted) void load()
+    }
     setNotice(saved.is_deleted ? "Post deleted." : "Changes saved.")
   }
   function replied(saved: Post) { setNotice("Reply posted."); void load(saved.id) }
   const authors = new Map([post, ...replies].map((item) => [item.id, item.is_deleted ? null : item.author_username]))
+  if (post.is_deleted) return null
   return <div className="min-w-0 border-b border-border last:border-b-0">
     <PostItem post={post} viewer={viewer} loginHref={loginHref} onUpdate={updated} onReply={replied} disabled={loading} />
     <FeedbackAlert tone="success" >{notice}</FeedbackAlert>
