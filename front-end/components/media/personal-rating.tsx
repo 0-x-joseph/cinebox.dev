@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import Link from "next/link"
 import { Star } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -62,7 +64,7 @@ export function PersonalRating({ media }: { media: MediaDetail }) {
     <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Your rating</h2>
     {state.status === "loading" ? <p role="status" className="mt-3 text-sm text-white/60">Loading your rating…</p>
       : state.status === "guest" ? <Link className="mt-2 inline-flex min-h-11 items-center text-sm text-[#45f0d0]" href={`/login?next=${encodeURIComponent(`/media/${media.media_type}/${media.tmdb_id}`)}`}>Sign in to rate this {media.media_type === "tv" ? "series" : "movie"}</Link>
-      : state.status === "error" ? <div className="mt-3 text-sm"><p role="alert">Your rating couldn’t load.</p><button className="min-h-11 text-[#45f0d0] underline" onClick={() => setRevision(value => value + 1)}>Retry rating</button></div>
+      : state.status === "error" ? <div className="mt-3 text-sm"><FeedbackAlert tone="error">Your rating couldn’t load.</FeedbackAlert><button className="min-h-11 text-[#45f0d0] underline" onClick={() => setRevision(value => value + 1)}>Retry rating</button></div>
       : <>
         <p className="mt-3 flex items-center gap-3"><Star size={20} className={state.rate === null ? "text-white/30" : "fill-amber-300 text-amber-300"} /><span className="text-2xl tabular-nums">{state.rate ?? "—"}<span className="ml-1 text-sm text-white/50">/ 5</span></span></p>
         {state.rate === null && <p className="mt-2 text-xs text-white/60">You haven’t rated this title yet.</p>}
@@ -76,7 +78,7 @@ export function PersonalRating({ media }: { media: MediaDetail }) {
           <button disabled={saving || !Number.isFinite(draft) || draft < 1 || draft > 5 || draft === state.rate} className="mt-3 min-h-11 w-full rounded bg-[#45f0d0] px-3 text-sm font-semibold text-black disabled:opacity-40">{saving ? "Saving…" : state.rate === null ? "Save rating" : "Update rating"}</button>
         </form>
         {state.rate !== null && <button type="button" disabled={saving} onClick={() => void save(true)} className="mt-2 min-h-11 w-full rounded border border-white/15 text-sm disabled:opacity-40">Remove rating</button>}
-        {error && <p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
+        {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
         <p role="status" className="mt-2 text-xs text-[#45f0d0]">{message}</p>
       </>}
   </section>
