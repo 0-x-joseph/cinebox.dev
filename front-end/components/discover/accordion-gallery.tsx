@@ -118,7 +118,7 @@ export function AccordionGallery({
           onKeyDown={(event) => handleKeyDown(index, event)}
         >
           <span ref={(element) => { mediaRefs.current[index] = element }} className={styles.media}>
-            <Image src={item.image} alt={item.alt || item.label || ""} fill sizes="(max-width: 640px) 100vw, 40vw" className={styles.image} />
+            <Image loading={index === active ? "eager" : "lazy"} src={item.image} alt={item.alt || item.label || ""} fill sizes="(max-width: 640px) 100vw, 40vw" className={styles.image} />
           </span>
           <span className={styles.overlay} />
           <span ref={(element) => { labelRefs.current[index] = element }} className={styles.label}>
