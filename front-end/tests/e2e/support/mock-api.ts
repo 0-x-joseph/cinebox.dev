@@ -32,7 +32,7 @@ export const test = base.extend<{ api: MockState }>({
       if (path === 'reactions/media/550_movie/state') return send({ user_reaction: null }, state.signedIn ? 200 : 401)
       if (path === 'preferences/media/top-rated') return send([])
       if (path === 'preferences/media/550_movie/stats') return send({ average: null, count: 0, distribution: {} })
-      if (path === 'preferences/media/550_movie/my-rate') return send({}, 404)
+      if (path === 'preferences/media/550_movie/my-rate') return route.fulfill({ status: 204 })
       if (path === 'ai/recommend/for-you') return send({ results: [{ tmdb_id: 550, content_type: 'movie', title: 'Fight Club', poster_path: '/e2e-poster.svg' }], source: 'content' })
       if (path === 'ai/recommend/by-description') return send({ results: [] })
       if (path === 'notifications/unread-count') return send({ unread_count: 0 })

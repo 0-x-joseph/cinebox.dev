@@ -147,3 +147,17 @@ test('For You loads its featured poster eagerly without hydration or image warni
   await expect(page.getByRole('button', { name: 'Enter CineBox', exact: true })).toBeVisible()
   expect(warnings).toEqual([])
 })
+
+test('an unrated movie shows the empty rating form without a failed lookup', async ({ page, api }) => {
+  api.signedIn = true
+  const errors: string[] = []
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('pageerror', error => errors.push(error.message))
+  const ratingResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/my-rate/'))
+  await page.goto('/media/movie/550')
+  expect((await ratingResponse).status()).toBe(204)
+  const rating = page.getByRole('region', { name: 'Your rating', exact: true })
+  await expect(rating.getByText('You haven’t rated this title yet.')).toBeVisible()
+  await expect(rating.getByRole('button', { name: 'Save rating', exact: true })).toBeEnabled()
+  expect(errors).toEqual([])
+})

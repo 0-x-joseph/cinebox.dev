@@ -18,7 +18,10 @@ function checked(value: MediaRating | null): MediaRating {
 export const mediaRatingsApi = {
   remove: (id: MediaId) => authenticatedRequest(`preferences/media/${encodeURIComponent(id)}/rate/delete/`, { method: "DELETE" }),
   get: async (id: MediaId): Promise<MediaRating | null> => {
-    try { return checked(await authenticatedRequest<MediaRating>(`preferences/media/${encodeURIComponent(id)}/my-rate/`)) }
+    try {
+      const rating = await authenticatedRequest<MediaRating>(`preferences/media/${encodeURIComponent(id)}/my-rate/`)
+      return rating === null ? null : checked(rating)
+    }
     catch (error) { if (error instanceof ProfileError && error.status === 404) return null; throw error }
   },
   save: async (id: MediaId, rate: number): Promise<MediaRating> => {
