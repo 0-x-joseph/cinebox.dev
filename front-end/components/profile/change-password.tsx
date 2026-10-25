@@ -1,4 +1,6 @@
 "use client"
+
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import { useRef, useState, type FormEvent } from "react"
 import { authApi, AuthApiError } from "@/lib/auth-api"
 import { Button } from "@/components/ui/button"
@@ -27,7 +29,7 @@ export function ChangePassword() {
     <h3 id="change-password-title" className="text-lg font-semibold">Change password</h3>
     <form onSubmit={submit} className="mt-4 grid max-w-lg gap-4">
       {([['old_password', 'Current password'], ['new_password1', 'New password'], ['new_password2', 'Confirm new password']] as const).map(([key, label]) => <div key={key}><label htmlFor={key} className="mb-2 block text-sm">{label}</label><Input id={key} type="password" autoComplete={key === 'old_password' ? 'current-password' : 'new-password'} required maxLength={128} disabled={busy} value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${key}-error` : undefined} />{errors[key] && <p id={`${key}-error`} className="mt-1 text-sm text-red-300">{errors[key]}</p>}</div>)}
-      {errors.form && <p role="alert" className="text-sm text-red-300">{errors.form}</p>}
+      {errors.form && <FeedbackAlert tone="error">{errors.form}</FeedbackAlert>}
       <Button type="submit" disabled={busy}>{busy ? "Changing password…" : "Change password"}</Button>
       <p role="status" className="text-sm text-[#45f0d0]">{message}</p>
     </form>
