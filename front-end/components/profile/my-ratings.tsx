@@ -1,4 +1,6 @@
 "use client"
+
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -67,7 +69,7 @@ export function MyRatings() {
   const rows = [...ratings.map(item => ({ media: item.media, title: item.media_title, rate: item.rate!, saved: true })), ...Object.entries(drafts).filter(([id]) => !ratings.some(item => item.media === id)).map(([media, value]) => ({ media, ...value, saved: false }))]
   return <section className="space-y-6 p-5 sm:p-8" aria-labelledby="my-ratings-title">
     <div><h2 id="my-ratings-title" className="text-2xl font-semibold">My ratings</h2><p className="mt-2 text-sm text-white/60">Review your history or rate several titles together.</p>{summary && <p className="mt-3 text-sm">{summary.total_rated} titles rated · Average given: {summary.average_given?.toFixed(1) ?? "—"} / 5</p>}</div>
-    {error && <p role="alert" className="text-red-300">{error} <button className="underline" disabled={busy} onClick={() => { setLoading(true); setRevision(value => value + 1) }}>Refresh ratings</button></p>}
+    {error && <FeedbackAlert tone="error">{error} <button className="underline" disabled={busy} onClick={() => { setLoading(true); setRevision(value => value + 1) }}>Refresh ratings</button></FeedbackAlert>}
     <p role="status" className="text-sm text-[#45f0d0]">{message}</p>
     <form onSubmit={search} className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="rating-search" className="mb-2 block text-sm">Find titles to rate</label><Input id="rating-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Movie or TV title" required /></div><Button disabled={searching || busy || !query.trim()} type="submit">{searching ? "Searching…" : "Search titles"}</Button></form>
     {searched && <div className="max-h-72 overflow-auto rounded-lg border border-white/10 p-3">{!results.length ? <p>No titles found.</p> : <ul className="space-y-3">{results.map(item => <li key={`${item.media_type}:${item.tmdb_id}`} className="flex items-center justify-between gap-3"><span className="min-w-0 break-words">{item.title} <small className="text-white/50">{item.media_type === "tv" ? "TV" : "Movie"}</small></span><Button variant="outline" disabled={busy} onClick={() => void add(item)} aria-label={`Add ${item.title} to ratings`}>Add</Button></li>)}</ul>}</div>}
