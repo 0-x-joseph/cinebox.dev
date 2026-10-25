@@ -1,5 +1,7 @@
 "use client"
 
+import { FeedbackAlert } from "@/components/ui/feedback-alert"
+
 import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
@@ -47,7 +49,7 @@ export function MediaRecommendations({ mediaType, tmdbId }: { mediaType: MediaTy
       </div>
       <div aria-live="polite" aria-busy={loading} className="mt-6">
         {loading ? <p role="status" className="py-8 text-sm text-white/60">Finding similar titles…</p>
-          : error ? <div role="alert" className="text-sm text-white/70"><p>{error}</p><button type="button" onClick={() => { reset(); setAttempt((value) => value + 1) }} className="mt-3 min-h-11 text-[#45f0d0] underline">Try again</button></div>
+          : error ? <FeedbackAlert tone="error"><p>{error}</p><button type="button" onClick={() => { reset(); setAttempt((value) => value + 1) }} className="mt-3 min-h-11 text-[#45f0d0] underline">Try again</button></FeedbackAlert>
           : items.length === 0 ? <p className="py-8 text-sm text-white/60">No similar titles found. Try another option.</p>
           : <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4">
             {items.map((item) => <li key={`${item.content_type}:${item.tmdb_id}`}>
