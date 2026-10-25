@@ -78,7 +78,7 @@ export function MediaExtras({ detail }: { detail: MediaDetail }) {
             title={`${detail.title} — ${trailer.name}`}
             className="h-full w-full border-0"
             loading="lazy"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             referrerPolicy="strict-origin-when-cross-origin"
             allowFullScreen
           />
