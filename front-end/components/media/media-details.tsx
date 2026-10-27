@@ -37,9 +37,9 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
           setError("")
         }
       })
-      .catch((caught: unknown) => {
+      .catch(() => {
         if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : "Unable to load this title.")
+          setError("We couldn’t load this title right now. Please try again in a moment.")
         }
       })
     return () => {
