@@ -10,8 +10,8 @@ from apps.media.models import Media
 from apps.social.models import Block, Follow
 from apps.social.services.block import BlockService
 from apps.users.models import User
-from apps.watchlists import services
 from apps.watchlists.models import WatchlistItem
+from apps.watchlists.services import WatchlistService
 
 
 class PrivacyBoundaryTests(TestCase):
@@ -64,7 +64,7 @@ class PrivacyBoundaryTests(TestCase):
         self.assertEqual(response.data[0]["reason"], "PRIVATE-NOTE")
 
     def test_existing_legacy_follow_does_not_override_block_for_private_reads(self):
-        wl = services.create_watchlist(
+        wl = WatchlistService.create_watchlist(
             self.owner, "Restricted", visibility="followers_only"
         )
         Follow.objects.create(follower=self.attacker, following=self.owner)
@@ -80,24 +80,34 @@ class PrivacyBoundaryTests(TestCase):
                 self.assertEqual(response.status_code, 403, response.data)
 
     def test_cached_user_lists_revalidate_visibility_for_every_viewer(self):
-        wl = services.create_watchlist(
+        wl = WatchlistService.create_watchlist(
             self.owner, "No longer public", visibility="public"
         )
         self.assertIn(
             wl.pk,
-            [row.pk for row in services.get_user_watchlists(self.owner, self.attacker)],
+            [
+                row.pk
+                for row in WatchlistService.get_user_watchlists(
+                    self.owner, self.attacker
+                )
+            ],
         )
-        services.update_watchlist(self.owner, wl.pk, visibility="private")
+        WatchlistService.update_watchlist(self.owner, wl.pk, visibility="private")
         self.assertNotIn(
             wl.pk,
-            [row.pk for row in services.get_user_watchlists(self.owner, self.attacker)],
+            [
+                row.pk
+                for row in WatchlistService.get_user_watchlists(
+                    self.owner, self.attacker
+                )
+            ],
         )
 
     def test_cached_by_media_revalidates_for_guests_and_users(self):
         for viewer in (None, self.attacker):
             with self.subTest(viewer=viewer):
                 cache.clear()
-                wl = services.create_watchlist(
+                wl = WatchlistService.create_watchlist(
                     self.owner, f"Public {viewer}", visibility="public"
                 )
                 WatchlistItem.objects.create(watchlist=wl, media=self.media)
@@ -105,17 +115,19 @@ class PrivacyBoundaryTests(TestCase):
                     wl.pk,
                     [
                         row.pk
-                        for row in services.get_watchlists_containing(
+                        for row in WatchlistService.get_watchlists_containing(
                             self.media, viewer
                         )
                     ],
                 )
-                services.update_watchlist(self.owner, wl.pk, visibility="private")
+                WatchlistService.update_watchlist(
+                    self.owner, wl.pk, visibility="private"
+                )
                 self.assertNotIn(
                     wl.pk,
                     [
                         row.pk
-                        for row in services.get_watchlists_containing(
+                        for row in WatchlistService.get_watchlists_containing(
                             self.media, viewer
                         )
                     ],
@@ -130,12 +142,12 @@ class PrivacyBoundaryTests(TestCase):
                 ).delete()
                 Block.objects.all().delete()
                 Follow.objects.create(follower=self.attacker, following=self.owner)
-                wl = services.create_watchlist(
+                wl = WatchlistService.create_watchlist(
                     self.owner, revoke, visibility="followers_only"
                 )
                 WatchlistItem.objects.create(watchlist=wl, media=self.media)
-                services.get_user_watchlists(self.owner, self.attacker)
-                services.get_watchlists_containing(self.media, self.attacker)
+                WatchlistService.get_user_watchlists(self.owner, self.attacker)
+                WatchlistService.get_watchlists_containing(self.media, self.attacker)
                 if revoke == "unfollow":
                     Follow.objects.filter(
                         follower=self.attacker, following=self.owner
@@ -146,7 +158,7 @@ class PrivacyBoundaryTests(TestCase):
                     wl.pk,
                     [
                         row.pk
-                        for row in services.get_user_watchlists(
+                        for row in WatchlistService.get_user_watchlists(
                             self.owner, self.attacker
                         )
                     ],
@@ -155,7 +167,7 @@ class PrivacyBoundaryTests(TestCase):
                     wl.pk,
                     [
                         row.pk
-                        for row in services.get_watchlists_containing(
+                        for row in WatchlistService.get_watchlists_containing(
                             self.media, self.attacker
                         )
                     ],
