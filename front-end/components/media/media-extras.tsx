@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowUpRight, Film, UserRound } from "lucide-react"
+import { ArrowUpRight, Film, Play, UserRound } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
 
@@ -47,6 +47,7 @@ export function WatchAvailability({ detail, mediaType, tmdbId }: { detail: Media
 }
 
 export function MediaExtras({ detail }: { detail: MediaDetail }) {
+  const [playingTrailer, setPlayingTrailer] = useState<string | null>(null)
   const isVideoKey = (key: string) => /^[A-Za-z0-9_-]{11}$/.test(key)
   const trailer = detail.trailers?.find((video) => isVideoKey(video.key))
     ?? (detail.trailer_key && isVideoKey(detail.trailer_key)
@@ -72,7 +73,7 @@ export function MediaExtras({ detail }: { detail: MediaDetail }) {
       {trailer && <section aria-labelledby="trailer-heading">
         <h2 id="trailer-heading" className={sectionHeading}>A first look</h2>
         <div className="mt-6 aspect-video overflow-hidden rounded-md border border-white/10 bg-[#172020]">
-          <iframe
+          {playingTrailer === trailer.key ? <iframe
             key={trailer.key}
             src={`https://www.youtube-nocookie.com/embed/${trailer.key}?playsinline=1`}
             title={`${detail.title} — ${trailer.name}`}
@@ -81,7 +82,12 @@ export function MediaExtras({ detail }: { detail: MediaDetail }) {
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             referrerPolicy="strict-origin-when-cross-origin"
             allowFullScreen
-          />
+          /> : <button
+            type="button"
+            onClick={() => setPlayingTrailer(trailer.key)}
+            className="flex h-full w-full flex-col items-center justify-center gap-3 text-[#45f0d0] hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#45f0d0]"
+            aria-label={`Watch ${detail.title} trailer`}
+          ><Play size={36} aria-hidden="true" /><span className="text-sm font-medium">Watch trailer</span></button>}
         </div>
         <p className="mt-4 text-[10px] uppercase tracking-[0.2em] text-[#45f0d0]">{trailer.official ? "Official trailer" : "Trailer"}</p>
         <p className="mt-1 text-sm font-medium sm:text-lg">{trailer.name}</p>
