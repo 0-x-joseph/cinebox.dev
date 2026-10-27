@@ -167,7 +167,9 @@ async function get<T>(path: string): Promise<T> {
       })
       const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || "The media service is unavailable.")
+        throw new Error(response.status === 404
+          ? "This title is no longer available. Try exploring another movie or series."
+          : "We couldn’t load this content right now. Please try again in a moment.")
       }
       const pagination = payload.meta?.pagination ?? payload.pagination
       if (pagination) {

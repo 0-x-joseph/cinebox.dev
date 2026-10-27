@@ -66,7 +66,7 @@ export function HomeDashboard({ featured, movies, loading, error, retry }: { fea
           {titles.map((item, index) => {
             const chosen = active?.tmdb_id === item.tmdb_id && active?.media_type === item.media_type
             return <button key={`${item.media_type}-${item.tmdb_id}`} aria-label={`Feature ${item.title}`} aria-pressed={chosen} onClick={() => setSelected(item)} className={styles.film}>
-              <Card className={`${styles.poster} rounded-sm p-0 ring-0`}>{item.poster_path ? <Image src={item.poster_path} alt="" fill sizes="(max-width: 640px) 112px, 140px" className="object-cover" /> : <Film className="absolute inset-0 m-auto size-8 text-white/30" />}<span className={styles.number}>{String(index + 1).padStart(2, "0")}</span></Card>
+              <Card className={`${styles.poster} rounded-sm p-0 ring-0`}>{item.poster_path ? <Image src={item.poster_path} alt="" fill loading={index < 6 ? "eager" : "lazy"} sizes="(max-width: 640px) 112px, 140px" className="object-cover" /> : <Film className="absolute inset-0 m-auto size-8 text-white/30" />}<span className={styles.number}>{String(index + 1).padStart(2, "0")}</span></Card>
               <span className={styles.caption}>{item.title}</span><span className={styles.selected}>{chosen ? "NOW IN THE SPOTLIGHT" : item.media_type === "tv" ? "TV SERIES" : "FILM"}</span>
             </button>
           })}

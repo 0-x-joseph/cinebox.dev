@@ -15,6 +15,7 @@ import {
   Bookmark,
   Compass,
   Home,
+  Menu,
   MessagesSquare,
   Search,
   UserRound,
@@ -131,6 +132,29 @@ export function AppNavigation({ children }: { children: ReactNode }) {
 
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const mobileMenu = useRef<HTMLDialogElement>(null);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    mobileMenu.current?.close();
+  }, [pathname]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) mobileMenu.current?.close();
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [menuOpen]);
 
   const searchToggle = useRef<HTMLButtonElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -187,7 +211,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
       {visible && (
         <header
           ref={header}
-          className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl"
+          className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#080c0d]/95 pt-[env(safe-area-inset-top)]"
         >
           <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-3 px-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6">
             <div className="col-start-1 row-start-1 flex items-center justify-start gap-3">
@@ -201,7 +225,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
             </div>
 
             <GooeyDock
-              className="col-span-2 row-start-2 mt-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mt-0"
+              className="!hidden lg:!flex lg:col-start-2 lg:row-start-1"
               items={destinations.map((item) => ({
                 ...item,
                 href:
@@ -236,6 +260,22 @@ export function AppNavigation({ children }: { children: ReactNode }) {
                 ) : (
                   <Search className="size-6" />
                 )}
+              </button>
+
+              <button
+                ref={menuToggle}
+                type="button"
+                aria-label="Open navigation"
+                aria-expanded={menuOpen}
+                aria-controls="mobile-navigation"
+                onClick={() => {
+                  setSearchOpen(false);
+                  mobileMenu.current?.showModal();
+                  setMenuOpen(true);
+                }}
+                className="grid size-12 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] focus-visible:outline-2 focus-visible:outline-[#45f0d0] lg:hidden"
+              >
+                <Menu className="size-6" />
               </button>
 
               {searchOpen && (
@@ -283,6 +323,39 @@ export function AppNavigation({ children }: { children: ReactNode }) {
           </div>
         </header>
       )}
+
+      {visible && <dialog
+        ref={mobileMenu}
+        id="mobile-navigation"
+        aria-labelledby="mobile-navigation-title"
+        onClose={() => {
+          setMenuOpen(false);
+          if (menuToggle.current?.getClientRects().length) menuToggle.current.focus();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+          }
+        }}
+        className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100vw-2rem))] max-w-none border-l border-white/10 bg-[#080c0d] p-5 text-white shadow-2xl backdrop:bg-black/60"
+      >
+        <div className="flex items-center justify-between pt-[env(safe-area-inset-top)]">
+          <h2 id="mobile-navigation-title" className="text-lg font-semibold text-[#45f0d0]">Explore CineBox</h2>
+          <button type="button" aria-label="Close navigation" onClick={() => mobileMenu.current?.close()} className="grid size-11 place-items-center rounded-full border border-white/15 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"><X className="size-5" /></button>
+        </div>
+        <nav aria-label="Mobile navigation" className="mt-6 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)]">
+          {destinations.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href || pathname.startsWith(`${href}/`) || (href === "/home" && pathname === "/");
+            return <Link key={href}
+              href={session && !session.signedIn && requiresLogin(href) ? `/login?next=${encodeURIComponent(href)}` : href}
+              aria-current={active ? "page" : undefined}
+              onClick={() => mobileMenu.current?.close()}
+              className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 focus-visible:outline-2 focus-visible:outline-[#45f0d0] ${active ? "bg-[#45f0d0]/10 text-[#45f0d0]" : "text-white/75 hover:bg-white/5"}`}
+            ><Icon className="size-6 shrink-0" /><span>{label}</span></Link>;
+          })}
+        </nav>
+      </dialog>}
 
       {protectedPage &&
       (session?.path !== pathname || !session.signedIn) ? (
