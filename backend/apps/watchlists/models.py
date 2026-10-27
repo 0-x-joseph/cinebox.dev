@@ -24,7 +24,7 @@ class Watchlist(models.Model):
         default=Visibility.PRIVATE,
         db_index=True,
     )
-    is_default = models.BooleanField(default=False)  # e.g., "My Watchlist"
+    is_default = models.BooleanField(default=False)
     media = models.ManyToManyField(
         "media.Media", through="WatchlistItem", related_name="in_watchlists", blank=True
     )
