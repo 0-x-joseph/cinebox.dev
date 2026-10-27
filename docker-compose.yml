@@ -157,6 +157,7 @@ services:
 
   worker:
     image: api
+    pull_policy: never
     command: celery -A core worker -l info --concurrency=4 --logfile=/app/logs/worker.log
     environment: *backend-env
     restart: unless-stopped
@@ -176,6 +177,7 @@ services:
 
   beat:
     image: api
+    pull_policy: never
     command: celery -A core beat -l info --logfile=/app/logs/beat.log
     environment: *backend-env
     restart: unless-stopped
