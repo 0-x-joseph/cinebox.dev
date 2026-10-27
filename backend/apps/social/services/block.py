@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 
@@ -12,9 +12,18 @@ from apps.social.exceptions import (
     NotBlockedError,
 )
 from apps.social.models import Block, Follow
-from core.cache import cache_delete, cache_get, cache_set, cached, params_hash
+from apps.social.services.common import lock_user_pair
+from apps.social.services.follow import FollowService
+from core.cache import (
+    CACHE_VERSION,
+    cache_delete,
+    cache_get,
+    cache_set,
+    cached,
+    params_hash,
+)
 
-CACHE_VERSION = "v1"
+User = get_user_model()
 BLOCKED_IDS_TTL = 60 * 10
 PAIR_BLOCKED_TTL = 60 * 10
 
@@ -32,21 +41,8 @@ def _user_block_version_key(user_id):
 
 
 def _pair_key(user_a_id, user_b_id):
-    # Normalize to str: ids arrive as UUID objects from the ORM and as strings
-    # from request payloads, and sorting a mixed tuple raises TypeError.
     lo, hi = sorted((str(user_a_id), str(user_b_id)))
     return f"social:{CACHE_VERSION}:pair:{lo}:{hi}:blocked"
-
-
-def lock_user_pair(user_a, user_b):
-    """Serialize follow/block writes on the same pair, in deterministic order."""
-    user_model = type(user_a)
-    list(
-        user_model.objects.filter(pk__in=[user_a.pk, user_b.pk])
-        .order_by("pk")
-        .select_for_update()
-        .values_list("pk", flat=True)
-    )
 
 
 class BlockService:
@@ -83,17 +79,11 @@ class BlockService:
         if not created:
             raise AlreadyBlockedError("User is already blocked.")
 
-        # Do not leave pre-existing follower authority active after a block.
         Follow.objects.filter(
             Q(follower=blocker, following=blocked)
             | Q(follower=blocked, following=blocker)
         ).delete()
-        from apps.social.services.follow import invalidate_follow_caches
-        from apps.users.services import invalidate_user_profile
-
-        invalidate_follow_caches(blocker, blocked)
-        invalidate_user_profile(blocker.username)
-        invalidate_user_profile(blocked.username)
+        FollowService.invalidate_follow_caches(blocker, blocked)
         cls._invalidate(blocker.id, blocked.id)
         return block
 
@@ -132,6 +122,26 @@ class BlockService:
     @classmethod
     def list_blockers_of(cls, user: User):
         return Block.objects.filter(blocked=user).select_related("blocker")
+
+    @classmethod
+    def get_blockers(cls, user: User):
+        return [
+            {
+                "user_id": block.blocker_id,
+                "username": block.blocker.username,
+                "created_at": block.created_at.isoformat(),
+            }
+            for block in cls.list_blockers_of(user)
+        ]
+
+    @classmethod
+    def get_status(cls, user: User, target: User):
+        return {
+            "user_id": target.id,
+            "is_blocked": cls.is_blocked(user, target),
+            "has_blocked": cls.has_blocked(user, target),
+            "is_blocked_by": cls.has_blocked(target, user),
+        }
 
     @classmethod
     def blocked_user_ids(cls, user: User) -> list[uuid.UUID]:
@@ -173,7 +183,7 @@ class BlockService:
             )
             return [
                 {
-                    "user_id": b.blocked_id,
+                    "user_id": b.blocked.id,
                     "username": b.blocked.username,
                     "reason": b.reason,
                     "created_at": b.created_at.isoformat(),

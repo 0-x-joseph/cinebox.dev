@@ -18,6 +18,7 @@ from apps.social.exceptions import (
 )
 from apps.social.serializers import (
     BlockedUserSerializer,
+    BlockedUsersQuerySerializer,
     BlockerUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
@@ -75,16 +76,9 @@ def unblock_user_view(request, user_id):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def list_blocked_view(request):
-    try:
-        page = int(request.query_params.get("page", 1))
-        page_size = int(request.query_params.get("page_size", 20))
-    except ValueError:
-        return Response(
-            {"error": "page and page_size must be integers."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    data = BlockService.blocked_ids_paginated(request.user, page, page_size)
+    query = BlockedUsersQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    data = BlockService.blocked_ids_paginated(request.user, **query.validated_data)
     return Response(BlockedUserSerializer(data, many=True).data)
 
 
@@ -92,15 +86,7 @@ def list_blocked_view(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def list_blockers_view(request):
-    qs = BlockService.list_blockers_of(request.user)
-    data = [
-        {
-            "user_id": b.blocker_id,
-            "username": b.blocker.username,
-            "created_at": b.created_at.isoformat(),
-        }
-        for b in qs
-    ]
+    data = BlockService.get_blockers(request.user)
     return Response(BlockerUserSerializer(data, many=True).data)
 
 
@@ -113,10 +99,5 @@ def block_status_view(request, user_id):
     except User.DoesNotExist:
         return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    payload = {
-        "user_id": target.id,
-        "is_blocked": BlockService.is_blocked(request.user, target),
-        "has_blocked": BlockService.has_blocked(request.user, target),
-        "is_blocked_by": BlockService.has_blocked(target, request.user),
-    }
+    payload = BlockService.get_status(request.user, target)
     return Response(BlockStatusSerializer(payload).data)
