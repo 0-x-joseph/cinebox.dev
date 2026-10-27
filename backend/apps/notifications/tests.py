@@ -20,7 +20,7 @@ from apps.posts.models import Post
 from apps.posts.services import PostService
 from apps.reactions.services import PostVoteService
 from apps.social.models import Block, Follow
-from apps.social.services.follow import follow_user
+from apps.social.services.follow import FollowService
 
 User = get_user_model()
 
@@ -57,8 +57,8 @@ class NotificationTestCase(TestCase):
 
 class NotificationTriggerTests(NotificationTestCase):
     def test_follow_creates_notification_once(self):
-        follow_user(self.bob, self.alice)
-        follow_user(self.bob, self.alice)
+        FollowService.follow_user(self.bob, self.alice)
+        FollowService.follow_user(self.bob, self.alice)
         alert = Notification.objects.get()
         self.assertEqual(alert.recipient, self.alice)
         self.assertEqual(alert.actor, self.bob)
@@ -175,7 +175,7 @@ class NotificationTriggerTests(NotificationTestCase):
         with self.assertRaises(RuntimeError):
             with transaction.atomic():
                 PostService.reply(self.bob, self.post, body="Hello")
-                follow_user(self.bob, self.alice)
+                FollowService.follow_user(self.bob, self.alice)
                 self.assertEqual(Notification.objects.count(), 2)
                 raise RuntimeError("rollback")
         self.assertFalse(Notification.objects.exists())
