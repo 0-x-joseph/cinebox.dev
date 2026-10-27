@@ -112,11 +112,10 @@
           status: response.status,
           headers: responseHeaders,
         })
-      } catch (error: unknown) {
+      } catch {
         if (request.signal.aborted) return new Response(null, { status: 499 })
-        console.error("Backend proxy request failed:", error instanceof Error ? error.message : "Unknown error")
         return Response.json(
-          { error: "Proxy connection failed", details: error instanceof Error ? error.message : "Unknown proxy error" },
+          { success: false, message: "We couldn’t connect right now. Please try again in a moment.", data: null },
           { status: 502 }
         )
       }
