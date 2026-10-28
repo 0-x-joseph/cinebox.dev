@@ -153,6 +153,47 @@ const normalizeDetail = (detail: MediaDetailPayload): MediaDetail => ({
 
 const inFlightRequests = new Map<string, Promise<unknown>>()
 
+async function getSearchPage(
+  path: string,
+  params?: QueryParams
+): Promise<MediaPage> {
+  const requestedPage = Number(params?.page ?? 1)
+
+  const data = await get<MediaCollectionPayload>(
+    `${path}${queryString(params)}`
+  )
+
+  const current = normalizePage(data, requestedPage)
+
+  if (current.next === null || current.next === undefined) {
+    return current
+  }
+
+  const nextPage = current.next
+
+  const nextData = await get<MediaCollectionPayload>(
+    `${path}${queryString({
+      ...params,
+      page: nextPage,
+    })}`
+  )
+
+  const next = normalizePage(nextData, nextPage)
+
+  // The next page is empty: the current page is the last one.
+  if (next.results.length === 0) {
+    return {
+      ...current,
+      next: null,
+      total_pages: current.page,
+      totalKnown: true,
+    }
+  }
+
+  return current
+}
+
+
 async function get<T>(path: string): Promise<T> {
   const existing = inFlightRequests.get(path)
   if (existing) return existing as Promise<T>
@@ -200,9 +241,23 @@ export const mediaApi = {
   genres: () => get<Genres>("/genres"),
   discoverMovies: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/movies${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
   discoverTv: (params?: QueryParams) => get<MediaCollectionPayload>(`/discover/tv${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
-  search: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
-  searchMovies: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/movies/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
-  searchTv: (query: string, params?: QueryParams) => get<MediaCollectionPayload>(`/search/tv/${encodeURIComponent(query)}${queryString(params)}`).then(data => normalizePage(data, Number(params?.page ?? 1))),
+  search: (query: string, params?: QueryParams) =>
+    getSearchPage(
+      `/search/${encodeURIComponent(query)}`,
+      params
+    ),
+
+  searchMovies: (query: string, params?: QueryParams) =>
+    getSearchPage(
+      `/search/movies/${encodeURIComponent(query)}`,
+      params
+    ),
+
+  searchTv: (query: string, params?: QueryParams) =>
+    getSearchPage(
+      `/search/tv/${encodeURIComponent(query)}`,
+      params
+    ),
   movie: (tmdbId: number, options: DetailOptions = {}) => get<MediaDetailPayload>(`/movies/${tmdbId}${options.view ? "?view=true" : ""}`).then(normalizeDetail),
   tv: (tmdbId: number, options: DetailOptions = {}) => get<MediaDetailPayload>(`/tv/${tmdbId}${options.view ? "?view=true" : ""}`).then(normalizeDetail),
 }
