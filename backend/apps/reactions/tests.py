@@ -555,7 +555,14 @@ class ReactionSchemaTests(SimpleTestCase):
             self.assertIn("201", operation["responses"])
         toggle = schema["paths"]["/api/v1/reactions/media/{media_id}/"]
         self.assertIn("201", toggle["delete"]["responses"])
-        self.assertEqual(toggle["delete"]["requestBody"], toggle["post"]["requestBody"])
+        self.assertTrue(toggle["post"]["requestBody"]["required"])
+        self.assertEqual(
+            toggle["post"]["requestBody"]["content"]["application/json"]["schema"],
+            {"$ref": "#/components/schemas/ReactionInput"},
+        )
+        # Spectacular omits DELETE bodies; API tests cover its required kind.
+        self.assertNotIn("requestBody", toggle["delete"])
+        self.assertIn("DELETE both require a kind", toggle["delete"]["description"])
         ids = schema["components"]["schemas"]["BulkMediaReactionInput"]["properties"][
             "media_ids"
         ]
