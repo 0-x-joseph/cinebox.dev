@@ -805,15 +805,16 @@ class MediaRefactorAPITests(APITestCase):
         with (
             patch.object(views, "TMDBClient", return_value=FakeClient(movie_payload())),
             patch.object(
-                MediaSerializer,
-                "save",
+                Media.objects,
+                "get_or_create",
                 side_effect=RuntimeError("internal-persistence-detail"),
-            ),
+            ) as persist,
             patch("core.exceptions.logger") as logger,
         ):
             response = self.client.get(
                 reverse("get-movie", args=[550]), {"view": "true"}
             )
+        persist.assert_called_once()
         self.assertEqual(response.status_code, 500)
         self.assertIn("detail", response.data)
         self.assertNotIn("internal-persistence-detail", response.content.decode())
