@@ -81,10 +81,10 @@ class SocialAPITests(APITestCase):
             1,
         )
 
-    def test_toggle_follow_self_returns_500(self):
+    def test_toggle_follow_self_returns_validation_error(self):
         url = self._follow_url(self.user1.id)
         res = self.client.post(url)
-        self.assertEqual(res.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_toggle_follow_nonexistent_user(self):
         res = self.client.post(self._follow_url(str(uuid.uuid4())))

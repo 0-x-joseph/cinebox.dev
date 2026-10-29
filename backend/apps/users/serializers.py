@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
@@ -5,6 +6,7 @@ from apps.users.models import User
 from core.storage import get_avatars_storage
 
 
+@extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
 class AvatarField(serializers.Field):
     """The public avatar URL, read-only.
 

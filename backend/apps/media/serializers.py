@@ -1,16 +1,18 @@
 from rest_framework.serializers import (
     BooleanField,
     CharField,
+    ChoiceField,
     DateField,
     DictField,
     FloatField,
     IntegerField,
     ListField,
     ModelSerializer,
+    RegexField,
     Serializer,
 )
 
-from .models import Media
+from apps.media.models import Media
 
 
 class MediaSerializer(ModelSerializer):
@@ -48,10 +50,11 @@ class MediaSearchItemSerializer(Serializer):
 
 
 class MediaSearchResponseSerializer(Serializer):
-    """Paginated-ish search/discover response shape from TMDB."""
+    """Search/discover payload before the standard renderer's pagination envelope."""
 
-    page = IntegerField(help_text="Current page number")
-    total_pages = IntegerField(help_text="Total number of pages available")
+    next = IntegerField(help_text="Next TMDB page number")
+    previous = IntegerField(allow_null=True, help_text="Previous TMDB page number")
+    count = IntegerField(help_text="Total number of TMDB pages, not total results")
     results = MediaSearchItemSerializer(many=True)
 
 
@@ -108,3 +111,43 @@ class MediaDetailSerializer(MediaSerializer):
     )
     languages = ListField(child=CharField(), read_only=True)
     studios = ListField(child=CharField(), read_only=True)
+
+
+class ViewTrackingField(BooleanField):
+    def to_internal_value(self, data):
+        return data == "true"
+
+
+class MediaDetailQuerySerializer(Serializer):
+    view = ViewTrackingField(
+        default=False,
+        help_text=(
+            "Record a view activity only when this parameter is exactly 'true'. "
+            "Omitted parameters and every other value disable tracking."
+        ),
+    )
+
+
+class MediaSearchPathSerializer(Serializer):
+    query = RegexField(
+        r"\S",
+        trim_whitespace=False,
+        error_messages={
+            "blank": "Search query cannot be empty",
+            "invalid": "Search query cannot be empty",
+        },
+    )
+
+
+class LowercaseChoiceField(ChoiceField):
+    """Retain the existing case-insensitive trending parameters."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, str):
+            data = data.lower()
+        return super().to_internal_value(data)
+
+
+class TrendingQuerySerializer(Serializer):
+    media_type = LowercaseChoiceField(choices=("all", "movie", "tv"), default="all")
+    time_window = LowercaseChoiceField(choices=("day", "week"), default="week")

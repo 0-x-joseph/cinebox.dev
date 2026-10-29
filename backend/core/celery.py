@@ -15,7 +15,6 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 
 @setup_logging.connect
 def configure_logging(**kwargs):
-    """Use Django's ECS handlers instead of Celery's default text formatters."""
     logging.config.dictConfig(settings.LOGGING)
 
 

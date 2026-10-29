@@ -61,3 +61,110 @@ class PublicUserWatchlistsPageSerializer(serializers.Serializer):
     next = serializers.URLField(read_only=True, allow_null=True)
     previous = serializers.URLField(read_only=True, allow_null=True)
     results = WatchlistSerializer(many=True, read_only=True)
+
+
+class WatchlistItemsPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    next = serializers.URLField(read_only=True, allow_null=True)
+    previous = serializers.URLField(read_only=True, allow_null=True)
+    results = WatchlistItemSerializer(many=True, read_only=True)
+
+
+class CreateWatchlistSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100, trim_whitespace=False)
+    description = serializers.CharField(
+        default="", allow_blank=True, allow_null=True, trim_whitespace=False
+    )
+    visibility = serializers.ChoiceField(
+        choices=Watchlist.Visibility.choices, default=Watchlist.Visibility.PRIVATE
+    )
+
+
+class UpdateWatchlistSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=100, required=False, allow_null=True, trim_whitespace=False
+    )
+    description = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, trim_whitespace=False
+    )
+    visibility = serializers.ChoiceField(
+        choices=Watchlist.Visibility.choices, required=False, allow_null=True
+    )
+
+
+class AddWatchlistItemSerializer(serializers.Serializer):
+    media_id = serializers.CharField()
+    status = serializers.ChoiceField(
+        choices=WatchlistItem.Status.choices, default=WatchlistItem.Status.PLAN_TO_WATCH
+    )
+
+
+class UpdateWatchlistItemStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=WatchlistItem.Status.choices)
+
+
+class MoveWatchlistItemSerializer(serializers.Serializer):
+    from_watchlist_id = serializers.IntegerField(min_value=1)
+    to_watchlist_id = serializers.IntegerField(min_value=1)
+
+
+class ToggleWatchlistItemSerializer(serializers.Serializer):
+    watchlist_id = serializers.IntegerField(required=False, allow_null=True)
+    status = serializers.ChoiceField(
+        choices=WatchlistItem.Status.choices, default=WatchlistItem.Status.PLAN_TO_WATCH
+    )
+
+
+class DefaultPositiveIntegerField(serializers.IntegerField):
+    def to_internal_value(self, data):
+        try:
+            value = int(data)
+        except ValueError, TypeError, OverflowError:
+            return self.get_default()
+        return value if value > 0 else self.get_default()
+
+
+class PublicWatchlistsQuerySerializer(serializers.Serializer):
+    limit = DefaultPositiveIntegerField(default=50)
+
+
+class TrendingWatchlistsQuerySerializer(serializers.Serializer):
+    days = DefaultPositiveIntegerField(default=7)
+    limit = DefaultPositiveIntegerField(default=20)
+
+
+class WatchlistItemsQuerySerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=WatchlistItem.Status.choices, required=False, allow_blank=True
+    )
+
+
+class SearchWatchlistsQuerySerializer(serializers.Serializer):
+    q = serializers.CharField()
+
+
+class AddWatchlistItemResponseSerializer(serializers.Serializer):
+    item = WatchlistItemSerializer()
+    created = serializers.BooleanField()
+
+
+class WatchlistMediaStateSerializer(serializers.Serializer):
+    in_watchlist = serializers.BooleanField()
+    status = serializers.ChoiceField(
+        choices=WatchlistItem.Status.choices, allow_null=True
+    )
+    watchlist_id = serializers.IntegerField(allow_null=True)
+    item_id = serializers.IntegerField(required=False)
+
+
+class ToggleWatchlistItemResponseSerializer(serializers.Serializer):
+    in_watchlist = serializers.BooleanField()
+    item_id = serializers.IntegerField(required=False)
+
+
+class WatchlistStatsSerializer(serializers.Serializer):
+    plan_to_watch = serializers.IntegerField()
+    watching = serializers.IntegerField()
+    completed = serializers.IntegerField()
+    dropped = serializers.IntegerField()
+    total = serializers.IntegerField()

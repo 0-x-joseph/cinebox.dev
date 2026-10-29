@@ -1,24 +1,40 @@
 import copy
+from contextlib import redirect_stderr
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.core.cache import cache
-from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import include, path, reverse
+from requests import Timeout
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from apps.media import services, views
+from apps.activity.choices import EventType
+from apps.activity.models import Activity
+from apps.ai_gateway.models import Interaction
+from apps.media import views
 from apps.media.clients import BASE_URL, TMDBClient
 from apps.media.clients import re as requests_module
 from apps.media.exceptions import (
     MediaNotFoundError,
+    MediaServiceError,
     MediaValidationError,
+    TMDBAPIError,
     TMDBConnectionError,
 )
 from apps.media.mappers import IMAGE_BASE_URL, map_movie, map_search_item, map_tv
 from apps.media.models import Media
-from apps.media.serializers import MediaSerializer
+from apps.media.serializers import (
+    MediaDetailQuerySerializer,
+    MediaSearchPathSerializer,
+    MediaSearchResponseSerializer,
+    MediaSerializer,
+    TrendingQuerySerializer,
+)
+from apps.media.services import MediaService
+from apps.users.models import User
 
 
 def movie_payload(**overrides):
@@ -207,7 +223,7 @@ class MediaServiceTests(TestCase):
         cache.clear()
 
     def test_get_or_create_movie_creates_record(self):
-        media = services.get_or_create_movie(550, FakeClient(self.movie))
+        media = MediaService.get_or_create_movie(550, FakeClient(self.movie))
         self.assertEqual(Media.objects.count(), 1)
         self.assertEqual(media.tmdb_id, 550)
         self.assertEqual(media.media_type, Media.MediaTypeChoices.MOVIE)
@@ -215,25 +231,25 @@ class MediaServiceTests(TestCase):
 
     def test_get_or_create_movie_returns_cached(self):
         client = FakeClient(self.movie)
-        services.get_or_create_movie(550, client)
-        media = services.get_or_create_movie(550, client)
+        MediaService.get_or_create_movie(550, client)
+        media = MediaService.get_or_create_movie(550, client)
         self.assertEqual(client.calls, [("movie/550", None)])
         self.assertEqual(Media.objects.count(), 1)
         self.assertEqual(media.id, Media.objects.get(tmdb_id=550).id)
 
     def test_get_or_create_tv_creates_record(self):
-        media = services.get_or_create_tv(1396, FakeClient(self.tv))
+        media = MediaService.get_or_create_tv(1396, FakeClient(self.tv))
         self.assertEqual(media.tmdb_id, 1396)
         self.assertEqual(media.media_type, Media.MediaTypeChoices.TV)
         self.assertEqual(media.title, "Breaking Bad")
 
     def test_get_or_create_movie_invalid_payload_raises(self):
         with self.assertRaises(Exception):
-            services.get_or_create_movie(550, FakeClient({"id": 550}))
+            MediaService.get_or_create_movie(550, FakeClient({"id": 550}))
 
     def test_search_movies(self):
         client = FakeClient(search_response([movie_search_item()]))
-        result = services.search_movies("interstellar", client)
+        result = MediaService.search_movies("interstellar", client)
         self.assertEqual(result["next"], 2)
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(
@@ -243,7 +259,7 @@ class MediaServiceTests(TestCase):
 
     def test_search_tv(self):
         client = FakeClient(search_response([tv_search_item()]))
-        result = services.search_tv("breaking bad", client)
+        result = MediaService.search_tv("breaking bad", client)
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(result["results"][0]["title"], "Breaking Bad")
 
@@ -259,7 +275,7 @@ class MediaServiceTests(TestCase):
             },
         ]
         client = FakeClient(search_response(results))
-        result = services.search_multi("query", client)
+        result = MediaService.search_multi("query", client)
         self.assertEqual(len(result["results"]), 2)
         self.assertEqual(
             result["results"][0]["media_type"], Media.MediaTypeChoices.MOVIE
@@ -268,28 +284,29 @@ class MediaServiceTests(TestCase):
 
     def test_trending_valid_media_type(self):
         client = FakeClient({"results": [movie_search_item(media_type="movie")]})
-        result = services.trending(client, {"media_type": "movie"})
+        result = MediaService.trending(client, media_type="movie")
         self.assertEqual(len(result["results"]), 1)
 
     def test_trending_default_media_type(self):
         client = FakeClient({"results": [movie_search_item(media_type="movie")]})
-        result = services.trending(client)
+        result = MediaService.trending(client)
         self.assertEqual(client.calls[0][0], "trending/all/week")
         self.assertEqual(len(result["results"]), 1)
 
-    def test_trending_invalid_media_type_raises(self):
-        with self.assertRaises(Exception):
-            services.trending(FakeClient({}), {"media_type": "weird"})
+    def test_trending_invalid_media_type_is_rejected_by_serializer(self):
+        serializer = TrendingQuerySerializer(data={"media_type": "weird"})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("media_type", serializer.errors)
 
     def test_discover_movies(self):
         client = FakeClient(search_response([movie_search_item()]))
-        result = services.discover_movies(client)
+        result = MediaService.discover_movies(client)
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(client.calls[0][0], "discover/movie")
 
     def test_discover_tv(self):
         client = FakeClient(search_response([tv_search_item()]))
-        result = services.discover_tv(client)
+        result = MediaService.discover_tv(client)
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(client.calls[0][0], "discover/tv")
 
@@ -297,7 +314,7 @@ class MediaServiceTests(TestCase):
         movie_genres = {"genres": [{"id": 28, "name": "Action"}]}
         tv_genres = {"genres": [{"id": 10765, "name": "Sci-Fi & Fantasy"}]}
         client = FakeClient(None, responses=[movie_genres, tv_genres])
-        result = services.get_genres(client)
+        result = MediaService.get_genres(client)
         self.assertEqual(result["movies"], movie_genres["genres"])
         self.assertEqual(result["tv"], tv_genres["genres"])
 
@@ -363,8 +380,8 @@ class MediaAPITests(APITestCase):
         mock_class.return_value._get.side_effect = Exception("boom")
         response = self.client.get(reverse("get-movie", args=[550]))
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
-        self.assertIn("error", response.data)
-        self.assertNotEqual(response.data["error"], "")
+        self.assertIn("detail", response.data)
+        self.assertNotIn("boom", response.content.decode())
 
     def test_get_movie_not_found(self):
 
@@ -384,17 +401,17 @@ class MediaAPITests(APITestCase):
 
     def test_search_movie_api_error_returns_500(self):
         _mock_class = self._mock_tmdb(search_response([movie_search_item()]))
-        with patch.object(services, "search_multi", side_effect=Exception("boom")):
+        with patch.object(MediaService, "search_multi", side_effect=Exception("boom")):
             response = self.client.get(reverse("search", args=["query"]))
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
-        self.assertIn("error", response.data)
-        self.assertNotEqual(response.data["error"], "")
+        self.assertIn("detail", response.data)
+        self.assertNotIn("boom", response.content.decode())
 
     def test_search_movie_tmdb_connection_error(self):
 
         self._mock_tmdb(search_response([movie_search_item()]))
         with patch.object(
-            services, "search_multi", side_effect=TMDBConnectionError("Timeout")
+            MediaService, "search_multi", side_effect=TMDBConnectionError("Timeout")
         ):
             response = self.client.get(reverse("search", args=["query"]))
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -409,7 +426,8 @@ class MediaAPITests(APITestCase):
         )
         response = self.client.get(reverse("trending") + "?media_type=invalid")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("error", response.data)
+        self.assertIn("media_type", response.data)
+        mock_class.assert_not_called()
 
     def test_genres_tmdb_connection_error(self):
 
@@ -569,55 +587,55 @@ class MediaCacheTests(TestCase):
 
     def test_search_movies_serves_second_call_from_cache(self):
         client = FakeClient(search_response([movie_search_item()]))
-        first = services.search_movies("interstellar", client)
-        second = services.search_movies("interstellar", client)
+        first = MediaService.search_movies("interstellar", client)
+        second = MediaService.search_movies("interstellar", client)
         self.assertEqual(first, second)
         self.assertEqual(len(client.calls), 1)
 
     def test_search_movies_different_query_misses_cache(self):
         client = FakeClient(search_response([movie_search_item()]))
-        services.search_movies("interstellar", client)
-        services.search_movies("dune", client)
+        MediaService.search_movies("interstellar", client)
+        MediaService.search_movies("dune", client)
         self.assertEqual(len(client.calls), 2)
 
     def test_search_movies_different_page_misses_cache(self):
         client = FakeClient(search_response([movie_search_item()]))
-        services.search_movies("interstellar", client)
-        services.search_movies("interstellar", client, {"page": 2})
+        MediaService.search_movies("interstellar", client)
+        MediaService.search_movies("interstellar", client, {"page": 2})
         self.assertEqual(len(client.calls), 2)
 
     def test_trending_serves_second_call_from_cache(self):
         client = FakeClient({"results": [movie_search_item(media_type="movie")]})
-        first = services.trending(client, {"media_type": "movie"})
-        second = services.trending(client, {"media_type": "movie"})
+        first = MediaService.trending(client, media_type="movie")
+        second = MediaService.trending(client, media_type="movie")
         self.assertEqual(first, second)
         self.assertEqual(len(client.calls), 1)
 
     def test_trending_different_window_misses_cache(self):
         client = FakeClient({"results": [movie_search_item(media_type="movie")]})
-        services.trending(client, {"time_window": "day"})
-        services.trending(client, {"time_window": "week"})
+        MediaService.trending(client, time_window="day")
+        MediaService.trending(client, time_window="week")
         self.assertEqual(len(client.calls), 2)
 
     def test_discover_movies_serves_second_call_from_cache(self):
         client = FakeClient(search_response([movie_search_item()]))
-        services.discover_movies(client)
-        services.discover_movies(client)
+        MediaService.discover_movies(client)
+        MediaService.discover_movies(client)
         self.assertEqual(len(client.calls), 1)
 
     def test_genres_serves_second_call_from_cache(self):
         movie_genres = {"genres": [{"id": 28, "name": "Action"}]}
         tv_genres = {"genres": [{"id": 10765, "name": "Sci-Fi & Fantasy"}]}
         client = FakeClient(None, responses=[movie_genres, tv_genres])
-        first = services.get_genres(client)
-        second = services.get_genres(client)
+        first = MediaService.get_genres(client)
+        second = MediaService.get_genres(client)
         self.assertEqual(first, second)
         self.assertEqual(len(client.calls), 2)
 
     def test_detail_extras_served_from_cache_on_second_call(self):
         client = FakeClient(self.movie)
-        first = services.get_media_detail(550, "movie", client)
-        second = services.get_media_detail(550, "movie", client)
+        first = MediaService.get_media_detail(550, "movie", client)
+        second = MediaService.get_media_detail(550, "movie", client)
         self.assertEqual(first, second)
         self.assertTrue(first["extras_available"])
         self.assertEqual(len(client.calls), 1)
@@ -627,7 +645,7 @@ class MediaCacheTests(TestCase):
         with patch("core.cache.cache") as mock_cache:
             mock_cache.get.side_effect = Exception("redis down")
             mock_cache.set.side_effect = Exception("redis down")
-            result = services.search_movies("interstellar", client)
+            result = MediaService.search_movies("interstellar", client)
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(len(client.calls), 1)
 
@@ -636,5 +654,337 @@ class MediaCacheTests(TestCase):
         with patch("core.cache.cache") as mock_cache:
             mock_cache.get.return_value = None
             mock_cache.set.side_effect = Exception("redis down")
-            result = services.search_movies("interstellar", client)
+            result = MediaService.search_movies("interstellar", client)
         self.assertEqual(len(result["results"]), 1)
+
+
+class MediaInputSerializerTests(SimpleTestCase):
+    def test_view_tracking_defaults_to_false(self):
+        serializer = MediaDetailQuerySerializer(data={})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data, {"view": False})
+
+    def test_only_the_literal_true_string_enables_view_tracking(self):
+        for value in ("true", "false", "True", "TRUE", "1", "yes", "", " true "):
+            with self.subTest(value=value):
+                serializer = MediaDetailQuerySerializer(data={"view": value})
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                self.assertIs(serializer.validated_data["view"], value == "true")
+
+    def test_trending_parameters_have_defaults_and_normalize_case(self):
+        for data, expected in (
+            ({}, {"media_type": "all", "time_window": "week"}),
+            (
+                {"media_type": "MOVIE", "time_window": "DAY"},
+                {"media_type": "movie", "time_window": "day"},
+            ),
+        ):
+            with self.subTest(data=data):
+                serializer = TrendingQuerySerializer(data=data)
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                self.assertEqual(serializer.validated_data, expected)
+
+    def test_invalid_trending_parameters_are_rejected(self):
+        for data in (
+            {"media_type": "person"},
+            {"time_window": "month"},
+            {"media_type": " movie "},
+        ):
+            with self.subTest(data=data):
+                serializer = TrendingQuerySerializer(data=data)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn(next(iter(data)), serializer.errors)
+
+    def test_search_text_is_validated_without_changing_it(self):
+        for value in ("", " ", "\t\n"):
+            with self.subTest(value=value):
+                serializer = MediaSearchPathSerializer(data={"query": value})
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("query", serializer.errors)
+        serializer = MediaSearchPathSerializer(data={"query": " Interstellar "})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data["query"], " Interstellar ")
+
+    def test_search_response_serializer_matches_the_existing_payload(self):
+        payload = {"next": 2, "previous": None, "count": 4, "results": []}
+        self.assertEqual(MediaSearchResponseSerializer(payload).data, payload)
+
+
+class MediaRefactorAPITests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_movie_and_tv_tracking_remains_opt_in_on_cache_hits(self):
+        for route, tmdb_id, payload, event_type in (
+            ("get-movie", 550, movie_payload(), EventType.MOVIE_VIEW),
+            ("get-tvshow", 1396, tv_payload(), EventType.TV_VIEW),
+        ):
+            with self.subTest(route=route):
+                upstream = FakeClient(payload)
+                expected_events = 0
+                first_payload = None
+                with patch.object(views, "TMDBClient", return_value=upstream):
+                    for value in (
+                        None,
+                        "false",
+                        "True",
+                        "TRUE",
+                        "1",
+                        "yes",
+                        "",
+                        "true",
+                        "invalid",
+                        "true",
+                    ):
+                        response = self.client.get(
+                            reverse(route, args=[tmdb_id]),
+                            {} if value is None else {"view": value},
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        if first_payload is None:
+                            first_payload = response.data
+                        self.assertEqual(response.data, first_payload)
+                        expected_events += value == "true"
+                        self.assertEqual(
+                            Activity.objects.filter(event_type=event_type).count(),
+                            expected_events,
+                        )
+                self.assertEqual(len(upstream.calls), 1)
+                self.assertNotIn("view", upstream.calls[0][1])
+                event = Activity.objects.filter(event_type=event_type).first()
+                self.assertIsNone(event.user)
+                self.assertEqual(event.properties["tmdb_id"], tmdb_id)
+                self.assertNotIn("extras_available", event.properties)
+        self.assertFalse(Interaction.objects.exists())
+
+    def test_authenticated_view_activity_creates_only_the_opted_in_ai_interactions(
+        self,
+    ):
+        user = User.objects.create_user(username="media-reader")
+        self.client.force_authenticate(user)
+        for route, tmdb_id, payload in (
+            ("get-movie", 550, movie_payload()),
+            ("get-tvshow", 1396, tv_payload()),
+        ):
+            with self.subTest(route=route):
+                with patch.object(
+                    views, "TMDBClient", return_value=FakeClient(payload)
+                ):
+                    for query in ({}, {"view": "false"}, {"view": "true"}):
+                        response = self.client.get(
+                            reverse(route, args=[tmdb_id]), query
+                        )
+                        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Activity.objects.filter(user=user).count(), 2)
+        self.assertCountEqual(
+            Interaction.objects.filter(user_id=str(user.pk)).values_list(
+                "tmdb_id", "content_type", "action", "delivered"
+            ),
+            [(550, "movie", "view", False), (1396, "tv", "view", False)],
+        )
+
+    def test_failed_detail_requests_do_not_record_views(self):
+        for error in (
+            MediaNotFoundError("movie", 550),
+            MediaValidationError("Invalid media data"),
+            TMDBConnectionError(),
+            MediaServiceError("TMDB unavailable"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(MediaService, "get_media_detail", side_effect=error):
+                    response = self.client.get(
+                        reverse("get-movie", args=[550]), {"view": "true"}
+                    )
+                self.assertEqual(response.status_code, error.status_code)
+                self.assertEqual(response.data, {"error": error.message})
+        self.assertFalse(Activity.objects.exists())
+        self.assertFalse(Interaction.objects.exists())
+
+    def test_unexpected_persistence_failures_use_the_central_safe_handler(self):
+        with (
+            patch.object(views, "TMDBClient", return_value=FakeClient(movie_payload())),
+            patch.object(
+                Media.objects,
+                "get_or_create",
+                side_effect=RuntimeError("internal-persistence-detail"),
+            ) as persist,
+            patch("core.exceptions.logger") as logger,
+        ):
+            response = self.client.get(
+                reverse("get-movie", args=[550]), {"view": "true"}
+            )
+        persist.assert_called_once()
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("detail", response.data)
+        self.assertNotIn("internal-persistence-detail", response.content.decode())
+        logger.exception.assert_called_once()
+        self.assertFalse(Activity.objects.exists())
+
+    def test_whitespace_search_is_rejected_before_upstream_or_activity_calls(self):
+        with patch.object(views, "TMDBClient") as client:
+            for route in ("search-movie", "search-tv", "search"):
+                with self.subTest(route=route):
+                    response = self.client.get(reverse(route, args=["   "]))
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("query", response.data)
+        client.assert_not_called()
+        self.assertFalse(Activity.objects.exists())
+
+    def test_search_preserves_forwarded_parameters_pagination_and_activity(self):
+        params = {
+            "page": "2",
+            "language": "fr-FR",
+            "include_adult": "false",
+            "custom_filter": "42",
+            "view": "true",
+        }
+        for route, endpoint, result, media_type in (
+            ("search-movie", "search/movie", movie_search_item(), "movie"),
+            ("search-tv", "search/tv", tv_search_item(), "tv"),
+            ("search", "search/multi", movie_search_item(), None),
+        ):
+            with self.subTest(route=route):
+                payload = {"page": 2, "total_pages": 4, "results": [result]}
+                upstream = FakeClient(payload)
+                with patch.object(views, "TMDBClient", return_value=upstream):
+                    response = self.client.get(
+                        reverse(route, args=[" Interstellar "]), params
+                    )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["next"], 3)
+                self.assertEqual(response.data["previous"], 1)
+                self.assertEqual(response.data["count"], 4)
+                self.assertEqual(
+                    upstream.calls, [(endpoint, {"query": " Interstellar ", **params})]
+                )
+                event = Activity.objects.filter(
+                    event_type=EventType.SEARCH_QUERY
+                ).latest("timestamp")
+                expected_properties = {"query": " Interstellar "}
+                if media_type is not None:
+                    expected_properties["type"] = media_type
+                if route != "search-movie":
+                    expected_properties.update(params)
+                self.assertEqual(event.properties, expected_properties)
+                rendered = response.json()
+                self.assertEqual(rendered["data"], response.data["results"])
+                self.assertEqual(rendered["meta"]["pagination"]["count"], 4)
+        self.assertEqual(Activity.objects.count(), 3)
+
+    def test_discovery_forwards_custom_filters_and_separates_cache_entries(self):
+        for route, endpoint, result in (
+            ("discover-movie", "discover/movie", movie_search_item()),
+            ("discover-tv", "discover/tv", tv_search_item()),
+        ):
+            with self.subTest(route=route):
+                upstream = FakeClient(search_response([result]))
+                params = {
+                    "with_genres": "18",
+                    "sort_by": "popularity.desc",
+                    "page": "2",
+                }
+                with patch.object(views, "TMDBClient", return_value=upstream):
+                    for query in (params, params, {**params, "with_genres": "28"}):
+                        response = self.client.get(reverse(route), query)
+                        self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    upstream.calls,
+                    [(endpoint, params), (endpoint, {**params, "with_genres": "28"})],
+                )
+        self.assertFalse(Activity.objects.exists())
+
+    def test_trending_case_normalization_preserves_cache_hits(self):
+        upstream = FakeClient({"results": [movie_search_item()]})
+        with patch.object(views, "TMDBClient", return_value=upstream):
+            first = self.client.get(
+                reverse("trending"), {"media_type": "MOVIE", "time_window": "DAY"}
+            )
+            second = self.client.get(
+                reverse("trending"), {"media_type": "movie", "time_window": "day"}
+            )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.data, second.data)
+        self.assertEqual(upstream.calls, [("trending/movie/day", None)])
+
+    def test_trending_rejects_invalid_time_window_without_upstream_calls(self):
+        with patch.object(views, "TMDBClient") as client:
+            response = self.client.get(reverse("trending"), {"time_window": "month"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("time_window", response.data)
+        client.assert_not_called()
+
+
+class MediaServiceRegressionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_local_detail_fallback_preserves_the_payload(self):
+        for media_type, tmdb_id, payload, loader in (
+            ("movie", 550, movie_payload(), MediaService.get_or_create_movie),
+            ("tv", 1396, tv_payload(), MediaService.get_or_create_tv),
+        ):
+            media = loader(tmdb_id, FakeClient(payload))
+            for error in (Timeout("offline"), TMDBAPIError("gone", status_code=404)):
+                with self.subTest(media_type=media_type, error=type(error).__name__):
+                    upstream = Mock()
+                    upstream.language = "en-US"
+                    upstream._get.side_effect = error
+                    self.assertEqual(
+                        MediaService.get_media_detail(tmdb_id, media_type, upstream),
+                        {**MediaSerializer(media).data, "extras_available": False},
+                    )
+
+    def test_fallback_without_local_media_is_not_found(self):
+        upstream = Mock()
+        upstream.language = "en-US"
+        upstream._get.side_effect = Timeout("offline")
+        with self.assertRaises(MediaNotFoundError):
+            MediaService.get_media_detail(550, "movie", upstream)
+
+    def test_movie_and_tv_with_same_tmdb_id_have_separate_detail_caches(self):
+        movie_client = FakeClient(movie_payload(id=550))
+        tv_client = FakeClient(tv_payload(id=550))
+        for _ in range(2):
+            movie = MediaService.get_media_detail(550, "movie", movie_client)
+            show = MediaService.get_media_detail(550, "tv", tv_client)
+            self.assertEqual(movie["title"], "Fight Club")
+            self.assertEqual(show["title"], "Breaking Bad")
+        self.assertEqual(len(movie_client.calls), 1)
+        self.assertEqual(len(tv_client.calls), 1)
+        self.assertEqual(Media.objects.count(), 2)
+
+    def test_search_cache_is_separated_by_client_language(self):
+        english = FakeClient(search_response([movie_search_item()]))
+        french = FakeClient(search_response([movie_search_item()]))
+        english.language, french.language = "en-US", "fr-FR"
+        MediaService.search_movies("Interstellar", english)
+        MediaService.search_movies("Interstellar", french)
+        self.assertEqual(len(english.calls), 1)
+        self.assertEqual(len(french.calls), 1)
+
+
+class MediaSchemaTests(SimpleTestCase):
+    def test_all_media_routes_have_named_schemas_and_the_actual_page_fields(self):
+        from drf_spectacular.generators import SchemaGenerator
+
+        diagnostics = StringIO()
+        with redirect_stderr(diagnostics):
+            schema = SchemaGenerator(
+                patterns=[path("api/v1/media/", include("apps.media.urls"))]
+            ).get_schema(request=None, public=True)
+        self.assertEqual(diagnostics.getvalue(), "")
+        self.assertEqual(len(schema["paths"]), 9)
+        for route, methods in schema["paths"].items():
+            with self.subTest(route=route):
+                self.assertEqual(methods["get"]["tags"], ["Media"])
+                self.assertTrue(methods["get"]["summary"])
+        for route in ("/api/v1/media/movies/{tmdb_id}/", "/api/v1/media/tv/{tmdb_id}/"):
+            params = schema["paths"][route]["get"]["parameters"]
+            tracking = next(item for item in params if item["name"] == "view")
+            self.assertEqual(tracking["in"], "query")
+            self.assertFalse(tracking.get("required", False))
+            self.assertFalse(tracking["schema"]["default"])
+        fields = schema["components"]["schemas"]["MediaSearchResponse"]["properties"]
+        self.assertEqual(set(fields), {"next", "previous", "count", "results"})

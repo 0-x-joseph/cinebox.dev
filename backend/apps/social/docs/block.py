@@ -3,6 +3,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 
 from apps.social.serializers import (
     BlockedUserSerializer,
+    BlockedUsersQuerySerializer,
     BlockerUserSerializer,
     BlockSerializer,
     BlockStatusSerializer,
@@ -15,7 +16,9 @@ TAGS = ["Social - Blocks"]
 UNAUTHORIZED = OpenApiResponse(description="Authentication required.")
 NOT_FOUND = OpenApiResponse(ErrorSerializer, description="User not found.")
 CONFLICT = OpenApiResponse(ErrorSerializer, description="Block already exists.")
-VALIDATION_ERROR = OpenApiResponse(ErrorSerializer, description="Invalid request.")
+VALIDATION_ERROR = OpenApiResponse(
+    description="Invalid request data or query parameters."
+)
 
 USER_ID_PARAM = OpenApiParameter(
     name="user_id",
@@ -23,22 +26,6 @@ USER_ID_PARAM = OpenApiParameter(
     location=OpenApiParameter.PATH,
     description="Target user UUID.",
 )
-
-PAGE_PARAM = OpenApiParameter(
-    name="page",
-    type=OpenApiTypes.INT,
-    location=OpenApiParameter.QUERY,
-    required=False,
-    default=1,
-)
-PAGE_SIZE_PARAM = OpenApiParameter(
-    name="page_size",
-    type=OpenApiTypes.INT,
-    location=OpenApiParameter.QUERY,
-    required=False,
-    default=20,
-)
-
 
 block_user_schema = extend_schema(
     tags=TAGS,
@@ -72,15 +59,22 @@ unblock_user_schema = extend_schema(
 list_blocked_schema = extend_schema(
     tags=TAGS,
     summary="List users I have blocked",
-    parameters=[PAGE_PARAM, PAGE_SIZE_PARAM],
-    responses={200: BlockedUserSerializer(many=True), 401: UNAUTHORIZED},
+    description="Returns a page as a plain list. Page and page_size must be positive.",
+    parameters=[BlockedUsersQuerySerializer],
+    responses={
+        200: BlockedUserSerializer(many=True),
+        400: VALIDATION_ERROR,
+        401: UNAUTHORIZED,
+    },
 )
 
 list_blockers_schema = extend_schema(
     tags=TAGS,
     summary="List users who blocked me",
-    parameters=[PAGE_PARAM, PAGE_SIZE_PARAM],
-    description="Returns relationship metadata without other users' private notes.",
+    description=(
+        "Returns all matching relationship metadata without pagination or "
+        "other users' private notes."
+    ),
     responses={200: BlockerUserSerializer(many=True), 401: UNAUTHORIZED},
 )
 

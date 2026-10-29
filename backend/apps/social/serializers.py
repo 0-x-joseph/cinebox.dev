@@ -17,6 +17,17 @@ class FollowStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=["followed", "unfollowed"])
 
 
+class FollowTargetSerializer(serializers.Serializer):
+    user_id = serializers.UUIDField()
+
+
+class FollowPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    next = serializers.URLField(read_only=True, allow_null=True)
+    previous = serializers.URLField(read_only=True, allow_null=True)
+    results = FollowSerializer(many=True, read_only=True)
+
+
 class FollowersCountSerializer(serializers.Serializer):
     followers = serializers.IntegerField()
 
@@ -52,6 +63,11 @@ class CreateBlockSerializer(serializers.Serializer):
         default="",
         help_text="Private note, visible only to the person creating the block.",
     )
+
+
+class BlockedUsersQuerySerializer(serializers.Serializer):
+    page = serializers.IntegerField(default=1, min_value=1)
+    page_size = serializers.IntegerField(default=20, min_value=1)
 
 
 class BlockStatusSerializer(serializers.Serializer):

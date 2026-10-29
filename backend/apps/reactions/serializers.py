@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.reactions.models import Reaction
+from apps.reactions.models import PostVote, Reaction
 
 
 class ReactionInputSerializer(serializers.Serializer):
@@ -8,7 +8,7 @@ class ReactionInputSerializer(serializers.Serializer):
 
 
 class VoteInputSerializer(serializers.Serializer):
-    value = serializers.ChoiceField(choices=[1, -1])
+    value = serializers.ChoiceField(choices=PostVote.VoteKind.choices)
 
 
 class VoteStateSerializer(serializers.Serializer):
@@ -47,12 +47,8 @@ class BulkMediaReactionResponseSerializer(serializers.Serializer):
 
 class BulkMediaReactionInputSerializer(serializers.Serializer):
     media_ids = serializers.ListField(
-        child=serializers.CharField(), min_length=1, max_length=200
+        child=serializers.CharField(trim_whitespace=False), min_length=1, max_length=200
     )
 
-
-class ErrorSerializer(serializers.Serializer):
-    error = serializers.CharField()
-
-    class Meta:
-        ref_name = "ReactionError"
+    def validate_media_ids(self, value):
+        return list(dict.fromkeys(value))
