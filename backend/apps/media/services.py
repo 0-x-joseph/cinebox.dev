@@ -41,12 +41,6 @@ def _search_key(kind, query, params, language):
 
 
 class MediaService:
-    """Catalogue persistence, TMDB retrieval, and response caching.
-
-    HTTP input is validated by the view's request serializers. The model
-    serializer below validates mapped TMDB data before it is persisted.
-    """
-
     @classmethod
     def _request(cls, client, endpoint, params=None):
         try:
@@ -78,14 +72,18 @@ class MediaService:
                 f"Invalid TMDB response for {media_type} {tmdb_id}: {exc}"
             ) from exc
 
-        serializer = MediaSerializer(data=mapped)
+        serializer = MediaSerializer(data=mapped, validators=[])
         try:
             serializer.is_valid(raise_exception=True)
         except SerializerValidationError as exc:
             raise MediaValidationError(
                 f"Validation error for {media_type} {tmdb_id}: {exc}"
             ) from exc
-        return serializer.save()
+        validated_fields = dict(serializer.validated_data)
+        media, _ = Media.objects.get_or_create(
+            tmdb_id=tmdb_id, media_type=media_type, defaults=validated_fields
+        )
+        return media
 
     @classmethod
     def get_or_create_movie(cls, tmdb_id: int, client: TMDBClient, data=None):
