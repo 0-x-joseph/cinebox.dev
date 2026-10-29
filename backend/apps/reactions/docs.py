@@ -1,4 +1,4 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import extend_schema
 
 from apps.reactions.common import (
     FORBIDDEN,
@@ -11,7 +11,6 @@ from apps.reactions.common import (
 from apps.reactions.serializers import (
     BulkMediaReactionInputSerializer,
     BulkMediaReactionResponseSerializer,
-    ErrorSerializer,
     MediaReactionStateSerializer,
     ReactionInputSerializer,
     VoteInputSerializer,
@@ -21,12 +20,14 @@ from apps.reactions.serializers import (
 TAGS = ["Reactions - Post Votes"]
 MEDIA_TAGS = ["Reactions - Media"]
 
+
 react_to_media_schema = extend_schema(
     tags=MEDIA_TAGS,
     summary="React to a media (toggle)",
     description=(
-        "Toggle-style reaction. Posting the same kind twice removes it, "
-        "posting the other kind switches it."
+        "POST and legacy DELETE both require a kind and use toggle semantics. "
+        "Repeating the current kind removes it; the other kind switches it. "
+        "Either method returns 201 when creating a reaction, otherwise 200."
     ),
     parameters=[MEDIA_ID_PARAM],
     request=ReactionInputSerializer,
@@ -35,6 +36,7 @@ react_to_media_schema = extend_schema(
         201: MediaReactionStateSerializer,
         400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
     },
 )
@@ -53,18 +55,23 @@ media_reaction_state_schema = extend_schema(
 bulk_media_reactions_schema = extend_schema(
     tags=MEDIA_TAGS,
     summary="Get reaction state for many media at once",
-    description="Accepts up to 200 media ids. Use on list pages to avoid N+1.",
+    description=(
+        "Accepts 1 to 200 media IDs before deduplication. Numeric IDs are coerced "
+        "to strings. Results retain first-occurrence order; unknown IDs return "
+        "zero counts and no user reaction. Uses batch queries to avoid N+1."
+    ),
     request=BulkMediaReactionInputSerializer,
     responses={
         200: BulkMediaReactionResponseSerializer,
         400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
     },
 )
 
 VOTE_RESPONSES = {
     200: VoteStateSerializer,
-    400: OpenApiResponse(ErrorSerializer, description="Invalid vote value."),
+    201: VoteStateSerializer,
     401: UNAUTHORIZED,
     403: FORBIDDEN,
     404: NOT_FOUND,
@@ -102,6 +109,7 @@ remove_vote_schema = extend_schema(
     responses={
         200: VoteStateSerializer,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
     },
 )
@@ -113,6 +121,7 @@ vote_state_schema = extend_schema(
     parameters=[POST_ID_PARAM],
     responses={
         200: VoteStateSerializer,
+        401: UNAUTHORIZED,
         404: NOT_FOUND,
     },
 )
