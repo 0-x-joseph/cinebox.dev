@@ -83,3 +83,16 @@ backend, or configure a dedicated test account and run `npm run test:e2e:live`.
 Use `npm run test:e2e:ui`, `npm run test:e2e:headed`, and
 `npm run test:e2e:report` for interactive runs and reports. Existing standalone
 smoke scripts remain separate; see the guide for their known limitations.
+
+## shadcn components and styles
+
+Components are maintained locally in `components/ui`. The shared Tailwind utilities
+are copied unchanged from `shadcn@4.23.0/dist/tailwind.css` into
+`app/shadcn-utilities.css`, with the upstream MIT notice preserved.
+
+The shadcn CLI is intentionally not installed: its registry tooling brought in
+the vulnerable `deepmerge` dependency (GHSA-gcqx-w48m-w2h4). Existing components
+and builds do not require that CLI. When adding components manually, keep the
+local CSS import. Before reintroducing CLI tooling, verify its dependency audit;
+also review any generated changes that restore `shadcn/tailwind.css` or the
+`shadcn` dependency.
