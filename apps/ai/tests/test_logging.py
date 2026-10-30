@@ -159,6 +159,9 @@ class LoggingTests(unittest.TestCase):
         live_resp = self.client.get("/health/live")
         self.assertEqual(live_resp.status_code, 200)
 
+        ready_resp = self.client.get("/health/ready")
+        self.assertIn(ready_resp.status_code, (200, 503))
+
         ai_health_resp = self.client.get("/ai/health")
         self.assertIn(ai_health_resp.status_code, (200, 503))
 
@@ -170,6 +173,7 @@ class LoggingTests(unittest.TestCase):
         recent = self.collector.get_recent_events(10)
         paths = [e["path"] for e in recent]
         self.assertIn("/health/live", paths)
+        self.assertIn("/health/ready", paths)
         self.assertIn("/ai/health", paths)
 
         # Log file should NOT contain any cinebox.telemetry lines for health checks
@@ -177,6 +181,7 @@ class LoggingTests(unittest.TestCase):
         telemetry_lines = [l for l in lines if l.get("log", {}).get("logger") == "cinebox.telemetry"]
         telemetry_paths = [l.get("url", {}).get("path") for l in telemetry_lines]
         self.assertNotIn("/health/live", telemetry_paths)
+        self.assertNotIn("/health/ready", telemetry_paths)
         self.assertNotIn("/ai/health", telemetry_paths)
 
     def test_standard_requests_are_logged_to_file(self):

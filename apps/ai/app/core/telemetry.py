@@ -21,7 +21,7 @@ from app.core.logging import bind_request_context, reset_request_context
 from app.core.redaction import redact_query_string
 
 logger = logging.getLogger("cinebox.telemetry")
-HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
+HEALTH_CHECK_PATHS = {"/health/live", "/health/ready", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_NS = 1_000_000_000
 
 
