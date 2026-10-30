@@ -10,7 +10,7 @@ from apps.activity.services import log
 from apps.social.models import Block, Follow
 from apps.social.serializers import FollowSerializer
 from apps.social.services.common import lock_user_pair
-from apps.users.services import invalidate_user_profile
+from apps.users.services import UserService
 from core.cache import CACHE_VERSION, cache_delete, cached
 
 User = get_user_model()
@@ -28,11 +28,29 @@ def _followers_list_key(username):
 
 class FollowService:
     @classmethod
+    def _clear_list_caches(cls, usernames):
+        for username in usernames:
+            cache_delete(_following_list_key(username))
+            cache_delete(_followers_list_key(username))
+
+    @classmethod
+    def invalidate_profile_lists(cls, user, *, old_username=None):
+        usernames = {user.username}
+        if old_username:
+            usernames.add(old_username)
+        pairs = Follow.objects.filter(Q(follower=user) | Q(following=user)).values_list(
+            "follower__username", "following__username"
+        )
+        for follower, following in pairs:
+            usernames.update((follower, following))
+        transaction.on_commit(partial(cls._clear_list_caches, usernames))
+
+    @classmethod
     def invalidate_follow_caches(cls, user_a, user_b):
+        usernames = {user_a.username, user_b.username}
+        transaction.on_commit(partial(cls._clear_list_caches, usernames))
         for user in (user_a, user_b):
-            cache_delete(_following_list_key(user.username))
-            cache_delete(_followers_list_key(user.username))
-            invalidate_user_profile(user.username)
+            UserService.invalidate_profile(user.username)
 
     @classmethod
     @transaction.atomic

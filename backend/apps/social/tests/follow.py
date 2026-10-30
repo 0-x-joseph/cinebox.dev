@@ -318,7 +318,8 @@ class SocialCacheTests(APITestCase):
     def test_toggle_invalidates_both_parties_lists(self):
         self.client.get(reverse("following-list", args=["cache1"]))
         self.client.get(reverse("follower-list", args=["cache2"]))
-        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         following = self.client.get(reverse("following-list", args=["cache1"]))
         followers = self.client.get(reverse("follower-list", args=["cache2"]))
         self.assertEqual(len(following.data["results"]), 1)
@@ -331,7 +332,8 @@ class SocialCacheTests(APITestCase):
     def test_unfollow_invalidates_lists(self):
         self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.client.get(reverse("following-list", args=["cache1"]))
-        self.client.post(reverse("toggle-follow", args=[self.user2.id]))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("toggle-follow", args=[self.user2.id]))
         self.assertEqual(
             len(
                 self.client.get(reverse("following-list", args=["cache1"])).data[
