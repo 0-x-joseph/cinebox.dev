@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
+from apps.gdpr.models import ExportRequest
 from apps.notifications.models import Notification
 from apps.posts.models import Post
 from apps.reactions.models import PostVote
@@ -29,7 +30,10 @@ class NotificationService:
             "post_created": Notification.Type.REPLY,
         }
         event_type = aliases.get(event_type, event_type)
-        if event_type not in Notification.Type.values:
+        if (
+            event_type not in Notification.Type.values
+            or event_type == Notification.Type.EXPORT_LINK_EMAILED
+        ):
             raise ValueError("Unsupported notification event type.")
         if actor.pk == recipient.pk or not recipient.is_active:
             return None
@@ -62,6 +66,30 @@ class NotificationService:
             event_type=event_type,
             content_type=content_type,
             object_id=str(target.pk),
+        )
+        return notification
+
+    @classmethod
+    def notify_export_link_emailed(cls, recipient_id, export_id):
+        recipient = (
+            get_user_model().objects.filter(pk=recipient_id, is_active=True).first()
+        )
+        if recipient is None:
+            return None
+        export_id = str(UUID(str(export_id)))
+        owner_id = (
+            ExportRequest.objects.filter(pk=export_id)
+            .values_list("user_id", flat=True)
+            .first()
+        )
+        if owner_id is not None and owner_id != recipient.pk:
+            return None
+        notification, _ = Notification.objects.get_or_create(
+            recipient=recipient,
+            actor=None,
+            event_type=Notification.Type.EXPORT_LINK_EMAILED,
+            content_type=ContentType.objects.get_for_model(ExportRequest),
+            object_id=export_id,
         )
         return notification
 
@@ -99,7 +127,7 @@ class NotificationService:
     def _subject_key(cls, notification):
         kind = (notification.content_type.app_label, notification.content_type.model)
         try:
-            if kind == ("users", "user"):
+            if kind in (("users", "user"), ("gdpr", "exportrequest")):
                 return kind, str(UUID(notification.object_id))
             if kind == ("posts", "post"):
                 post_id = int(notification.object_id)
@@ -123,6 +151,7 @@ class NotificationService:
         for kind, queryset in (
             (("users", "user"), get_user_model().objects.all()),
             (("posts", "post"), Post.objects.select_related("media")),
+            (("gdpr", "exportrequest"), ExportRequest.objects.all()),
         ):
             if ids[kind]:
                 subjects.update(
@@ -132,7 +161,13 @@ class NotificationService:
                     }
                 )
         for notification, key in zip(notifications, keys):
-            notification._notification_subject = subjects.get(key)
+            subject = subjects.get(key)
+            if (
+                isinstance(subject, ExportRequest)
+                and subject.user_id != notification.recipient_id
+            ):
+                subject = None
+            notification._notification_subject = subject
         return notifications
 
     @classmethod

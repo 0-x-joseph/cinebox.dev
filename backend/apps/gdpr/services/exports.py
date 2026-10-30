@@ -214,15 +214,34 @@ class ExportService:
             "If you did not request this, you can ignore this email; "
             "the link expires on its own."
         )
-        send_mail(
+        sent = send_mail(
             "Your personal data export is ready",
             body,
             settings.DEFAULT_FROM_EMAIL,
             [export.user.email],
             fail_silently=False,
         )
+        if sent != 1:
+            raise ExportUnavailable("The export email could not be sent.")
         cls._audit(export.user, EventType.EXPORT_LINK_EMAILED, export.pk)
+        cls._queue_link_notification(export.user_id, export.pk)
         return {"status": "sent"}
+
+    @classmethod
+    def _queue_link_notification(cls, user_id, export_id):
+        from apps.notifications.tasks import notify_export_link_emailed
+
+        try:
+            notify_export_link_emailed.delay(str(user_id), str(export_id))
+        except Exception as exc:
+            logger.error(
+                "Export email notification could not be queued",
+                extra={
+                    "export.id": str(export_id),
+                    "user.id": str(user_id),
+                    "error.type": type(exc).__name__,
+                },
+            )
 
     @classmethod
     def link_failed(cls, export_id):
