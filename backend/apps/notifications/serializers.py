@@ -9,7 +9,7 @@ from apps.users.serializers import AvatarField
 
 @extend_schema_field(OpenApiTypes.URI)
 class NotificationAvatarField(AvatarField):
-    """Reuse current avatar resolution with an explicit nullable OpenAPI type."""
+    pass
 
 
 class NotificationActorSerializer(serializers.ModelSerializer):
@@ -53,8 +53,16 @@ class NotificationUnavailableSubjectSerializer(serializers.Serializer):
     available = serializers.BooleanField()
 
 
+class NotificationExportSubjectSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    id = serializers.UUIDField()
+    available = serializers.BooleanField()
+    status = serializers.CharField()
+    expires_at = serializers.DateTimeField()
+
+
 class NotificationSerializer(serializers.ModelSerializer):
-    actor = NotificationActorSerializer(read_only=True)
+    actor = NotificationActorSerializer(read_only=True, allow_null=True)
     subject = serializers.SerializerMethodField()
 
     class Meta:
@@ -68,17 +76,36 @@ class NotificationSerializer(serializers.ModelSerializer):
             serializers=[
                 NotificationPostSubjectSerializer,
                 NotificationUserSubjectSerializer,
+                NotificationExportSubjectSerializer,
                 NotificationUnavailableSubjectSerializer,
             ],
             resource_type_field_name=None,
         )
     )
     def get_subject(self, obj):
+        kind = obj.content_type.model
+        if (obj.content_type.app_label, kind) == ("gdpr", "exportrequest"):
+            kind = "export"
         if hasattr(obj, "_notification_subject"):
+            target = obj._notification_subject
+        elif kind == "export":
+            from apps.notifications.services import NotificationService
+
+            NotificationService.hydrate_subjects([obj])
             target = obj._notification_subject
         else:
             target = obj.target
-        kind = obj.content_type.model
+        if kind == "export":
+            if target is None or target.user_id != obj.recipient_id:
+                return {"kind": kind, "id": obj.object_id, "available": False}
+            return {
+                "kind": kind,
+                "id": str(target.pk),
+                "available": target.status == target.Status.READY
+                and not target.is_expired,
+                "status": target.status,
+                "expires_at": target.expires_at.isoformat(),
+            }
         if target is None or kind not in ("user", "post"):
             return {"kind": kind, "id": obj.object_id, "available": False}
         if kind == "user":
@@ -103,3 +130,16 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 class NotificationReadRequestSerializer(serializers.Serializer):
     id = serializers.IntegerField(min_value=1)
+
+
+class NotificationUnreadCountSerializer(serializers.Serializer):
+    unread_count = serializers.IntegerField(min_value=0, read_only=True)
+
+
+class NotificationReadSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    read = serializers.BooleanField(read_only=True)
+
+
+class NotificationsReadAllSerializer(serializers.Serializer):
+    updated = serializers.IntegerField(min_value=0, read_only=True)

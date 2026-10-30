@@ -1,7 +1,4 @@
-from django.shortcuts import get_object_or_404
-from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -13,12 +10,15 @@ from apps.notifications.docs import (
     notification_read_schema,
     notification_unread_count_schema,
 )
-from apps.notifications.models import Notification
+from apps.notifications.pagination import NotificationPagination
 from apps.notifications.serializers import (
     NotificationReadRequestSerializer,
+    NotificationReadSerializer,
     NotificationSerializer,
+    NotificationsReadAllSerializer,
+    NotificationUnreadCountSerializer,
 )
-from apps.notifications.services import get_user_notifications, hydrate_subjects
+from apps.notifications.services import NotificationService
 
 
 @notification_list_schema
@@ -28,11 +28,11 @@ def get_notifications(request):
     return _inbox_response(request)
 
 
-def _inbox_response(request):
-    paginator = PageNumberPagination()
-    paginator.page_size = 20
-    page = paginator.paginate_queryset(get_user_notifications(request.user.pk), request)
-    hydrate_subjects(page)
+def _inbox_response(request, username=None):
+    inbox = NotificationService.inbox(request.user, username=username)
+    paginator = NotificationPagination()
+    page = paginator.paginate_queryset(inbox, request)
+    NotificationService.hydrate_subjects(page)
     response = paginator.get_paginated_response(
         NotificationSerializer(page, many=True).data
     )
@@ -44,22 +44,17 @@ def _inbox_response(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def legacy_get_notifications(request, username):
-    if username != request.user.username:
-        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-    return _inbox_response(request)
+    return _inbox_response(request, username=username)
 
 
 @notification_unread_count_schema
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def unread_count(request):
-    response = Response(
-        {
-            "unread_count": get_user_notifications(request.user.pk)
-            .filter(read=False)
-            .count()
-        }
+    serializer = NotificationUnreadCountSerializer(
+        {"unread_count": NotificationService.unread_count(request.user)}
     )
+    response = Response(serializer.data)
     response["Cache-Control"] = "private, no-store"
     return response
 
@@ -68,21 +63,16 @@ def unread_count(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def mark_read(request, pk):
-    notification = get_object_or_404(get_user_notifications(request.user.pk), pk=pk)
-    Notification.objects.filter(
-        pk=notification.pk, recipient=request.user, read=False
-    ).update(read=True)
-    return Response({"id": notification.pk, "read": True})
+    notification = NotificationService.mark_read(request.user, pk)
+    return Response(NotificationReadSerializer(notification).data)
 
 
 @notification_read_all_schema
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def mark_all_read(request):
-    updated = (
-        get_user_notifications(request.user.pk).filter(read=False).update(read=True)
-    )
-    return Response({"updated": updated})
+    updated = NotificationService.mark_all_read(request.user)
+    return Response(NotificationsReadAllSerializer({"updated": updated}).data)
 
 
 @notification_legacy_read_schema
@@ -91,10 +81,7 @@ def mark_all_read(request):
 def toggle_read(request):
     serializer = NotificationReadRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    notification = get_object_or_404(
-        get_user_notifications(request.user.pk), pk=serializer.validated_data["id"]
+    notification = NotificationService.mark_read(
+        request.user, serializer.validated_data["id"]
     )
-    Notification.objects.filter(
-        pk=notification.pk, recipient=request.user, read=False
-    ).update(read=True)
-    return Response({"id": notification.pk, "read": True})
+    return Response(NotificationReadSerializer(notification).data)

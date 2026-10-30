@@ -1,38 +1,61 @@
-"""Avatar upload handling.
-
-* **The uploaded bytes are re-encoded, never trusted.**
-* **Only the key is stored.**
-
-Objects land under ``avatars/<user uuid>/`` in the bucket's public ``avatars/``
-prefix. That is the same prefix nginx proxies at ``/avatars/``.
-"""
-
+import logging
 import uuid
+from functools import partial
+from io import BytesIO
 
 from django.core.files.base import ContentFile
-from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
 from PIL import Image, UnidentifiedImageError, features
 from rest_framework.exceptions import ValidationError
 
+from apps.users.models import User
+from apps.users.services import UserService
 from core.storage import get_avatars_storage
+
+logger = logging.getLogger("trans")
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 4096 * 4096
-
-OUTPUT_FORMATS = {
-    "JPEG": ("jpg", "image/jpeg"),
-    "PNG": ("png", "image/png"),
-    "WEBP": ("webp", "image/webp"),
-}
-FALLBACK = ("jpg", "image/jpeg")
+OUTPUT_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 
 
-def _decode(upload: UploadedFile) -> Image.Image:
-    """Decode the upload, refusing anything that is not really an image."""
+def _encode_image(upload):
+    if upload.size > MAX_BYTES:
+        raise ValidationError({"avatar": ["Avatar must be 5 MB or smaller."]})
     try:
         upload.seek(0)
-        image = Image.open(upload)
-        image.load()
+        with Image.open(upload) as image:
+            if image.width * image.height > MAX_PIXELS:
+                raise ValidationError({"avatar": ["The image is too large."]})
+            image_format = (image.format or "").upper()
+            if image_format not in OUTPUT_FORMATS:
+                raise ValidationError(
+                    {
+                        "avatar": [
+                            f"Unsupported image format: {image_format or 'unknown'}."
+                        ]
+                    }
+                )
+            image.load()
+            extension = OUTPUT_FORMATS[image_format]
+            if extension == "webp" and not features.check("webp"):
+                extension = "jpg"
+            if extension == "jpg" and (
+                image.mode in ("RGBA", "LA") or "transparency" in image.info
+            ):
+                rgba = image.convert("RGBA")
+                converted = Image.new("RGB", image.size, (255, 255, 255))
+                converted.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                converted = image.convert("RGB")
+            clean = Image.new(converted.mode, converted.size)
+            clean.paste(converted)
+            buffer = BytesIO()
+            output_format = "JPEG" if extension == "jpg" else extension.upper()
+            clean.save(buffer, format=output_format, quality=85, optimize=True)
+            return ContentFile(buffer.getvalue()), extension
+    except Image.DecompressionBombError as exc:
+        raise ValidationError({"avatar": ["The image is too large."]}) from exc
     except UnidentifiedImageError as exc:
         raise ValidationError(
             {"avatar": ["The uploaded file is not a readable image."]}
@@ -40,79 +63,45 @@ def _decode(upload: UploadedFile) -> Image.Image:
     except (OSError, ValueError) as exc:
         raise ValidationError({"avatar": ["The image could not be decoded."]}) from exc
 
-    fmt = (image.format or "").upper()
-    if fmt not in OUTPUT_FORMATS:
-        raise ValidationError(
-            {"avatar": [f"Unsupported image format: {fmt or 'unknown'}."]}
-        )
-    if image.width * image.height > MAX_PIXELS:
-        raise ValidationError({"avatar": ["The image is too large."]})
-    return image
 
-
-def store_avatar(upload: UploadedFile, user) -> str:
-    """Validate, re-encode, upload, and return the new object key."""
-    if not upload:
-        raise ValidationError({"avatar": ["No file was uploaded."]})
-    if upload.size > MAX_BYTES:
-        raise ValidationError(
-            {"avatar": [f"Avatar must be {MAX_BYTES // (1024 * 1024)} MB or smaller."]}
-        )
-
-    image = _decode(upload)
-    ext, _ = OUTPUT_FORMATS.get((image.format or "").upper(), FALLBACK)
-
-    # Flatten transparency onto a solid background: JPEG cannot carry an alpha
-    # channel and saving one raises.
-    if image.mode in ("RGBA", "LA", "P") and ext == "jpg":
-        from io import BytesIO
-
-        background = Image.new("RGB", image.size, (255, 255, 255))
-        background.paste(image, mask=image.getchannel("A"))
-        image = background
-    elif image.mode not in ("RGB", "L"):
-        image = image.convert("RGB")
-
-    # Re-encoding rather than uploading the original bytes to strip exif metadata
-    from io import BytesIO
-
-    buffer = BytesIO()
-    if ext == "jpg":
-        image.save(buffer, format="JPEG", quality=85, optimize=True)
-    elif ext == "webp" and not features.check("webp"):
-        # Pillow lacks webp support in this build; JPEG is a safe substitute.
-        image.convert("RGB").save(buffer, format="JPEG", quality=85, optimize=True)
-        ext, _ = FALLBACK
-    else:
-        image.save(buffer, format=ext.upper(), optimize=True)
-
-    buffer.seek(0)
-    storage = get_avatars_storage()
-    # uuid4 per upload: a new key means a new URL, so caches cannot serve the
-    # previous image after a replace.
-    key = f"{user.pk}/{uuid.uuid4().hex}.{ext}"
-    storage.save(key, ContentFile(buffer.getvalue()), max_length=MAX_BYTES)
-
-    previous = user.avatar_key
-    user.avatar_key = key
-    user.save(update_fields=["avatar_key", "updated_at"])
-    if previous:
-        # An orphaned object is not worth failing the upload over.
-        try:
-            storage.delete(previous)
-        except Exception:
-            pass
-    return key
-
-
-def delete_avatar(user) -> None:
-    """Remove the stored avatar, if any, and clear the key."""
-    if not user.avatar_key:
-        return
-    storage = get_avatars_storage()
+def _delete_object(storage, key):
     try:
-        storage.delete(user.avatar_key)
+        storage.delete(key)
     except Exception:
-        pass
-    user.avatar_key = ""
-    user.save(update_fields=["avatar_key", "updated_at"])
+        logger.warning("Avatar object cleanup failed", exc_info=True)
+
+
+class AvatarService:
+    @classmethod
+    def upload(cls, user, upload):
+        content, extension = _encode_image(upload)
+        storage = get_avatars_storage()
+        name = f"{user.pk.hex[:16]}/{uuid.uuid4().hex}.{extension}"
+        max_length = User._meta.get_field("avatar_key").max_length
+        key = storage.save(name, content, max_length=max_length)
+        try:
+            with transaction.atomic():
+                current = User.objects.select_for_update().get(pk=user.pk)
+                previous = current.avatar_key
+                current.avatar_key = key
+                current.save(update_fields=["avatar_key", "updated_at"])
+                UserService.invalidate_profile_details(current)
+                if previous:
+                    transaction.on_commit(partial(_delete_object, storage, previous))
+        except Exception:
+            _delete_object(storage, key)
+            raise
+        return current
+
+    @classmethod
+    def remove(cls, user):
+        with transaction.atomic():
+            current = User.objects.select_for_update().get(pk=user.pk)
+            previous = current.avatar_key
+            if previous:
+                current.avatar_key = ""
+                current.save(update_fields=["avatar_key", "updated_at"])
+                UserService.invalidate_profile_details(current)
+                storage = get_avatars_storage()
+                transaction.on_commit(partial(_delete_object, storage, previous))
+        return current

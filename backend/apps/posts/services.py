@@ -15,7 +15,7 @@ from apps.posts.exceptions import (
     PostNotFound,
 )
 from apps.posts.models import Post
-from apps.users.services import enforce_profile_content_access
+from apps.users.services import UserService
 from core.cache import (
     cache_bump_version,
     cache_delete,
@@ -396,8 +396,7 @@ class PostService:
     def list_movies_by_author(
         cls, author, *, limit=10, offset=0, viewer=None, include_tv=False
     ):
-        """Movie comments/replies, optionally including TV, newest first."""
-        enforce_profile_content_access(author, viewer)
+        UserService.enforce_profile_content_access(author, viewer)
         media_types = ("movie", "tv") if include_tv else ("movie",)
         qs = cls._annotated(
             Post.objects.select_related("author", "media").filter(

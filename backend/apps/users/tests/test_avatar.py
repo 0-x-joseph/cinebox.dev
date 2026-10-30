@@ -102,16 +102,12 @@ class AvatarUploadTests(APITestCase):
             self.addCleanup(patcher.stop)
 
     def upload(self, data=None, name="a.png"):
-        """POST an avatar and re-read the user.
-
-        The view mutates ``request.user``; ``self.user`` is a separate instance
-        for the same row, so it has to be refreshed before being asserted on.
-        """
-        response = self.client.post(
-            self.url,
-            {"file": make_upload(name, data if data is not None else png_bytes())},
-            format="multipart",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                self.url,
+                {"file": make_upload(name, data if data is not None else png_bytes())},
+                format="multipart",
+            )
         self.user.refresh_from_db()
         return response
 
@@ -133,8 +129,11 @@ class AvatarUploadTests(APITestCase):
         second = self.user.avatar_key
         # Namespaced by user, and a fresh key each time so a replace cannot be
         # served stale from cache.
-        self.assertTrue(first.startswith(f"{self.user.pk}/"))
-        self.assertTrue(second.startswith(f"{self.user.pk}/"))
+        self.assertTrue(first.startswith(f"{self.user.pk.hex[:16]}/"))
+        self.assertTrue(second.startswith(f"{self.user.pk.hex[:16]}/"))
+        self.assertEqual(len(first.split("/")[0]), 16)
+        self.assertNotIn(str(self.user.pk), first)
+        self.assertNotIn(self.user.pk.hex, first)
         self.assertNotEqual(first, second)
 
     def test_replace_deletes_the_previous_object(self):
@@ -200,7 +199,8 @@ class AvatarUploadTests(APITestCase):
     def test_delete_clears_the_key_and_removes_the_object(self):
         self.upload()
         key = self.user.avatar_key
-        response = self.client.delete(self.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertEqual(self.storage.deleted, [key])
         self.user.refresh_from_db()
@@ -267,7 +267,8 @@ class AvatarUploadTests(APITestCase):
         self.upload()
         public = reverse("get-user", args=["avataruser"])
         self.assertIsNotNone(self.client.get(public).data["avatar"])
-        self.client.delete(self.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.delete(self.url)
         self.assertIsNone(self.client.get(public).data["avatar"])
 
     def test_other_users_cannot_touch_this_avatar(self):
@@ -282,7 +283,7 @@ class AvatarUploadTests(APITestCase):
         intruder.refresh_from_db()
         self.assertEqual(self.user.avatar_key, "")
         # The key is the intruder's own id, not the victim's.
-        self.assertTrue(intruder.avatar_key.startswith(f"{intruder.pk}/"))
+        self.assertTrue(intruder.avatar_key.startswith(f"{intruder.pk.hex[:16]}/"))
 
     def test_replace_requires_storage_actually_being_used(self):
         """Guard the guard: without the patch, a real backend would be hit.

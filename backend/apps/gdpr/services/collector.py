@@ -75,7 +75,6 @@ def _collect_social_accounts(user):
 
 
 def _collect_mfa(user):
-    """Authenticator rows exist to *verify* a second factor, never to export it."""
     out = []
     for auth in Authenticator.objects.filter(user=user).order_by("created_at"):
         data = auth.data or {}
@@ -121,7 +120,6 @@ def _collect_posts(user):
 
 
 def _collect_messages(user):
-    """Conversations the user is in, but only the messages they wrote."""
     conversations = Conversation.objects.filter(participants__user=user).distinct()
     conv_ids = list(conversations.values_list("id", flat=True))
     by_conversation = {}
@@ -162,7 +160,9 @@ def _collect_notifications(user):
             "timestamp": _dt(n.timestamp),
             "from_user": n.actor.username if n.actor_id else None,
         }
-        for n in Notification.objects.filter(recipient=user).order_by("timestamp")
+        for n in Notification.objects.filter(recipient=user)
+        .select_related("actor")
+        .order_by("timestamp")
     ]
 
 
@@ -248,21 +248,22 @@ def _collect_reactions(user):
     }
 
 
-def collect_user_data(user) -> dict:
-    """Assemble the full export payload for ``user``."""
-    social_tokens = SocialToken.objects.filter(account__user=user).count()
-    return {
-        "profile": _collect_profile(user),
-        "emails": _collect_emails(user),
-        "connected_accounts": _collect_social_accounts(user),
-        "linked_login_count": social_tokens,
-        "two_factor_devices": _collect_mfa(user),
-        "activity": _collect_activity(user),
-        "posts": _collect_posts(user),
-        "messages": _collect_messages(user),
-        "notifications": _collect_notifications(user),
-        "connections": _collect_social_graph(user),
-        "watchlists": _collect_watchlists(user),
-        "preferences": _collect_preferences(user),
-        "reactions": _collect_reactions(user),
-    }
+class ExportCollectorService:
+    @classmethod
+    def collect(cls, user):
+        social_tokens = SocialToken.objects.filter(account__user=user).count()
+        return {
+            "profile": _collect_profile(user),
+            "emails": _collect_emails(user),
+            "connected_accounts": _collect_social_accounts(user),
+            "linked_login_count": social_tokens,
+            "two_factor_devices": _collect_mfa(user),
+            "activity": _collect_activity(user),
+            "posts": _collect_posts(user),
+            "messages": _collect_messages(user),
+            "notifications": _collect_notifications(user),
+            "connections": _collect_social_graph(user),
+            "watchlists": _collect_watchlists(user),
+            "preferences": _collect_preferences(user),
+            "reactions": _collect_reactions(user),
+        }

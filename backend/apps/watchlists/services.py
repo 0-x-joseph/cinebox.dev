@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.activity.choices import EventType
 from apps.activity.services import log
-from apps.users.services import enforce_profile_content_access
+from apps.users.services import UserService
 from apps.watchlists.models import Watchlist, WatchlistItem
 from core.cache import cache_delete, cached
 
@@ -56,8 +56,6 @@ def _k_button(user_id, media_id):
 
 
 class WatchlistService:
-    """Watchlist workflows, activity logging, and cache invalidation."""
-
     @classmethod
     def _invalidate_watchlist(cls, watchlist_id, user_id=None):
         cache_delete(_k_detail(watchlist_id))
@@ -411,7 +409,7 @@ class WatchlistService:
 
     @classmethod
     def get_user_public_watchlists(cls, owner, viewer=None):
-        enforce_profile_content_access(owner, viewer)
+        UserService.enforce_profile_content_access(owner, viewer)
         return (
             Watchlist.objects.owned_by(owner)
             .public()
