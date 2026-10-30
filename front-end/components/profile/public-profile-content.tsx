@@ -70,7 +70,7 @@ export function PublicCollections({ username, preview, viewAll }: { username: st
   </section>
 }
 
-function Comment({ comment, profile }: { comment: PublicMovieComment; profile: PublicProfile }) {
+function Comment({ comment, profile, signInHref }: { comment: PublicMovieComment; profile: PublicProfile; signInHref?: string }) {
   const [post, setPost] = useState(comment)
   const [revealed, setRevealed] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -80,7 +80,7 @@ function Comment({ comment, profile }: { comment: PublicMovieComment; profile: P
   const movieHref = `/media/${post.media_type}/${post.media_tmdb_id}`
   const long = post.body.length > 180 || post.body.split("\n").length > 3
   async function vote() {
-    if (lock.current) return
+    if (signInHref || lock.current) return
     lock.current = true; setBusy(true); setError("")
     try { const updated = await postsApi.vote(post, 1); setPost(current => ({ ...current, ...updated })) }
     catch { setError("Couldn’t confirm your vote. Open the discussion to check before trying again.") }
@@ -97,13 +97,13 @@ function Comment({ comment, profile }: { comment: PublicMovieComment; profile: P
         {post.is_spoiler && <button className={styles.mintLink} onClick={() => setRevealed(false)} aria-expanded={true}>Hide spoiler</button>}
       </div>}
       <Link href={`${movieHref}#discussion`} className={styles.mintLink}>View discussion <ArrowUpRight size={13} /></Link>
-      <div className={styles.commentActions}><button disabled={busy || !!error} aria-label={post.my_vote === 1 ? "Remove upvote" : "Upvote comment"} aria-pressed={post.my_vote === 1} onClick={() => void vote()}><ArrowBigUp size={18} /> {post.upvotes}</button><Link href={`${movieHref}#discussion`}><MessageCircle size={16} /> {post.replies_count} replies</Link></div>
+      <div className={styles.commentActions}>{signInHref ? <Link href={signInHref} aria-label="Sign in to upvote comment"><ArrowBigUp size={18} /> {post.upvotes}</Link> : <button disabled={busy || !!error} aria-label={post.my_vote === 1 ? "Remove upvote" : "Upvote comment"} aria-pressed={post.my_vote === 1} onClick={() => void vote()}><ArrowBigUp size={18} /> {post.upvotes}</button>}<Link href={`${movieHref}#discussion`}><MessageCircle size={16} /> {post.replies_count} replies</Link></div>
       {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
     </div>
   </article>
 }
 
-export function ProfileComments({ profile }: { profile: PublicProfile }) {
+export function ProfileComments({ profile, signInHref }: { profile: PublicProfile; signInHref?: string }) {
   const [items, setItems] = useState<PublicMovieComment[]>([])
   const [offset, setOffset] = useState(0)
   const [next, setNext] = useState<number | null>(null)
@@ -122,7 +122,7 @@ export function ProfileComments({ profile }: { profile: PublicProfile }) {
   }, [profile.username, offset, attempt])
   function load(value: number) { setLoading(true); setError(""); setOffset(value); setAttempt(n => n + 1) }
   return <section aria-labelledby="movie-comments-heading"><div className={styles.sectionHeading}><h2 id="movie-comments-heading">Comments</h2></div><p className={styles.sectionIntro}>Posts and replies shared on movies and TV series.</p>
-    {items.map(post => <Comment key={post.id} comment={post} profile={profile} />)}
+    {items.map(post => <Comment key={post.id} comment={post} profile={profile} signInHref={signInHref} />)}
     {loading && <p role="status" className={styles.loading}>Loading comments…</p>}
     {error && <FeedbackAlert tone="error">{error} <button onClick={() => load(offset)}>Try again</button></FeedbackAlert>}
     {!loading && !error && !items.length && <p className={styles.panelEmpty}>No comments yet.</p>}
