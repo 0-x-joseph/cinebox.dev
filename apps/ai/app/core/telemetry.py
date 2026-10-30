@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import collections
 import logging
+import sys
 import time
+import traceback
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -15,16 +17,12 @@ from starlette.responses import Response
 
 from app.core.auth import verified_user_id_from_header
 from app.core.config import get_settings
-from app.core.logging import (
-    bind_request_context,
-    current_request_id,
-    reset_request_context,
-)
+from app.core.logging import bind_request_context, reset_request_context
 from app.core.redaction import redact_query_string
 
 logger = logging.getLogger("cinebox.telemetry")
 HEALTH_CHECK_PATHS = {"/health/live", "/ai/health", "/health"}
-SLOW_REQUEST_THRESHOLD_MS = 1000.0
+SLOW_REQUEST_THRESHOLD_NS = 1_000_000_000
 
 
 def client_ip(request: Request) -> str | None:
@@ -125,12 +123,21 @@ class TelemetryCollector:
 def response_bytes(response: Response) -> int | None:
     """Size of a buffered response body; None for streaming responses (e.g. chat SSE)."""
     body = getattr(response, "body", None)
-    if body is None:
-        return None
-    try:
-        return len(body)
-    except Exception:
-        return None
+    if body is not None:
+        try:
+            return len(body)
+        except Exception:
+            pass
+
+    # BaseHTTPMiddleware hands back a streaming wrapper without ``body`` even for
+    # buffered endpoints; their content length is still available in the headers.
+    content_length = response.headers.get("content-length")
+    if content_length is not None:
+        try:
+            return int(content_length)
+        except ValueError:
+            pass
+    return None
 
 
 def original_url(request: Request) -> str:
@@ -146,9 +153,8 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         if request.url.path == "/metrics":
             return await call_next(request)
 
-        start_time = time.perf_counter()
+        start_time_ns = time.perf_counter_ns()
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
-        req_token = current_request_id.set(request_id)
 
         # Propagate route + client context to every record emitted during this request.
         # Attribution comes only from a *verified* internal token. Query parameters and
@@ -160,6 +166,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
         context_token = bind_request_context(
             {
+                "http.request.id": request_id,
                 "url.path": request.url.path,
                 "http.request.method": request.method,
                 "client.ip": client_ip(request),
@@ -169,6 +176,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         )
 
         error_msg: str | None = None
+        exc_info = None
         status_code = 500
         response_size: int | None = None
         try:
@@ -178,12 +186,14 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
             return response
         except Exception as e:
             error_msg = str(e)
+            exc_info = sys.exc_info()
             raise
         finally:
             try:
                 if not user_id:
                     user_id = getattr(request.state, "user_id", None)
-                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                duration_ns = time.perf_counter_ns() - start_time_ns
+                duration_ms = round(duration_ns / 1_000_000, 2)
                 event = TelemetryEvent(
                     request_id=request_id,
                     timestamp=datetime.now(timezone.utc).isoformat(),
@@ -209,7 +219,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                         "network.protocol": "http",
                         "http.response.status_code": event.status_code,
                         "http.response.body.bytes": response_size,
-                        "event.duration": int(event.duration_ms * 1_000_000),
+                        "event.duration": duration_ns,
                         "http.request.id": event.request_id,
                         "event.kind": "event",
                         "event.category": ["web"],
@@ -218,17 +228,34 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                     }
                     if event.user_id:
                         log_extra["user.id"] = event.user_id
-                    if event.error:
-                        log_extra["error"] = event.error
+                    if exc_info is not None:
+                        exc_type, exc_value, _ = exc_info
+                        log_extra["error.type"] = (
+                            exc_type.__name__ if exc_type else "Exception"
+                        )
+                        log_extra["error.message"] = (
+                            str(exc_value) if exc_value else event.error
+                        )
+                        log_extra["error.stack_trace"] = "".join(
+                            traceback.format_exception(*exc_info)
+                        )
 
                     if event.status_code >= 500:
                         logger.error("AI Request Failed", extra=log_extra)
                     elif event.status_code >= 400 or event.error:
                         logger.warning("AI Request Rejected", extra=log_extra)
-                    elif event.duration_ms > SLOW_REQUEST_THRESHOLD_MS:
-                        logger.warning("Slow AI Request", extra=log_extra)
                     else:
                         logger.info("AI Request Completed", extra=log_extra)
+
+                    # Slow requests are reported separately, as the backend does,
+                    # so the access event keeps one record per request.
+                    if duration_ns > SLOW_REQUEST_THRESHOLD_NS:
+                        logger.warning(
+                            "Slow AI Request",
+                            extra={
+                                "event.duration": duration_ns,
+                                "http.response.status_code": event.status_code,
+                            },
+                        )
             finally:
-                current_request_id.reset(req_token)
                 reset_request_context(context_token)
