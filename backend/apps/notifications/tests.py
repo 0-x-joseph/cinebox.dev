@@ -21,11 +21,16 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.gdpr.models import ExportRequest
+from apps.gdpr.services.collector import ExportCollectorService
 from apps.media.models import Media
 from apps.notifications.models import Notification
 from apps.notifications.serializers import NotificationSerializer
 from apps.notifications.services import NotificationService
-from apps.notifications.tasks import purge_read_notifications
+from apps.notifications.tasks import (
+    notify_export_link_emailed,
+    purge_read_notifications,
+)
 from apps.posts.models import Post
 from apps.posts.services import PostService
 from apps.reactions.services import PostVoteService
@@ -564,7 +569,13 @@ class NotificationSchemaTests(SimpleTestCase):
         self.assertIn("actor", properties)
         self.assertIn("subject", properties)
         self.assertNotIn("target_url", properties)
-        self.assertEqual(len(components["NotificationSubject"]["oneOf"]), 3)
+        self.assertTrue(properties["actor"]["nullable"])
+        self.assertEqual(len(components["NotificationSubject"]["oneOf"]), 4)
+        export = components["NotificationExportSubject"]["properties"]
+        self.assertEqual(
+            set(export), {"kind", "id", "available", "status", "expires_at"}
+        )
+        self.assertEqual(export["id"]["format"], "uuid")
         self.assertEqual(
             components["NotificationPostSubject"]["properties"]["id"]["type"], "integer"
         )
@@ -575,6 +586,7 @@ class NotificationMigrationTests(TransactionTestCase):
         old = ("notifications", "0003_alter_notification_event_type")
         new = ("notifications", "0004_rich_notifications")
         executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
         executor.migrate([old])
         try:
             previous_apps = executor.loader.project_state([old]).apps
@@ -606,7 +618,7 @@ class NotificationMigrationTests(TransactionTestCase):
                     **{**values, "event_type": Notification.Type.FOLLOW}
                 )
         finally:
-            MigrationExecutor(connection).migrate([new])
+            MigrationExecutor(connection).migrate(latest)
 
 
 class NotificationRefactorTests(TestCase):
@@ -1017,6 +1029,22 @@ class NotificationConcurrencyTests(TransactionTestCase):
         return results
 
     @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_export_email_notifications_are_deduplicated(self):
+        export = ExportRequest.objects.create(
+            user=self.recipient, expires_at=timezone.now() + timedelta(hours=1)
+        )
+        ContentType.objects.get_for_model(ExportRequest)
+        results = self.run_concurrently(
+            lambda: (
+                NotificationService.notify_export_link_emailed(
+                    self.recipient.pk, export.pk
+                ).pk
+            )
+        )
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(Notification.objects.count(), 1)
+
+    @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_notification_creation_is_deduplicated(self):
         results = self.run_concurrently(
             lambda: (
@@ -1067,3 +1095,265 @@ class NotificationConcurrencyTests(TransactionTestCase):
         someone_elses.refresh_from_db()
         self.assertFalse(hidden.read)
         self.assertFalse(someone_elses.read)
+
+
+class ExportEmailNotificationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="export-owner")
+        self.other = User.objects.create_user(username="other-export-owner")
+        self.export = ExportRequest.objects.create(
+            user=self.user,
+            status=ExportRequest.Status.READY,
+            storage_key="private/archive.json.gz",
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def notify(self):
+        return NotificationService.notify_export_link_emailed(
+            self.user.pk, self.export.pk
+        )
+
+    def test_system_notification_has_no_actor_and_a_private_export_subject(self):
+        notification = self.notify()
+        self.assertIsNone(notification.actor_id)
+        self.assertEqual(notification.event_type, Notification.Type.EXPORT_LINK_EMAILED)
+        self.assertEqual(notification.target, self.export)
+        self.assertIn("System", str(notification))
+        response = self.client.get(reverse("notifications-list"))
+        self.assertEqual(response.status_code, 200)
+        data = response.data["results"][0]
+        self.assertIsNone(data["actor"])
+        self.assertEqual(
+            data["subject"],
+            {
+                "kind": "export",
+                "id": str(self.export.pk),
+                "available": True,
+                "status": "ready",
+                "expires_at": self.export.expires_at.isoformat(),
+            },
+        )
+        self.assertNotIn(self.export.storage_key, response.content.decode())
+        for field in ("url", "storage_key", "email", "error"):
+            self.assertNotIn(field, data["subject"])
+
+    def test_repeated_creation_keeps_one_notification_and_preserves_read_state(self):
+        notification = self.notify()
+        NotificationService.mark_read(self.user, notification.pk)
+        repeated = NotificationService.notify_export_link_emailed(
+            str(self.user.pk), self.export.pk.hex.upper()
+        )
+        self.assertEqual(repeated.pk, notification.pk)
+        self.assertEqual(repeated.timestamp, notification.timestamp)
+        self.assertTrue(repeated.read)
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(NotificationService.unread_count(self.user), 0)
+
+    def test_database_constraint_deduplicates_null_actors(self):
+        notification = self.notify()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Notification.objects.create(
+                recipient=self.user,
+                actor=None,
+                event_type=notification.event_type,
+                content_type=notification.content_type,
+                object_id=notification.object_id,
+            )
+
+    def test_social_notification_path_cannot_create_a_system_event(self):
+        with self.assertRaises(ValueError):
+            NotificationService.notify(
+                self.user,
+                self.other,
+                Notification.Type.EXPORT_LINK_EMAILED,
+                self.export,
+            )
+        self.assertFalse(Notification.objects.exists())
+
+    def test_wrong_export_owner_is_not_notified(self):
+        self.assertIsNone(
+            NotificationService.notify_export_link_emailed(
+                self.other.pk, self.export.pk
+            )
+        )
+        self.assertFalse(Notification.objects.exists())
+
+    def test_deleted_and_inactive_recipients_are_skipped(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+        self.assertIsNone(self.notify())
+        user_id = self.user.pk
+        self.user.delete()
+        self.assertIsNone(
+            NotificationService.notify_export_link_emailed(user_id, self.export.pk)
+        )
+        self.assertFalse(Notification.objects.exists())
+
+    def test_notification_can_arrive_after_export_revocation(self):
+        export_id = self.export.pk
+        self.export.delete()
+        notification = NotificationService.notify_export_link_emailed(
+            self.user.pk, export_id
+        )
+        self.assertEqual(
+            NotificationSerializer(notification).data["subject"],
+            {"kind": "export", "id": str(export_id), "available": False},
+        )
+
+    def test_revoked_export_keeps_a_safe_unavailable_notification(self):
+        self.notify()
+        export_id = self.export.pk
+        self.export.delete()
+        response = self.client.get(reverse("notifications-list"))
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["subject"],
+            {"kind": "export", "id": str(export_id), "available": False},
+        )
+
+    def test_expired_or_failed_exports_are_not_available(self):
+        self.notify()
+        for changes in (
+            {"expires_at": timezone.now() - timedelta(seconds=1)},
+            {"expires_at": timezone.now() + timedelta(hours=1), "status": "failed"},
+        ):
+            with self.subTest(changes=changes):
+                ExportRequest.objects.filter(pk=self.export.pk).update(**changes)
+                response = self.client.get(reverse("notifications-list"))
+                self.assertFalse(response.data["results"][0]["subject"]["available"])
+
+    def test_foreign_export_metadata_is_hidden_in_both_serialization_paths(self):
+        notification = self.notify()
+        ExportRequest.objects.filter(pk=self.export.pk).update(user=self.other)
+        for hydrated in (False, True):
+            with self.subTest(hydrated=hydrated):
+                notification = Notification.objects.get(pk=notification.pk)
+                if hydrated:
+                    NotificationService.hydrate_subjects([notification])
+                self.assertEqual(
+                    NotificationSerializer(notification).data["subject"],
+                    {"kind": "export", "id": str(self.export.pk), "available": False},
+                )
+
+    def test_malformed_export_ids_are_unavailable_without_breaking_the_inbox(self):
+        notification = self.notify()
+        Notification.objects.filter(pk=notification.pk).update(object_id="not-a-uuid")
+        response = self.client.get(reverse("notifications-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["results"][0]["subject"],
+            {"kind": "export", "id": "not-a-uuid", "available": False},
+        )
+
+    def test_system_notifications_survive_social_block_filters(self):
+        notification = self.notify()
+        for blocker, blocked in ((self.user, self.other), (self.other, self.user)):
+            with self.subTest(blocker=blocker.pk):
+                block = Block.objects.create(blocker=blocker, blocked=blocked)
+                self.assertEqual(NotificationService.unread_count(self.user), 1)
+                self.assertEqual(
+                    list(NotificationService.inbox(self.user)), [notification]
+                )
+                block.delete()
+
+    def test_only_the_recipient_can_read_or_mark_the_notification(self):
+        notification = self.notify()
+        self.client.force_authenticate(self.other)
+        self.assertEqual(
+            self.client.get(reverse("notifications-list")).data["count"], 0
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("notifications-read", args=[notification.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(NotificationService.mark_all_read(self.other), 0)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(
+            self.client.get(reverse("notifications-unread-count")).data["unread_count"],
+            1,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("notifications-read", args=[notification.pk])
+            ).status_code,
+            200,
+        )
+        self.assertEqual(NotificationService.unread_count(self.user), 0)
+
+    def test_export_subjects_are_batch_loaded_in_one_query(self):
+        for _ in range(10):
+            export = ExportRequest.objects.create(
+                user=self.user,
+                status="ready",
+                expires_at=timezone.now() + timedelta(hours=1),
+            )
+            NotificationService.notify_export_link_emailed(self.user.pk, export.pk)
+        notifications = list(NotificationService.inbox(self.user))
+        with self.assertNumQueries(1):
+            NotificationService.hydrate_subjects(notifications)
+            data = NotificationSerializer(notifications, many=True).data
+        self.assertEqual(len(data), 10)
+        self.assertTrue(all(item["subject"]["available"] for item in data))
+
+    def test_collector_and_retention_support_system_notifications(self):
+        notification = self.notify()
+        exported = ExportCollectorService.collect(self.user)["notifications"]
+        self.assertEqual(len(exported), 1)
+        self.assertIsNone(exported[0]["from_user"])
+        self.assertEqual(exported[0]["type"], "export_link_emailed")
+        Notification.objects.filter(pk=notification.pk).update(
+            read=True, timestamp=timezone.now() - timedelta(days=91)
+        )
+        self.assertEqual(NotificationService.purge_read(retention_days=90), 1)
+
+    def test_notification_task_never_sends_email(self):
+        with patch("apps.gdpr.services.exports.send_mail") as send:
+            self.assertEqual(
+                notify_export_link_emailed(str(self.user.pk), str(self.export.pk)),
+                {"status": "notified"},
+            )
+            self.assertEqual(
+                notify_export_link_emailed(str(self.user.pk), str(self.export.pk)),
+                {"status": "notified"},
+            )
+        send.assert_not_called()
+        self.assertEqual(Notification.objects.count(), 1)
+
+
+class ExportEmailNotificationMigrationTests(TransactionTestCase):
+    def test_system_notification_migration_preserves_social_notifications(self):
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        executor.migrate([("notifications", "0004_rich_notifications")])
+        try:
+            owner = User.objects.create_user(username="migration-export-owner")
+            actor = User.objects.create_user(username="migration-export-actor")
+            notification = Notification.objects.create(
+                recipient=owner,
+                actor=actor,
+                event_type="follow",
+                content_type=ContentType.objects.get_for_model(User),
+                object_id=str(actor.pk),
+            )
+            MigrationExecutor(connection).migrate(latest)
+            notification.refresh_from_db()
+            self.assertEqual(notification.actor_id, actor.pk)
+            export = ExportRequest.objects.create(
+                user=owner, expires_at=timezone.now() + timedelta(hours=1)
+            )
+            system = NotificationService.notify_export_link_emailed(owner.pk, export.pk)
+            self.assertIsNone(system.actor_id)
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                Notification.objects.create(
+                    recipient=owner,
+                    actor=None,
+                    event_type=system.event_type,
+                    content_type=system.content_type,
+                    object_id=system.object_id,
+                )
+        finally:
+            MigrationExecutor(connection).migrate(latest)

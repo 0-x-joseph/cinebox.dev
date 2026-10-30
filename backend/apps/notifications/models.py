@@ -12,20 +12,24 @@ class Notification(models.Model):
         LIKE = "like", "Post like"
         REPLY = "reply", "Reply"
         MENTION = "mention", "Mention"
+        EXPORT_LINK_EMAILED = "export_link_emailed", "Export link emailed"
 
     recipient = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="notification"
     )
     actor = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="notification_created"
+        User,
+        on_delete=models.CASCADE,
+        related_name="notification_created",
+        null=True,
+        blank=True,
     )
 
     content_type = models.ForeignKey(
         ContentType,
         on_delete=models.CASCADE,
-        limit_choices_to={"app_label__in": ["social", "users", "posts"]},
+        limit_choices_to={"app_label__in": ["social", "users", "posts", "gdpr"]},
     )
-    # Targets are Users (uuid pk) or social objects (integer pk)
     object_id = models.CharField(max_length=36)
     target = GenericForeignKey("content_type", "object_id")
 
@@ -46,7 +50,12 @@ class Notification(models.Model):
                     "object_id",
                 ],
                 name="unique_notification_event",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["recipient", "event_type", "content_type", "object_id"],
+                condition=models.Q(actor__isnull=True),
+                name="unique_system_notification_event",
+            ),
         ]
         indexes = [
             models.Index(fields=["recipient", "read", "timestamp"]),
@@ -54,4 +63,5 @@ class Notification(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.actor.username} {self.event_type} {self.recipient.username}"
+        actor = self.actor.username if self.actor_id else "System"
+        return f"{actor} {self.event_type} {self.recipient.username}"

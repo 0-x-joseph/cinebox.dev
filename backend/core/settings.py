@@ -90,6 +90,7 @@ THIRD_PARTY_APPS = [
     "dj_signals_panel",
     "dj_urls_panel",
     "dj_control_room",
+    "django_celery_results",
 ]
 
 PROJECT_APPS = [
@@ -597,7 +598,7 @@ AI_SERVICE_SECRET = env.str(
 
 # Celery / Redis broker
 CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
-CELERY_RESULT_BACKEND = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = "django-db"
 CELERY_TASK_TIME_LIMIT = 60
 
 NOTIFICATION_READ_RETENTION_DAYS = env.int(
