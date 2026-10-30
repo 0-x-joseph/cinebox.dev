@@ -33,6 +33,7 @@ class OpsHardeningTests(unittest.TestCase):
         self.assertEqual(data["dependencies"]["database"], "ok")
         self.assertEqual(data["dependencies"]["redis"], "ok")
         self.assertEqual(data["mode"], "normal")
+        mock_conn.rollback.assert_called_once()
 
     @patch("app.api.health.get_postgres_connection")
     @patch("app.api.health.RateLimiter")

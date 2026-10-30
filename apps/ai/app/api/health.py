@@ -50,6 +50,9 @@ def health_check(response: Response) -> dict[str, Any]:
                     dependencies["catalog"] = "ok" if has_catalog else "empty"
                     if not has_catalog:
                         is_healthy = False
+            # Read-only checks leave the pooled connection in a transaction;
+            # roll back before returning it so probes do not log pool warnings.
+            conn.rollback()
     except Exception as e:
         dependencies["database"] = f"error: {str(e)}"
         is_healthy = False
