@@ -1,3 +1,4 @@
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
@@ -8,18 +9,6 @@ from core.storage import get_avatars_storage
 
 @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
 class AvatarField(serializers.Field):
-    """The public avatar URL, read-only.
-
-    Resolves in one of two ways, so the response shape never changes:
-
-    * ``avatar_key`` set -> the object-storage URL for that key
-    * otherwise            -> the legacy remote URL (e.g. from social sign-in)
-
-    Upload goes through ``POST /users/me/avatar/``, not through this field.
-    Writing ``avatar`` directly is refused: it accepted any URL string, which let
-    a client point their own profile at an arbitrary host.
-    """
-
     def __init__(self, **kwargs):
         kwargs.setdefault("read_only", True)
         kwargs.setdefault("source", "*")
@@ -47,7 +36,7 @@ class UserPublicSerializer(ModelSerializer):
             "timezone",
             "created_at",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = fields
 
 
 class UserMeSerializer(ModelSerializer):
@@ -73,12 +62,30 @@ class UserMeSerializer(ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = [
-            "id",
-            "email",
-            "followers_count",
-            "following_count",
-            "last_active",
-            "created_at",
-            "updated_at",
+        read_only_fields = fields
+
+
+class UserUpdateSerializer(ModelSerializer):
+    class Meta:
+        model = User
+        fields = [
+            "username",
+            "display_name",
+            "bio",
+            "is_private",
+            "language",
+            "timezone",
         ]
+
+
+@extend_schema_field(OpenApiTypes.BINARY)
+class AvatarFileField(serializers.FileField):
+    pass
+
+
+class AvatarUploadSerializer(serializers.Serializer):
+    file = AvatarFileField(error_messages={"required": "No file was uploaded."})
+
+
+class UserUpdateResponseSerializer(serializers.Serializer):
+    message = serializers.CharField(read_only=True)

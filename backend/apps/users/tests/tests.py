@@ -170,11 +170,14 @@ class UserRetrievalAPITests(APIAuthMixin, APITestCase):
     def test_get_private_user(self):
         self._auth(self.user)
         response = self.client.get(self._user_url("private"))
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["username"], "private")
+        self.assertNotIn("email", response.data)
 
     def test_get_user_unauthenticated(self):
         response = self.client.get(self._user_url("target"))
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["username"], "target")
 
 
 @override_settings(
@@ -206,14 +209,18 @@ class UserCacheTests(APIAuthMixin, APITestCase):
         User.objects.filter(username="cacheuser").update(display_name="Direct")
         second = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(second.data["display_name"], "Old Name")
-        self.client.patch(reverse("me"), {"display_name": "New Name"}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.patch(
+                reverse("me"), {"display_name": "New Name"}, format="json"
+            )
         third = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(third.data["display_name"], "New Name")
 
     def test_username_change_invalidates_both_keys(self):
         self._auth(self.user)
         self.client.get(self._profile_url("cacheuser"))
-        self.client.patch(reverse("me"), {"username": "renamed"}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.patch(reverse("me"), {"username": "renamed"}, format="json")
         renamed = self.client.get(self._profile_url("renamed"))
         self.assertEqual(renamed.status_code, status.HTTP_200_OK)
         gone = self.client.get(self._profile_url("cacheuser"))
@@ -225,12 +232,12 @@ class UserCacheTests(APIAuthMixin, APITestCase):
         )
         target.is_private = True
         target.save()
-        self._auth(self.user)
         private = self.client.get(self._profile_url("flipuser"))
-        self.assertEqual(private.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(private.status_code, status.HTTP_401_UNAUTHORIZED)
         self._auth(target)
-        self.client.patch(reverse("me"), {"is_private": False}, format="json")
-        self._auth(self.user)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.patch(reverse("me"), {"is_private": False}, format="json")
+        self.client.credentials()
         public = self.client.get(self._profile_url("flipuser"))
         self.assertEqual(public.status_code, status.HTTP_200_OK)
 
@@ -240,7 +247,8 @@ class UserCacheTests(APIAuthMixin, APITestCase):
         before_self = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(before_target.data["followers_count"], 0)
         self.assertEqual(before_self.data["following_count"], 0)
-        self.client.post(reverse("toggle-follow", args=[self.other.id]))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("toggle-follow", args=[self.other.id]))
         after_target = self.client.get(self._profile_url("otheruser"))
         after_self = self.client.get(self._profile_url("cacheuser"))
         self.assertEqual(after_target.data["followers_count"], 1)

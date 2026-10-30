@@ -18,7 +18,7 @@ from apps.social.services.block import BlockService
 from apps.social.services.follow import FollowService
 from apps.social.views import follow as follow_views
 from apps.users.models import User
-from apps.users.services import get_public_profile
+from apps.users.services import UserService
 
 
 class SocialInputSerializerTests(SimpleTestCase):
@@ -72,20 +72,22 @@ class FollowServiceRefactorTests(TestCase):
     def test_direct_mutations_invalidate_follow_and_profile_caches(self):
         self.assertEqual(FollowService.get_following_list(self.follower), [])
         self.assertEqual(FollowService.get_followers_list(self.target), [])
-        self.assertEqual(get_public_profile("follower")["data"]["following_count"], 0)
-        self.assertEqual(get_public_profile("target")["data"]["followers_count"], 0)
+        self.assertEqual(UserService.get_profile("follower")["following_count"], 0)
+        self.assertEqual(UserService.get_profile("target")["followers_count"], 0)
 
-        FollowService.follow_user(self.follower, self.target)
+        with self.captureOnCommitCallbacks(execute=True):
+            FollowService.follow_user(self.follower, self.target)
         self.assertEqual(len(FollowService.get_following_list(self.follower)), 1)
         self.assertEqual(len(FollowService.get_followers_list(self.target)), 1)
-        self.assertEqual(get_public_profile("follower")["data"]["following_count"], 1)
-        self.assertEqual(get_public_profile("target")["data"]["followers_count"], 1)
+        self.assertEqual(UserService.get_profile("follower")["following_count"], 1)
+        self.assertEqual(UserService.get_profile("target")["followers_count"], 1)
 
-        FollowService.unfollow_user(self.follower, self.target)
+        with self.captureOnCommitCallbacks(execute=True):
+            FollowService.unfollow_user(self.follower, self.target)
         self.assertEqual(FollowService.get_following_list(self.follower), [])
         self.assertEqual(FollowService.get_followers_list(self.target), [])
-        self.assertEqual(get_public_profile("follower")["data"]["following_count"], 0)
-        self.assertEqual(get_public_profile("target")["data"]["followers_count"], 0)
+        self.assertEqual(UserService.get_profile("follower")["following_count"], 0)
+        self.assertEqual(UserService.get_profile("target")["followers_count"], 0)
 
     def test_direct_follow_remains_idempotent(self):
         first, created = FollowService.follow_user(self.follower, self.target)
@@ -156,12 +158,13 @@ class FollowServiceRefactorTests(TestCase):
         for user in (self.follower, self.target):
             self.assertEqual(len(FollowService.get_following_list(user)), 1)
             self.assertEqual(len(FollowService.get_followers_list(user)), 1)
-            get_public_profile(user.username)
-        BlockService.block(self.follower, self.target)
+            UserService.get_profile(user.username)
+        with self.captureOnCommitCallbacks(execute=True):
+            BlockService.block(self.follower, self.target)
         for user in (self.follower, self.target):
             self.assertEqual(FollowService.get_following_list(user), [])
             self.assertEqual(FollowService.get_followers_list(user), [])
-            profile = get_public_profile(user.username)["data"]
+            profile = UserService.get_profile(user.username)
             self.assertEqual(profile["followers_count"], 0)
             self.assertEqual(profile["following_count"], 0)
 
