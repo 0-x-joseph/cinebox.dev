@@ -44,7 +44,7 @@ export async function authenticatedRequest<T>(path: string, options: { method?: 
         if (Array.isArray(value)) fields[key] = value.join(" ")
       }
     }
-    throw new ProfileError(response.status, response.status === 404 ? "This profile couldn’t be found." : response.status === 401 ? "Your session expired. Please sign in again." : Object.keys(fields).length ? "Please check the highlighted fields." : "We couldn’t load or save this profile. Please try again.", fields)
+    throw new ProfileError(response.status, response.status === 404 ? "This profile couldn’t be found." : response.status === 401 ? "Please sign in to continue." : Object.keys(fields).length ? "Please check the highlighted fields." : "We couldn’t load or save this profile. Please try again.", fields)
   }
   // Django's renderer moves list pagination into meta and leaves data as an array.
   if (Array.isArray(payload?.data) && payload?.meta?.pagination) {
