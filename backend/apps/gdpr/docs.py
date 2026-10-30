@@ -7,126 +7,186 @@ from drf_spectacular.utils import (
 )
 from rest_framework import serializers
 
-from apps.gdpr.serializers import ExportRequestSerializer
+from apps.gdpr.serializers import (
+    ExportLinkResponseSerializer,
+    ExportMessageSerializer,
+    ExportRequestSerializer,
+)
 
 TAGS = ["GDPR data export"]
 
-UNAUTHORIZED = OpenApiResponse(
-    description="Authentication credentials were not provided or are invalid."
+
+def _response(name, data):
+    return inline_serializer(
+        name=name,
+        fields={
+            "success": serializers.BooleanField(),
+            "status_code": serializers.IntegerField(),
+            "message": serializers.CharField(),
+            "data": data,
+            "errors": serializers.JSONField(allow_null=True),
+            "meta": serializers.DictField(),
+        },
+    )
+
+
+EXPORT_RESPONSE = _response("GdprExportResponse", ExportRequestSerializer())
+LIST_RESPONSE = _response("GdprExportListResponse", ExportRequestSerializer(many=True))
+MESSAGE_RESPONSE = _response("GdprExportMessageResponse", ExportMessageSerializer())
+LINK_RESPONSE = _response("GdprExportLinkResponse", ExportLinkResponseSerializer())
+ERROR_RESPONSE = _response(
+    "GdprExportErrorResponse", serializers.JSONField(allow_null=True)
 )
+UNAUTHORIZED = OpenApiResponse(
+    ERROR_RESPONSE, description="Authentication is required."
+)
+FORBIDDEN = OpenApiResponse(ERROR_RESPONSE, description="CSRF validation failed.")
 NOT_FOUND = OpenApiResponse(
-    description="No export with this id belonging to the caller."
+    ERROR_RESPONSE, description="No export belonging to the caller."
 )
 STILL_BUILDING = OpenApiResponse(
-    description="The export is still being prepared. Poll the status endpoint.",
+    MESSAGE_RESPONSE, description="The export is still being prepared."
 )
 BUILD_FAILED = OpenApiResponse(
-    description="The export could not be generated. Request a new one.",
+    ERROR_RESPONSE, description="The export could not be generated."
 )
 GONE = OpenApiResponse(
-    description="The export expired and was deleted, or its file is gone."
+    ERROR_RESPONSE, description="The export expired or its file is gone."
 )
-
+UNAVAILABLE = OpenApiResponse(
+    ERROR_RESPONSE, description="Storage or task delivery is temporarily unavailable."
+)
+SERVER_ERROR = OpenApiResponse(ERROR_RESPONSE, description="Unexpected server error.")
 EXPORT_ID_PARAM = OpenApiParameter(
-    name="pk",
+    name="id",
     type=OpenApiTypes.UUID,
     location=OpenApiParameter.PATH,
-    description="ID of the export request.",
+    description="ID of the caller's export request.",
 )
 
 
 export_list_schema = extend_schema(
+    operation_id="gdpr_exports_list",
     methods=["GET"],
     tags=TAGS,
     summary="List the caller's exports",
-    responses={
-        200: ExportRequestSerializer(many=True),
-        401: UNAUTHORIZED,
-    },
+    description=(
+        "Returns the caller's export metadata in the standard JSON envelope. "
+        "Storage keys and internal errors are never returned."
+    ),
+    responses={200: LIST_RESPONSE, 401: UNAUTHORIZED, 500: SERVER_ERROR},
 )
 
 export_request_schema = extend_schema(
+    operation_id="gdpr_exports_request",
     methods=["POST"],
     tags=TAGS,
     summary="Request a personal data export",
     description=(
-        "Queues an asynchronous build and returns the pending request. A second "
-        "call while one is still building returns the in-flight request instead "
-        "of queueing a duplicate."
+        "Returns an existing unexpired pending request or creates a new one. "
+        "Concurrent requests are serialized per user. Build dispatch happens "
+        "after the database commit. No request body is required. "
+        "If dispatch fails, the request is marked failed and the response is 503."
     ),
-    # No request body: POST with an empty body queues the build.
     request=None,
     responses={
-        202: ExportRequestSerializer,
+        202: EXPORT_RESPONSE,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
+        503: UNAVAILABLE,
+        500: SERVER_ERROR,
     },
 )
 
 export_detail_schema = extend_schema(
+    operation_id="gdpr_exports_retrieve",
     tags=TAGS,
     summary="Status of one export",
-    description="Scoped to the caller: another user's id returns 404.",
+    description=(
+        "Scoped to the caller. Another user's export id returns 404. "
+        "Polling does not create audit events."
+    ),
     parameters=[EXPORT_ID_PARAM],
     responses={
-        200: ExportRequestSerializer,
+        200: EXPORT_RESPONSE,
         401: UNAUTHORIZED,
         404: NOT_FOUND,
+        500: SERVER_ERROR,
     },
 )
 
 export_download_schema = extend_schema(
+    operation_id="gdpr_exports_download",
     tags=TAGS,
     summary="Download the export archive",
     description=(
-        "Streams the gzipped JSON archive. Requires the caller's session; the "
-        "export id alone is not sufficient."
+        "Streams a private gzipped JSON attachment with Cache-Control: no-store. "
+        "Requires the caller's authentication. The export id alone is insufficient. "
+        "Pending requests return 202, failed requests return 409, and expired ready "
+        "exports or missing files return 410. Temporary storage failures return 503."
     ),
     parameters=[EXPORT_ID_PARAM],
     responses={
-        200: OpenApiTypes.BINARY,
+        (200, "application/gzip"): OpenApiTypes.BINARY,
         202: STILL_BUILDING,
         401: UNAUTHORIZED,
         404: NOT_FOUND,
         409: BUILD_FAILED,
         410: GONE,
+        503: UNAVAILABLE,
+        500: SERVER_ERROR,
     },
 )
 
 export_link_schema = extend_schema(
+    operation_id="gdpr_exports_email_link",
     tags=TAGS,
     summary="Email a presigned download URL",
     description=(
-        "Queues a task that emails a short-lived presigned URL to the account "
-        "address. The URL itself is never returned in a response. Bearer "
-        "capability: whoever holds the URL can read the export until it expires."
+        "Queues delivery to the account's email address after commit. The signed "
+        "URL is generated by the worker and never returned by this endpoint. "
+        "expires_in is the maximum link lifetime at queue time; the worker reduces "
+        "it further when needed so the link cannot outlive the export. "
+        "A pending export returns 202 with only a preparation message. "
+        "A missing account email or failed export returns 409. "
+        "Anyone holding an emailed URL can download the file until it expires or "
+        "the stored object is deleted. No request body is required."
     ),
     parameters=[EXPORT_ID_PARAM],
-    # No request body: POST with an empty body queues the email.
     request=None,
     responses={
-        202: inline_serializer(
-            name="ExportLinkQueued",
-            fields={
-                "detail": serializers.CharField(),
-                "expires_in": serializers.IntegerField(),
-            },
-        ),
+        202: LINK_RESPONSE,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
-        409: BUILD_FAILED,
+        409: OpenApiResponse(
+            ERROR_RESPONSE,
+            description="Export failed or the account has no email address.",
+        ),
         410: GONE,
+        503: UNAVAILABLE,
+        500: SERVER_ERROR,
     },
 )
 
 export_revoke_schema = extend_schema(
+    operation_id="gdpr_exports_revoke",
     methods=["DELETE"],
     tags=TAGS,
     summary="Delete an export early",
-    description="Removes the stored object and its row immediately.",
+    description=(
+        "Deletes the stored object before removing its database record. "
+        "A storage failure returns 503 and retains the row and key for retry. "
+        "Revocation cannot recall a download that has already started."
+    ),
     parameters=[EXPORT_ID_PARAM],
+    request=None,
     responses={
         204: None,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
+        503: UNAVAILABLE,
+        500: SERVER_ERROR,
     },
 )
