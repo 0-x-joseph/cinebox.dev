@@ -114,9 +114,45 @@ test('create a watchlist, add and remove a movie, and reload each change', async
   await expect(page.getByRole('heading', { name: 'Every collection starts with one film.' })).toBeVisible()
 })
 
-test('documents current sign-in requirement for public profiles', async ({ page }) => {
+test('guests browse public profiles without protected social requests', async ({ page, api }) => {
   await page.goto(`/users/${publicMember.username}`)
-  await expect(page.getByRole('link', { name: 'Sign in to continue' })).toHaveAttribute('href', `/login?next=%2Fusers%2F${publicMember.username}`)
+  await expect(page.getByRole('heading', { name: publicMember.display_name })).toBeVisible()
+  await expect(page.getByRole('link', { name: /E2E public collection/ })).toBeVisible()
+  await expect(page.getByText('No comments yet.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sign in to follow' })).toHaveAttribute('href', `/login?next=%2Fusers%2F${publicMember.username}`)
+  await expect(page.getByRole('link', { name: 'Sign in to view followers', exact: true }).first()).toContainText('7')
+  expect(api.requests.filter(path => /social\/|blocks\//.test(path))).toEqual([])
+})
+
+for (const status of [401, 404]) {
+  test(`guest profile response ${status} preserves access state`, async ({ page, api }) => {
+    await page.route(`**/backend/api/v1/users/${publicMember.username}`, route =>
+      route.fulfill({ status, json: { detail: 'Unavailable' } }))
+    await page.goto(`/users/${publicMember.username}`)
+    if (status === 404) {
+      await expect(page.getByRole('heading', { name: 'Profile not found.' })).toBeVisible()
+    } else {
+      await expect(page.getByRole('main').getByRole('link', { name: /Sign in/ })).toHaveAttribute('href', `/login?next=%2Fusers%2F${publicMember.username}`)
+      await expect(page.getByText(/session expired/i)).toHaveCount(0)
+    }
+    expect(api.requests.filter(path => /social\/|blocks\/|watchlist\/user\/|posts\/user\//.test(path))).toEqual([])
+  })
+}
+
+test('public content loads while authenticated block status is pending', async ({ page, api }) => {
+  api.signedIn = true
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route(/\/social\/blocks\/[^/]+\/status\/?$/, async route => {
+    await gate
+    await route.fulfill({ json: { data: { is_blocked: true, has_blocked: true, is_blocked_by: false } } })
+  })
+  await page.goto(`/users/${publicMember.username}`)
+  try {
+    await expect(page.getByRole('link', { name: /E2E public collection/ })).toBeVisible()
+  } finally { release() }
+  await expect(page.getByText('This member’s activity is unavailable while blocked.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /E2E public collection/ })).toHaveCount(0)
 })
 
 test('expired session stops notification requests and hides the signed-in controls', async ({ page, api }) => {
