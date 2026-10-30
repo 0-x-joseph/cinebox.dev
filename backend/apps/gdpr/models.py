@@ -1,5 +1,3 @@
-"""Models for GDPR data export."""
-
 import uuid
 
 from django.conf import settings
