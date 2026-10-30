@@ -9,7 +9,7 @@ from apps.users.serializers import AvatarField
 
 @extend_schema_field(OpenApiTypes.URI)
 class NotificationAvatarField(AvatarField):
-    """Reuse current avatar resolution with an explicit nullable OpenAPI type."""
+    pass
 
 
 class NotificationActorSerializer(serializers.ModelSerializer):
@@ -103,3 +103,16 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 class NotificationReadRequestSerializer(serializers.Serializer):
     id = serializers.IntegerField(min_value=1)
+
+
+class NotificationUnreadCountSerializer(serializers.Serializer):
+    unread_count = serializers.IntegerField(min_value=0, read_only=True)
+
+
+class NotificationReadSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    read = serializers.BooleanField(read_only=True)
+
+
+class NotificationsReadAllSerializer(serializers.Serializer):
+    updated = serializers.IntegerField(min_value=0, read_only=True)
