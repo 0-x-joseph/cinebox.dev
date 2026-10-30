@@ -1,3 +1,21 @@
+## Code quality
+
+Run these commands from `front-end/`:
+
+```sh
+npm run format       # Format source, styles, scripts, and documentation
+npm run check        # Check formatting, ESLint, and strict TypeScript
+npm run test:unit    # Run unit tests
+```
+
+Prettier owns formatting; ESLint checks code quality. TypeScript strict mode is enabled.
+Use specific types or `unknown` with narrowing instead of `any`. Keep generated files,
+secrets, dependencies, and static assets out of formatting (see `.prettierignore`).
+JavaScript utility scripts are formatted and linted; they are not type-checked.
+
+For VS Code, install the recommended Prettier and ESLint extensions. Workspace settings
+format supported files on save with the project’s pinned Prettier version.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
@@ -61,7 +79,6 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
 
 It checks session refresh, sorting/pagination, single-field title/body mapping, keyboard submission, creating/editing/deleting, nested replies, optimistic likes and rollback, downvotes, long-post expansion, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
 
-
 ### Google and 42 sign-in
 
 The login and registration forms start OAuth through `/backend/api/v1/auth/social/{google|42}/login/`. The backend keeps provider secrets, validates OAuth state, and establishes the session. The frontend proxy preserves redirects and separate session/CSRF cookies, then routes completed callbacks to `/login?social=callback`. The login page fetches a CSRF cookie and exchanges the session at `/auth/social/token/`, saving the returned tokens using the existing password-login storage convention.
@@ -83,3 +100,16 @@ backend, or configure a dedicated test account and run `npm run test:e2e:live`.
 Use `npm run test:e2e:ui`, `npm run test:e2e:headed`, and
 `npm run test:e2e:report` for interactive runs and reports. Existing standalone
 smoke scripts remain separate; see the guide for their known limitations.
+
+## shadcn components and styles
+
+Components are maintained locally in `components/ui`. The shared Tailwind utilities
+are copied unchanged from `shadcn@4.23.0/dist/tailwind.css` into
+`app/shadcn-utilities.css`, with the upstream MIT notice preserved.
+
+The shadcn CLI is intentionally not installed: its registry tooling brought in
+the vulnerable `deepmerge` dependency (GHSA-gcqx-w48m-w2h4). Existing components
+and builds do not require that CLI. When adding components manually, keep the
+local CSS import. Before reintroducing CLI tooling, verify its dependency audit;
+also review any generated changes that restore `shadcn/tailwind.css` or the
+`shadcn` dependency.

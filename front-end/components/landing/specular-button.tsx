@@ -1,4 +1,4 @@
-"use client"
+"use client";
 
 import {
   useEffect,
@@ -7,63 +7,63 @@ import {
   type CSSProperties,
   type MouseEventHandler,
   type ReactNode,
-} from "react"
-import { Color, Mesh, Program, Renderer, Triangle } from "ogl"
+} from "react";
+import { Color, Mesh, Program, Renderer, Triangle } from "ogl";
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
-import styles from "./specular-button.module.css"
+import styles from "./specular-button.module.css";
 
-type ButtonSize = "sm" | "md" | "lg"
+type ButtonSize = "sm" | "md" | "lg";
 
 export interface SpecularButtonProps {
-  children?: ReactNode
-  size?: ButtonSize
-  radius?: number
-  tint?: string
-  tintOpacity?: number
-  blur?: number
-  textColor?: string
-  lineColor?: string
-  baseColor?: string
-  intensity?: number
-  shineSize?: number
-  shineFade?: number
-  thickness?: number
-  speed?: number
-  followMouse?: boolean
-  proximity?: number
-  autoAnimate?: boolean
-  disabled?: boolean
-  onClick?: MouseEventHandler<HTMLButtonElement>
-  className?: string
-  type?: "button" | "submit" | "reset"
+  children?: ReactNode;
+  size?: ButtonSize;
+  radius?: number;
+  tint?: string;
+  tintOpacity?: number;
+  blur?: number;
+  textColor?: string;
+  lineColor?: string;
+  baseColor?: string;
+  intensity?: number;
+  shineSize?: number;
+  shineFade?: number;
+  thickness?: number;
+  speed?: number;
+  followMouse?: boolean;
+  proximity?: number;
+  autoAnimate?: boolean;
+  disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  className?: string;
+  type?: "button" | "submit" | "reset";
 }
 
 interface ShaderProps {
-  radius: number
-  lineColor: string
-  baseColor: string
-  intensity: number
-  shineSize: number
-  shineFade: number
-  thickness: number
-  speed: number
-  followMouse: boolean
-  proximity: number
-  autoAnimate: boolean
+  radius: number;
+  lineColor: string;
+  baseColor: string;
+  intensity: number;
+  shineSize: number;
+  shineFade: number;
+  thickness: number;
+  speed: number;
+  followMouse: boolean;
+  proximity: number;
+  autoAnimate: boolean;
 }
 
-type SpecularButtonVars = CSSProperties & Record<`--sb-${string}`, string | number>
+type SpecularButtonVars = CSSProperties & Record<`--sb-${string}`, string | number>;
 
-const PAD = 20
+const PAD = 20;
 
 const VERT = `#version 300 es
 in vec2 position;
 void main() {
   gl_Position = vec4(position, 0.0, 1.0);
 }
-`
+`;
 
 const FRAG = `#version 300 es
 precision highp float;
@@ -109,7 +109,7 @@ void main() {
   float a = clamp(base + hi, 0.0, 1.0);
   fragColor = vec4(col, a);
 }
-`
+`;
 
 export function SpecularButton({
   children = "Get Started",
@@ -134,8 +134,8 @@ export function SpecularButton({
   className,
   type = "button",
 }: SpecularButtonProps) {
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const fxRef = useRef<HTMLSpanElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const fxRef = useRef<HTMLSpanElement>(null);
   const shaderProps = useMemo<ShaderProps>(
     () => ({
       radius,
@@ -162,26 +162,26 @@ export function SpecularButton({
       followMouse,
       proximity,
       autoAnimate,
-    ]
-  )
-  const propsRef = useRef<ShaderProps>(shaderProps)
+    ],
+  );
+  const propsRef = useRef<ShaderProps>(shaderProps);
 
   useEffect(() => {
-    propsRef.current = shaderProps
-  }, [shaderProps])
+    propsRef.current = shaderProps;
+  }, [shaderProps]);
 
   useEffect(() => {
-    const button = buttonRef.current
-    const fx = fxRef.current
+    const button = buttonRef.current;
+    const fx = fxRef.current;
 
     // Keep the styled button, but avoid a continuously animated GPU surface
     // when the user requests reduced motion.
     if (!button || !fx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return
+      return;
     }
 
-    const dpr = window.devicePixelRatio || 1
-    let renderer: Renderer
+    const dpr = window.devicePixelRatio || 1;
+    let renderer: Renderer;
 
     try {
       renderer = new Renderer({
@@ -189,20 +189,20 @@ export function SpecularButton({
         premultipliedAlpha: true,
         antialias: true,
         dpr,
-      })
+      });
     } catch {
-      return
+      return;
     }
-    const gl = renderer.gl
+    const gl = renderer.gl;
 
-    gl.clearColor(0, 0, 0, 0)
-    gl.enable(gl.BLEND)
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    gl.clearColor(0, 0, 0, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const geometry = new Triangle(gl)
+    const geometry = new Triangle(gl);
 
     if (geometry.attributes.uv) {
-      delete geometry.attributes.uv
+      delete geometry.attributes.uv;
     }
 
     const program = new Program(gl, {
@@ -222,111 +222,113 @@ export function SpecularButton({
         uThickness: { value: 1 },
         uBaseWidth: { value: dpr },
       },
-    })
+    });
 
-    const mesh = new Mesh(gl, { geometry, program })
-    const lineColorValue = new Color()
-    const baseColorValue = new Color()
-    const sizeRef = { w: 1, h: 1 }
+    const mesh = new Mesh(gl, { geometry, program });
+    const lineColorValue = new Color();
+    const baseColorValue = new Color();
+    const sizeRef = { w: 1, h: 1 };
 
-    fx.appendChild(gl.canvas)
+    fx.appendChild(gl.canvas);
 
     const resize = () => {
-      const rect = button.getBoundingClientRect()
-      const w = rect.width
-      const h = rect.height
+      const rect = button.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
 
-      sizeRef.w = w
-      sizeRef.h = h
-      renderer.setSize(w + PAD * 2, h + PAD * 2)
-      program.uniforms.uCenter.value = [(PAD + w / 2) * dpr, (PAD + h / 2) * dpr]
-      program.uniforms.uHalfSize.value = [(w / 2) * dpr, (h / 2) * dpr]
-    }
+      sizeRef.w = w;
+      sizeRef.h = h;
+      renderer.setSize(w + PAD * 2, h + PAD * 2);
+      program.uniforms.uCenter.value = [(PAD + w / 2) * dpr, (PAD + h / 2) * dpr];
+      program.uniforms.uHalfSize.value = [(w / 2) * dpr, (h / 2) * dpr];
+    };
 
-    const resizeObserver = new ResizeObserver(resize)
-    resizeObserver.observe(button)
-    resize()
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(button);
+    resize();
 
-    let pointerAngle: number | null = null
-    let proximityT = 0
+    let pointerAngle: number | null = null;
+    let proximityT = 0;
 
     const onPointerMove = (event: PointerEvent) => {
-      const rect = button.getBoundingClientRect()
-      const centerX = rect.left + rect.width / 2
-      const centerY = rect.top + rect.height / 2
-      const dx = Math.max(rect.left - event.clientX, 0, event.clientX - rect.right)
-      const dy = Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom)
-      const distance = Math.hypot(dx, dy)
+      const rect = button.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const dx = Math.max(rect.left - event.clientX, 0, event.clientX - rect.right);
+      const dy = Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom);
+      const distance = Math.hypot(dx, dy);
 
       if (distance === 0) {
-        const nx = (event.clientX - centerX) / (rect.width / 2)
-        const ny = (centerY - event.clientY) / (rect.height / 2)
+        const nx = (event.clientX - centerX) / (rect.width / 2);
+        const ny = (centerY - event.clientY) / (rect.height / 2);
 
-        pointerAngle = Math.atan2(2 / rect.height, -2 / rect.width) + nx * 0.3 + ny * 0.15
+        pointerAngle = Math.atan2(2 / rect.height, -2 / rect.width) + nx * 0.3 + ny * 0.15;
       } else {
-        pointerAngle = Math.atan2(centerY - event.clientY, event.clientX - centerX)
+        pointerAngle = Math.atan2(centerY - event.clientY, event.clientX - centerX);
       }
 
-      const t = Math.max(0, 1 - distance / Math.max(propsRef.current.proximity, 1))
-      proximityT = t * t * (3 - 2 * t)
-    }
+      const t = Math.max(0, 1 - distance / Math.max(propsRef.current.proximity, 1));
+      proximityT = t * t * (3 - 2 * t);
+    };
 
-    window.addEventListener("pointermove", onPointerMove)
+    window.addEventListener("pointermove", onPointerMove);
 
-    let angle = 2.4
-    let idleAngle = 2.4
-    let bright = 0
-    let last = performance.now()
-    let raf = 0
+    let angle = 2.4;
+    let idleAngle = 2.4;
+    let bright = 0;
+    let last = performance.now();
+    let raf = 0;
 
     const update = (now: number) => {
-      raf = requestAnimationFrame(update)
-      const dt = Math.min((now - last) / 1000, 0.05)
-      const currentProps = propsRef.current
+      raf = requestAnimationFrame(update);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      const currentProps = propsRef.current;
 
-      last = now
-      idleAngle += currentProps.speed * dt
+      last = now;
+      idleAngle += currentProps.speed * dt;
 
       const target =
-        currentProps.followMouse && pointerAngle !== null && (!currentProps.autoAnimate || proximityT > 0)
+        currentProps.followMouse &&
+        pointerAngle !== null &&
+        (!currentProps.autoAnimate || proximityT > 0)
           ? pointerAngle
-          : idleAngle
-      const diff = ((target - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+          : idleAngle;
+      const diff = ((target - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
-      angle += diff * (1 - Math.exp(-dt * 7))
+      angle += diff * (1 - Math.exp(-dt * 7));
 
-      const brightTarget = currentProps.autoAnimate ? 1 : proximityT
-      bright += (brightTarget - bright) * (1 - Math.exp(-dt * 8))
+      const brightTarget = currentProps.autoAnimate ? 1 : proximityT;
+      bright += (brightTarget - bright) * (1 - Math.exp(-dt * 8));
 
-      lineColorValue.set(currentProps.lineColor)
-      baseColorValue.set(currentProps.baseColor)
-      program.uniforms.uAngle.value = angle
+      lineColorValue.set(currentProps.lineColor);
+      baseColorValue.set(currentProps.baseColor);
+      program.uniforms.uAngle.value = angle;
       program.uniforms.uRadius.value =
-        Math.min(currentProps.radius, Math.min(sizeRef.w, sizeRef.h) / 2) * dpr
-      program.uniforms.uLineColor.value = [lineColorValue.r, lineColorValue.g, lineColorValue.b]
-      program.uniforms.uBaseColor.value = [baseColorValue.r, baseColorValue.g, baseColorValue.b]
-      program.uniforms.uIntensity.value = currentProps.intensity * bright
-      program.uniforms.uShineSize.value = (currentProps.shineSize * Math.PI) / 180
-      program.uniforms.uShineFade.value = (currentProps.shineFade * Math.PI) / 180
-      program.uniforms.uThickness.value = currentProps.thickness * dpr
+        Math.min(currentProps.radius, Math.min(sizeRef.w, sizeRef.h) / 2) * dpr;
+      program.uniforms.uLineColor.value = [lineColorValue.r, lineColorValue.g, lineColorValue.b];
+      program.uniforms.uBaseColor.value = [baseColorValue.r, baseColorValue.g, baseColorValue.b];
+      program.uniforms.uIntensity.value = currentProps.intensity * bright;
+      program.uniforms.uShineSize.value = (currentProps.shineSize * Math.PI) / 180;
+      program.uniforms.uShineFade.value = (currentProps.shineFade * Math.PI) / 180;
+      program.uniforms.uThickness.value = currentProps.thickness * dpr;
 
-      renderer.render({ scene: mesh })
-    }
+      renderer.render({ scene: mesh });
+    };
 
-    raf = requestAnimationFrame(update)
+    raf = requestAnimationFrame(update);
 
     return () => {
-      cancelAnimationFrame(raf)
-      resizeObserver.disconnect()
-      window.removeEventListener("pointermove", onPointerMove)
+      cancelAnimationFrame(raf);
+      resizeObserver.disconnect();
+      window.removeEventListener("pointermove", onPointerMove);
 
       if (gl.canvas.parentNode === fx) {
-        fx.removeChild(gl.canvas)
+        fx.removeChild(gl.canvas);
       }
 
-      gl.getExtension("WEBGL_lose_context")?.loseContext()
-    }
-  }, [])
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+  }, []);
 
   return (
     <button
@@ -348,5 +350,5 @@ export function SpecularButton({
       <span ref={fxRef} className={styles.fx} aria-hidden="true" />
       <span className={styles.label}>{children}</span>
     </button>
-  )
+  );
 }

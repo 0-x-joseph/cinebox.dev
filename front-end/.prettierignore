@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.auth/
+certificates/
+.env*
+*.tsbuildinfo
+next-env.d.ts
+package-lock.json
+public/
+AGENTS.md

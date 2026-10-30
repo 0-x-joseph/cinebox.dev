@@ -1,37 +1,90 @@
-"use client"
+"use client";
 
-import { FeedbackAlert } from "@/components/ui/feedback-alert"
-import { useRef, useState, type FormEvent } from "react"
-import { authApi, AuthApiError } from "@/lib/auth-api"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { FeedbackAlert } from "@/components/ui/feedback-alert";
+import { useRef, useState, type FormEvent } from "react";
+import { authApi, AuthApiError } from "@/lib/auth-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function ChangePassword() {
-  const [fields, setFields] = useState({ old_password: "", new_password1: "", new_password2: "" })
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [message, setMessage] = useState("")
-  const [busy, setBusy] = useState(false)
-  const lock = useRef(false)
+  const [fields, setFields] = useState({ old_password: "", new_password1: "", new_password2: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (lock.current) return
-    setErrors({}); setMessage("")
-    if (fields.new_password1 !== fields.new_password2) { setErrors({ new_password2: "Passwords do not match." }); return }
-    lock.current = true; setBusy(true)
+    event.preventDefault();
+    if (lock.current) return;
+    setErrors({});
+    setMessage("");
+    if (fields.new_password1 !== fields.new_password2) {
+      setErrors({ new_password2: "Passwords do not match." });
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
     try {
-      await authApi.changePassword(fields.old_password, fields.new_password1, fields.new_password2)
-      setFields({ old_password: "", new_password1: "", new_password2: "" }); setMessage("Your password has been changed.")
+      await authApi.changePassword(fields.old_password, fields.new_password1, fields.new_password2);
+      setFields({ old_password: "", new_password1: "", new_password2: "" });
+      setMessage("Your password has been changed.");
     } catch (error) {
-      setErrors(error instanceof AuthApiError ? { ...error.fieldErrors, form: error.message } : { form: "Couldn’t change your password. Please try again." })
-    } finally { lock.current = false; setBusy(false) }
+      setErrors(
+        error instanceof AuthApiError
+          ? { ...error.fieldErrors, form: error.message }
+          : { form: "Couldn’t change your password. Please try again." },
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   }
-  return <section className="mt-8 rounded-xl border border-white/10 p-5" aria-labelledby="change-password-title">
-    <h3 id="change-password-title" className="text-lg font-semibold">Change password</h3>
-    <form onSubmit={submit} className="mt-4 grid max-w-lg gap-4">
-      {([['old_password', 'Current password'], ['new_password1', 'New password'], ['new_password2', 'Confirm new password']] as const).map(([key, label]) => <div key={key}><label htmlFor={key} className="mb-2 block text-sm">{label}</label><Input id={key} type="password" autoComplete={key === 'old_password' ? 'current-password' : 'new-password'} required maxLength={128} disabled={busy} value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${key}-error` : undefined} />{errors[key] && <p id={`${key}-error`} className="mt-1 text-sm text-red-300">{errors[key]}</p>}</div>)}
-      {errors.form && <FeedbackAlert tone="error">{errors.form}</FeedbackAlert>}
-      <Button type="submit" disabled={busy}>{busy ? "Changing password…" : "Change password"}</Button>
-      <p role="status" className="text-sm text-[#45f0d0]">{message}</p>
-    </form>
-  </section>
+  return (
+    <section
+      className="mt-8 rounded-xl border border-white/10 p-5"
+      aria-labelledby="change-password-title"
+    >
+      <h3 id="change-password-title" className="text-lg font-semibold">
+        Change password
+      </h3>
+      <form onSubmit={submit} className="mt-4 grid max-w-lg gap-4">
+        {(
+          [
+            ["old_password", "Current password"],
+            ["new_password1", "New password"],
+            ["new_password2", "Confirm new password"],
+          ] as const
+        ).map(([key, label]) => (
+          <div key={key}>
+            <label htmlFor={key} className="mb-2 block text-sm">
+              {label}
+            </label>
+            <Input
+              id={key}
+              type="password"
+              autoComplete={key === "old_password" ? "current-password" : "new-password"}
+              required
+              maxLength={128}
+              disabled={busy}
+              value={fields[key]}
+              onChange={(event) => setFields({ ...fields, [key]: event.target.value })}
+              aria-invalid={!!errors[key]}
+              aria-describedby={errors[key] ? `${key}-error` : undefined}
+            />
+            {errors[key] && (
+              <p id={`${key}-error`} className="mt-1 text-sm text-red-300">
+                {errors[key]}
+              </p>
+            )}
+          </div>
+        ))}
+        {errors.form && <FeedbackAlert tone="error">{errors.form}</FeedbackAlert>}
+        <Button type="submit" disabled={busy}>
+          {busy ? "Changing password…" : "Change password"}
+        </Button>
+        <p role="status" className="text-sm text-[#45f0d0]">
+          {message}
+        </p>
+      </form>
+    </section>
+  );
 }

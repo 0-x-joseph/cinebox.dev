@@ -1,7 +1,7 @@
 export type MovieType = {
-  name: string
-  description: string
-}
+  name: string;
+  description: string;
+};
 
 export const movieTypes: MovieType[] = [
   {
@@ -44,4 +44,4 @@ export const movieTypes: MovieType[] = [
     name: "Fantasy",
     description: "Mythic worlds, magical rules, and stories that bend reality with style.",
   },
-]
+];

@@ -205,9 +205,7 @@ function Eye({ blinking, delayMs = 0, irisGradient, sizeClass }: EyeProps) {
       className={["rounded-full", sizeClass].filter(Boolean).join(" ")}
       style={{
         background: irisGradient,
-        ...(blinking
-          ? { animation: `av-blink 3.6s ease-in-out ${delayMs}ms infinite` }
-          : {}),
+        ...(blinking ? { animation: `av-blink 3.6s ease-in-out ${delayMs}ms infinite` } : {}),
       }}
     />
   );
@@ -275,13 +273,7 @@ function Avatar({
           xmlns="http://www.w3.org/2000/svg"
         >
           <defs>
-            <filter
-              id={`grain-${uid.replace(/\W/g, "")}`}
-              x="0%"
-              y="0%"
-              width="100%"
-              height="100%"
-            >
+            <filter id={`grain-${uid.replace(/\W/g, "")}`} x="0%" y="0%" width="100%" height="100%">
               <feTurbulence
                 type="fractalNoise"
                 baseFrequency="3.2"
@@ -291,11 +283,7 @@ function Avatar({
               <feColorMatrix type="saturate" values="0" />
             </filter>
           </defs>
-          <rect
-            width="100%"
-            height="100%"
-            filter={`url(#grain-${uid.replace(/\W/g, "")})`}
-          />
+          <rect width="100%" height="100%" filter={`url(#grain-${uid.replace(/\W/g, "")})`} />
         </svg>
 
         <span
@@ -308,30 +296,13 @@ function Avatar({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 blur-xs"
           style={{
-            background:
-              "radial-gradient(circle at 62% 68%, rgba(0,0,0,0.18) 0%, transparent 55%)",
+            background: "radial-gradient(circle at 62% 68%, rgba(0,0,0,0.18) 0%, transparent 55%)",
           }}
         />
 
-        <span
-          className={[
-            "relative z-10 flex items-center",
-            dims.eyeGap,
-            dims.eyeY,
-          ].join(" ")}
-        >
-          <Eye
-            blinking={blinking}
-            delayMs={0}
-            irisGradient={preset.iris}
-            sizeClass={dims.eye}
-          />
-          <Eye
-            blinking={blinking}
-            delayMs={60}
-            irisGradient={preset.iris}
-            sizeClass={dims.eye}
-          />
+        <span className={["relative z-10 flex items-center", dims.eyeGap, dims.eyeY].join(" ")}>
+          <Eye blinking={blinking} delayMs={0} irisGradient={preset.iris} sizeClass={dims.eye} />
+          <Eye blinking={blinking} delayMs={60} irisGradient={preset.iris} sizeClass={dims.eye} />
         </span>
       </span>
     </>

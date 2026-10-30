@@ -1,5 +1,5 @@
-import { AuthExperience } from "@/components/auth/auth-experience"
+import { AuthExperience } from "@/components/auth/auth-experience";
 
 export default function LoginPage() {
-  return <AuthExperience />
+  return <AuthExperience />;
 }

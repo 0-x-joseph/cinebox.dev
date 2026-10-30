@@ -1,15 +1,15 @@
-"use client"
+"use client";
 
-import { useMemo, useState } from "react"
+import { useMemo, useState } from "react";
 
-import { movieTypes } from "@/lib/movie-types"
+import { movieTypes } from "@/lib/movie-types";
 
-import { OptionWheel } from "./option-wheel"
+import { OptionWheel } from "./option-wheel";
 
 export function MovieTypeWheel() {
-  const [selectedIndex, setSelectedIndex] = useState(2)
-  const labels = useMemo(() => movieTypes.map((type) => type.name), [])
-  const selectedType = movieTypes[selectedIndex]
+  const [selectedIndex, setSelectedIndex] = useState(2);
+  const labels = useMemo(() => movieTypes.map((type) => type.name), []);
+  const selectedType = movieTypes[selectedIndex];
 
   return (
     <aside className="pointer-events-auto absolute top-[18%] bottom-[14%] left-0 z-10 hidden w-[24rem] pl-6 md:block lg:w-[29rem] lg:pl-10">
@@ -39,5 +39,5 @@ export function MovieTypeWheel() {
         loop
       />
     </aside>
-  )
+  );
 }
