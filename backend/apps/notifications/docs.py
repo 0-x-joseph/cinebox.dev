@@ -87,9 +87,14 @@ notification_list_schema = extend_schema(
     summary="List my notifications",
     description=(
         "Newest first, 20 per page. Includes current actor identity and "
-        "user/post/media summaries without navigation URLs. Blocked actors are "
+        "user/post/media/export summaries without navigation URLs. Blocked actors are "
         "excluded. Deleted posts "
         "have no title or excerpt; removed or unsupported targets are unavailable. "
+        "System notifications have a null actor. export_link_emailed confirms that "
+        "the email service accepted the export email, not delivery to the inbox. "
+        "It is deduplicated per export. Export subjects expose only the owner's "
+        "UUID, availability, status, and expiry; signed URLs and storage keys "
+        "are never included. Expired or revoked exports are unavailable. "
         "The standard JSON envelope contains the notification array in data and "
         "pagination in meta.pagination. Responses are private and must not be cached."
     ),

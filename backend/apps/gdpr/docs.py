@@ -149,6 +149,8 @@ export_link_schema = extend_schema(
         "it further when needed so the link cannot outlive the export. "
         "A pending export returns 202 with only a preparation message. "
         "A missing account email or failed export returns 409. "
+        "Successful email sending queues an in-app system notification, "
+        "deduplicated per export. Notification retries do not resend the email. "
         "Anyone holding an emailed URL can download the file until it expires or "
         "the stored object is deleted. No request body is required."
     ),
