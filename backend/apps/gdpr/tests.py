@@ -42,6 +42,8 @@ from apps.gdpr.tasks import (
 )
 from apps.media.models import Media
 from apps.notifications.models import Notification
+from apps.notifications.services import NotificationService
+from apps.notifications.tasks import notify_export_link_emailed
 from apps.posts.models import Post
 from apps.reactions.models import PostVote, Reaction
 from apps.social.models import Block, Follow
@@ -384,6 +386,9 @@ class ExportCollectionTests(APITestCase):
 @override_settings(CACHES=CACHES)
 class ExportTaskTests(APITestCase):
     def setUp(self):
+        self.enterContext(
+            patch("apps.notifications.tasks.notify_export_link_emailed.delay")
+        )
         self.storage = FakeExportStorage()
         self.user = User.objects.create_user(
             username="taskuser", email="taskuser@example.com", password="p"
@@ -571,6 +576,9 @@ class ExportActivityTests(APITestCase):
     """
 
     def setUp(self):
+        self.enterContext(
+            patch("apps.notifications.tasks.notify_export_link_emailed.delay")
+        )
         self.storage = FakeExportStorage()
         self.client = APIClient()
         self.user = self._make_user("auditor")
@@ -1100,6 +1108,9 @@ class CollectorContentTests(APITestCase):
 class ExportFixtures:
     def setUp(self):
         super().setUp()
+        self.notification_delay = self.enterContext(
+            patch("apps.notifications.tasks.notify_export_link_emailed.delay")
+        )
         cache.clear()
         self.addCleanup(cache.clear)
         self.user = User.objects.create_user(
@@ -1136,6 +1147,209 @@ class ExportFixtures:
 
     def events(self, event_type):
         return Activity.objects.filter(user=self.user, event_type=event_type)
+
+
+@override_settings(CACHES=CACHES)
+class ExportLinkNotificationTests(ExportFixtures, APITestCase):
+    def test_successful_email_queues_only_recipient_and_export_ids(self):
+        from django.core import mail
+
+        export = self.ready_export()
+
+        def queue(recipient_id, export_id):
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(self.events(EventType.EXPORT_LINK_EMAILED).count(), 1)
+            self.assertEqual(recipient_id, str(self.user.pk))
+            self.assertEqual(export_id, str(export.pk))
+
+        self.notification_delay.side_effect = queue
+        self.assertEqual(
+            send_export_link_email(str(export.pk), 3600), {"status": "sent"}
+        )
+        self.notification_delay.assert_called_once_with(
+            str(self.user.pk), str(export.pk)
+        )
+        self.assertFalse(Notification.objects.exists())
+
+    def test_email_and_notification_tasks_integrate_with_existing_inbox(self):
+        from django.core import mail
+
+        export = self.ready_export()
+        self.notification_delay.side_effect = notify_export_link_emailed
+        self.assertEqual(
+            send_export_link_email(str(export.pk), 3600), {"status": "sent"}
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        response = self.client.get(reverse("notifications-list"))
+        self.assertEqual(response.status_code, 200)
+        notification = response.data["results"][0]
+        self.assertEqual(notification["event_type"], "export_link_emailed")
+        self.assertIsNone(notification["actor"])
+        self.assertEqual(notification["subject"]["id"], str(export.pk))
+        self.assertEqual(NotificationService.unread_count(self.user), 1)
+        self.assertNotIn("X-Amz-Signature", response.content.decode())
+        self.assertNotIn(export.storage_key, response.content.decode())
+
+    def test_zero_emails_sent_is_a_failure_without_success_audit_or_notification(self):
+        export = self.ready_export()
+        with (
+            patch("apps.gdpr.services.exports.send_mail", return_value=0),
+            patch.object(send_export_link_email, "max_retries", 0),
+        ):
+            result = send_export_link_email(str(export.pk), 3600)
+        self.assertEqual(result, {"status": "failed"})
+        self.notification_delay.assert_not_called()
+        self.assertFalse(self.events(EventType.EXPORT_LINK_EMAILED).exists())
+        self.assertEqual(self.events(EventType.EXPORT_LINK_FAILED).count(), 1)
+        export.refresh_from_db()
+        self.assertEqual(export.status, "ready")
+
+    def test_smtp_failure_does_not_queue_a_success_notification(self):
+        export = self.ready_export()
+        with patch("apps.gdpr.services.exports.send_mail", side_effect=OSError("smtp")):
+            with self.assertRaises(OSError):
+                send_export_link_email(str(export.pk), 3600)
+        self.notification_delay.assert_not_called()
+        self.assertFalse(self.events(EventType.EXPORT_LINK_EMAILED).exists())
+
+    def test_skipped_or_missing_exports_do_not_queue_notifications(self):
+        for export_status in ("pending", "failed", "expired", "missing", "no_email"):
+            export = self.export(status="ready")
+            export_id = export.pk
+            if export_status == "missing":
+                export.delete()
+            elif export_status == "expired":
+                ExportRequest.objects.filter(pk=export.pk).update(
+                    expires_at=timezone.now() - timedelta(seconds=1)
+                )
+            elif export_status == "no_email":
+                User.objects.filter(pk=self.user.pk).update(email="")
+            else:
+                ExportRequest.objects.filter(pk=export.pk).update(status=export_status)
+            with self.subTest(status=export_status):
+                result = send_export_link_email(str(export_id), 3600)
+                self.assertIn(result["status"], ("skipped", "missing", "no_email"))
+        self.notification_delay.assert_not_called()
+        self.assertFalse(self.events(EventType.EXPORT_LINK_EMAILED).exists())
+
+    def test_building_and_queueing_email_do_not_create_a_sent_notification(self):
+        export = self.export()
+        self.assertEqual(ExportService.build(export.pk)["status"], "ready")
+        with (
+            patch("apps.gdpr.tasks.send_export_link_email.delay") as email_delay,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(reverse("gdpr-export-link", args=[export.pk]))
+        self.assertEqual(response.status_code, 202)
+        email_delay.assert_called_once()
+        self.notification_delay.assert_not_called()
+        self.assertFalse(Notification.objects.exists())
+
+    def test_notification_broker_failure_does_not_retry_or_fail_successful_email(self):
+        from django.core import mail
+
+        export = self.ready_export()
+        secret = "https://storage.invalid/archive?X-Amz-Signature=private"
+        self.notification_delay.side_effect = ConnectionError(secret)
+        with (
+            patch.object(send_export_link_email, "retry") as retry,
+            patch("apps.gdpr.services.exports.logger") as logger,
+        ):
+            result = send_export_link_email(str(export.pk), 3600)
+        self.assertEqual(result, {"status": "sent"})
+        self.assertEqual(len(mail.outbox), 1)
+        retry.assert_not_called()
+        logger.error.assert_called_once()
+        self.assertNotIn(secret, str(logger.error.call_args))
+        self.assertEqual(self.events(EventType.EXPORT_LINK_EMAILED).count(), 1)
+        self.assertFalse(self.events(EventType.EXPORT_LINK_FAILED).exists())
+        export.refresh_from_db()
+        self.assertEqual(export.status, "ready")
+
+    def test_notification_database_failure_retries_only_notification_creation(self):
+        from django.core import mail
+
+        export = self.ready_export()
+        self.assertEqual(
+            send_export_link_email(str(export.pk), 3600), {"status": "sent"}
+        )
+        with (
+            patch.object(
+                NotificationService,
+                "notify_export_link_emailed",
+                side_effect=RuntimeError("database"),
+            ),
+            patch.object(
+                notify_export_link_emailed, "retry", side_effect=Retry()
+            ) as retry,
+        ):
+            with self.assertRaises(Retry):
+                notify_export_link_emailed(str(self.user.pk), str(export.pk))
+        self.assertEqual(retry.call_args.kwargs["countdown"], 30)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertFalse(Notification.objects.exists())
+        self.assertEqual(
+            notify_export_link_emailed(str(self.user.pk), str(export.pk)),
+            {"status": "notified"},
+        )
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_repeated_requested_emails_do_not_duplicate_or_unread_the_notification(
+        self,
+    ):
+        from django.core import mail
+
+        export = self.ready_export()
+        self.notification_delay.side_effect = notify_export_link_emailed
+        send_export_link_email(str(export.pk), 3600)
+        notification = Notification.objects.get()
+        NotificationService.mark_read(self.user, notification.pk)
+        send_export_link_email(str(export.pk), 3600)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(Notification.objects.count(), 1)
+        notification.refresh_from_db()
+        self.assertTrue(notification.read)
+
+    def test_notification_retry_backoff_and_terminal_failure_do_not_resend_email(self):
+        self.assertEqual(notify_export_link_emailed.max_retries, 3)
+        export = self.ready_export()
+        with (
+            patch.object(
+                NotificationService,
+                "notify_export_link_emailed",
+                side_effect=RuntimeError("database"),
+            ),
+            patch("apps.gdpr.services.exports.send_mail") as send,
+        ):
+            for retries in range(4):
+                with (
+                    self.subTest(retries=retries),
+                    patch.object(
+                        notify_export_link_emailed, "retry", side_effect=Retry()
+                    ) as retry,
+                ):
+                    notify_export_link_emailed.push_request(retries=retries)
+                    try:
+                        if retries == 3:
+                            self.assertEqual(
+                                notify_export_link_emailed.run(
+                                    str(self.user.pk), str(export.pk)
+                                ),
+                                {"status": "failed"},
+                            )
+                            retry.assert_not_called()
+                        else:
+                            with self.assertRaises(Retry):
+                                notify_export_link_emailed.run(
+                                    str(self.user.pk), str(export.pk)
+                                )
+                            self.assertEqual(
+                                retry.call_args.kwargs["countdown"], 30 * 2**retries
+                            )
+                    finally:
+                        notify_export_link_emailed.pop_request()
+        send.assert_not_called()
 
 
 @override_settings(CACHES=CACHES)
@@ -1462,7 +1676,7 @@ class ExportLifecycleTests(ExportFixtures, APITestCase):
             patch.object(
                 ExportStorageService, "presigned_url", return_value="signed"
             ) as sign,
-            patch("apps.gdpr.services.exports.send_mail") as send,
+            patch("apps.gdpr.services.exports.send_mail", return_value=1) as send,
         ):
             self.assertEqual(
                 send_export_link_email(str(export.pk), 90), {"status": "sent"}
