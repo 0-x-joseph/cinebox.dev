@@ -29,19 +29,19 @@ React page or component
   → browser and React
 ```
 
-| Layer | Responsibility |
-| --- | --- |
-| React components | Forms, validation, loading states, navigation, and friendly errors. |
-| `lib/auth-api.ts` | Registration, login, MFA verification, passkey login, email verification, reset, logout, and social-session exchange. |
-| `lib/auth-session.ts` | Cookie requests, CSRF headers, automatic refresh, session lookup, and session-change events. |
-| `lib/users-api.ts` | Shared authenticated JSON and streaming requests for feature APIs. |
-| Next.js proxy | Forwards requests to Django and returns responses/cookies to the browser. Adjusts cookie paths and social callback redirects. |
-| Django REST Framework | Runs authentication, permissions, validation, and API views. |
-| `dj-rest-auth` | Password login, JWT cookie responses, logout, password recovery, MFA, and passkeys. |
-| `django-allauth` | Email confirmation and Google/42 provider authorization and sessions. |
-| SimpleJWT | Access/refresh token validation and renewal. |
-| Resend | Delivers emails sent by Django. Its credentials stay on the backend. |
-| nginx | Serves the backend HTTPS entry point and collected static assets, including Swagger CSS/JavaScript. |
+| Layer                 | Responsibility                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| React components      | Forms, validation, loading states, navigation, and friendly errors.                                                           |
+| `lib/auth-api.ts`     | Registration, login, MFA verification, passkey login, email verification, reset, logout, and social-session exchange.         |
+| `lib/auth-session.ts` | Cookie requests, CSRF headers, automatic refresh, session lookup, and session-change events.                                  |
+| `lib/users-api.ts`    | Shared authenticated JSON and streaming requests for feature APIs.                                                            |
+| Next.js proxy         | Forwards requests to Django and returns responses/cookies to the browser. Adjusts cookie paths and social callback redirects. |
+| Django REST Framework | Runs authentication, permissions, validation, and API views.                                                                  |
+| `dj-rest-auth`        | Password login, JWT cookie responses, logout, password recovery, MFA, and passkeys.                                           |
+| `django-allauth`      | Email confirmation and Google/42 provider authorization and sessions.                                                         |
+| SimpleJWT             | Access/refresh token validation and renewal.                                                                                  |
+| Resend                | Delivers emails sent by Django. Its credentials stay on the backend.                                                          |
+| nginx                 | Serves the backend HTTPS entry point and collected static assets, including Swagger CSS/JavaScript.                           |
 
 ### Why the Next.js proxy exists
 
@@ -61,12 +61,12 @@ these headers can break login, refresh, or logout.
 
 ## 3. Cookies and browser storage
 
-| Cookie | Purpose | JavaScript access | Path through the frontend |
-| --- | --- | --- | --- |
-| `access-token` | Authenticates ordinary protected API requests. | HttpOnly: cannot be read by JavaScript. | `/` |
-| `refresh-token` | Obtains a new access cookie after expiration. | HttpOnly. | `/backend/api/v1/auth/` |
-| `sessionid` | Carries Django's OAuth state and the authenticated social-login session. | HttpOnly. | `/backend/api/v1/auth/` |
-| `csrftoken` | Supplies the token echoed in state-changing requests. | Readable, intentionally. | `/` |
+| Cookie          | Purpose                                                                  | JavaScript access                       | Path through the frontend |
+| --------------- | ------------------------------------------------------------------------ | --------------------------------------- | ------------------------- |
+| `access-token`  | Authenticates ordinary protected API requests.                           | HttpOnly: cannot be read by JavaScript. | `/`                       |
+| `refresh-token` | Obtains a new access cookie after expiration.                            | HttpOnly.                               | `/backend/api/v1/auth/`   |
+| `sessionid`     | Carries Django's OAuth state and the authenticated social-login session. | HttpOnly.                               | `/backend/api/v1/auth/`   |
+| `csrftoken`     | Supplies the token echoed in state-changing requests.                    | Readable, intentionally.                | `/`                       |
 
 The backend scopes refresh/session cookies to `/api/v1/auth/`. The proxy changes
 that path to `/backend/api/v1/auth/`, because that is the path the browser uses.
@@ -310,18 +310,18 @@ The API can wrap responses in `{ success, data, errors, meta }`.
 `AuthApiError` extracts useful error text and field errors without displaying
 request IDs or response metadata as form messages.
 
-| Situation | Frontend behavior |
-| --- | --- |
-| Empty fields or mismatched passwords | Inline validation, focus on the first invalid field, no request sent. |
-| Duplicate username/email or rejected password | Backend validation displayed against the relevant field. |
-| Incorrect login credentials | Clear username/password error. |
-| Unverified email | Explanation and contextual resend action. |
-| Expired/used verification link | Explanation with sign-in or resend recovery. |
-| Invalid reset UID/token | Prompt to request a new reset link. |
-| Rate limit | Ask the user to wait before retrying. |
-| Backend unavailable | Retry guidance without exposing internal server details. |
-| MFA or passkey cancellation/failure | Remain unauthenticated and allow another attempt. |
-| Request in progress | Disable relevant actions and guard duplicate submissions. |
+| Situation                                     | Frontend behavior                                                     |
+| --------------------------------------------- | --------------------------------------------------------------------- |
+| Empty fields or mismatched passwords          | Inline validation, focus on the first invalid field, no request sent. |
+| Duplicate username/email or rejected password | Backend validation displayed against the relevant field.              |
+| Incorrect login credentials                   | Clear username/password error.                                        |
+| Unverified email                              | Explanation and contextual resend action.                             |
+| Expired/used verification link                | Explanation with sign-in or resend recovery.                          |
+| Invalid reset UID/token                       | Prompt to request a new reset link.                                   |
+| Rate limit                                    | Ask the user to wait before retrying.                                 |
+| Backend unavailable                           | Retry guidance without exposing internal server details.              |
+| MFA or passkey cancellation/failure           | Remain unauthenticated and allow another attempt.                     |
+| Request in progress                           | Disable relevant actions and guard duplicate submissions.             |
 
 Form errors use accessible alerts; successful operations use status messages.
 Password reset requests use a neutral message so the UI does not claim an email
@@ -332,52 +332,52 @@ address is registered.
 Paths below are relative to Django's `/api/v1/`. Browser clients prepend
 `/backend/api/v1/` instead.
 
-| Method | Path | Main input / role |
-| --- | --- | --- |
-| POST | `auth/register/` | `username`, `email`, `password1`, `password2` |
-| POST | `auth/register/resend-email/` | `email` |
-| POST | `auth/register/verify-email/` | `key` |
-| POST | `auth/token/` | `username`, `password`; user or MFA challenge response |
-| POST | `auth/mfa/verify/` | `ephemeral_token`, `code` |
-| POST | `auth/session/` | Redeem the social session using cookies and CSRF |
-| POST | `auth/token/refresh/` | Refresh cookie; no token body |
-| POST | `auth/logout/` | Clear authentication cookies |
-| GET | `users/me/` | Current authenticated profile |
-| POST | `auth/password/reset/` | `email` |
-| POST | `auth/password/reset/confirm/` | `uid`, `token`, `new_password1`, `new_password2` |
-| GET | `auth/mfa/status/` | Enrollment status |
-| GET / POST | `auth/mfa/totp/activate/` | Get setup options / confirm with `activation_token`, `code` |
-| POST | `auth/mfa/totp/deactivate/` | `code` |
-| POST | `auth/mfa/recovery-codes/` | Read unused recovery codes |
-| POST | `auth/mfa/recovery-codes/regenerate/` | Replace recovery codes |
-| POST | `auth/passkeys/register/begin/` | Begin enrollment |
-| POST | `auth/passkeys/register/complete/` | `credential`, `name` |
-| POST | `auth/passkeys/login/begin/` | `username` from the current UI |
-| POST | `auth/passkeys/login/complete/` | `credential`, `session_id` |
-| GET | `auth/passkeys/` | List registered passkeys |
-| DELETE | `auth/passkeys/{id}/` | Remove a passkey |
-| GET | `auth/social/{google|42}/login/` | Start provider navigation |
-| GET | `auth/social/{google|42}/login/callback/` | Provider callback |
+| Method     | Path                                  | Main input / role                                           |
+| ---------- | ------------------------------------- | ----------------------------------------------------------- |
+| POST       | `auth/register/`                      | `username`, `email`, `password1`, `password2`               |
+| POST       | `auth/register/resend-email/`         | `email`                                                     |
+| POST       | `auth/register/verify-email/`         | `key`                                                       |
+| POST       | `auth/token/`                         | `username`, `password`; user or MFA challenge response      |
+| POST       | `auth/mfa/verify/`                    | `ephemeral_token`, `code`                                   |
+| POST       | `auth/session/`                       | Redeem the social session using cookies and CSRF            |
+| POST       | `auth/token/refresh/`                 | Refresh cookie; no token body                               |
+| POST       | `auth/logout/`                        | Clear authentication cookies                                |
+| GET        | `users/me/`                           | Current authenticated profile                               |
+| POST       | `auth/password/reset/`                | `email`                                                     |
+| POST       | `auth/password/reset/confirm/`        | `uid`, `token`, `new_password1`, `new_password2`            |
+| GET        | `auth/mfa/status/`                    | Enrollment status                                           |
+| GET / POST | `auth/mfa/totp/activate/`             | Get setup options / confirm with `activation_token`, `code` |
+| POST       | `auth/mfa/totp/deactivate/`           | `code`                                                      |
+| POST       | `auth/mfa/recovery-codes/`            | Read unused recovery codes                                  |
+| POST       | `auth/mfa/recovery-codes/regenerate/` | Replace recovery codes                                      |
+| POST       | `auth/passkeys/register/begin/`       | Begin enrollment                                            |
+| POST       | `auth/passkeys/register/complete/`    | `credential`, `name`                                        |
+| POST       | `auth/passkeys/login/begin/`          | `username` from the current UI                              |
+| POST       | `auth/passkeys/login/complete/`       | `credential`, `session_id`                                  |
+| GET        | `auth/passkeys/`                      | List registered passkeys                                    |
+| DELETE     | `auth/passkeys/{id}/`                 | Remove a passkey                                            |
+| GET        | `auth/social/{google                  | 42}/login/`                                                 | Start provider navigation |
+| GET        | `auth/social/{google                  | 42}/login/callback/`                                        | Provider callback         |
 
 The backend also exposes password-change and passkey-rename operations; the
 current account-security UI does not provide forms for those operations.
 
 ## 13. Where to change the code
 
-| File | What to look for |
-| --- | --- |
-| [Auth experience](../components/auth/auth-experience.tsx) | Login/register/reset/verification/MFA form modes; provider and passkey sign-in. |
-| [Auth API](../lib/auth-api.ts) | Auth endpoint contracts and error parsing. |
-| [Auth session](../lib/auth-session.ts) | CSRF, cookie requests, refresh, session checks/events. |
-| [Proxy](../app/backend/[...path]/route.ts) | Upstream origin, cookie paths, OAuth redirects, legacy-cookie cleanup. |
-| [User API](../lib/users-api.ts) | Shared JSON requests and authenticated streams. |
-| [Account security](../components/profile/account-security.tsx) | MFA setup/recovery and passkey management. |
-| [Profile page](../components/profile/profile-page.tsx) | Account-security placement. |
-| [Login page](../app/login/page.tsx) | Entry point for the shared auth component. |
-| [Email confirmation](../app/email/confirm/[key]/page.tsx) | Decode signed verification keys. |
-| [Reset request](../app/password-reset/page.tsx) | Forgot-password landing page. |
-| [REST reset link](../app/password-reset/confirm/[uid]/[token]/page.tsx) | Pass email UID/token unchanged to the form. |
-| [Allauth reset fallback](../app/password-reset/confirm/[uid]/page.tsx) | Split a native combined UID-hex/token link. |
+| File                                                                    | What to look for                                                                |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Auth experience](../components/auth/auth-experience.tsx)               | Login/register/reset/verification/MFA form modes; provider and passkey sign-in. |
+| [Auth API](../lib/auth-api.ts)                                          | Auth endpoint contracts and error parsing.                                      |
+| [Auth session](../lib/auth-session.ts)                                  | CSRF, cookie requests, refresh, session checks/events.                          |
+| [Proxy](../app/backend/[...path]/route.ts)                              | Upstream origin, cookie paths, OAuth redirects, legacy-cookie cleanup.          |
+| [User API](../lib/users-api.ts)                                         | Shared JSON requests and authenticated streams.                                 |
+| [Account security](../components/profile/account-security.tsx)          | MFA setup/recovery and passkey management.                                      |
+| [Profile page](../components/profile/profile-page.tsx)                  | Account-security placement.                                                     |
+| [Login page](../app/login/page.tsx)                                     | Entry point for the shared auth component.                                      |
+| [Email confirmation](../app/email/confirm/[key]/page.tsx)               | Decode signed verification keys.                                                |
+| [Reset request](../app/password-reset/page.tsx)                         | Forgot-password landing page.                                                   |
+| [REST reset link](../app/password-reset/confirm/[uid]/[token]/page.tsx) | Pass email UID/token unchanged to the form.                                     |
+| [Allauth reset fallback](../app/password-reset/confirm/[uid]/page.tsx)  | Split a native combined UID-hex/token link.                                     |
 
 The reset UID is an opaque backend value. For the current allauth REST flow it is
 UUID hex, not a value the frontend should base64-decode or otherwise reinterpret.
@@ -422,17 +422,17 @@ http://localhost:3000/backend/api/v1/auth/social/42/login/callback/
 Use the deployed HTTPS origin, matching passkey domain, and appropriate cookie
 settings in production. Keep provider secrets and Resend credentials on the backend.
 
-| Symptom | What to check |
-| --- | --- |
-| Proxy 502 on all API requests | Backend availability and HTTP/HTTPS mismatch in `BACKEND_ORIGIN`. Port 8000 here speaks HTTP. |
-| Swagger HTML loads without CSS | Port 8000 must be published by nginx, which serves `/static/` from the shared staticfiles volume. Rebuild nginx and recreate api/nginx after changing this mapping. |
-| Login succeeds but refresh fails | Refresh cookie exists and its browser path is `/backend/api/v1/auth/`. |
-| CSRF 403 | CSRF cookie/header, trusted frontend origin, and forwarded cookies. |
-| OAuth callback fails | Start a fresh login; check session cookie paths, stored state, and registered callback URLs. Do not replay an old authorization code. |
-| Email verification 404 | Decode the route key once; check expiration/already-used state. |
-| Account exists but registration failed | Inspect backend email delivery logs before retrying registration. |
-| Passkey prompt fails on localhost | Check browser support, RP ID, and exact allowed origin. |
-| `.env` says mandatory but login allows unverified users | Inspect the running container setting and backend enforcement, not only the file. |
+| Symptom                                                 | What to check                                                                                                                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Proxy 502 on all API requests                           | Backend availability and HTTP/HTTPS mismatch in `BACKEND_ORIGIN`. Port 8000 here speaks HTTP.                                                                       |
+| Swagger HTML loads without CSS                          | Port 8000 must be published by nginx, which serves `/static/` from the shared staticfiles volume. Rebuild nginx and recreate api/nginx after changing this mapping. |
+| Login succeeds but refresh fails                        | Refresh cookie exists and its browser path is `/backend/api/v1/auth/`.                                                                                              |
+| CSRF 403                                                | CSRF cookie/header, trusted frontend origin, and forwarded cookies.                                                                                                 |
+| OAuth callback fails                                    | Start a fresh login; check session cookie paths, stored state, and registered callback URLs. Do not replay an old authorization code.                               |
+| Email verification 404                                  | Decode the route key once; check expiration/already-used state.                                                                                                     |
+| Account exists but registration failed                  | Inspect backend email delivery logs before retrying registration.                                                                                                   |
+| Passkey prompt fails on localhost                       | Check browser support, RP ID, and exact allowed origin.                                                                                                             |
+| `.env` says mandatory but login allows unverified users | Inspect the running container setting and backend enforcement, not only the file.                                                                                   |
 
 ## 15. Tests
 

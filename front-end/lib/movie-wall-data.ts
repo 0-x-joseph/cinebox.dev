@@ -1,6 +1,6 @@
-import type { DriftWallItem } from "@/components/landing/drift-wall"
+import type { DriftWallItem } from "@/components/landing/drift-wall";
 
-const tmdbPoster = (path: string) => `https://image.tmdb.org/t/p/w342${path}`
+const tmdbPoster = (path: string) => `https://image.tmdb.org/t/p/w342${path}`;
 
 export const movieWallItems: DriftWallItem[] = [
   {
@@ -51,4 +51,4 @@ export const movieWallItems: DriftWallItem[] = [
     image: tmdbPoster("/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"),
     title: "Inception",
   },
-]
+];

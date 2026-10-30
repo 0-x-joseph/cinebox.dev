@@ -1,26 +1,157 @@
-.page { position: relative; overflow: hidden; background: #05070b; background-image: linear-gradient(rgba(69,240,208,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(69,240,208,.035) 1px, transparent 1px); background-size: 48px 48px; }
-.page::before { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 20% 50%, rgba(33,121,110,.18), transparent 34%), radial-gradient(circle at 85% 20%, rgba(44,66,96,.16), transparent 30%); content: ""; }
-.form :global([data-slot="card"]) { border-color: rgba(255,255,255,.12); background: rgba(12,17,22,.88); box-shadow: 0 26px 90px rgba(0,0,0,.45); backdrop-filter: blur(18px); }
-.form :global([data-slot="card-header"]) { padding-bottom: 1.25rem; }
-.form :global([data-slot="card-title"]) { color: white; }
-.form :global([data-slot="card-description"]) { color: rgba(255,255,255,.5); }
-.form :global([data-slot="card-content"]) { padding-top: 0; }
-.form :global([data-slot="card-footer"]) { padding-top: 1.25rem; }
-.form { width: 100%; padding-bottom: 2rem; }
-.form :global([data-slot="card"]) { --card-spacing: 1.75rem; border: 1px solid rgba(255,255,255,.12); border-radius: 24px; }
-.form :global([data-slot="card-footer"]) { background: rgba(255,255,255,.025); border-color: rgba(255,255,255,.08); }
-.form :global(button[data-auth-action="primary"]) { min-height: 48px; border-radius: 12px; background: #45f0d0; color: #031018; font-weight: 700; box-shadow: 0 4px 20px rgba(69,240,208,.12); }
-.form :global(button[data-auth-action="primary"]:hover) { background: #8affea; }
-.form :global([data-slot="card-content"] > div button), .form :global([data-slot="card-footer"] button) { min-height: 44px; border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: rgba(255,255,255,.8); }
-.form :global([data-slot="card-content"] > div button:hover), .form :global([data-slot="card-footer"] button:hover) { background: rgba(255,255,255,.09); }
-.form :global(.bg-background) { background: #0c1116; color: rgba(255,255,255,.4); }
-@media (max-width: 480px) { .form :global([data-slot="card"]) { --card-spacing: 1.25rem; } }
-@media (prefers-reduced-motion: reduce) { .success, .successIcon, .successIcon svg, .progress { animation: none !important; } .progress { width: 100%; } }
-.success { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
-.successIcon { display: grid; width: 78px; height: 78px; margin: 0 auto; place-items: center; border: 1px solid #45f0d0; border-radius: 50%; color: #031018; background: #45f0d0; animation: pop .55s .1s cubic-bezier(.2,1.4,.4,1) both; }
-.successIcon svg { width: 38px; height: 38px; stroke-width: 3; animation: draw .4s .35s ease both; }
-.progress { width: 0; height: 2px; margin: 28px auto 0; background: #45f0d0; animation: progress 1.1s .15s linear forwards; }
-@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes pop { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
-@keyframes draw { from { opacity: 0; transform: scale(.6) rotate(-15deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
-@keyframes progress { to { width: 100%; } }
+.page {
+  position: relative;
+  overflow: hidden;
+  background: #05070b;
+  background-image:
+    linear-gradient(rgba(69, 240, 208, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(69, 240, 208, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.page::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 50%, rgba(33, 121, 110, 0.18), transparent 34%),
+    radial-gradient(circle at 85% 20%, rgba(44, 66, 96, 0.16), transparent 30%);
+  content: "";
+}
+.form :global([data-slot="card"]) {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(12, 17, 22, 0.88);
+  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+}
+.form :global([data-slot="card-header"]) {
+  padding-bottom: 1.25rem;
+}
+.form :global([data-slot="card-title"]) {
+  color: white;
+}
+.form :global([data-slot="card-description"]) {
+  color: rgba(255, 255, 255, 0.5);
+}
+.form :global([data-slot="card-content"]) {
+  padding-top: 0;
+}
+.form :global([data-slot="card-footer"]) {
+  padding-top: 1.25rem;
+}
+.form {
+  width: 100%;
+  padding-bottom: 2rem;
+}
+.form :global([data-slot="card"]) {
+  --card-spacing: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+}
+.form :global([data-slot="card-footer"]) {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.form :global(button[data-auth-action="primary"]) {
+  min-height: 48px;
+  border-radius: 12px;
+  background: #45f0d0;
+  color: #031018;
+  font-weight: 700;
+  box-shadow: 0 4px 20px rgba(69, 240, 208, 0.12);
+}
+.form :global(button[data-auth-action="primary"]:hover) {
+  background: #8affea;
+}
+.form :global([data-slot="card-content"] > div button),
+.form :global([data-slot="card-footer"] button) {
+  min-height: 44px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.8);
+}
+.form :global([data-slot="card-content"] > div button:hover),
+.form :global([data-slot="card-footer"] button:hover) {
+  background: rgba(255, 255, 255, 0.09);
+}
+.form :global(.bg-background) {
+  background: #0c1116;
+  color: rgba(255, 255, 255, 0.4);
+}
+@media (max-width: 480px) {
+  .form :global([data-slot="card"]) {
+    --card-spacing: 1.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .success,
+  .successIcon,
+  .successIcon svg,
+  .progress {
+    animation: none !important;
+  }
+  .progress {
+    width: 100%;
+  }
+}
+.success {
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.successIcon {
+  display: grid;
+  width: 78px;
+  height: 78px;
+  margin: 0 auto;
+  place-items: center;
+  border: 1px solid #45f0d0;
+  border-radius: 50%;
+  color: #031018;
+  background: #45f0d0;
+  animation: pop 0.55s 0.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.successIcon svg {
+  width: 38px;
+  height: 38px;
+  stroke-width: 3;
+  animation: draw 0.4s 0.35s ease both;
+}
+.progress {
+  width: 0;
+  height: 2px;
+  margin: 28px auto 0;
+  background: #45f0d0;
+  animation: progress 1.1s 0.15s linear forwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes draw {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-15deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes progress {
+  to {
+    width: 100%;
+  }
+}

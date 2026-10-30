@@ -134,5 +134,11 @@
 }
 
 /* Initial offsets; AppNavigation measures the rendered header before paint. */
-.app-navigation-shell { --app-nav-height: calc(129px + env(safe-area-inset-top)); }
-@media (min-width: 1024px) { .app-navigation-shell { --app-nav-height: calc(81px + env(safe-area-inset-top)); } }
+.app-navigation-shell {
+  --app-nav-height: calc(129px + env(safe-area-inset-top));
+}
+@media (min-width: 1024px) {
+  .app-navigation-shell {
+    --app-nav-height: calc(81px + env(safe-area-inset-top));
+  }
+}

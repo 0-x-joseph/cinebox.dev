@@ -44,7 +44,16 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <LibraryProvider><ChatProvider><CineboxIntro><AppNavigation>{children}<SiteFooter /></AppNavigation></CineboxIntro></ChatProvider></LibraryProvider>
+          <LibraryProvider>
+            <ChatProvider>
+              <CineboxIntro>
+                <AppNavigation>
+                  {children}
+                  <SiteFooter />
+                </AppNavigation>
+              </CineboxIntro>
+            </ChatProvider>
+          </LibraryProvider>
         </ThemeProvider>
       </body>
     </html>

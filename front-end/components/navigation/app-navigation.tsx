@@ -11,16 +11,7 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  Bookmark,
-  Compass,
-  Home,
-  Menu,
-  MessagesSquare,
-  Search,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Bookmark, Compass, Home, Menu, MessagesSquare, Search, UserRound, X } from "lucide-react";
 
 import { ChatAvatar } from "@/components/chat/chat-avatar";
 import GooeyDock from "@/components/ui/gooey-dock";
@@ -57,14 +48,9 @@ function ForYouIcon({
 }
 
 const requiresLogin = (path: string) =>
-  [
-    "/foryou",
-    "/home",
-    "/profile",
-    "/watchlists",
-    "/chat",
-    "/chat-user",
-  ].some((route) => path === route || path.startsWith(`${route}/`));
+  ["/foryou", "/home", "/profile", "/watchlists", "/chat", "/chat-user"].some(
+    (route) => path === route || path.startsWith(`${route}/`),
+  );
 
 const destinations = [
   { href: "/home", label: "Home", icon: Home },
@@ -109,11 +95,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
           });
 
           if (!signedIn && requiresLogin(pathname)) {
-            router.replace(
-              `/login?next=${encodeURIComponent(
-                pathname + window.location.search,
-              )}`,
-            );
+            router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
           }
         });
     };
@@ -153,7 +135,9 @@ export function AppNavigation({ children }: { children: ReactNode }) {
     if (!menuOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previous; };
+    return () => {
+      document.body.style.overflow = previous;
+    };
   }, [menuOpen]);
 
   const searchToggle = useRef<HTMLButtonElement>(null);
@@ -167,9 +151,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
 
   const visible =
     pathname === "/" ||
-    destinations.some(
-      ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
-    ) ||
+    destinations.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`)) ||
     pathname.startsWith("/media/") ||
     pathname.startsWith("/users/");
 
@@ -229,9 +211,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
               items={destinations.map((item) => ({
                 ...item,
                 href:
-                  session &&
-                  !session.signedIn &&
-                  requiresLogin(item.href)
+                  session && !session.signedIn && requiresLogin(item.href)
                     ? `/login?next=${encodeURIComponent(item.href)}`
                     : item.href,
                 active:
@@ -242,9 +222,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
             />
 
             <div className="relative col-start-2 row-start-1 flex min-w-0 items-center justify-self-end gap-2 lg:col-start-3">
-              {session?.signedIn && (
-                <Notifications key={session.userId} />
-              )}
+              {session?.signedIn && <Notifications key={session.userId} />}
 
               <button
                 ref={searchToggle}
@@ -255,11 +233,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
                 onClick={() => setSearchOpen((open) => !open)}
                 className="grid size-12 sm:size-14 place-items-center rounded-full border border-white/15 bg-white/5 text-[#45f0d0] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"
               >
-                {searchOpen ? (
-                  <X className="size-6" />
-                ) : (
-                  <Search className="size-6" />
-                )}
+                {searchOpen ? <X className="size-6" /> : <Search className="size-6" />}
               </button>
 
               <button
@@ -324,41 +298,73 @@ export function AppNavigation({ children }: { children: ReactNode }) {
         </header>
       )}
 
-      {visible && <dialog
-        ref={mobileMenu}
-        id="mobile-navigation"
-        aria-labelledby="mobile-navigation-title"
-        onClose={() => {
-          setMenuOpen(false);
-          if (menuToggle.current?.getClientRects().length) menuToggle.current.focus();
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
-          }
-        }}
-        className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100vw-2rem))] max-w-none border-l border-white/10 bg-[#080c0d] p-5 text-white shadow-2xl backdrop:bg-black/60"
-      >
-        <div className="flex items-center justify-between pt-[env(safe-area-inset-top)]">
-          <h2 id="mobile-navigation-title" className="text-lg font-semibold text-[#45f0d0]">Explore CineBox</h2>
-          <button type="button" aria-label="Close navigation" onClick={() => mobileMenu.current?.close()} className="grid size-11 place-items-center rounded-full border border-white/15 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"><X className="size-5" /></button>
-        </div>
-        <nav aria-label="Mobile navigation" className="mt-6 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)]">
-          {destinations.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`) || (href === "/home" && pathname === "/");
-            return <Link key={href}
-              href={session && !session.signedIn && requiresLogin(href) ? `/login?next=${encodeURIComponent(href)}` : href}
-              aria-current={active ? "page" : undefined}
+      {visible && (
+        <dialog
+          ref={mobileMenu}
+          id="mobile-navigation"
+          aria-labelledby="mobile-navigation-title"
+          onClose={() => {
+            setMenuOpen(false);
+            if (menuToggle.current?.getClientRects().length) menuToggle.current.focus();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              if (
+                event.clientX < bounds.left ||
+                event.clientX > bounds.right ||
+                event.clientY < bounds.top ||
+                event.clientY > bounds.bottom
+              )
+                event.currentTarget.close();
+            }
+          }}
+          className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100vw-2rem))] max-w-none border-l border-white/10 bg-[#080c0d] p-5 text-white shadow-2xl backdrop:bg-black/60"
+        >
+          <div className="flex items-center justify-between pt-[env(safe-area-inset-top)]">
+            <h2 id="mobile-navigation-title" className="text-lg font-semibold text-[#45f0d0]">
+              Explore CineBox
+            </h2>
+            <button
+              type="button"
+              aria-label="Close navigation"
               onClick={() => mobileMenu.current?.close()}
-              className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 focus-visible:outline-2 focus-visible:outline-[#45f0d0] ${active ? "bg-[#45f0d0]/10 text-[#45f0d0]" : "text-white/75 hover:bg-white/5"}`}
-            ><Icon className="size-6 shrink-0" /><span>{label}</span></Link>;
-          })}
-        </nav>
-      </dialog>}
+              className="grid size-11 place-items-center rounded-full border border-white/15 focus-visible:outline-2 focus-visible:outline-[#45f0d0]"
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+          <nav
+            aria-label="Mobile navigation"
+            className="mt-6 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)]"
+          >
+            {destinations.map(({ href, label, icon: Icon }) => {
+              const active =
+                pathname === href ||
+                pathname.startsWith(`${href}/`) ||
+                (href === "/home" && pathname === "/");
+              return (
+                <Link
+                  key={href}
+                  href={
+                    session && !session.signedIn && requiresLogin(href)
+                      ? `/login?next=${encodeURIComponent(href)}`
+                      : href
+                  }
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => mobileMenu.current?.close()}
+                  className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 focus-visible:outline-2 focus-visible:outline-[#45f0d0] ${active ? "bg-[#45f0d0]/10 text-[#45f0d0]" : "text-white/75 hover:bg-white/5"}`}
+                >
+                  <Icon className="size-6 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </dialog>
+      )}
 
-      {protectedPage &&
-      (session?.path !== pathname || !session.signedIn) ? (
+      {protectedPage && (session?.path !== pathname || !session.signedIn) ? (
         <main
           className="min-h-[calc(100dvh-var(--app-nav-height,0px))] bg-[#080c0d]"
           aria-busy="true"

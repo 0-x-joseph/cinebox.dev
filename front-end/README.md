@@ -1,3 +1,21 @@
+## Code quality
+
+Run these commands from `front-end/`:
+
+```sh
+npm run format       # Format source, styles, scripts, and documentation
+npm run check        # Check formatting, ESLint, and strict TypeScript
+npm run test:unit    # Run unit tests
+```
+
+Prettier owns formatting; ESLint checks code quality. TypeScript strict mode is enabled.
+Use specific types or `unknown` with narrowing instead of `any`. Keep generated files,
+secrets, dependencies, and static assets out of formatting (see `.prettierignore`).
+JavaScript utility scripts are formatted and linted; they are not type-checked.
+
+For VS Code, install the recommended Prettier and ESLint extensions. Workspace settings
+format supported files on save with the project’s pinned Prettier version.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
@@ -60,7 +78,6 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/posts.smoke.mjs
 ```
 
 It checks session refresh, sorting/pagination, single-field title/body mapping, keyboard submission, creating/editing/deleting, nested replies, optimistic likes and rollback, downvotes, long-post expansion, error recovery, guest states, keyboard focus, and responsive widths. Screenshots are saved in `/private/tmp/cinebox-discussion-{desktop,mobile}.png`.
-
 
 ### Google and 42 sign-in
 

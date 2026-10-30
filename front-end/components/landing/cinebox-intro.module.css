@@ -3,9 +3,7 @@
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  background:
-    radial-gradient(circle at center, rgb(23 64 50 / 40%), transparent 48%),
-    #07100d;
+  background: radial-gradient(circle at center, rgb(23 64 50 / 40%), transparent 48%), #07100d;
   font-family: var(--font-space-grotesk), sans-serif;
   animation: introFade 4.2s ease-in-out both;
 }
@@ -19,11 +17,20 @@
 }
 
 @keyframes introFade {
-  0% { opacity: 0; }
-  10%, 78% { opacity: 1; }
-  100% { opacity: 0; }
+  0% {
+    opacity: 0;
+  }
+  10%,
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .overlay { display: none; }
+  .overlay {
+    display: none;
+  }
 }

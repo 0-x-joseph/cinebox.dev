@@ -1,9 +1,54 @@
-.gallery { width:100%; max-width:1080px; margin:28px auto 0; animation:appear 400ms ease-out both; }
-.gallery :global(.swiper) { overflow:visible; padding:24px 0 48px; }
-.gallery :global(.swiper-slide) { width:260px; height:380px; background-position:center; background-size:cover; }
-.gallery :global(.swiper-pagination-bullet) { background:#91b3a5; opacity:.4; }
-.gallery :global(.swiper-pagination-bullet-active) { background:#45f0d0; opacity:1; }
-.gallery :global(.swiper-slide-shadow-left),.gallery :global(.swiper-slide-shadow-right) { border-radius:6px; pointer-events:none; }
-@keyframes appear { from { opacity:0; translate:0 14px; } to { opacity:1; translate:0 0; } }
-@media(max-width:600px) { .gallery :global(.swiper-slide) { width:200px; height:300px; } }
-@media(prefers-reduced-motion:reduce) { .gallery { animation:none; }.gallery :global(.swiper-wrapper),.gallery :global(.swiper-slide) { transition-duration:0ms!important; } }
+.gallery {
+  width: 100%;
+  max-width: 1080px;
+  margin: 28px auto 0;
+  animation: appear 400ms ease-out both;
+}
+.gallery :global(.swiper) {
+  overflow: visible;
+  padding: 24px 0 48px;
+}
+.gallery :global(.swiper-slide) {
+  width: 260px;
+  height: 380px;
+  background-position: center;
+  background-size: cover;
+}
+.gallery :global(.swiper-pagination-bullet) {
+  background: #91b3a5;
+  opacity: 0.4;
+}
+.gallery :global(.swiper-pagination-bullet-active) {
+  background: #45f0d0;
+  opacity: 1;
+}
+.gallery :global(.swiper-slide-shadow-left),
+.gallery :global(.swiper-slide-shadow-right) {
+  border-radius: 6px;
+  pointer-events: none;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (max-width: 600px) {
+  .gallery :global(.swiper-slide) {
+    width: 200px;
+    height: 300px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gallery {
+    animation: none;
+  }
+  .gallery :global(.swiper-wrapper),
+  .gallery :global(.swiper-slide) {
+    transition-duration: 0ms !important;
+  }
+}

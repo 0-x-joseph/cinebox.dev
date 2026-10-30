@@ -22,7 +22,11 @@
   position: absolute;
   top: 50%;
   left: var(--ow-inset);
-  color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color));
+  color: color-mix(
+    in srgb,
+    var(--ow-active-color) calc(var(--ow-p, 0) * 100%),
+    var(--ow-text-color)
+  );
   font-size: var(--ow-font-size);
   font-weight: 300;
   line-height: 1;

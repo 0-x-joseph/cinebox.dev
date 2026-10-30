@@ -155,8 +155,7 @@ New backend contract (implemented in the sibling repository
   existing movie posts and replies, newest first with ID as a tie breaker.
   Returns `{count, results}`; each existing Post includes `media_title`,
   `media_poster`, `media_year`, and `media_tmdb_id`. Deleted posts and TV posts
-  are excluded. Private profiles (except self) and either block direction return
-  404. Limit/offset follow the existing discussion conventions.
+  are excluded. Private profiles (except self) and either block direction return 404. Limit/offset follow the existing discussion conventions.
 - `GET watchlist/user/{username}/public/?page=1`: public-profile mode
   applies visibility filtering in the database before pagination, even for owners.
   The dedicated GET-only route fails closed on older servers. It checks private profiles and blocks. It never returns private/followers-only

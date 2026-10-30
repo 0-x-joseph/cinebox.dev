@@ -1,5 +1,5 @@
-import { ProfileAnalytics } from "@/components/profile/profile-analytics"
+import { ProfileAnalytics } from "@/components/profile/profile-analytics";
 
 export default function Page() {
-  return <ProfileAnalytics />
+  return <ProfileAnalytics />;
 }

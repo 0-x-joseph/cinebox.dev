@@ -19,12 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import {
-  ProfileError,
-  usersApi,
-  type PublicProfile,
-  type UserProfile,
-} from "@/lib/users-api";
+import { ProfileError, usersApi, type PublicProfile, type UserProfile } from "@/lib/users-api";
 import { socialApi } from "@/lib/social-api";
 import styles from "./social-profile.module.css";
 import {
@@ -72,16 +67,13 @@ function Connections({
       .then((result) => {
         if (cancelled) return;
         setUsers((previous) => [
-          ...new Map(
-            [...previous, ...result.users].map((user) => [user.username, user]),
-          ).values(),
+          ...new Map([...previous, ...result.users].map((user) => [user.username, user])).values(),
         ]);
         setNext(result.nextPage);
         setCount(result.count);
       })
       .catch(() => {
-        if (!cancelled)
-          setError("We couldn’t load these connections. Please try again.");
+        if (!cancelled) setError("We couldn’t load these connections. Please try again.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -106,15 +98,10 @@ function Connections({
         <div>
           <p className={styles.eyebrow}>@{username}</p>
           <h2 id="connections-title">
-            {title}{" "}
-            {count !== undefined && <span>{count.toLocaleString()}</span>}
+            {title} {count !== undefined && <span>{count.toLocaleString()}</span>}
           </h2>
         </div>
-        <button
-          className={styles.iconButton}
-          aria-label="Close connections"
-          onClick={onClose}
-        >
+        <button className={styles.iconButton} aria-label="Close connections" onClick={onClose}>
           <X size={20} />
         </button>
       </div>
@@ -122,10 +109,7 @@ function Connections({
         <ul className={styles.memberList}>
           {users.map((user) => (
             <li key={user.username}>
-              <Link
-                href={`/users/${encodeURIComponent(user.username)}`}
-                onClick={onClose}
-              >
+              <Link href={`/users/${encodeURIComponent(user.username)}`} onClick={onClose}>
                 <Avatar user={user} small />
                 <span>
                   <strong>{user.display_name || user.username}</strong>
@@ -145,8 +129,7 @@ function Connections({
         )}
         {loading && (
           <p role="status" className={styles.loading}>
-            <LoaderCircle className={styles.spin} size={20} /> Loading
-            connections…
+            <LoaderCircle className={styles.spin} size={20} /> Loading connections…
           </p>
         )}
         {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
@@ -182,20 +165,13 @@ export function SocialProfile({ username }: { username: string }) {
   const lock = useRef(false);
   const mounted = useRef(true);
   const [notice, setNoticeValue] = useState("");
-  const [noticeTone, setNoticeTone] = useState<"success" | "error" | "info">(
-    "info",
-  );
-  function setNotice(
-    value: string,
-    tone: "success" | "error" | "info" = "success",
-  ) {
+  const [noticeTone, setNoticeTone] = useState<"success" | "error" | "info">("info");
+  function setNotice(value: string, tone: "success" | "error" | "info" = "success") {
     setNoticeValue(value);
     setNoticeTone(tone);
   }
   const [connections, setConnections] = useState<"followers" | null>(null);
-  const [section, setSection] = useState<
-    "overview" | "watchlists" | "comments"
-  >("overview");
+  const [section, setSection] = useState<"overview" | "watchlists" | "comments">("overview");
   const [blockStatus, setBlockStatus] = useState<BlockStatus | null>(null);
   const own = viewer?.username === username;
   const signInHref = `/login?next=${encodeURIComponent(`/users/${encodeURIComponent(username)}`)}`;
@@ -208,8 +184,7 @@ export function SocialProfile({ username }: { username: string }) {
         const me = await usersApi.me().catch(() => null);
         if (cancelled) return;
         setViewer(me);
-        const user =
-          me?.username === username ? me : await usersApi.public(username);
+        const user = me?.username === username ? me : await usersApi.public(username);
         if (cancelled) return;
         setProfile(user);
         setPrivateProfile(!user);
@@ -218,9 +193,7 @@ export function SocialProfile({ username }: { username: string }) {
         setCounts({ followers: user.followers_count });
         if (!me) return;
         const [totals, relation] = await Promise.allSettled([
-          socialApi
-            .followerCount(username)
-            .then((followers) => ({ followers })),
+          socialApi.followerCount(username).then((followers) => ({ followers })),
           me.username === username
             ? Promise.resolve(false)
             : socialApi.isFollowing(me.username, username),
@@ -231,11 +204,7 @@ export function SocialProfile({ username }: { username: string }) {
         else setRelationshipError(true);
       } catch (caught) {
         if (!cancelled) {
-          setError(
-            caught instanceof Error
-              ? caught
-              : new Error("We couldn’t open this profile."),
-          );
+          setError(caught instanceof Error ? caught : new Error("We couldn’t open this profile."));
           setLoading(false);
         }
       }
@@ -264,10 +233,7 @@ export function SocialProfile({ username }: { username: string }) {
       }
     } catch {
       if (mounted.current)
-        setNotice(
-          "We couldn’t refresh your connection. Please try again.",
-          "error",
-        );
+        setNotice("We couldn’t refresh your connection. Please try again.", "error");
     } finally {
       lock.current = false;
       if (mounted.current) setPending(false);
@@ -275,8 +241,7 @@ export function SocialProfile({ username }: { username: string }) {
   }
 
   async function toggle() {
-    if (!viewer || !profile || own || following === null || lock.current)
-      return;
+    if (!viewer || !profile || own || following === null || lock.current) return;
     lock.current = true;
     setPending(true);
     setNotice("");
@@ -290,21 +255,14 @@ export function SocialProfile({ username }: { username: string }) {
               ...current,
               followers: Math.max(
                 0,
-                current.followers +
-                  (result === following ? 0 : result ? 1 : -1),
+                current.followers + (result === following ? 0 : result ? 1 : -1),
               ),
             }
           : current,
       );
-      setNotice(
-        result
-          ? `You’re now following @${username}.`
-          : `You unfollowed @${username}.`,
-      );
+      setNotice(result ? `You’re now following @${username}.` : `You unfollowed @${username}.`);
       try {
-        const totals = await socialApi
-          .followerCount(username)
-          .then((followers) => ({ followers }));
+        const totals = await socialApi.followerCount(username).then((followers) => ({ followers }));
         if (mounted.current) setCounts(totals);
       } catch {
         if (mounted.current)
@@ -334,10 +292,7 @@ export function SocialProfile({ username }: { username: string }) {
       await navigator.clipboard.writeText(window.location.href);
       setNotice("Profile link copied.");
     } catch {
-      setNotice(
-        "Copy the address from your browser to share this profile.",
-        "info",
-      );
+      setNotice("Copy the address from your browser to share this profile.", "info");
     }
   }
 
@@ -386,10 +341,7 @@ export function SocialProfile({ username }: { username: string }) {
             <Users size={32} />
             <h1>This profile is private.</h1>
             <p>This member is keeping their profile to themselves.</p>
-            <Link
-              href={!viewer ? signInHref : "/discover"}
-              className={styles.secondaryButton}
-            >
+            <Link href={!viewer ? signInHref : "/discover"} className={styles.secondaryButton}>
               {!viewer ? "Sign in to view this profile" : "Back to Discover"}
             </Link>
           </div>
@@ -398,9 +350,7 @@ export function SocialProfile({ username }: { username: string }) {
             <>
               <section className={styles.profile} aria-label="Member profile">
                 <div className={styles.cover}>
-                  <span className={styles.eyebrow}>
-                    A SHARED LOVE OF CINEMA
-                  </span>
+                  <span className={styles.eyebrow}>A SHARED LOVE OF CINEMA</span>
                   <span className={styles.coverType} aria-hidden="true">
                     Good films.
                     <br />
@@ -422,17 +372,11 @@ export function SocialProfile({ username }: { username: string }) {
                         <Share2 size={18} />
                       </button>
                       {own ? (
-                        <Link
-                          className={styles.secondaryButton}
-                          href="/profile"
-                        >
+                        <Link className={styles.secondaryButton} href="/profile">
                           <Settings2 size={16} /> Edit profile
                         </Link>
                       ) : !viewer ? (
-                        <Link
-                          className={styles.primaryButton}
-                          href={signInHref}
-                        >
+                        <Link className={styles.primaryButton} href={signInHref}>
                           <UserPlus size={16} /> Sign in to follow
                         </Link>
                       ) : relationshipError ? (
@@ -445,23 +389,12 @@ export function SocialProfile({ username }: { username: string }) {
                         </button>
                       ) : (
                         <button
-                          className={
-                            following
-                              ? styles.followingButton
-                              : styles.primaryButton
-                          }
+                          className={following ? styles.followingButton : styles.primaryButton}
                           disabled={
-                            pending ||
-                            following === null ||
-                            !blockStatus ||
-                            blockStatus.is_blocked
+                            pending || following === null || !blockStatus || blockStatus.is_blocked
                           }
                           onClick={() => void toggle()}
-                          aria-label={
-                            following
-                              ? `Unfollow @${username}`
-                              : `Follow @${username}`
-                          }
+                          aria-label={following ? `Unfollow @${username}` : `Follow @${username}`}
                           aria-pressed={following === true}
                         >
                           {pending || following === null ? (
@@ -490,25 +423,15 @@ export function SocialProfile({ username }: { username: string }) {
                     {profile.created_at && (
                       <>
                         <CalendarDays size={14} />
-                        <span>
-                          Member since{" "}
-                          {new Date(profile.created_at).getFullYear()}
-                        </span>
+                        <span>Member since {new Date(profile.created_at).getFullYear()}</span>
                       </>
                     )}
                     <Globe2 size={14} />
-                    <span>
-                      {own && viewer?.is_private
-                        ? "Private profile"
-                        : "Public profile"}
-                    </span>
+                    <span>{own && viewer?.is_private ? "Private profile" : "Public profile"}</span>
                   </div>
                   <div className={styles.stats} aria-label="Social connections">
                     {!viewer ? (
-                      <Link
-                        href={signInHref}
-                        aria-label="Sign in to view followers"
-                      >
+                      <Link href={signInHref} aria-label="Sign in to view followers">
                         <strong>{counts?.followers.toLocaleString()}</strong>
                         <span>Followers</span>
                         <ArrowUpRight size={14} />
@@ -516,14 +439,10 @@ export function SocialProfile({ username }: { username: string }) {
                     ) : (
                       <button
                         onClick={() => setConnections("followers")}
-                        disabled={
-                          !own && (!blockStatus || blockStatus.is_blocked)
-                        }
+                        disabled={!own && (!blockStatus || blockStatus.is_blocked)}
                         aria-label="View followers"
                       >
-                        <strong>
-                          {counts ? counts.followers.toLocaleString() : "—"}
-                        </strong>
+                        <strong>{counts ? counts.followers.toLocaleString() : "—"}</strong>
                         <span>Followers</span>
                         <ArrowUpRight size={14} />
                       </button>
@@ -539,10 +458,7 @@ export function SocialProfile({ username }: { username: string }) {
                     )}
                   </div>
                   <FeedbackAlert tone={noticeTone}>{notice}</FeedbackAlert>
-                  <nav
-                    className={styles.profileTabs}
-                    aria-label="Public profile sections"
-                  >
+                  <nav className={styles.profileTabs} aria-label="Public profile sections">
                     {(
                       [
                         ["overview", "Overview"],
@@ -561,9 +477,7 @@ export function SocialProfile({ username }: { username: string }) {
                     {viewer ? (
                       <button
                         onClick={() => setConnections("followers")}
-                        disabled={
-                          !own && (!blockStatus || blockStatus.is_blocked)
-                        }
+                        disabled={!own && (!blockStatus || blockStatus.is_blocked)}
                       >
                         Followers
                       </button>
@@ -634,9 +548,7 @@ export function SocialProfile({ username }: { username: string }) {
                       onStatus={setBlockStatus}
                     />
                   ) : (
-                    <Link href={signInHref}>
-                      Sign in to manage block settings
-                    </Link>
+                    <Link href={signInHref}>Sign in to manage block settings</Link>
                   )}
                 </details>
               )}

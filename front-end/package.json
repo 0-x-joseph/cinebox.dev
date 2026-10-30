@@ -13,7 +13,11 @@
     "test:e2e:live": "playwright test --project=live-chromium --project=live-mobile",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit --incremental false",
+    "check": "npm run format:check && npm run lint -- --max-warnings=0 && npm run typecheck"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -45,7 +49,9 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.1",
+    "eslint-config-prettier": "10.1.8",
     "playwright": "^1.63.0",
+    "prettier": "3.9.10",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
