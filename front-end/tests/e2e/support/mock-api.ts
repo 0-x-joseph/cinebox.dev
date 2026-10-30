@@ -3,7 +3,7 @@ import type { WatchItem, Watchlist } from '../../../lib/watchlist-api'
 import type { Post } from '../../../lib/posts-api'
 
 export const movie = { id: '550_movie', tmdb_id: 550, media_type: 'movie', title: 'Fight Club', genres: [], overview: 'An unexpected friendship changes everything.', vote_average: 8.4, poster_path: null, backdrop_path: null, release_date: '1999-10-15', adult: false }
-export const member = { id: 42, username: 'e2e-viewer', display_name: 'Test Viewer', bio: 'Stories worth sharing.', avatar: null, timezone: 'UTC', created_at: '2026-01-01T00:00:00Z' }
+export const member = { id: 42, username: 'e2e-viewer', display_name: 'Test Viewer', bio: 'Stories worth sharing.', followers_count: 7, following_count: 0, avatar: null, timezone: 'UTC', created_at: '2026-01-01T00:00:00Z' }
 export const publicMember = { ...member, id: 43, username: 'e2e-public', display_name: 'Public Member' }
 export const collection = { id: 71, name: 'E2E public collection', description: 'A fixture collection', owner_username: publicMember.username, visibility: 'public', is_default: false, item_count: 0, items: [] }
 type MockState = { signedIn: boolean; posts: Post[]; unexpected: string[]; requests: string[] }

@@ -52,6 +52,21 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
   const [attempt, setAttempt] = useState(0)
   const errorPanel = useRef<HTMLDivElement>(null)
   const submitting = useRef(false)
+  const socialRedirectPending = useRef(false)
+
+  useEffect(() => {
+    const resumeAfterSocialRedirect = () => {
+      // Back/Forward cache restores the existing React state and submission lock.
+      // Only reset an outgoing redirect, never an active login or callback exchange.
+      if (!socialRedirectPending.current) return
+      socialRedirectPending.current = false
+      submitting.current = false
+      setProvider(null)
+      setLoading(false)
+    }
+    window.addEventListener("pageshow", resumeAfterSocialRedirect)
+    return () => window.removeEventListener("pageshow", resumeAfterSocialRedirect)
+  }, [])
 
   useEffect(() => {
     if (error) replayErrorShake(errorPanel.current)
@@ -111,8 +126,17 @@ export function AuthExperience({ initialMode = "login", uid = "", token = "", ve
     setProvider(selected)
     setLoading(true)
     setError("")
-    sessionStorage.setItem("social_return_path", returnPath())
-    window.location.assign(socialLoginUrl(selected))
+    try {
+      sessionStorage.setItem("social_return_path", returnPath())
+      socialRedirectPending.current = true
+      window.location.assign(socialLoginUrl(selected))
+    } catch (caught) {
+      socialRedirectPending.current = false
+      submitting.current = false
+      setProvider(null)
+      setLoading(false)
+      setError(friendlyError(caught))
+    }
   }
 
   const signInWithPasskey = async () => {
