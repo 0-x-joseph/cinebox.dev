@@ -1253,9 +1253,47 @@ POST   /api/v1/watchlist/move/<media_id/>
 GET    /api/v1/watchlist/toggle/<media_id>/          Also POST
 
 # ai/  (relay to AI_SERVICE_URL, authenticated by AI_SERVICE_SECRET)
-POST /api/v1/ai/chat/      Chat relay
-GET|POST|PUT|DELETE /api/v1/ai/<path>   Everything else proxied through
+POST /api/v1/ai/chat/                       SSE chat relay
+POST /api/v1/ai/interactions/               Record an interaction
+GET  /api/v1/ai/recommend/for-you/           Personalized recommendations
+POST /api/v1/ai/recommend/by-description/    Public description recommendations
+POST /api/v1/ai/recommend/by-cast/           Public cast recommendations
+POST /api/v1/ai/recommend/by-covers/         Public cover recommendations
+POST /api/v1/ai/data/import/                Import the caller's AI data
+GET  /api/v1/ai/data/export/                Export the caller's AI data
+GET  /api/v1/ai/analytics/catalog/           Catalog analytics
+GET  /api/v1/ai/analytics/catalog/export/    Download catalog analytics
+GET  /api/v1/ai/analytics/operations/        Operational analytics
+GET  /api/v1/ai/analytics/overview/          Analytics overview
+GET  /api/v1/ai/analytics/users/me/          The caller's taste profile
 ```
+
+AI routes preserve upstream response bodies and status codes instead of adding
+the standard JSON envelope. Only the three public recommendation routes allow
+anonymous access. The listed routes also accept their existing no-trailing-slash
+form; unsupported paths and methods are rejected locally. Downloads preserve
+`Content-Disposition`, and upstream rate limits preserve `Retry-After`.
+
+Chat uses a synchronous function-based DRF view with standard dispatch. Responses
+stream incrementally through an async iterator under ASGI/Daphne, with a
+synchronous streaming fallback under WSGI. Cookie-authenticated writes still
+require CSRF. Disconnects close the upstream stream, and chat responses disable
+caching and proxy buffering.
+
+Interaction delivery retains its existing AI import endpoint, payload fields,
+action names, rating scale, timestamps, and internal JWT claims. Migration
+`ai_gateway.0002_interaction_delivery_claims` adds local delivery bookkeeping only.
+Beat still drains up to 500 due rows every 10 seconds, grouped by user. Persistent
+claims prevent overlapping jobs from sending the same rows concurrently; expired
+claims are recoverable after 120 seconds. Failed rows become due after
+`30 * 2**previous_failures` seconds and stop after five recorded failures. Beat
+owns this retry schedule, rather than racing separate Celery retry chains.
+
+Delivery is not exactly-once: if the AI service accepts an import but its
+acknowledgement is lost, a later retry can duplicate the import. No upstream
+idempotency contract is introduced. Apply migrations before starting the updated
+backend, workers, and Beat; do not leave old delivery workers running alongside
+the new claim-aware workers.
 
 ### Profile collections
 
