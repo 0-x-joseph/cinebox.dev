@@ -1259,8 +1259,6 @@ GET  /api/v1/ai/recommend/for-you/           Personalized recommendations
 POST /api/v1/ai/recommend/by-description/    Public description recommendations
 POST /api/v1/ai/recommend/by-cast/           Public cast recommendations
 POST /api/v1/ai/recommend/by-covers/         Public cover recommendations
-POST /api/v1/ai/data/import/                Import the caller's AI data
-GET  /api/v1/ai/data/export/                Export the caller's AI data
 GET  /api/v1/ai/analytics/catalog/           Catalog analytics
 GET  /api/v1/ai/analytics/catalog/export/    Download catalog analytics
 GET  /api/v1/ai/analytics/operations/        Operational analytics
@@ -1273,6 +1271,10 @@ the standard JSON envelope. Only the three public recommendation routes allow
 anonymous access. The listed routes also accept their existing no-trailing-slash
 form; unsupported paths and methods are rejected locally. Downloads preserve
 `Content-Disposition`, and upstream rate limits preserve `Retry-After`.
+
+User-facing AI data import/export routes are not exposed by the gateway. The
+upstream bulk-import endpoint remains an internal dependency of interaction
+delivery; it is not available through the catch-all proxy route.
 
 Chat uses a synchronous function-based DRF view with standard dispatch. Responses
 stream incrementally through an async iterator under ASGI/Daphne, with a
