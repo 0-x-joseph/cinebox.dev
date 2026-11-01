@@ -355,7 +355,7 @@ class TaskTests(TestCase):
             rating_value=None,
         )
 
-    @mock.patch("apps.ai_gateway.tasks.bulk_forward_interactions")
+    @mock.patch("apps.ai_gateway.client.AIClient.bulk_forward_interactions")
     def test_deliver_user_batch_marks_delivered(self, mock_forward):
         interaction = self._interaction(self.user_a)
 
@@ -371,7 +371,7 @@ class TaskTests(TestCase):
         self.assertTrue(interaction.delivered)
         self.assertEqual(result["status"], "delivered")
 
-    @mock.patch("apps.ai_gateway.tasks.bulk_forward_interactions")
+    @mock.patch("apps.ai_gateway.client.AIClient.bulk_forward_interactions")
     def test_deliver_user_batch_failure_increments_attempts(self, mock_forward):
         interaction = self._interaction(self.user_a)
         mock_forward.side_effect = Exception("AI down")
@@ -389,7 +389,8 @@ class TaskTests(TestCase):
         _a2 = self._interaction(self.user_a, tmdb_id=603)
         _b1 = self._interaction(self.user_b, tmdb_id=603)
 
-        result = drain_outbox.run()
+        with self.captureOnCommitCallbacks(execute=True):
+            result = drain_outbox.run()
 
         self.assertEqual(result["dispatched"], 3)
         calls = {call.args[0]: call.args[1] for call in mock_delay.call_args_list}
@@ -411,11 +412,16 @@ class TaskTests(TestCase):
 
 class ProxyViewTests(TestCase):
     def setUp(self):
-        self.factory = APIRequestFactory()
         self.user = User.objects.create_user(username="alice", password="pw12345")
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        self.factory = APIRequestFactory(
+            HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(self.user)}"
+        )
 
     def test_analytics_endpoint_requires_authentication(self):
         request = self.factory.get("/api/ai/analytics/users/me/")
+        request.META.pop("HTTP_AUTHORIZATION")
         response = ai_proxy_view(request, path="analytics/users/me/")
         self.assertEqual(response.status_code, 401)
         self.assertIn("Authentication required", response.content.decode("utf-8"))
@@ -448,9 +454,9 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+            "/api/ai/data/import/", {"hello": "world"}, format="json"
         )
-        response = ai_proxy_view(request, path="recommend/trending/")
+        response = ai_proxy_view(request, path="data/import/")
 
         self.assertEqual(response.status_code, 200)
         kwargs = mock_request.call_args.kwargs
@@ -468,11 +474,11 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/recommend/trending/",
+            "/api/ai/data/import/",
             '{"hello": "world"}',
             content_type="application/json; charset=utf-8",
         )
-        response = ai_proxy_view(request, path="recommend/trending/")
+        response = ai_proxy_view(request, path="data/import/")
 
         self.assertEqual(response.status_code, 200)
         kwargs = mock_request.call_args.kwargs
@@ -488,10 +494,8 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         payload = [{"role": "user", "content": "hi"}]
-        request = self.factory.post(
-            "/api/ai/recommend/trending/", payload, format="json"
-        )
-        response = ai_proxy_view(request, path="recommend/trending/")
+        request = self.factory.post("/api/ai/data/import/", payload, format="json")
+        response = ai_proxy_view(request, path="data/import/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(mock_request.call_args.kwargs["json"], payload)
@@ -508,7 +512,7 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/recommend/trending/",
+            "/api/ai/data/import/",
             {
                 "file": SimpleUploadedFile(
                     "a.csv", b"a,b\n1,2\n", content_type="text/csv"
@@ -517,7 +521,7 @@ class ProxyViewTests(TestCase):
             format="multipart",
         )
         raw_before = request.body
-        response = ai_proxy_view(request, path="recommend/trending/")
+        response = ai_proxy_view(request, path="data/import/")
 
         self.assertEqual(response.status_code, 200)
         kwargs = mock_request.call_args.kwargs
@@ -544,13 +548,13 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         wsgi_request = self.factory.post(
-            "/api/ai/recommend/trending/", {"hello": "world"}, format="json"
+            "/api/ai/data/import/", {"hello": "world"}, format="json"
         )
         # Simulate an upstream parser touch on the same underlying request.
         _ = Request(
             wsgi_request, parsers=[JSONParser(), MultiPartParser(), FormParser()]
         ).data
-        response = ai_proxy_view(wsgi_request, path="recommend/trending/")
+        response = ai_proxy_view(wsgi_request, path="data/import/")
         self.assertEqual(response.status_code, 200)
         mock_request.assert_called_once()
         self.assertEqual(mock_request.call_args.kwargs["json"], {"hello": "world"})
@@ -566,17 +570,17 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/recommend/trending/",
+            "/api/ai/data/import/",
             "",
             content_type="application/json",
         )
-        response = ai_proxy_view(request, path="recommend/trending/")
+        response = ai_proxy_view(request, path="data/import/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(mock_request.call_args.kwargs["json"], {})
 
     @mock.patch("httpx.Client.request")
-    @mock.patch("apps.ai_gateway.views.logger")
+    @mock.patch("apps.ai_gateway.services.proxy.logger")
     def test_upstream_failure_logs_path_and_error(self, mock_logger, mock_request):
         """A 502 without a server-side log is unactionable: connection refused
         and malformed bodies look identical. The proxy must log the exception
@@ -596,12 +600,12 @@ class ProxyViewTests(TestCase):
         mock_logger.error.assert_called_once()
         args, kwargs = mock_logger.error.call_args
         self.assertEqual(args[0], "AI service proxy error")
-        self.assertTrue(kwargs.get("exc_info"))
+        self.assertEqual(kwargs["extra"]["error.type"], "ConnectionError")
         self.assertEqual(kwargs["extra"]["ai_gateway.path"], "recommend/by-covers")
         self.assertEqual(kwargs["extra"]["ai_gateway.method"], "POST")
 
     @mock.patch("httpx.Client.request")
-    @mock.patch("apps.ai_gateway.views.logger")
+    @mock.patch("apps.ai_gateway.services.proxy.logger")
     def test_response_does_not_leak_upstream_error_detail(
         self, mock_logger, mock_request
     ):
@@ -632,14 +636,67 @@ class ChatRelayTests(TestCase):
         force_authenticate(request, user=self.user)
         return request
 
-    @mock.patch("apps.ai_gateway.views.httpx.Client")
-    @mock.patch("apps.ai_gateway.views.logger")
+    @mock.patch("apps.ai_gateway.client.httpx.Client")
+    def test_wsgi_stream_is_incremental_with_a_synchronous_view(self, mock_client):
+        upstream = mock_client.return_value.send.return_value
+        upstream.status_code = 200
+        upstream.headers = {"content-type": "text/event-stream"}
+        emitted = []
+
+        def chunks():
+            emitted.append("first")
+            yield b"data: first\n\n"
+            emitted.append("second")
+            yield b"data: second\n\n"
+
+        upstream.iter_bytes.return_value = chunks()
+        from apps.ai_gateway.views import ai_chat_relay
+
+        request = self._authed(
+            self.factory.post(
+                "/api/ai/chat/",
+                {"message": "hi"},
+                format="json",
+                HTTP_ACCEPT="text/event-stream",
+            )
+        )
+        response = ai_chat_relay(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.is_async)
+        self.assertEqual(response["Content-Type"], "text/event-stream")
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(response["X-Accel-Buffering"], "no")
+        self.assertEqual(emitted, [])
+        iterator = iter(response.streaming_content)
+        self.assertEqual(next(iterator), b"data: first\n\n")
+        self.assertEqual(emitted, ["first"])
+        self.assertEqual(list(iterator), [b"data: second\n\n"])
+        self.assertEqual(emitted, ["first", "second"])
+        upstream.close.assert_called_once()
+        mock_client.return_value.close.assert_called_once()
+
+    @mock.patch("apps.ai_gateway.views.AIChatService")
+    def test_options_and_unsupported_methods_use_standard_dispatch(self, service):
+        from apps.ai_gateway.views import ai_chat_relay
+
+        response = ai_chat_relay(self._authed(self.factory.options("/api/ai/chat/")))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response["Allow"].split(", ")), {"POST", "OPTIONS"})
+        response = ai_chat_relay(self._authed(self.factory.get("/api/ai/chat/")))
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(set(response["Allow"].split(", ")), {"POST", "OPTIONS"})
+        self.assertEqual(service.mock_calls, [])
+
+    @mock.patch("apps.ai_gateway.client.httpx.Client")
+    @mock.patch("apps.ai_gateway.services.chat.logger")
     def test_midstream_failure_is_logged_and_closed(self, mock_logger, mock_client):
         """Once streaming starts the status is committed, so logging is the
         only diagnostic a mid-stream upstream failure gets. The stream must also
         end cleanly instead of raising at the client."""
-        stream = mock_client.return_value.stream.return_value.__enter__.return_value
-        stream.iter_raw.side_effect = ConnectionError("reset")
+        stream = mock_client.return_value.send.return_value
+        stream.status_code = 200
+        stream.headers = {"content-type": "text/event-stream"}
+        stream.iter_bytes.side_effect = ConnectionError("reset")
 
         from apps.ai_gateway.views import ai_chat_relay
 
@@ -652,18 +709,18 @@ class ChatRelayTests(TestCase):
         mock_logger.error.assert_called_once()
         args, kwargs = mock_logger.error.call_args
         self.assertEqual(args[0], "AI chat relay stream failed")
-        self.assertTrue(kwargs.get("exc_info"))
+        self.assertEqual(kwargs["extra"]["error.type"], "ConnectionError")
         mock_client.return_value.close.assert_called()
 
-    @mock.patch("apps.ai_gateway.views.httpx.Client")
-    @mock.patch("apps.ai_gateway.views.logger")
+    @mock.patch("apps.ai_gateway.client.httpx.Client")
+    @mock.patch("apps.ai_gateway.services.chat.logger")
     def test_unreachable_upstream_returns_502_not_a_truncated_stream(
         self, mock_logger, mock_client
     ):
         """Connecting before committing to 200 avoids a stream that can never
         deliver anything: the client otherwise waits until it times out."""
-        mock_client.return_value.stream.return_value.__enter__.side_effect = (
-            ConnectionError("[Errno 111] Connection refused")
+        mock_client.return_value.send.side_effect = ConnectionError(
+            "[Errno 111] Connection refused"
         )
 
         from apps.ai_gateway.views import ai_chat_relay
@@ -678,13 +735,13 @@ class ChatRelayTests(TestCase):
         mock_logger.error.assert_called_once()
         mock_client.return_value.close.assert_called_once()
 
-    @mock.patch("apps.ai_gateway.views.httpx.Client")
-    @mock.patch("apps.ai_gateway.views.logger")
+    @mock.patch("apps.ai_gateway.client.httpx.Client")
+    @mock.patch("apps.ai_gateway.services.chat.logger")
     def test_upstream_error_status_is_not_relayed_as_success(
         self, mock_logger, mock_client
     ):
         """A 500 from the AI service must not be streamed as 200 text/event-stream."""
-        upstream = mock_client.return_value.stream.return_value.__enter__.return_value
+        upstream = mock_client.return_value.send.return_value
         upstream.raise_for_status.side_effect = RuntimeError(
             "500 Internal Server Error"
         )
