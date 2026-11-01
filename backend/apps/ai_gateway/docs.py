@@ -6,9 +6,6 @@ from apps.ai_gateway.serializers import (
     AIAnalyticsQuerySerializer,
     AIChatRequestSerializer,
     AICoverRequestSerializer,
-    AIDataExportQuerySerializer,
-    AIDataImportQuerySerializer,
-    AIImportResponseSerializer,
     AIInteractionRequestSerializer,
     AIInteractionResponseSerializer,
     AIRecommendationQuerySerializer,
@@ -107,34 +104,6 @@ ai_by_covers_schema = _proxy_schema(
     request=AICoverRequestSerializer,
     query=AIRecommendationQuerySerializer,
     response=AIRecommendationResponseSerializer,
-)
-ai_data_import_schema = _proxy_schema(
-    "ai_data_import",
-    "Import the caller's AI interactions and conversations",
-    query=AIDataImportQuerySerializer,
-    request={
-        "application/json": OpenApiTypes.ANY,
-        "text/csv": OpenApiTypes.STR,
-        "application/xml": OpenApiTypes.STR,
-        "multipart/form-data": OpenApiTypes.BINARY,
-    },
-    response=AIImportResponseSerializer,
-)
-ai_data_export_schema = extend_schema(
-    operation_id="ai_data_export",
-    tags=TAGS,
-    summary="Export the caller's AI data",
-    description=(
-        "Downloads the caller's AI data as JSON, CSV, or XML without a JSON envelope."
-    ),
-    request=None,
-    parameters=[AIDataExportQuerySerializer],
-    responses={
-        (200, "application/json"): OpenApiTypes.BINARY,
-        (200, "text/csv"): OpenApiTypes.BINARY,
-        (200, "application/xml"): OpenApiTypes.BINARY,
-        **ERRORS,
-    },
 )
 ai_catalog_schema = _proxy_schema(
     "ai_analytics_catalog",

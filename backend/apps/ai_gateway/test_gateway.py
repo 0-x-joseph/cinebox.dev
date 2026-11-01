@@ -13,7 +13,6 @@ from asgiref.testing import ApplicationCommunicator
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.asgi import get_asgi_application
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import (
     AsyncClient,
     AsyncRequestFactory,
@@ -21,10 +20,10 @@ from django.test import (
     TestCase,
     TransactionTestCase,
 )
-from django.urls import include, path, reverse
+from django.urls import NoReverseMatch, include, path, reverse
 from drf_spectacular.generators import SchemaGenerator
 from drf_spectacular.validation import validate_schema
-from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, force_authenticate
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -140,8 +139,6 @@ class GatewayRequestTests(TestCase):
         for method, route in (
             ("post", "interactions"),
             ("get", "recommend/for-you"),
-            ("post", "data/import"),
-            ("get", "data/export"),
             ("get", "analytics/catalog"),
             ("get", "analytics/catalog/export"),
             ("get", "analytics/operations"),
@@ -225,53 +222,26 @@ class GatewayRequestTests(TestCase):
         self.assertEqual(self.requests[0].url.params.get_list("tag"), ["movie", "tv"])
         self.assertEqual(self.requests[0].url.params["user_id"], "untrusted")
 
-    def test_json_import_preserves_the_complete_existing_body(self):
-        payload = {
-            "user_id": "untrusted",
-            "interactions": [{"action": "rate", "rating_value": 8.0}],
-            "conversations": [],
-        }
-        response = self.client.post(
-            f"{reverse('ai-data-import')}?format=json", payload, format="json"
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(json.loads(self.requests[0].content), payload)
-        self.assertEqual(self.requests[0].url.params["format"], "json")
-
-    def test_csv_xml_and_multipart_import_bytes_are_not_transformed(self):
-        for content_type, body, file_format in (
-            ("text/csv; charset=utf-8", b"tmdb_id,action\r\n550,view\r\n", "csv"),
-            ("application/xml", b"<data><interactions/></data>", "xml"),
-        ):
-            with self.subTest(content_type=content_type):
-                response = self.client.post(
-                    f"{reverse('ai-data-import')}?format={file_format}",
-                    body,
-                    content_type=content_type,
-                )
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(self.requests[-1].content, body)
-                self.assertEqual(
-                    self.requests[-1].headers["content-type"], content_type
-                )
-        factory = APIRequestFactory()
-        request = factory.post(
-            reverse("ai-data-import"),
-            {
-                "file": SimpleUploadedFile(
-                    "data.csv", b"a,b\n1,2\n", content_type="text/csv"
-                )
-            },
-            format="multipart",
-        )
-        raw = request.body
-        force_authenticate(request, self.user)
-        from apps.ai_gateway.views import ai_data_import
-
-        response = ai_data_import(request)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.requests[-1].content, raw)
-        self.assertIn("boundary=", self.requests[-1].headers["content-type"])
+    def test_removed_data_routes_never_contact_upstream(self):
+        for authenticated in (False, True):
+            self.client.force_authenticate(self.user if authenticated else None)
+            for method, route in (("post", "data/import"), ("get", "data/export")):
+                for suffix in ("", "/"):
+                    for file_format in ("", "json", "csv", "xml"):
+                        with self.subTest(
+                            authenticated=authenticated,
+                            route=route,
+                            suffix=suffix,
+                            file_format=file_format,
+                        ):
+                            query = f"?format={file_format}" if file_format else ""
+                            url = f"/api/v1/ai/{route}{suffix}{query}"
+                            response = getattr(self.client, method)(url)
+                            self.assertEqual(response.status_code, 404)
+        for name in ("ai-data-import", "ai-data-export"):
+            with self.subTest(name=name), self.assertRaises(NoReverseMatch):
+                reverse(name)
+        self.assertEqual(self.requests, [])
 
     def test_download_format_and_safe_headers_are_preserved(self):
         self.body = b"tmdb_id,action\n550,view\n"
@@ -283,7 +253,8 @@ class GatewayRequestTests(TestCase):
             "server": "internal-host",
         }
         response = self.client.get(
-            f"{reverse('ai-data-export')}?format=csv", HTTP_ACCEPT="text/csv"
+            f"{reverse('ai-analytics-catalog-export')}?format=csv",
+            HTTP_ACCEPT="text/csv",
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, self.body)
@@ -788,8 +759,10 @@ class GatewaySchemaTests(SimpleTestCase):
         self.assertEqual(diagnostics.getvalue(), "")
         validate_schema(schema)
         paths = schema["paths"]
-        self.assertEqual(len(paths), 13)
+        self.assertEqual(len(paths), 11)
         self.assertNotIn("/api/v1/ai/{path}", paths)
+        self.assertNotIn("/api/v1/ai/data/import/", paths)
+        self.assertNotIn("/api/v1/ai/data/export/", paths)
         for route, operations in paths.items():
             self.assertEqual(len(operations), 1)
             operation = next(iter(operations.values()))
@@ -822,10 +795,11 @@ class GatewaySchemaTests(SimpleTestCase):
             set(components["AIInteractionResponse"]["properties"]),
             {"status", "interaction_id"},
         )
-        formats = paths["/api/v1/ai/data/export/"]["get"]["responses"]["200"]["content"]
-        self.assertEqual(
-            set(formats), {"application/json", "text/csv", "application/xml"}
-        )
+        self.assertNotIn("AIImportResponse", components)
+        formats = paths["/api/v1/ai/analytics/catalog/export/"]["get"]["responses"][
+            "200"
+        ]["content"]
+        self.assertEqual(set(formats), {"application/json", "text/csv"})
         self.assertTrue(
             all(value["schema"]["format"] == "binary" for value in formats.values())
         )

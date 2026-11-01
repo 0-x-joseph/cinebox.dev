@@ -136,16 +136,6 @@ class AIRecommendationQuerySerializer(serializers.Serializer):
     offset = serializers.IntegerField(required=False, min_value=0)
 
 
-class AIDataImportQuerySerializer(serializers.Serializer):
-    format = serializers.ChoiceField(choices=["json", "csv", "xml"], required=False)
-
-
-class AIDataExportQuerySerializer(AIDataImportQuerySerializer):
-    data_type = serializers.ChoiceField(
-        choices=["all", "interactions", "conversations"], required=False
-    )
-
-
 class AIAnalyticsQuerySerializer(serializers.Serializer):
     content_type = serializers.ChoiceField(
         choices=Interaction.ContentType.choices, required=False
@@ -179,9 +169,3 @@ class AIRecommendationResponseSerializer(serializers.Serializer):
 class AIInteractionResponseSerializer(serializers.Serializer):
     status = serializers.CharField()
     interaction_id = serializers.IntegerField()
-
-
-class AIImportResponseSerializer(serializers.Serializer):
-    status = serializers.CharField()
-    imported_interactions = serializers.IntegerField()
-    imported_conversations = serializers.IntegerField()

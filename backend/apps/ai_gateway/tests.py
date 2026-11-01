@@ -454,13 +454,15 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/data/import/", {"hello": "world"}, format="json"
+            "/api/ai/recommend/by-description/",
+            {"tmdb_id": 550, "hello": "world"},
+            format="json",
         )
-        response = ai_proxy_view(request, path="data/import/")
+        response = ai_proxy_view(request, path="recommend/by-description/")
 
         self.assertEqual(response.status_code, 200)
         kwargs = mock_request.call_args.kwargs
-        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertEqual(kwargs["json"], {"tmdb_id": 550, "hello": "world"})
         self.assertNotIn("content", kwargs)
 
     @mock.patch("httpx.Client.request")
@@ -474,42 +476,31 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         request = self.factory.post(
-            "/api/ai/data/import/",
-            '{"hello": "world"}',
+            "/api/ai/recommend/by-description/",
+            '{"tmdb_id": 550, "hello": "world"}',
             content_type="application/json; charset=utf-8",
         )
-        response = ai_proxy_view(request, path="data/import/")
+        response = ai_proxy_view(request, path="recommend/by-description/")
 
         self.assertEqual(response.status_code, 200)
         kwargs = mock_request.call_args.kwargs
-        self.assertEqual(kwargs["json"], {"hello": "world"})
+        self.assertEqual(kwargs["json"], {"tmdb_id": 550, "hello": "world"})
         self.assertNotIn("content", kwargs)
 
     @mock.patch("httpx.Client.request")
-    def test_json_array_is_forwarded(self, mock_request):
-        mock_response = mock.MagicMock()
-        mock_response.status_code = 200
-        mock_response.content = b'{"ok": true}'
-        mock_response.headers = {"content-type": "application/json"}
-        mock_request.return_value = mock_response
-
+    def test_json_array_is_rejected_for_object_endpoints(self, mock_request):
         payload = [{"role": "user", "content": "hi"}]
-        request = self.factory.post("/api/ai/data/import/", payload, format="json")
-        response = ai_proxy_view(request, path="data/import/")
+        request = self.factory.post(
+            "/api/ai/recommend/by-description/", payload, format="json"
+        )
+        response = ai_proxy_view(request, path="recommend/by-description/")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(mock_request.call_args.kwargs["json"], payload)
+        self.assertEqual(response.status_code, 400)
+        mock_request.assert_not_called()
 
     @mock.patch("httpx.Client.request")
-    def test_multipart_forwards_raw_bytes_identical(self, mock_request):
-        """Non-JSON stays byte-identical, boundary included."""
+    def test_removed_import_does_not_forward_multipart(self, mock_request):
         from django.core.files.uploadedfile import SimpleUploadedFile
-
-        mock_response = mock.MagicMock()
-        mock_response.status_code = 200
-        mock_response.content = b'{"ok": true}'
-        mock_response.headers = {"content-type": "application/json"}
-        mock_request.return_value = mock_response
 
         request = self.factory.post(
             "/api/ai/data/import/",
@@ -520,15 +511,10 @@ class ProxyViewTests(TestCase):
             },
             format="multipart",
         )
-        raw_before = request.body
         response = ai_proxy_view(request, path="data/import/")
 
-        self.assertEqual(response.status_code, 200)
-        kwargs = mock_request.call_args.kwargs
-        self.assertNotIn("json", kwargs)
-        self.assertEqual(kwargs["content"], raw_before)
-        headers = kwargs["headers"]
-        self.assertIn("boundary=", headers["Content-Type"])
+        self.assertEqual(response.status_code, 404)
+        mock_request.assert_not_called()
 
     @mock.patch("httpx.Client.request")
     def test_previously_parsed_json_body_is_forwarded(self, mock_request):
@@ -548,36 +534,32 @@ class ProxyViewTests(TestCase):
         mock_request.return_value = mock_response
 
         wsgi_request = self.factory.post(
-            "/api/ai/data/import/", {"hello": "world"}, format="json"
+            "/api/ai/recommend/by-description/",
+            {"tmdb_id": 550, "hello": "world"},
+            format="json",
         )
         # Simulate an upstream parser touch on the same underlying request.
         _ = Request(
             wsgi_request, parsers=[JSONParser(), MultiPartParser(), FormParser()]
         ).data
-        response = ai_proxy_view(wsgi_request, path="data/import/")
+        response = ai_proxy_view(wsgi_request, path="recommend/by-description/")
         self.assertEqual(response.status_code, 200)
         mock_request.assert_called_once()
-        self.assertEqual(mock_request.call_args.kwargs["json"], {"hello": "world"})
+        self.assertEqual(
+            mock_request.call_args.kwargs["json"], {"tmdb_id": 550, "hello": "world"}
+        )
 
     @mock.patch("httpx.Client.request")
-    def test_empty_json_body_forwards_empty_object(self, mock_request):
-        """DRF parses an empty JSON body to {} rather than raising, so it is
-        forwarded as an empty object with no behavior change vs raw bytes."""
-        mock_response = mock.MagicMock()
-        mock_response.status_code = 200
-        mock_response.content = b'{"ok": true}'
-        mock_response.headers = {"content-type": "application/json"}
-        mock_request.return_value = mock_response
-
+    def test_empty_json_body_is_rejected_for_required_fields(self, mock_request):
         request = self.factory.post(
-            "/api/ai/data/import/",
+            "/api/ai/recommend/by-description/",
             "",
             content_type="application/json",
         )
-        response = ai_proxy_view(request, path="data/import/")
+        response = ai_proxy_view(request, path="recommend/by-description/")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(mock_request.call_args.kwargs["json"], {})
+        self.assertEqual(response.status_code, 400)
+        mock_request.assert_not_called()
 
     @mock.patch("httpx.Client.request")
     @mock.patch("apps.ai_gateway.services.proxy.logger")

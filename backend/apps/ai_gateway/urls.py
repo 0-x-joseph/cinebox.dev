@@ -11,8 +11,6 @@ urlpatterns = [
     ),
     path("recommend/by-cast/", views.ai_by_cast, name="ai-by-cast"),
     path("recommend/by-covers/", views.ai_by_covers, name="ai-by-covers"),
-    path("data/import/", views.ai_data_import, name="ai-data-import"),
-    path("data/export/", views.ai_data_export, name="ai-data-export"),
     path("analytics/catalog/", views.ai_catalog, name="ai-analytics-catalog"),
     path(
         "analytics/catalog/export/",

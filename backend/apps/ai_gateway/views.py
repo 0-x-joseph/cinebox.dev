@@ -15,8 +15,6 @@ from apps.ai_gateway.docs import (
     ai_catalog_export_schema,
     ai_catalog_schema,
     ai_chat_schema,
-    ai_data_export_schema,
-    ai_data_import_schema,
     ai_for_you_schema,
     ai_interaction_schema,
     ai_operations_schema,
@@ -127,22 +125,6 @@ def ai_by_cast(request):
 @permission_classes([AllowAny])
 def ai_by_covers(request):
     return _proxy(request, "recommend/by-covers")
-
-
-@ai_data_import_schema
-@api_view(["POST"])
-@content_negotiation_class(AIContentNegotiation)
-@permission_classes([IsAuthenticated])
-def ai_data_import(request):
-    return _proxy(request, "data/import")
-
-
-@ai_data_export_schema
-@api_view(["GET"])
-@content_negotiation_class(AIContentNegotiation)
-@permission_classes([IsAuthenticated])
-def ai_data_export(request):
-    return _proxy(request, "data/export")
 
 
 @ai_catalog_schema
