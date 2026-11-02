@@ -1,5 +1,3 @@
-"""CSRF protection for credential-entry endpoints that set browser cookies."""
-
 from dj_rest_auth.jwt_auth import JWTCookieAuthentication
 from dj_rest_auth.mfa.views import MFALoginView, MFAVerifyView
 from dj_rest_auth.passkeys.views import (
@@ -8,15 +6,10 @@ from dj_rest_auth.passkeys.views import (
 )
 from dj_rest_auth.registration.views import RegisterView
 
+from apps.authentication.docs import cookie_login_schema, mfa_verify_schema
+
 
 class CookieIssuingCSRFMixin:
-    """Never mint browser credentials from a forged cross-origin POST.
-
-    Authentication here comes from the submitted password, challenge, or
-    WebAuthn assertion, not an existing access cookie. Ignoring ambient JWTs
-    also lets users sign in again when a cookie expires or is revoked.
-    """
-
     authentication_classes = ()
 
     def initial(self, request, *args, **kwargs):
@@ -24,10 +17,12 @@ class CookieIssuingCSRFMixin:
         JWTCookieAuthentication().enforce_csrf(request)
 
 
+@cookie_login_schema
 class CookieMFALoginView(CookieIssuingCSRFMixin, MFALoginView):
     pass
 
 
+@mfa_verify_schema
 class CookieMFAVerifyView(CookieIssuingCSRFMixin, MFAVerifyView):
     pass
 

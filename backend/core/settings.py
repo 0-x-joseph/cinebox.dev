@@ -486,7 +486,7 @@ if "test" in sys.argv or any("test" in arg for arg in sys.argv):
     LOGGING_CONFIG = None
     logging.disable(logging.CRITICAL)
 else:
-    # Cache (django-redis). Separate Redis instance from the Celery broker:
+    # Cache (django-redis). Separate kedis instance from the Celery broker:
     # the broker needs noeviction, the cache wants LRU — one policy per server.
     CACHES = {
         "default": {
@@ -699,8 +699,6 @@ LOGGING = {
     },
 }
 
-# A wildcard is rejected by browsers on credentialed requests, so the SPA
-# origin is listed explicitly.
 CORS_ALLOWED_ORIGINS = [
     "https://localhost",
     "https://127.0.0.1",

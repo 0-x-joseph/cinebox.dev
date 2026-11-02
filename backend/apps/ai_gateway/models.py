@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class Interaction(models.Model):
@@ -25,6 +26,10 @@ class Interaction(models.Model):
     rating_value = models.FloatField(null=True, blank=True)
     delivered = models.BooleanField(default=False, db_index=True)
     attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now, db_index=True)
+    claim_token = models.UUIDField(null=True, blank=True)
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    processing = models.BooleanField(default=False)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
