@@ -19,6 +19,10 @@ export function connectMessagingSocket(
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(url);
     socket.onopen = () => {
+      if (stopped) {
+        socket?.close();
+        return;
+      }
       attempts = 0;
       onState("connected");
       onConnected?.();
@@ -28,6 +32,7 @@ export function connectMessagingSocket(
       }, 25000);
     };
     socket.onmessage = (event) => {
+      if (stopped) return;
       try {
         const frame = JSON.parse(event.data);
         if (frame && typeof frame === "object") onEvent(frame);
@@ -70,7 +75,7 @@ export function connectMessagingSocket(
   retry = setTimeout(connect, 0);
   return {
     send(frame: object) {
-      if (socket?.readyState !== WebSocket.OPEN) return false;
+      if (stopped || socket?.readyState !== WebSocket.OPEN) return false;
       socket.send(JSON.stringify(frame));
       return true;
     },
@@ -78,7 +83,9 @@ export function connectMessagingSocket(
       stopped = true;
       clearTimeout(retry);
       clearInterval(heartbeat);
-      socket?.close();
+      // Let an in-flight handshake finish: closing CONNECTING aborts it in the browser.
+      // onopen closes stopped connections without publishing state or starting timers.
+      if (socket?.readyState === WebSocket.OPEN) socket.close();
     },
   };
 }
