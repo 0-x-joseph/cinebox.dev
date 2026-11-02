@@ -727,8 +727,20 @@ docstring at `apps/authentication/serializers/email.py`.
 `POST /auth/token/refresh/` reads the refresh cookie and sets fresh cookies, but
 dj-rest-auth leaves `access` in the JSON body. That would undo
 `JWT_AUTH_HTTPONLY`, since every rotation would hand the token back to
-JavaScript. The override strips it so the response matches login's
-user-only contract. Retired when the library redacts its own refresh response.
+JavaScript. The override delegates cookie creation to the library, then removes
+JWTs and their expiration fields from the response body, leaving an empty object
+inside the standard response envelope. Login returns the user instead. Retired
+when the library redacts its own refresh response.
+
+`PasswordBoundCookieTokenRefreshSerializer` also checks the token against the
+current user and password hash before rotation. The library's refresh serializer
+does not perform SimpleJWT's password-hash revocation check on its own. This
+preserves password-change/reset revocation for both access and refresh tokens.
+
+`CookieIssuingCSRFMixin` requires CSRF on login, registration, MFA verification,
+passkey login, and refresh without authenticating an ambient access cookie.
+The submitted credentials or challenge authenticate these requests, so an expired
+or revoked access cookie must not prevent signing in again or refreshing safely.
 
 `ACCOUNT_EMAIL_VERIFICATION` is `optional`: the confirmation email goes out but login
 is never blocked. Set it to `mandatory` to require a confirmed address.
@@ -776,6 +788,11 @@ library's activation view, because that view signs its activation payload with
 not JSON-serializable, so the stock view returns `500` for this user model. The
 override stores the pk as a string and compares it back the same way, reusing the
 library's secret generation, `otpauth://` URI, QR rendering and code validation.
+
+The signing helper lives in `services/mfa.py`, confirmation validation in
+`serializers/mfa.py`, and the view delegates activation and recovery-code creation
+to dj-rest-auth. Signing salt, expiry, user ownership checks, and audit events are
+unchanged.
 
 
 ## Passkeys (WebAuthn)
@@ -966,8 +983,9 @@ The session cookie is ambient authority, so it is treated accordingly:
 - `SessionAuthentication` authenticates from it **and enforces CSRF**, so a
   cross-site POST cannot spend someone's session. `POST` only, so a link or an
   image cannot trigger it.
-- `SESSION_COOKIE_PATH = "/api/v1/auth/"` keeps it off every other endpoint,
-  which are authenticated by the JWT cookie alone.
+- `SESSION_COOKIE_PATH` defaults to `/` so Django admin can use the same session.
+  API endpoints still authenticate with JWT cookies except for this explicit
+  session exchange; CSRF, not a narrower cookie path, protects the exchange.
 - `SESSION_COOKIE_SECURE` defaults to `true`; lower it only for local HTTP.
 - `REST_AUTH["USE_SESSION"]`/`["SESSION_LOGIN"]` stay `False` — they govern
   dj-rest-auth's own login, and are not part of this path.
@@ -987,6 +1005,22 @@ you want MFA to apply to every login method.
 `apps/authentication/tests/test_social_login.py::SessionExchangeTests` covers each
 row, and asserts the settings that make the endpoint safe
 (`SESSION_COOKIE_PATH`, `SESSION_COOKIE_SECURE`).
+
+### Authentication code layout
+
+- `views/`: thin HTTP handlers and library subclasses; no custom dispatch.
+- `serializers/`: credential validation and response contracts.
+- `services/`: small integration helpers for email links and UUID-safe MFA tokens.
+- `providers.py` and `adapters/account.py`: provider profiles and account policy.
+- `apps.py`: explicit registration of the 42 provider before loading the registry.
+- `docs.py`: named schema decorators applied by views, without importing or
+  modifying views as a side effect of URL loading.
+
+Google and 42 use named function views with shared login/callback helpers.
+Provider credentials are checked at request time, while allauth retains ownership
+of OAuth state, token exchange, sessions, and account linking. Tests generate a
+scoped authentication schema so unrelated diagnostics cannot mask missing auth
+contracts.
 
 ## Linking to an existing account
 
