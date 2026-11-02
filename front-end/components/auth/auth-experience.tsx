@@ -614,6 +614,7 @@ export function AuthExperience({
       <GridMotion items={posterItems} gradientColor="#122521" />
       <Link
         href="/"
+        prefetch={false}
         className="relative z-10 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"
       >
         <ArrowLeft className="h-4 w-4" /> Home

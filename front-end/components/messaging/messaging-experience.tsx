@@ -287,6 +287,7 @@ function Inbox({ user }: { user: SessionUser }) {
   const [online, setOnline] = useState<Record<string, boolean>>({}),
     [presenceReady, setPresenceReady] = useState(false);
   const [reload, setReload] = useState(0);
+  const presenceRevision = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
     let running = false;
@@ -325,10 +326,9 @@ function Inbox({ user }: { user: SessionUser }) {
     .join(",");
   useEffect(() => {
     const controller = new AbortController();
-    let revision = 0;
     async function snapshot() {
-      const id = ++revision;
-      if (!memberIds) return;
+      const id = ++presenceRevision.current;
+      if (!memberIds || !presenceReady) return;
       try {
         const ids = memberIds.split(",");
         const pages = await Promise.all(
@@ -336,7 +336,7 @@ function Inbox({ user }: { user: SessionUser }) {
             messagingApi.online(ids.slice(i * 200, i * 200 + 200), controller.signal),
           ),
         );
-        if (!controller.signal.aborted && revision === id)
+        if (!controller.signal.aborted && presenceRevision.current === id)
           setOnline(
             Object.fromEntries(pages.flatMap((p) => p.results).map((p) => [p.user_id, p.online])),
           );
@@ -344,11 +344,15 @@ function Inbox({ user }: { user: SessionUser }) {
         /* Unknown presence stays neutral. */
       }
     }
+    void snapshot();
+    return () => controller.abort();
+  }, [memberIds, presenceReady]);
+  useEffect(() => {
     const socket = connectMessagingSocket(
       "/ws/presence/",
       (frame) => {
         if (frame.type === "presence" && typeof frame.user_id === "string") {
-          revision++;
+          presenceRevision.current++;
           setOnline((current) => ({
             ...current,
             [frame.user_id as string]: frame.event === "online",
@@ -359,13 +363,9 @@ function Inbox({ user }: { user: SessionUser }) {
         setPresenceReady(state === "connected");
         if (state !== "connected") setOnline({});
       },
-      () => void snapshot(),
     );
-    return () => {
-      controller.abort();
-      socket.close();
-    };
-  }, [memberIds]);
+    return () => socket.close();
+  }, []);
   const current = conversations.find((c) => c.id === selected);
   function created(conversation: Conversation) {
     setConversations((all) => [conversation, ...all.filter((c) => c.id !== conversation.id)]);
