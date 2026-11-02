@@ -5,11 +5,22 @@ establishes the session. The 503 path for unconfigured providers is the part
 this app still adds, so that is what is pinned here.
 """
 
+from unittest.mock import Mock, patch
+
+from allauth.socialaccount.providers import registry
 from django.core.cache import cache
-from django.test import override_settings
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.test import SimpleTestCase, override_settings
+from requests.exceptions import RequestException
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
+from apps.authentication.providers import (
+    FortyTwoOAuth2Adapter,
+    FortyTwoProvider,
+    GoogleProvider,
+    ProviderProfileError,
+)
 from apps.authentication.tests.base import BASE, AuthTestMixin
 
 UNCONFIGURED = {
@@ -278,3 +289,143 @@ class SessionExchangeTests(AuthTestMixin, APITestCase):
             response.status_code,
             (status.HTTP_403_FORBIDDEN, status.HTTP_401_UNAUTHORIZED),
         )
+
+    def test_session_exchange_preserves_the_social_second_factor_policy(self):
+        from dj_rest_auth.mfa.totp import TOTP, generate_totp_secret
+
+        TOTP.activate(self.user, generate_totp_secret())
+        self.establish_session()
+        token = self.prime_csrf_cookie()
+        response = self.client.post(
+            BASE + "session/", {}, format="json", HTTP_X_CSRFTOKEN=token
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn("mfa_required", response.data)
+        self.assertIn("access-token", response.cookies)
+
+
+class ProviderIntegrationTests(SimpleTestCase):
+    def test_startup_registers_both_project_providers(self):
+        self.assertIs(registry.get_class("forty_two"), FortyTwoProvider)
+        self.assertIs(registry.get_class("google"), GoogleProvider)
+
+    def test_42_profile_accepts_object_and_single_item_list(self):
+        for data in ({"id": 42}, [{"id": 42}]):
+            with self.subTest(data=data):
+                response = Mock()
+                response.json.return_value = data
+                session = Mock()
+                session.get.return_value = response
+                adapter = FortyTwoOAuth2Adapter(Mock())
+                with (
+                    patch(
+                        "apps.authentication.providers.get_adapter"
+                    ) as account_adapter,
+                    patch.object(adapter, "get_provider") as provider,
+                ):
+                    context = (
+                        account_adapter.return_value.get_requests_session.return_value
+                    )
+                    context.__enter__.return_value = session
+                    token = Mock(token="test-only-token")
+                    result = adapter.complete_login(Mock(), Mock(), token)
+                self.assertIs(
+                    result, provider.return_value.sociallogin_from_response.return_value
+                )
+                self.assertEqual(
+                    provider.return_value.sociallogin_from_response.call_args.args[1],
+                    {"id": 42},
+                )
+                self.assertEqual(session.get.call_args.kwargs["timeout"], 10)
+
+    def test_42_profile_rejects_empty_or_invalid_data(self):
+        for data in ([], {}, None, "invalid"):
+            with self.subTest(data=data):
+                with patch(
+                    "apps.authentication.providers.get_adapter"
+                ) as account_adapter:
+                    context = (
+                        account_adapter.return_value.get_requests_session.return_value
+                    )
+                    response = context.__enter__.return_value.get.return_value
+                    response.json.return_value = data
+                    with self.assertRaises(ProviderProfileError):
+                        FortyTwoOAuth2Adapter(Mock()).complete_login(
+                            Mock(), Mock(), Mock()
+                        )
+
+    def test_callback_url_uses_configured_public_uri(self):
+        from apps.authentication.providers import GoogleOAuth2Adapter
+
+        with override_settings(
+            SOCIALACCOUNT_REDIRECT_URIS={
+                "google": "https://public.example/google/callback",
+                "forty_two": "https://public.example/42/callback/",
+            }
+        ):
+            for adapter in (GoogleOAuth2Adapter, FortyTwoOAuth2Adapter):
+                callback = adapter(Mock()).get_callback_url(Mock(), Mock())
+                self.assertTrue(callback.startswith("https://public.example/"))
+                self.assertTrue(callback.endswith("/"))
+                self.assertFalse(callback.endswith("//"))
+
+
+class SocialCallbackContractTests(AuthTestMixin, APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def callback(self, provider, *, response=None, error=None):
+        callback = Mock(return_value=response, side_effect=error)
+        with patch(
+            "apps.authentication.views.social.OAuth2CallbackView.adapter_view",
+            return_value=callback,
+        ):
+            return self.client.get(BASE + f"social/{provider}/login/callback/")
+
+    def test_provider_network_failure_returns_existing_safe_error(self):
+        for provider in ("google", "42"):
+            with self.subTest(provider=provider):
+                response = self.callback(
+                    provider, error=RequestException("private-url")
+                )
+                self.assertEqual(response.status_code, 502)
+                self.assertEqual(
+                    response.data["error"], "identity_provider_unreachable"
+                )
+                self.assertNotIn("private-url", response.data["detail"])
+
+    def test_invalid_profile_returns_existing_error(self):
+        for provider in ("google", "42"):
+            response = self.callback(provider, error=ProviderProfileError("No profile"))
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(
+                response.data, {"error": "social_login_failed", "detail": "No profile"}
+            )
+
+    def test_html_rejection_is_mapped_to_existing_json_error(self):
+        for provider in ("google", "42"):
+            response = self.callback(
+                provider, response=HttpResponse("rejected", status=400)
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.data["error"], "social_login_rejected")
+            self.assertIn(f"social/{provider}/login/", response.data["detail"])
+
+    def test_redirect_and_session_cookie_are_preserved(self):
+        for provider in ("google", "42"):
+            redirect = HttpResponseRedirect("https://frontend.example/login/?social=1")
+            redirect.set_cookie(
+                "sessionid", "test-only-session", secure=True, httponly=True
+            )
+            response = self.callback(provider, response=redirect)
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response["Location"], redirect["Location"])
+            self.assertEqual(response.cookies["sessionid"].value, "test-only-session")
+
+    def test_non_html_callback_response_is_preserved(self):
+        response = self.callback(
+            "google", response=JsonResponse({"error": "provider_error"}, status=409)
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"error": "provider_error"})

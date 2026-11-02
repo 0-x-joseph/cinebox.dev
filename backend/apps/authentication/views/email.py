@@ -1,10 +1,14 @@
-"""Email-link endpoints: verification and password reset fallback"""
-
 from django.conf import settings
 from django.http import HttpResponseRedirect
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+from apps.authentication.docs import (
+    email_verification_sent_schema,
+    password_reset_from_key_schema,
+    password_reset_requested_schema,
+)
 
 
 def email_confirm_redirect(request, key):
@@ -17,6 +21,7 @@ def password_reset_confirm_redirect(request, uidb64, token):
     return HttpResponseRedirect(f"{base}/{uidb64}/{token}")
 
 
+@email_verification_sent_schema
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def email_verification_sent(request):
@@ -31,6 +36,7 @@ def email_verification_sent(request):
     )
 
 
+@password_reset_requested_schema
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def password_reset_requested(request):
@@ -44,6 +50,7 @@ def password_reset_requested(request):
     )
 
 
+@password_reset_from_key_schema
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def password_reset_from_key(request, uidb36, key):

@@ -1,6 +1,5 @@
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import get_adapter
-from allauth.socialaccount.providers import registry
 from allauth.socialaccount.providers.google.provider import (
     GoogleProvider as AllauthGoogleProvider,
 )
@@ -20,11 +19,6 @@ class ProviderProfileError(Exception):
 
 
 class ProxyRedirectUriMixin:
-    """Honours an explicit public callback URL for a provider.
-
-    Configure per provider in ``SOCIALACCOUNT_REDIRECT_URIS``.
-    """
-
     def get_callback_url(self, request, app):
         uris = getattr(settings, "SOCIALACCOUNT_REDIRECT_URIS", None) or {}
         configured = uris.get(self.provider_id, "")
@@ -34,7 +28,7 @@ class ProxyRedirectUriMixin:
 
 
 class GoogleOAuth2Adapter(ProxyRedirectUriMixin, AllauthGoogleOAuth2Adapter):
-    """allauth's Google adapter, plus the proxy-aware callback URL."""
+    pass
 
 
 class FortyTwoOAuth2Adapter(ProxyRedirectUriMixin, OAuth2Adapter):
@@ -54,14 +48,13 @@ class FortyTwoOAuth2Adapter(ProxyRedirectUriMixin, OAuth2Adapter):
         return list(configured) if configured else list(DEFAULT_SCOPE)
 
     def complete_login(self, request, app, token, **kwargs):
-        """Exchange the session for the member profile, then log them in."""
+        """Exchange thj session for the member profile, then log them in."""
         headers = {"Authorization": f"Bearer {token.token}"}
         with get_adapter().get_requests_session() as session:
             response = session.get(self.profile_url, headers=headers, timeout=10)
             response.raise_for_status()
             data = response.json()
 
-        # 42 has served this endpoint as an object and as a one-item list.
         if isinstance(data, list):
             data = data[0] if data else {}
         if not isinstance(data, dict) or not data.get("id"):
@@ -87,9 +80,6 @@ class FortyTwoProvider(OAuth2Provider):
         email = data.get("email")
         if not email:
             return []
-        # 42 sends no `email_verified` claim,
-        # so this is False and 42 emails are
-        # considered verified.
         return [
             EmailAddress(
                 email=email,
@@ -104,11 +94,4 @@ class FortyTwoProvider(OAuth2Provider):
 
 
 class GoogleProvider(AllauthGoogleProvider):
-    """allauth's Google provider, pointed at our proxy-aware adapter."""
-
     oauth2_adapter_class = GoogleOAuth2Adapter
-
-
-# 42 has no provider module in INSTALLED_APPS, so it has
-# to be registered by hand.
-registry.register(FortyTwoProvider)

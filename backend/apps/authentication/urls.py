@@ -10,8 +10,6 @@ from dj_rest_auth.views import (
 )
 from django.urls import include, path, re_path
 
-# Import applies OpenAPI annotations to the authentication views.
-from apps.authentication import docs  # noqa: F401
 from apps.authentication.views.cookies import (
     CookieMFALoginView,
     CookieMFAVerifyView,
