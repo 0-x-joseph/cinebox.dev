@@ -89,7 +89,7 @@ function AccountProfile() {
   return (
     <main className={styles.page}>
       <div className={styles.breadcrumb}>
-        <Link href="/home">
+        <Link href="/home" prefetch={false}>
           <ArrowLeft size={15} /> Back to your cinema
         </Link>
         <button
@@ -178,7 +178,7 @@ function AccountProfile() {
                   <Globe2 size={18} /> Public profile <ArrowUpRight size={14} />
                 </Link>
               )}
-              <Link href="/profile/analytics">
+              <Link href="/profile/analytics" prefetch={false}>
                 <ChartNoAxesCombined size={18} /> Analytics
               </Link>
               <Link href="/watchlists">

@@ -73,6 +73,7 @@ export default function GooeyDock({ items, className }: GooeyDockProps) {
                   <TooltipTrigger asChild>
                     <Link
                       href={item.href}
+                      prefetch={false}
                       aria-label={item.label}
                       aria-current={item.active ? "page" : undefined}
                       className={cn(

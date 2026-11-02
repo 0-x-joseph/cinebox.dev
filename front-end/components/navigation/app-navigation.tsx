@@ -199,6 +199,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
             <div className="col-start-1 row-start-1 flex items-center justify-start gap-3">
               <Link
                 href="/"
+                prefetch={false}
                 aria-label="CineBox home"
                 className="text-xl font-black tracking-tight text-[#45f0d0] sm:text-2xl"
               >
@@ -346,6 +347,7 @@ export function AppNavigation({ children }: { children: ReactNode }) {
               return (
                 <Link
                   key={href}
+                  prefetch={false}
                   href={
                     session && !session.signedIn && requiresLogin(href)
                       ? `/login?next=${encodeURIComponent(href)}`

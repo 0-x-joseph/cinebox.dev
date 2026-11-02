@@ -325,7 +325,9 @@ export function ForYouExperience() {
     <main className={styles.page}>
       <div className={styles.container}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/home">Home</Link>
+          <Link href="/home" prefetch={false}>
+            Home
+          </Link>
           <span>/</span>
           <span aria-current="page">For You</span>
         </nav>
@@ -337,7 +339,7 @@ export function ForYouExperience() {
             </h1>
             <p>Discover the stories behind your next favorite.</p>
           </div>
-          <Link className={styles.secondary} href="/profile/analytics">
+          <Link className={styles.secondary} href="/profile/analytics" prefetch={false}>
             Your taste profile <ArrowRight size={16} />
           </Link>
         </header>
@@ -667,7 +669,7 @@ export function ForYouExperience() {
               </p>
             </aside>
             <footer className={styles.footer}>
-              <Link href="/profile/analytics">
+              <Link href="/profile/analytics" prefetch={false}>
                 Refine your taste profile <ArrowRight size={15} />
               </Link>
               <nav className={styles.pagination} aria-label="Recommendation pages">

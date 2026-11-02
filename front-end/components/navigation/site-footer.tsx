@@ -6,6 +6,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-[1600px] flex-col items-center justify-between gap-3 sm:flex-row">
         <Link
           href="/"
+          prefetch={false}
           className="font-semibold text-[#45f0d0] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#45f0d0]"
         >
           CineBox<span className="text-white">.</span>
