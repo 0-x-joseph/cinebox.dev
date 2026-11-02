@@ -1,5 +1,3 @@
-"""allauth adapters for the social (IdP) login flow."""
-
 import re
 
 from allauth.account.adapter import DefaultAccountAdapter
@@ -11,7 +9,6 @@ User = get_user_model()
 
 MAX_USERNAME_LENGTH = 150
 _USERNAME_STRIP = re.compile(r"[^a-zA-Z0-9_.-]+")
-# 42 calls it image_url, the OAuth/OIDC providers say picture.
 _PICTURE_KEYS = ("picture", "avatar_url", "image_url", "logo_url")
 
 
@@ -24,14 +21,11 @@ def trusted_email_providers() -> set[str]:
 
 
 class TranscendenceAccountAdapter(DefaultAccountAdapter):
-    """Normalises the email so uniqueness is case-insensitive in practice."""
-
     def clean_email(self, email):
         email = super().clean_email(email)
         return email.lower() if email else email
 
     def _after_social_login(self, request):
-        """Where a 42/Google login must send the browser, or None."""
         if "/social/" in request.path:
             return settings.SOCIAL_LOGIN_REDIRECT_URL
         return None

@@ -14,6 +14,7 @@ from django.test import SimpleTestCase
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
+from apps.authentication.services.mfa import create_activation_token
 from apps.authentication.tests.base import BASE, AuthTestMixin
 
 
@@ -286,6 +287,69 @@ class MFALibraryTests(AuthTestMixin, APITestCase):
         self.assertEqual(len(codes), 10)
         for code in codes:
             self.assertRegex(code, r"^[0-9a-f]{4}-[0-9a-f]{4}$")
+
+
+class TOTPActivationContractTests(AuthTestMixin, APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = self.make_user()
+        self.login_ok(self.client)
+
+    def confirm(self, token, secret):
+        return self.client.post(
+            BASE + "mfa/totp/activate/",
+            {"activation_token": token, "code": pyotp.TOTP(secret).now()},
+            format="json",
+        )
+
+    def test_activation_token_round_trips_through_library_with_string_uuid(self):
+        from dj_rest_auth.mfa.utils import verify_totp_activation_token
+
+        secret = pyotp.random_base32()
+        payload = verify_totp_activation_token(
+            create_activation_token(self.user, secret)
+        )
+        self.assertEqual(payload, {"uid": str(self.user.pk), "secret": secret})
+
+    def test_another_users_activation_token_is_rejected_and_audited(self):
+        other = self.make_user(username="other")
+        secret = pyotp.random_base32()
+        with patch("apps.authentication.serializers.mfa.log_mfa_event") as audit:
+            response = self.confirm(create_activation_token(other, secret), secret)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("activation_token", response.data)
+        self.assertEqual(
+            audit.call_args.kwargs["reason"], "activation_token_user_mismatch"
+        )
+        self.assertFalse(self.client.get(BASE + "mfa/status/").data["mfa_enabled"])
+
+    def test_tampered_activation_token_is_rejected(self):
+        secret = pyotp.random_base32()
+        response = self.confirm(
+            create_activation_token(self.user, secret) + "x", secret
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("activation_token", response.data)
+
+    def test_expired_activation_token_is_rejected_and_audited(self):
+        secret = pyotp.random_base32()
+        token = create_activation_token(self.user, secret)
+        with (
+            patch.object(api_settings, "MFA_EPHEMERAL_TOKEN_TIMEOUT", -1),
+            patch("apps.authentication.serializers.mfa.log_mfa_event") as audit,
+        ):
+            response = self.confirm(token, secret)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            audit.call_args.kwargs["reason"], "invalid_or_expired_activation_token"
+        )
+
+    def test_activation_payload_without_secret_is_rejected(self):
+        secret = pyotp.random_base32()
+        response = self.confirm(create_activation_token(self.user, ""), secret)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("code", response.data)
 
 
 class MFATimingTests(AuthTestMixin, APITestCase):

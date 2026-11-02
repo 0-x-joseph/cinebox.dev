@@ -1,93 +1,160 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_view,
+)
 
-from apps.authentication.views import social as social_views
+from apps.authentication.serializers.jwt import CookiesOnlyJWTSerializer
+from apps.authentication.serializers.mfa import (
+    MFAChallengeSerializer,
+    TOTPActivationResponseSerializer,
+)
+from apps.authentication.serializers.responses import (
+    AuthNoticeSerializer,
+    AuthSocialErrorSerializer,
+    ProviderNotConfiguredSerializer,
+)
 
 AUTH_TAG = ["auth"]
+ERRORS = {
+    code: OpenApiResponse(OpenApiTypes.OBJECT, description=description)
+    for code, description in (
+        (400, "Invalid request"),
+        (401, "Authentication failed"),
+        (403, "Permission or CSRF check failed"),
+        (429, "Request throttled"),
+    )
+}
 
-extend_schema(
-    tags=AUTH_TAG,
-    summary="Start a 42 Intra login",
-    description=(
-        "Redirects to 42 Intra with `scope=public`. The registered callback is "
-        "`<this host>/api/v1/auth/social/42/login/callback/`, so always browse to "
-        "`localhost` and not `127.0.0.1` — the redirect URI is built from the "
-        "host and a mismatch is rejected by 42. Answers `503 "
-        "provider_not_configured` when the client id/secret are unset."
-    ),
-    request=None,
-    responses={
-        302: OpenApiResponse(description="Redirect to 42 Intra"),
-        503: OpenApiResponse(description="FORTY_TWO_CLIENT_ID/SECRET not set"),
-    },
-)(social_views.forty_two_login)
-
-extend_schema(
-    tags=AUTH_TAG,
-    summary="42 Intra redirect target",
-    description=(
-        "allauth exchanges the authorization code (the client secret stays on "
-        "the server), creates or links the account, starts a Django session and "
-        "redirects to SOCIAL_LOGIN_REDIRECT_URL."
-    ),
-    request=None,
-    responses={
-        302: OpenApiResponse(
-            description="Session started, browser sent to the frontend"
+cookie_login_schema = extend_schema_view(
+    post=extend_schema(
+        tags=AUTH_TAG,
+        summary="Sign in with a password",
+        description=(
+            "Requires CSRF. Sets HTTP-only JWT cookies and returns the user, "
+            "or returns an MFA challenge without issuing cookies."
         ),
-        400: OpenApiResponse(description="Provider could not complete the login"),
-    },
-)(social_views.forty_two_callback)
+        responses={
+            200: PolymorphicProxySerializer(
+                component_name="CookieLoginResponse",
+                serializers=[CookiesOnlyJWTSerializer, MFAChallengeSerializer],
+                resource_type_field_name=None,
+            ),
+            **ERRORS,
+        },
+    )
+)
+mfa_verify_schema = extend_schema_view(
+    post=extend_schema(
+        tags=AUTH_TAG,
+        summary="Complete an MFA login",
+        description="Requires CSRF. Sets HTTP-only JWT cookies without body tokens.",
+        responses={200: CookiesOnlyJWTSerializer, **ERRORS},
+    )
+)
+totp_activation_schema = extend_schema_view(
+    post=extend_schema(
+        tags=AUTH_TAG,
+        summary="Confirm TOTP activation",
+        responses={200: TOTPActivationResponseSerializer, **ERRORS},
+    )
+)
+session_login_schema = extend_schema_view(
+    post=extend_schema(
+        tags=AUTH_TAG,
+        summary="Exchange an authenticated session for JWT cookies",
+        description=(
+            "Requires a Django session and CSRF. Returns the same user payload "
+            "as password login, with no JWTs in the body. Does not re-challenge MFA."
+        ),
+        request=None,
+        responses={200: CookiesOnlyJWTSerializer, **ERRORS},
+    )
+)
+cookie_refresh_schema = extend_schema_view(
+    post=extend_schema(
+        tags=AUTH_TAG,
+        summary="Refresh the HTTP-only JWT cookies",
+        description=(
+            "Requires CSRF and a password-bound refresh token. The token is read "
+            "from the refresh cookie unless overridden in the request body. "
+            "Returns an empty object; JWTs and token expirations stay out of the body."
+        ),
+        responses={
+            200: {"type": "object", "properties": {}, "additionalProperties": False},
+            **ERRORS,
+        },
+    )
+)
 
-extend_schema(
+
+def _social_login_schema(provider_name, credentials):
+    return extend_schema(
+        tags=AUTH_TAG,
+        summary=f"Start a {provider_name} login",
+        description=(
+            "Allauth owns OAuth state and code exchange. The callback uses the "
+            "configured public redirect URI, or the current request host. "
+            f"Requires {credentials}."
+        ),
+        request=None,
+        responses={
+            302: OpenApiResponse(description=f"Redirect to {provider_name}"),
+            503: ProviderNotConfiguredSerializer,
+        },
+    )
+
+
+def _social_callback_schema(provider_name):
+    return extend_schema(
+        tags=AUTH_TAG,
+        summary=f"{provider_name} redirect target",
+        description=(
+            "Allauth validates the callback, creates or links the account under "
+            "the configured email-trust policy, starts a Django session and "
+            "redirects to SOCIAL_LOGIN_REDIRECT_URL. Redeem that session through "
+            "POST /api/v1/auth/session/. No JWTs are placed in the URL."
+        ),
+        request=None,
+        responses={
+            302: OpenApiResponse(description="Session started; redirect to frontend"),
+            400: AuthSocialErrorSerializer,
+            502: AuthSocialErrorSerializer,
+        },
+    )
+
+
+forty_two_login_schema = _social_login_schema(
+    "42 Intra", "FORTY_TWO_CLIENT_ID and FORTY_TWO_CLIENT_SECRET"
+)
+forty_two_callback_schema = _social_callback_schema("42 Intra")
+google_login_schema = _social_login_schema(
+    "Google", "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"
+)
+google_callback_schema = _social_callback_schema("Google")
+social_signup_schema = extend_schema(
     tags=AUTH_TAG,
     summary="Social login that cannot be completed automatically",
-    description=(
-        "Reached when the provider returns no usable email. Such a login is "
-        "never linked to an existing account, because that would let whoever "
-        "controls the address at the provider take the account over; register "
-        "with a password instead."
-    ),
     request=None,
-    responses={
-        400: OpenApiResponse(
-            description="Provider did not supply a usable email address"
-        ),
-    },
-)(social_views.social_signup_notice)
-
-extend_schema(
+    responses={400: AuthSocialErrorSerializer},
+)
+email_verification_sent_schema = extend_schema(
     tags=AUTH_TAG,
-    summary="Start a Google login",
-    description=(
-        "Redirects to Google with `scope=profile email`. Register the callback "
-        "`<public host>/api/v1/auth/social/google/login/callback/` in the Google "
-        "Cloud console on a **Web application** client — a Desktop client cannot "
-        "take arbitrary redirect URIs. Answers `503 provider_not_configured` when "
-        "the client id/secret are unset."
-    ),
+    summary="Explain how to confirm an email address",
     request=None,
-    responses={
-        302: OpenApiResponse(description="Redirect to Google"),
-        503: OpenApiResponse(description="GOOGLE_CLIENT_ID/SECRET not set"),
-    },
-)(social_views.google_login)
-
-extend_schema(
+    responses={200: AuthNoticeSerializer},
+)
+password_reset_requested_schema = extend_schema(
     tags=AUTH_TAG,
-    summary="Google redirect target",
-    description=(
-        "allauth exchanges the authorization code (the client secret stays on "
-        "the server), creates or links the account, starts a Django session and "
-        "redirects to SOCIAL_LOGIN_REDIRECT_URL. Because Google's address is verified, "
-        "a Google login whose email matches an existing local account is "
-        "connected to it rather than creating a second user "
-        "(SOCIALACCOUNT_EMAIL_AUTHENTICATION). No tokens are placed in the URL."
-    ),
+    summary="Explain how to request a password reset",
     request=None,
-    responses={
-        302: OpenApiResponse(
-            description="Session started, browser sent to the frontend"
-        ),
-        400: OpenApiResponse(description="Provider could not complete the login"),
-    },
-)(social_views.google_callback)
+    responses={200: AuthNoticeSerializer},
+)
+password_reset_from_key_schema = extend_schema(
+    tags=AUTH_TAG,
+    summary="Explain how to confirm a password reset",
+    request=None,
+    responses={200: AuthNoticeSerializer},
+)

@@ -10,7 +10,9 @@ from io import StringIO
 
 from django.conf import settings
 from django.test import SimpleTestCase
-from django.urls import URLPattern, URLResolver
+from django.urls import URLPattern, URLResolver, include, path
+from drf_spectacular.generators import SchemaGenerator
+from drf_spectacular.validation import validate_schema
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -87,14 +89,14 @@ class AuthenticationRouteTests(AuthTestMixin, APITestCase):
                     resolve("/" + doubled)
 
     def test_removed_magic_link_and_challenge_routes_are_gone(self):
-        for path in (
+        for route in (
             "magic-link/request/",
             "magic-link/verify/",
             "mfa/challenge/",
         ):
-            with self.subTest(path=path):
+            with self.subTest(path=route):
                 self.assertEqual(
-                    self.client.post(BASE + path, {}, format="json").status_code,
+                    self.client.post(BASE + route, {}, format="json").status_code,
                     status.HTTP_404_NOT_FOUND,
                 )
 
@@ -108,19 +110,98 @@ class AuthenticationRouteTests(AuthTestMixin, APITestCase):
 
 
 class AuthenticationSchemaTests(SimpleTestCase):
-    """Generation must not emit diagnostics for the authentication routes."""
-
-    def test_auth_endpoints_appear_without_errors(self):
-        from drf_spectacular.generators import SchemaGenerator
-
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
         diagnostics = StringIO()
         with redirect_stderr(diagnostics):
-            schema = SchemaGenerator().get_schema(request=None, public=True)
-        auth_errors = [
-            line for line in diagnostics.getvalue().splitlines() if "/auth/" in line
+            cls.schema = SchemaGenerator(
+                patterns=[path("api/v1/auth/", include("apps.authentication.urls"))]
+            ).get_schema(request=None, public=True)
+        cls.diagnostics = diagnostics.getvalue()
+
+    def response_schema(self, route, method="post", code="200"):
+        return self.schema["paths"][BASE + route][method]["responses"][code]["content"][
+            "application/json"
+        ]["schema"]
+
+    def test_scoped_schema_is_valid_and_contains_no_errors(self):
+        validate_schema(self.schema)
+        self.assertNotIn("Error", self.diagnostics)
+        warnings = [line for line in self.diagnostics.splitlines() if "Warning" in line]
+        for warning in warnings:
+            self.assertIn("dj_rest_auth/passkeys/serializers.py", warning)
+            self.assertIn("get_credential_id", warning)
+        self.assertTrue(self.schema["paths"])
+        self.assertTrue(all(route.startswith(BASE) for route in self.schema["paths"]))
+
+    def test_custom_routes_have_explicit_response_contracts(self):
+        for route, method, code in (
+            ("token/", "post", "200"),
+            ("token/refresh/", "post", "200"),
+            ("session/", "post", "200"),
+            ("mfa/verify/", "post", "200"),
+            ("mfa/totp/activate/", "get", "200"),
+            ("mfa/totp/activate/", "post", "200"),
+            ("account-confirm-email/", "get", "200"),
+            ("account/password/reset/", "get", "200"),
+            ("account/password/reset/key/{uidb36}-{key}/", "get", "200"),
+            ("social/account/email-verification-sent/", "get", "200"),
+            ("social/google/login/", "get", "302"),
+            ("social/42/login/", "get", "302"),
+        ):
+            with self.subTest(route=route, method=method):
+                operation = self.schema["paths"][BASE + route][method]
+                self.assertIn(code, operation["responses"])
+
+    def test_cookie_login_documents_user_or_mfa_challenge(self):
+        components = self.schema["components"]["schemas"]
+        response = components["CookieLoginResponse"]
+        self.assertEqual(
+            {entry["$ref"].rsplit("/", 1)[-1] for entry in response["oneOf"]},
+            {"CookiesOnlyJWT", "MFAChallenge"},
+        )
+        self.assertEqual(set(components["CookiesOnlyJWT"]["properties"]), {"user"})
+        self.assertEqual(
+            set(components["MFAChallenge"]["properties"]),
+            {"ephemeral_token", "mfa_required"},
+        )
+        for route in ("session/", "mfa/verify/"):
+            self.assertEqual(
+                self.response_schema(route)["$ref"],
+                "#/components/schemas/CookiesOnlyJWT",
+            )
+
+    def test_refresh_documents_an_empty_object_without_token_material(self):
+        self.assertEqual(
+            self.response_schema("token/refresh/"),
+            {"type": "object", "properties": {}, "additionalProperties": False},
+        )
+
+    def test_totp_confirmation_documents_recovery_codes_not_request_fields(self):
+        components = self.schema["components"]["schemas"]
+        name = self.response_schema("mfa/totp/activate/")["$ref"].rsplit("/", 1)[-1]
+        self.assertEqual(set(components[name]["properties"]), {"recovery_codes"})
+
+    def test_social_callbacks_document_gateway_failures(self):
+        for provider in ("google", "42"):
+            operation = self.schema["paths"][
+                BASE + f"social/{provider}/login/callback/"
+            ]["get"]
+            self.assertTrue({"302", "400", "502"} <= set(operation["responses"]))
+
+    def test_schema_module_does_not_import_views(self):
+        import ast
+        import inspect
+
+        from apps.authentication import docs
+
+        tree = ast.parse(inspect.getsource(docs))
+        modules = [
+            node.module or ""
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
         ]
-        self.assertEqual(auth_errors, [])
-        self.assertTrue(
-            any(path.startswith("/api/v1/auth/") for path in schema["paths"]),
-            "no authentication paths in the schema",
+        self.assertFalse(
+            any(module.startswith("apps.authentication.views") for module in modules)
         )
