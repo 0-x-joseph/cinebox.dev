@@ -124,7 +124,9 @@ export function MessagingExperience() {
             <h1>Your conversations, together.</h1>
             <p>{error || "Sign in to message your friends and create groups."}</p>
             <Link href="/login?next=%2Fchat-user">Sign in to messages</Link>
-            <Link href="/home">Back to home</Link>
+            <Link href="/home" prefetch={false}>
+              Back to home
+            </Link>
           </>
         )}
       </main>

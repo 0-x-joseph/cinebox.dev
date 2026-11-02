@@ -114,7 +114,7 @@ export function ChatWorkspace({
               </button>
             ))}
           </nav>
-          <Link href="/home" className={styles.back}>
+          <Link href="/home" prefetch={false} className={styles.back}>
             <ArrowLeft size={16} />
             Back to CineBox
           </Link>
@@ -161,7 +161,12 @@ export function ChatWorkspace({
               </>
             )}
             {expanded && (
-              <Link href="/home" aria-label="Back to home" className={styles.iconButton}>
+              <Link
+                href="/home"
+                prefetch={false}
+                aria-label="Back to home"
+                className={styles.iconButton}
+              >
                 <X size={17} />
               </Link>
             )}
