@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from .models import MediaPreference
+from apps.preferences.models import MediaPreference
+from apps.preferences.services import MediaPreferenceService
 
 
 class MediaPreferenceSerializer(serializers.ModelSerializer):
@@ -13,16 +14,41 @@ class MediaPreferenceSerializer(serializers.ModelSerializer):
 
 
 class SetRateSerializer(serializers.Serializer):
-    rate = serializers.FloatField(min_value=1.0, max_value=5.0)
+    rate = serializers.FloatField(
+        min_value=MediaPreferenceService.MIN_RATE,
+        max_value=MediaPreferenceService.MAX_RATE,
+    )
 
 
-class BulkSetRateItemSerializer(serializers.Serializer):
+class BulkSetRateItemSerializer(SetRateSerializer):
     media = serializers.CharField()
-    rate = serializers.FloatField(min_value=1.0, max_value=5.0)
 
 
 class BulkSetRateSerializer(serializers.Serializer):
     items = BulkSetRateItemSerializer(many=True)
+
+
+class TopRatedMediaQuerySerializer(serializers.Serializer):
+    min_votes = serializers.IntegerField(
+        default=1, help_text="Minimum number of votes required."
+    )
+    limit = serializers.IntegerField(
+        default=10,
+        min_value=0,
+        help_text="Maximum number of results to return; zero returns an empty list.",
+    )
+
+    def to_internal_value(self, data):
+        try:
+            values = {
+                name: int(data.get(name, field.default))
+                for name, field in self.fields.items()
+            }
+        except TypeError, ValueError, OverflowError:
+            raise serializers.ValidationError(
+                {"error": "min_votes and limit must be integers."}
+            ) from None
+        return super().to_internal_value(values)
 
 
 class RateStatsSerializer(serializers.Serializer):

@@ -1,25 +1,35 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
-from apps.preferences.common import (
-    FORBIDDEN,
-    LIMIT_PARAM,
-    MEDIA_ID_PARAM,
-    MIN_VOTES_PARAM,
-    NOT_FOUND,
-    UNAUTHORIZED,
-    VALIDATION_ERROR,
-)
 from apps.preferences.serializers import (
     BulkSetRateSerializer,
     ErrorSerializer,
     MediaPreferenceSerializer,
     RateStatsSerializer,
     SetRateSerializer,
+    TopRatedMediaQuerySerializer,
     TopRatedMediaSerializer,
     UserSummarySerializer,
 )
 
 TAGS = ["Media Preference"]
+
+
+NOT_FOUND = OpenApiResponse(description="Resource not found.")
+FORBIDDEN = OpenApiResponse(
+    description="You do not have permission to perform this action."
+)
+UNAUTHORIZED = OpenApiResponse(
+    description="Authentication credentials were not provided or are invalid."
+)
+VALIDATION_ERROR = OpenApiResponse(description="Validation error.")
+
+MEDIA_ID_PARAM = OpenApiParameter(
+    name="media_id",
+    type=OpenApiTypes.STR,
+    location=OpenApiParameter.PATH,
+    description="String media ID, such as 301_movie or 302_tv.",
+)
 
 
 set_rate_schema = extend_schema(
@@ -49,6 +59,7 @@ delete_rate_schema = extend_schema(
     responses={
         204: OpenApiResponse(description="Rating deleted."),
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
         404: NOT_FOUND,
     },
 )
@@ -80,13 +91,16 @@ bulk_set_rates_schema = extend_schema(
     tags=TAGS,
     summary="Bulk create/update ratings for the authenticated user",
     description=(
-        "Accepts a list of `{media, rate}` items and upserts each one atomically."
+        "Accepts `{items: [{media, rate}]}` and upserts ratings atomically. "
+        "An empty list is allowed. Duplicate media use the last supplied rating, "
+        "with one result per media in first-appearance order."
     ),
     request=BulkSetRateSerializer,
     responses={
         200: MediaPreferenceSerializer(many=True),
         400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
+        403: FORBIDDEN,
     },
 )
 
@@ -116,7 +130,7 @@ user_summary_schema = extend_schema(
 top_rated_media_schema = extend_schema(
     tags=TAGS,
     summary="List top-rated media",
-    parameters=[MIN_VOTES_PARAM, LIMIT_PARAM],
+    parameters=[TopRatedMediaQuerySerializer],
     responses={
         200: TopRatedMediaSerializer(many=True),
         400: VALIDATION_ERROR,
