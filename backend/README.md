@@ -1229,6 +1229,41 @@ dropped.
 
 # Media, Posts, Reactions, Ratings, Watchlists, AI
 
+## Rating workflows
+
+Preferences expose eight operations under `/api/v1/preferences/`. Ratings remain
+floating-point values from 1 to 5, and writes affect only the authenticated user.
+Statistics and top-rated media are public. The model/service still support legacy
+null ratings, which are excluded from aggregates; HTTP rating requests require a
+non-null value.
+
+`MediaPreferenceService` owns individual and bulk writes, media resolution,
+activity recording, and aggregate queries. Bulk requests are atomic, accept an
+empty `items` list, and collapse duplicate media to the last supplied rating while
+preserving first-appearance result order. Repeating an unchanged rating still
+records an activity.
+
+Preferences, their activities, and the existing AI outbox entries commit or roll
+back together. The AI mapper retains its existing scale conversion: a preference
+rating of `4.5` becomes an AI `rating_value` of `9.0`. Removing a rating records
+`rate_removed` but does not introduce an AI removal action.
+
+`apps/preferences/cache.py` shares the media-statistics payload across its
+accessors and uses versioned cache namespaces for media, user summaries, and
+top-rated queries. Writes change the affected generations after commit. Reads
+inside transactions bypass shared caches, so uncommitted results cannot leak
+into them. Old generations expire through their normal TTLs, and cache failures
+fall back to database queries. Demo-data cleanup retains its existing media
+invalidation entry point.
+
+Top-rated query parameters retain defaults of `min_votes=1` and `limit=10`.
+`limit=0` returns an empty list, negative limits now return `400` rather than a
+server error, and malformed integer parameters retain the existing error message.
+There is no new upper limit or batch-size restriction. Media identifiers are
+strings such as `301_movie` and `302_tv`.
+
+## Route map
+
 Live under `/api/v1/` in the apps listed in [Project Structure](#project-structure).
 The schemas in `/api/v1/docs/` are generated from the views and are authoritative for
 request and response bodies; the route map:
