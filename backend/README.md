@@ -1250,17 +1250,54 @@ rating of `4.5` becomes an AI `rating_value` of `9.0`. Removing a rating records
 
 `apps/preferences/cache.py` shares the media-statistics payload across its
 accessors and uses versioned cache namespaces for media, user summaries, and
-top-rated queries. Writes change the affected generations after commit. Reads
-inside transactions bypass shared caches, so uncommitted results cannot leak
-into them. Old generations expire through their normal TTLs, and cache failures
-fall back to database queries. Demo-data cleanup retains its existing media
-invalidation entry point.
+top-rated queries. Writes change the affected namespace tokens after commit.
+Reads inside transactions bypass shared caches, so uncommitted results cannot
+leak into them. Old namespace entries expire through their normal TTLs, and cache
+failures fall back to database queries. Demo-data cleanup retains its existing
+media invalidation entry point.
 
 Top-rated query parameters retain defaults of `min_votes=1` and `limit=10`.
 `limit=0` returns an empty list, negative limits now return `400` rather than a
 server error, and malformed integer parameters retain the existing error message.
 There is no new upper limit or batch-size restriction. Media identifiers are
 strings such as `301_movie` and `302_tv`.
+
+## Discussion workflows
+
+`PostService` owns post/reply writes, read orchestration, and posts-specific cache
+scopes and TTLs. It uses the namespace utilities in `core/cache.py` directly.
+`Post.objects` exposes the chainable `PostQuerySet` methods from
+`apps/posts/managers.py` for counts, thread/media/author filtering, and database
+ordering. Payload mapping, viewer-vote personalization, and bounded hot ranking
+remain in the service. The default manager still includes deleted posts.
+Public service entry points remain available, including
+`PostService.invalidate_post(post_or_id)` for vote integration and demo cleanup.
+
+Roots point to themselves at depth zero. Replies inherit the parent's media and
+root, use slash-separated eight-digit ID segments, and stop at depth 10. Threads
+are flat path-ordered lists capped at 2,000 nodes. Soft deletion returns a `200`
+tombstone with empty title/body and preserves children; replies to deleted parents
+remain supported. Ranking still uses vote-derived scores and the existing hot
+formula, including its 2,000-candidate bound.
+
+Detail, thread, and media-feed caches use namespace keys. Posts, post-vote totals,
+and preferences share the transaction-aware primitives in `core/cache.py`, while
+retaining app-specific scopes and TTLs. Namespace token changes run after commit;
+transaction-local reads bypass shared caches. Post payloads aggregate vote totals
+directly from SQL rather than nesting a separately cached vote-count response.
+Shared payloads never contain personalized votes: readers copy them before a
+bulk viewer-vote overlay. Cache invalidation is best-effort, not atomic with the
+database; TTLs bound stale entries when cache writes fail. The stored metadata-key
+suffix remains `:generation` for compatibility with existing Redis entries; the
+Python utilities use namespace terminology.
+
+Feed queries default to `limit=20&offset=0&sort=hot` and reject limits outside
+1–100, negative offsets, or unknown sorts. My-posts queries retain integer
+coercion and service clamping (`limit=0` uses 20). The user movie-comments listing
+retains strict bounds, a default limit of 10, optional TV inclusion, and existing
+privacy/block checks. Feed and author listings use `{count, results}` internally;
+the renderer exposes the results as `data` and totals in `meta.pagination`.
+Threads return `data` lists without pagination metadata.
 
 ## Route map
 
