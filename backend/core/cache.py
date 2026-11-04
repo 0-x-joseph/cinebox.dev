@@ -1,7 +1,10 @@
 import hashlib
 import json
+import uuid
+from functools import partial
 
 from django.core.cache import cache
+from django.db import transaction
 
 CACHE_VERSION = "v1"
 
@@ -37,9 +40,36 @@ def cached(key, timeout, loader):
 
 
 def params_hash(params):
-    """Stable cache-key fingerprint; never a credential or authentication token."""
     raw = json.dumps(params or {}, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def namespace_key(prefix, scope):
+    return f"{prefix}:{scope}:generation"
+
+
+def namespaced_cache_key(prefix, scope, params=None):
+    namespace_token = cache_get(namespace_key(prefix, scope)) or "0"
+    return f"{prefix}:{scope}:{namespace_token}:{params_hash(params)}"
+
+
+def cached_namespace(prefix, scope, timeout, loader, *, params=None):
+    if transaction.get_connection().in_atomic_block:
+        return loader()
+    return cached(namespaced_cache_key(prefix, scope, params), timeout, loader)
+
+
+def _invalidate_namespaces_now(prefix, scopes, timeout):
+    for scope in scopes:
+        cache_set(namespace_key(prefix, scope), uuid.uuid4().hex, timeout)
+
+
+def invalidate_namespaces(prefix, scopes, timeout):
+    scopes = tuple(dict.fromkeys(scopes))
+    if scopes:
+        transaction.on_commit(
+            partial(_invalidate_namespaces_now, prefix, scopes, timeout)
+        )
 
 
 def cache_get_version(key):
@@ -54,17 +84,9 @@ def cache_get_version(key):
 
 
 def cache_bump_version(key, timeout):
-    """Atomically bump a version counter, returning the new value.
-
-    Version counters gate cache invalidation (bump => old keys unreachable), so
-    the read-modify-write must be a single atomic INCR. Two concurrent
-    invalidations that both read N and write N+1 would collapse into one bump
-    and leave a stale key reachable.
-    """
     try:
         value = cache.incr(key)
     except ValueError:
-        # Key missing (first bump) or non-integer: start the counter.
         value = 1
         cache.set(key, value, timeout=timeout)
     except Exception:
