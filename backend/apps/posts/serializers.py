@@ -1,9 +1,39 @@
 from rest_framework import serializers
 
+from apps.posts.services import FEED_MAX_LIMIT, SORT_CHOICES
+
+
+class PostPaginationQuerySerializer(serializers.BaseSerializer):
+    def to_internal_value(self, data):
+        try:
+            return {
+                "limit": int(data.get("limit", 20)),
+                "offset": int(data.get("offset", 0)),
+            }
+        except TypeError, ValueError:
+            raise serializers.ValidationError(
+                {"error": "limit and offset must be integers."}
+            )
+
+
+class FeedQuerySerializer(PostPaginationQuerySerializer):
+    def to_internal_value(self, data):
+        attrs = super().to_internal_value(data)
+        attrs["sort"] = data.get("sort", "hot")
+        if attrs["sort"] not in SORT_CHOICES:
+            raise serializers.ValidationError(
+                {"error": "sort must be one of: hot, top, new."}
+            )
+        if not 1 <= attrs["limit"] <= FEED_MAX_LIMIT:
+            raise serializers.ValidationError(
+                {"error": f"limit must be between 1 and {FEED_MAX_LIMIT}."}
+            )
+        if attrs["offset"] < 0:
+            raise serializers.ValidationError({"error": "offset must be >= 0."})
+        return attrs
+
 
 class PostSerializer(serializers.Serializer):
-    """Read serializer for enriched post payloads (dicts from PostService)."""
-
     id = serializers.IntegerField(read_only=True)
     author = serializers.UUIDField(read_only=True)
     author_username = serializers.CharField(read_only=True, allow_null=True)
@@ -25,6 +55,11 @@ class PostSerializer(serializers.Serializer):
     updated_at = serializers.DateTimeField(read_only=True)
 
 
+class PostPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    results = PostSerializer(many=True, read_only=True)
+
+
 class CreatePostSerializer(serializers.Serializer):
     media = serializers.CharField()
     title = serializers.CharField(
@@ -34,8 +69,6 @@ class CreatePostSerializer(serializers.Serializer):
 
 
 class UserMoviePostSerializer(PostSerializer):
-    """Media metadata accompanying a user's non-deleted comments."""
-
     media_title = serializers.CharField(read_only=True)
     media_poster = serializers.CharField(read_only=True, allow_null=True)
     media_year = serializers.IntegerField(read_only=True, allow_null=True)

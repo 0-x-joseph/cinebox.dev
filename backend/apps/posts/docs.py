@@ -14,6 +14,7 @@ from apps.posts.common import (
 from apps.posts.serializers import (
     CreatePostSerializer,
     ErrorSerializer,
+    PostPageSerializer,
     PostSerializer,
     ReplySerializer,
     UpdatePostSerializer,
@@ -119,7 +120,7 @@ feed_schema = extend_schema(
     ),
     parameters=[MEDIA_ID_PARAM, SORT_PARAM, LIMIT_PARAM, OFFSET_PARAM],
     responses={
-        200: PostSerializer(many=True),
+        200: PostPageSerializer,
         400: VALIDATION_ERROR,
         404: NOT_FOUND,
     },
@@ -128,9 +129,25 @@ feed_schema = extend_schema(
 my_posts_schema = extend_schema(
     tags=TAGS,
     summary="List the authenticated user's posts (newest first)",
-    parameters=[LIMIT_PARAM, OFFSET_PARAM],
+    parameters=[
+        OpenApiParameter(
+            "limit",
+            int,
+            OpenApiParameter.QUERY,
+            default=20,
+            description="Results per page; zero uses 20, otherwise clamped to 1–100.",
+        ),
+        OpenApiParameter(
+            "offset",
+            int,
+            OpenApiParameter.QUERY,
+            default=0,
+            description="Number of results to skip; negative values use zero.",
+        ),
+    ],
     responses={
-        200: PostSerializer(many=True),
+        200: PostPageSerializer,
+        400: VALIDATION_ERROR,
         401: UNAUTHORIZED,
     },
 )
