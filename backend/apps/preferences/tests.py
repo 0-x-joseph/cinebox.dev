@@ -26,10 +26,10 @@ from apps.activity.choices import EventType
 from apps.activity.models import Activity
 from apps.ai_gateway.models import Interaction
 from apps.media.models import Media
-from apps.preferences import cache as preference_cache
 from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
 from apps.preferences.models import MediaPreference
-from apps.preferences.services import MediaPreferenceService
+from apps.preferences.services import CACHE_PREFIX, MediaPreferenceService
+from core import cache as custom_cache
 
 User = get_user_model()
 
@@ -767,24 +767,28 @@ class PreferenceCacheTests(PreferenceFixtures, TransactionTestCase):
 
     def test_invalidation_waits_for_outer_commit(self):
         MediaPreferenceService.media_stats(self.movie)
-        generation_key = preference_cache._generation_key(f"media:{self.movie.pk}")
-        before = cache.get(generation_key)
+        namespace_key = custom_cache.namespace_key(
+            CACHE_PREFIX, f"media:{self.movie.pk}"
+        )
+        before = cache.get(namespace_key)
         with transaction.atomic():
             MediaPreferenceService.set_rate(self.user, self.movie, 4)
-            self.assertEqual(cache.get(generation_key), before)
-        self.assertNotEqual(cache.get(generation_key), before)
+            self.assertEqual(cache.get(namespace_key), before)
+        self.assertNotEqual(cache.get(namespace_key), before)
 
     def test_rollback_keeps_existing_cache_and_never_publishes_uncommitted_data(self):
         MediaPreferenceService.set_rate(self.user, self.movie, 2)
         self.assertEqual(MediaPreferenceService.average_rate(self.movie), 2)
-        generation_key = preference_cache._generation_key(f"media:{self.movie.pk}")
-        generation = cache.get(generation_key)
+        namespace_key = custom_cache.namespace_key(
+            CACHE_PREFIX, f"media:{self.movie.pk}"
+        )
+        namespace_token = cache.get(namespace_key)
         with self.assertRaises(RuntimeError):
             with transaction.atomic():
                 MediaPreferenceService.set_rate(self.user, self.movie, 5)
                 self.assertEqual(MediaPreferenceService.average_rate(self.movie), 5)
                 raise RuntimeError("rollback")
-        self.assertEqual(cache.get(generation_key), generation)
+        self.assertEqual(cache.get(namespace_key), namespace_token)
         with self.assertNumQueries(0):
             self.assertEqual(MediaPreferenceService.average_rate(self.movie), 2)
 
@@ -807,7 +811,7 @@ class PreferenceCacheTests(PreferenceFixtures, TransactionTestCase):
         )
         self.assertEqual(MediaPreferenceService.top_rated_media(), [])
 
-    def test_slow_reader_cannot_repopulate_current_generation_with_old_data(self):
+    def test_slow_reader_cannot_repopulate_current_namespace_with_old_data(self):
         MediaPreferenceService.set_rate(self.user, self.movie, 2)
 
         def stale_fill(key, timeout, loader):
@@ -816,14 +820,12 @@ class PreferenceCacheTests(PreferenceFixtures, TransactionTestCase):
             cache.set(key, value, timeout)
             return value
 
-        with patch("apps.preferences.cache.cached", side_effect=stale_fill):
+        with patch("core.cache.cached", side_effect=stale_fill):
             self.assertEqual(MediaPreferenceService.average_rate(self.movie), 2)
         self.assertEqual(MediaPreferenceService.average_rate(self.movie), 5)
 
     def test_bulk_invalidates_each_scope_once(self):
-        with patch(
-            "apps.preferences.cache.cache_set", wraps=preference_cache.cache_set
-        ) as write:
+        with patch("core.cache.cache_set", wraps=cache.set) as write:
             MediaPreferenceService.set_rates_from_items(
                 self.user,
                 [

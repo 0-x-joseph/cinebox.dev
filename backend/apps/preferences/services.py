@@ -5,13 +5,23 @@ from django.db.models import Avg, Count, Q
 from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.media.models import Media
-from apps.preferences import cache
 from apps.preferences.exceptions import (
     InvalidRateError,
     MediaPreferenceNotFound,
     PreferenceMediaNotFound,
 )
 from apps.preferences.models import MediaPreference
+from core.cache import (
+    CACHE_VERSION,
+    cached_namespace,
+    invalidate_namespaces,
+)
+
+CACHE_PREFIX = f"pref:{CACHE_VERSION}"
+MEDIA_STATS_TTL = 60 * 5
+USER_SUMMARY_TTL = 60 * 5
+TOP_RATED_TTL = 60 * 2
+NAMESPACE_TTL = 60 * 60 * 24 * 30
 
 User = get_user_model()
 
@@ -21,12 +31,22 @@ class MediaPreferenceService:
     MAX_RATE = 5.0
 
     @classmethod
+    def _invalidate(cls, *, media_ids=(), user_id=None):
+        media_ids = tuple(dict.fromkeys(media_ids))
+        scopes = [f"media:{media_id}" for media_id in media_ids]
+        if media_ids:
+            scopes.append("top")
+        if user_id is not None:
+            scopes.append(f"user:{user_id}")
+        invalidate_namespaces(f"pref:{CACHE_VERSION}", scopes, NAMESPACE_TTL)
+
+    @classmethod
     def _invalidate_media(cls, media_id):
-        cache.invalidate(media_ids=(media_id,))
+        cls._invalidate(media_ids=(media_id,))
 
     @classmethod
     def _invalidate_user(cls, user_id):
-        cache.invalidate(user_id=user_id)
+        cls._invalidate(user_id=user_id)
 
     @classmethod
     def get_media(cls, media_id) -> Media:
@@ -70,7 +90,7 @@ class MediaPreferenceService:
     @transaction.atomic
     def set_rate(cls, user: User, media: Media, rate: float) -> MediaPreference:
         pref = cls._write_rate(user, media, rate)
-        cache.invalidate(media_ids=(media.id,), user_id=user.id)
+        cls._invalidate(media_ids=(media.id,), user_id=user.id)
         return pref
 
     @classmethod
@@ -87,7 +107,7 @@ class MediaPreferenceService:
                     "media_type": media.media_type,
                 },
             )
-            cache.invalidate(media_ids=(media.id,), user_id=user.id)
+            cls._invalidate(media_ids=(media.id,), user_id=user.id)
         return deleted > 0
 
     @classmethod
@@ -98,7 +118,7 @@ class MediaPreferenceService:
         results = [
             cls._write_rate(user, media, rate) for media, rate in media_rates.items()
         ]
-        cache.invalidate(media_ids=(media.id for media in media_rates), user_id=user.id)
+        cls._invalidate(media_ids=(media.id for media in media_rates), user_id=user.id)
         return results
 
     @classmethod
@@ -157,7 +177,9 @@ class MediaPreferenceService:
                 "distribution": {row["rate"]: row["count"] for row in distribution},
             }
 
-        return cache.read(f"media:{media.id}", cache.MEDIA_STATS_TTL, loader)
+        return cached_namespace(
+            CACHE_PREFIX, f"media:{media.id}", MEDIA_STATS_TTL, loader
+        )
 
     @classmethod
     def top_rated_media(cls, min_votes: int = 1, limit: int = 10):
@@ -171,9 +193,10 @@ class MediaPreferenceService:
                 .order_by("-avg_rate", "-votes")[:limit]
             )
 
-        return cache.read(
+        return cached_namespace(
+            CACHE_PREFIX,
             "top",
-            cache.TOP_RATED_TTL,
+            TOP_RATED_TTL,
             loader,
             params={"min_votes": min_votes, "limit": limit},
         )
@@ -191,4 +214,6 @@ class MediaPreferenceService:
                 ),
             }
 
-        return cache.read(f"user:{user.id}", cache.USER_SUMMARY_TTL, loader)
+        return cached_namespace(
+            CACHE_PREFIX, f"user:{user.id}", USER_SUMMARY_TTL, loader
+        )
