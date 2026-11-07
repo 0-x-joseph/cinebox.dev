@@ -47,10 +47,11 @@
                       "group": "prometheus",
                       "kind": "DataQuery",
                       "spec": {
-                        "editorMode": "builder",
-                        "expr": "up",
+                        "editorMode": "code",
+                        "expr": "up{job=~\"backend|ai\"} or pg_up{job=~\"backend-postgres|ai-postgres\"} or redis_up{job=~\"redis-cache|redis-celery|ai-redis\"}",
                         "legendFormat": "{{job}}",
-                        "range": true
+                        "range": false,
+                        "instant": true
                       },
                       "version": "v0"
                     },
@@ -62,10 +63,10 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Backend and AI metrics endpoint availability, plus connectivity to both PostgreSQL databases and the three monitored Redis instances as reported by their exporters. This is not Docker container status. Redis Channels is not monitored by an exporter. Missing metrics do not indicate health.",
           "id": 1,
           "links": [],
-          "title": "Backend and AI availability",
+          "title": "Application and database availability",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",
@@ -80,21 +81,41 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "color": "green",
+                        "color": "red",
                         "value": 0
                       },
                       {
-                        "color": "red",
-                        "value": 80
+                        "color": "green",
+                        "value": 1
                       }
                     ]
-                  }
+                  },
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "DOWN",
+                          "color": "red",
+                          "index": 0
+                        },
+                        "1": {
+                          "text": "UP",
+                          "color": "green",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "noValue": "No data"
                 },
                 "overrides": []
               },
               "options": {
                 "colorMode": "background",
-                "graphMode": "area",
+                "graphMode": "none",
                 "justifyMode": "auto",
                 "orientation": "auto",
                 "percentChangeColorMode": "standard",
@@ -106,7 +127,7 @@
                   "values": false
                 },
                 "showPercentChange": false,
-                "textMode": "auto",
+                "textMode": "value_and_name",
                 "wideLayout": true
               }
             },
@@ -134,7 +155,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "sum(rate(django_http_requests_total_by_method_total[5m]))",
-                        "legendFormat": "{{job}}",
+                        "legendFormat": "Requests/sec",
                         "range": true
                       },
                       "version": "v0"
@@ -147,7 +168,7 @@
               "transformations": []
             }
           },
-          "description": "Backend request rate",
+          "description": "Requests per second averaged over the last five minutes.",
           "id": 2,
           "links": [],
           "title": "Backend request rate",
@@ -210,7 +231,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "reqps"
                 },
                 "overrides": []
               },
@@ -252,7 +274,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "sum(rate(ai_http_requests_total[5m]))",
-                        "legendFormat": "{{job}}",
+                        "legendFormat": "Requests/sec",
                         "range": true
                       },
                       "version": "v0"
@@ -265,7 +287,7 @@
               "transformations": []
             }
           },
-          "description": "AI request rate",
+          "description": "Requests per second averaged over the last five minutes.",
           "id": 3,
           "links": [],
           "title": "AI request rate",
@@ -328,7 +350,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "reqps"
                 },
                 "overrides": []
               },
@@ -369,8 +392,8 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(rate(ai_http_requests_total{status_code=~\"5..\"}[5m]))",
-                        "legendFormat": "__auto",
+                        "expr": "100 * (sum(rate(ai_http_requests_total{status_code=~\"5..\"}[5m])) or (0 * sum(rate(ai_http_requests_total[5m])))) / clamp_min(sum(rate(ai_http_requests_total[5m])), 1e-9)",
+                        "legendFormat": "5xx %",
                         "range": true
                       },
                       "version": "v0"
@@ -383,10 +406,10 @@
               "transformations": []
             }
           },
-          "description": "AI 5xx error rate",
+          "description": "Percentage of AI requests returning HTTP 5xx over five minutes. Zero when scraped request counters exist but no errors or traffic occur; absent metrics remain No data.",
           "id": 4,
           "links": [],
-          "title": "AI 5xx error rate",
+          "title": "AI 5xx error percentage",
           "vizConfig": {
             "group": "timeseries",
             "kind": "VizConfig",
@@ -442,7 +465,10 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "percent",
+                  "min": 0,
+                  "max": 100
                 },
                 "overrides": []
               },
@@ -484,7 +510,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "histogram_quantile(0.95, sum by (le, route) (rate(ai_http_request_duration_seconds_bucket[5m])))",
-                        "legendFormat": "{{job}}",
+                        "legendFormat": "{{route}}",
                         "range": true
                       },
                       "version": "v0"
@@ -497,7 +523,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile request latency in seconds by route, estimated from five-minute histogram rates. Separate percentiles are not additive.",
           "id": 5,
           "links": [],
           "title": "AI p95 latency by route",
@@ -519,8 +545,8 @@
                     "axisPlacement": "auto",
                     "barAlignment": 0,
                     "barWidthFactor": 0.6,
-                    "drawStyle": "bars",
-                    "fillOpacity": 70,
+                    "drawStyle": "line",
+                    "fillOpacity": 0,
                     "gradientMode": "scheme",
                     "hideFrom": {
                       "legend": false,
@@ -560,7 +586,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "s"
                 },
                 "overrides": []
               },
@@ -602,7 +629,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "histogram_quantile(0.95, sum by (le, view) (rate(django_http_requests_latency_seconds_by_view_method_bucket[5m])))",
-                        "legendFormat": "{{job}}",
+                        "legendFormat": "{{view}}",
                         "range": true
                       },
                       "version": "v0"
@@ -615,7 +642,7 @@
               "transformations": []
             }
           },
-          "description": "Backend p95 latency by view",
+          "description": "95th percentile request latency in seconds by view, estimated from five-minute histogram rates. Separate percentiles are not additive.",
           "id": 6,
           "links": [],
           "title": "Backend p95 latency by view",
@@ -638,7 +665,7 @@
                     "barAlignment": 0,
                     "barWidthFactor": 0.9,
                     "drawStyle": "line",
-                    "fillOpacity": 50,
+                    "fillOpacity": 0,
                     "gradientMode": "none",
                     "hideFrom": {
                       "legend": false,
@@ -660,7 +687,7 @@
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
-                      "mode": "normal"
+                      "mode": "none"
                     },
                     "thresholdsStyle": {
                       "mode": "off"
@@ -678,7 +705,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "s"
                 },
                 "overrides": []
               },
@@ -733,10 +761,10 @@
               "transformations": []
             }
           },
-          "description": "Process memory in MiB",
+          "description": "Resident memory reported by each scraped process, converted from bytes to MiB. This is not total container memory.",
           "id": 7,
           "links": [],
-          "title": "Process memory in MiB",
+          "title": "Process resident memory (MiB)",
           "vizConfig": {
             "group": "gauge",
             "kind": "VizConfig",
@@ -762,7 +790,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "suffix:MiB"
                 },
                 "overrides": []
               },
@@ -832,10 +861,10 @@
               "transformations": []
             }
           },
-          "description": "CPU usage rate",
+          "description": "CPU seconds per second over five minutes: 1 means one CPU core fully used. This is process CPU usage, not container CPU percentage.",
           "id": 8,
           "links": [],
-          "title": "CPU usage rate",
+          "title": "Process CPU usage (cores)",
           "vizConfig": {
             "group": "gauge",
             "kind": "VizConfig",
@@ -858,7 +887,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "suffix:cores"
                 },
                 "overrides": []
               },
@@ -907,8 +937,8 @@
                 "kind": "ElementReference",
                 "name": "panel-1"
               },
-              "height": 5,
-              "width": 12,
+              "height": 4,
+              "width": 24,
               "x": 0,
               "y": 0
             }
@@ -920,10 +950,10 @@
                 "kind": "ElementReference",
                 "name": "panel-2"
               },
-              "height": 8,
+              "height": 6,
               "width": 12,
-              "x": 12,
-              "y": 0
+              "x": 0,
+              "y": 4
             }
           },
           {
@@ -933,10 +963,10 @@
                 "kind": "ElementReference",
                 "name": "panel-3"
               },
-              "height": 8,
+              "height": 6,
               "width": 12,
-              "x": 0,
-              "y": 5
+              "x": 12,
+              "y": 4
             }
           },
           {
@@ -946,10 +976,10 @@
                 "kind": "ElementReference",
                 "name": "panel-4"
               },
-              "height": 5,
+              "height": 6,
               "width": 12,
-              "x": 12,
-              "y": 8
+              "x": 0,
+              "y": 10
             }
           },
           {
@@ -959,10 +989,10 @@
                 "kind": "ElementReference",
                 "name": "panel-5"
               },
-              "height": 8,
+              "height": 6,
               "width": 12,
-              "x": 0,
-              "y": 13
+              "x": 12,
+              "y": 10
             }
           },
           {
@@ -972,10 +1002,10 @@
                 "kind": "ElementReference",
                 "name": "panel-6"
               },
-              "height": 8,
+              "height": 6,
               "width": 12,
-              "x": 12,
-              "y": 13
+              "x": 0,
+              "y": 16
             }
           },
           {
@@ -985,10 +1015,10 @@
                 "kind": "ElementReference",
                 "name": "panel-7"
               },
-              "height": 8,
+              "height": 6,
               "width": 12,
-              "x": 0,
-              "y": 21
+              "x": 12,
+              "y": 16
             }
           },
           {
@@ -998,10 +1028,10 @@
                 "kind": "ElementReference",
                 "name": "panel-8"
               },
-              "height": 8,
-              "width": 12,
-              "x": 12,
-              "y": 21
+              "height": 4,
+              "width": 24,
+              "x": 0,
+              "y": 22
             }
           }
         ]
@@ -1020,7 +1050,7 @@
     "preload": false,
     "tags": [],
     "timeSettings": {
-      "autoRefresh": "",
+      "autoRefresh": "30s",
       "autoRefreshIntervals": [
         "5s",
         "10s",
@@ -1034,10 +1064,10 @@
         "1d"
       ],
       "fiscalYearStartMonth": 0,
-      "from": "2026-09-19T09:13:38.666Z",
+      "from": "now-5m",
       "hideTimepicker": false,
       "timezone": "browser",
-      "to": "2026-09-19T14:16:30.095Z"
+      "to": "now"
     },
     "title": "CineBox Services Overview",
     "variables": []
