@@ -2,7 +2,28 @@
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
   "metadata": {
-    "name": "adqk9cs"
+    "name": "adqk9cs",
+    "namespace": "default",
+    "uid": "8fcb352f-d8e8-4945-bae8-1e45aaf005f7",
+    "resourceVersion": "1794059698657009",
+    "generation": 17,
+    "creationTimestamp": "2026-10-31T14:59:41Z",
+    "labels": {
+      "grafana.app/deprecatedInternalID": "4357424968413184"
+    },
+    "annotations": {
+      "grafana.app/createdBy": "access-policy:service",
+      "grafana.app/folder": "bg2wctciyqjnkf",
+      "grafana.app/managedBy": "classic-file-provisioning",
+      "grafana.app/managerId": "MoniDashboards",
+      "grafana.app/sourceChecksum": "bb87e77d40d4d5a74b491be116dcb154",
+      "grafana.app/sourcePath": "/var/lib/grafana/dashboards/services-overview.json",
+      "grafana.app/sourceTimestamp": "1794059693000",
+      "grafana.app/updatedBy": "access-policy:service",
+      "grafana.app/updatedTimestamp": "2026-11-07T13:54:58Z",
+      "grafana.app/folderTitle": "monitoring",
+      "grafana.app/folderUrl": "/dashboards/f/bg2wctciyqjnkf/monitoring"
+    }
   },
   "spec": {
     "annotations": [
@@ -49,9 +70,9 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "up{job=~\"backend|ai\"} or pg_up{job=~\"backend-postgres|ai-postgres\"} or redis_up{job=~\"redis-cache|redis-celery|ai-redis\"}",
+                        "instant": true,
                         "legendFormat": "{{job}}",
-                        "range": false,
-                        "instant": true
+                        "range": false
                       },
                       "version": "v0"
                     },
@@ -77,6 +98,26 @@
                     "fixedColor": "#ad46ff",
                     "mode": "thresholds"
                   },
+                  "mappings": [
+                    {
+                      "options": {
+                        "0": {
+                          "color": "red",
+                          "index": 0,
+                          "text": "DOWN"
+                        },
+                        "1": {
+                          "color": "green",
+                          "index": 1,
+                          "text": "UP"
+                        }
+                      },
+                      "type": "value"
+                    }
+                  ],
+                  "max": 1,
+                  "min": 0,
+                  "noValue": "No data",
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
@@ -89,27 +130,7 @@
                         "value": 1
                       }
                     ]
-                  },
-                  "mappings": [
-                    {
-                      "type": "value",
-                      "options": {
-                        "0": {
-                          "text": "DOWN",
-                          "color": "red",
-                          "index": 0
-                        },
-                        "1": {
-                          "text": "UP",
-                          "color": "green",
-                          "index": 1
-                        }
-                      }
-                    }
-                  ],
-                  "min": 0,
-                  "max": 1,
-                  "noValue": "No data"
+                  }
                 },
                 "overrides": []
               },
@@ -393,7 +414,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "100 * (sum(rate(ai_http_requests_total{status_code=~\"5..\"}[5m])) or (0 * sum(rate(ai_http_requests_total[5m])))) / clamp_min(sum(rate(ai_http_requests_total[5m])), 1e-9)",
-                        "legendFormat": "5xx %",
+                        "legendFormat": "AI 5xx %",
                         "range": true
                       },
                       "version": "v0"
@@ -406,7 +427,7 @@
               "transformations": []
             }
           },
-          "description": "Percentage of AI requests returning HTTP 5xx over five minutes. Zero when scraped request counters exist but no errors or traffic occur; absent metrics remain No data.",
+          "description": "Percentage of AI responses returning HTTP 5xx over five minutes. Absent metrics remain No data.",
           "id": 4,
           "links": [],
           "title": "AI 5xx error percentage",
@@ -453,6 +474,8 @@
                       "mode": "off"
                     }
                   },
+                  "max": 100,
+                  "min": 0,
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
@@ -466,9 +489,7 @@
                       }
                     ]
                   },
-                  "unit": "percent",
-                  "min": 0,
-                  "max": 100
+                  "unit": "percent"
                 },
                 "overrides": []
               },
@@ -481,7 +502,7 @@
                 },
                 "tooltip": {
                   "hideZeros": false,
-                  "mode": "single",
+                  "mode": "multi",
                   "sort": "none"
                 }
               }
@@ -924,6 +945,123 @@
             "version": "13.2.2"
           }
         }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "100 * (sum(rate(django_http_responses_total_by_status_view_method_total{status=~\"5..\"}[5m])) or (0 * sum(rate(django_http_responses_total_by_status_view_method_total[5m])))) / clamp_min(sum(rate(django_http_responses_total_by_status_view_method_total[5m])), 1e-9)",
+                        "legendFormat": "Backend 5xx %",
+                        "range": true
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Percentage of backend responses returning HTTP 5xx over five minutes. Absent metrics remain No data.",
+          "id": 9,
+          "links": [],
+          "title": "Backend 5xx error percentage",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "max": 100,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "percent"
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "none"
+                }
+              }
+            },
+            "version": "13.2.2"
+          }
+        }
       }
     },
     "layout": {
@@ -950,7 +1088,7 @@
                 "kind": "ElementReference",
                 "name": "panel-2"
               },
-              "height": 6,
+              "height": 9,
               "width": 12,
               "x": 0,
               "y": 4
@@ -963,7 +1101,7 @@
                 "kind": "ElementReference",
                 "name": "panel-3"
               },
-              "height": 6,
+              "height": 9,
               "width": 12,
               "x": 12,
               "y": 4
@@ -974,12 +1112,25 @@
             "spec": {
               "element": {
                 "kind": "ElementReference",
-                "name": "panel-4"
+                "name": "panel-9"
               },
-              "height": 6,
+              "height": 8,
               "width": 12,
               "x": 0,
-              "y": 10
+              "y": 13
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-4"
+              },
+              "height": 8,
+              "width": 12,
+              "x": 12,
+              "y": 13
             }
           },
           {
@@ -989,10 +1140,10 @@
                 "kind": "ElementReference",
                 "name": "panel-5"
               },
-              "height": 6,
+              "height": 9,
               "width": 12,
-              "x": 12,
-              "y": 10
+              "x": 0,
+              "y": 21
             }
           },
           {
@@ -1002,10 +1153,10 @@
                 "kind": "ElementReference",
                 "name": "panel-6"
               },
-              "height": 6,
+              "height": 9,
               "width": 12,
-              "x": 0,
-              "y": 16
+              "x": 12,
+              "y": 21
             }
           },
           {
@@ -1015,10 +1166,10 @@
                 "kind": "ElementReference",
                 "name": "panel-7"
               },
-              "height": 6,
+              "height": 11,
               "width": 12,
-              "x": 12,
-              "y": 16
+              "x": 0,
+              "y": 30
             }
           },
           {
@@ -1028,10 +1179,10 @@
                 "kind": "ElementReference",
                 "name": "panel-8"
               },
-              "height": 4,
-              "width": 24,
-              "x": 0,
-              "y": 22
+              "height": 11,
+              "width": 12,
+              "x": 12,
+              "y": 30
             }
           }
         ]
