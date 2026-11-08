@@ -20,6 +20,14 @@ import {
   type LoginResult,
 } from "@/lib/auth-api";
 import { getSession, sessionChanged } from "@/lib/auth-session";
+import {
+  emailFormSchema,
+  loginFormSchema,
+  mfaFormSchema,
+  registrationFormSchema,
+  resetPasswordFormSchema,
+  zodFieldErrors,
+} from "@/lib/form-validation";
 import { movieWallItems } from "@/lib/movie-wall-data";
 
 import styles from "@/app/login/login.module.css";
@@ -246,20 +254,27 @@ export function AuthExperience({
     if (submitting.current) return;
     setAttempt((current) => current + 1);
     const invalid: Record<string, string> = {};
-    if ((mode === "login" || mode === "register") && !username.trim())
-      invalid.username = "Enter your username.";
-    if (mode === "register" || mode === "forgot" || mode === "resend") {
-      const emailInput = document.getElementById("email") as HTMLInputElement | null;
-      if (!email.trim() || emailInput?.validity.typeMismatch)
-        invalid.email = "Enter a valid email address.";
+    if (mode === "login") {
+      const validation = loginFormSchema.safeParse({ username, password });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+    } else if (mode === "register") {
+      const validation = registrationFormSchema.safeParse({
+        username,
+        email,
+        password,
+        confirmPassword,
+      });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+    } else if (mode === "forgot" || mode === "resend") {
+      const validation = emailFormSchema.safeParse({ email });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+    } else if (mode === "reset") {
+      const validation = resetPasswordFormSchema.safeParse({ password, confirmPassword });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+    } else if (mode === "mfa") {
+      const validation = mfaFormSchema.safeParse({ code: mfaCode });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
     }
-    if ((mode === "login" || mode === "register" || mode === "reset") && !password)
-      invalid.password = "Enter your password.";
-    if (
-      (mode === "register" || mode === "reset") &&
-      (!confirmPassword || password !== confirmPassword)
-    )
-      invalid.confirmPassword = "Your passwords need to match.";
     if (mode === "reset" && (!uid || !token)) {
       setError("This reset link is incomplete. Request a new password reset email.");
       return;
@@ -268,8 +283,10 @@ export function AuthExperience({
       setError("This verification link is incomplete. Request a new verification email.");
       return;
     }
-    if (mode === "mfa" && !mfaCode.trim())
-      invalid.mfaCode = "Enter your authenticator or recovery code.";
+    if (mode === "mfa" && invalid.code) {
+      invalid.mfaCode = invalid.code;
+      delete invalid.code;
+    }
     setFieldErrors(invalid);
     setError("");
     setMessage("");

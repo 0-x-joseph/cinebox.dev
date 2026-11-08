@@ -3,6 +3,7 @@
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 import { useRef, useState, type FormEvent } from "react";
 import { authApi, AuthApiError } from "@/lib/auth-api";
+import { changePasswordFormSchema, zodFieldErrors } from "@/lib/form-validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -17,8 +18,9 @@ export function ChangePassword() {
     if (lock.current) return;
     setErrors({});
     setMessage("");
-    if (fields.new_password1 !== fields.new_password2) {
-      setErrors({ new_password2: "Passwords do not match." });
+    const validation = changePasswordFormSchema.safeParse(fields);
+    if (!validation.success) {
+      setErrors(zodFieldErrors(validation.error));
       return;
     }
     lock.current = true;

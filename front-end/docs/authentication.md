@@ -105,7 +105,11 @@ expired JWT: the frontend does not solve a 403 by repeatedly refreshing tokens.
 ## 5. Registration and email verification
 
 1. The user selects **Create an account** on `/login`.
-2. The frontend checks required fields, email format, and matching passwords.
+2. The frontend validates the payload with the Zod schemas in
+   [`lib/form-validation.ts`](../lib/form-validation.ts): username (up to 150
+   characters), email (up to 254 characters), an 8–128 character password, and
+   matching passwords. The backend remains authoritative for account
+   uniqueness and Django password validators.
 3. It sends `POST /auth/register/` with:
 
    ```json

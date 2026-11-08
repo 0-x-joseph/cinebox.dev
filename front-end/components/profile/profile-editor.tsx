@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { avatarUrl, ProfileError, usersApi, type UserProfile } from "@/lib/users-api";
+import { profileFieldSchema, zodFieldErrors } from "@/lib/form-validation";
 import styles from "./profile.module.css";
 
 const editable = [
@@ -90,9 +91,22 @@ export function ProfileEditor({
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!dirty || saving) return;
-    setSaving(true);
     setErrors({});
     setMessage("");
+    const validation = profileFieldSchema.safeParse({
+      display_name: draft.display_name,
+      username: draft.username,
+      email: draft.email,
+      bio: draft.bio,
+      timezone: draft.timezone,
+      language: draft.language,
+      is_private: draft.is_private,
+    });
+    if (!validation.success) {
+      setErrors(zodFieldErrors(validation.error));
+      return;
+    }
+    setSaving(true);
     const body = new FormData();
     for (const key of editable)
       if (draft[key] !== baseline[key]) body.append(key, String(draft[key]));
