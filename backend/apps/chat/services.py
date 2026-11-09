@@ -1,11 +1,15 @@
 import copy
+import logging
 import uuid
+from functools import lru_cache
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.cache import cache as django_cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from redis import Redis
+from redis.exceptions import RedisError
 
 from apps.chat.exceptions import (
     BlockedUserError,
@@ -17,15 +21,9 @@ from apps.chat.exceptions import (
 from apps.chat.models import Conversation, ConversationParticipant, Message
 from apps.social.models import Block
 from apps.social.services.common import lock_user_pair
-from core.cache import (
-    CACHE_VERSION,
-    cache_delete,
-    cache_get,
-    cache_set,
-    cached_namespace,
-    invalidate_namespaces,
-)
+from core.cache import CACHE_VERSION, cached_namespace, invalidate_namespaces
 
+logger = logging.getLogger(__name__)
 CACHE_PREFIX = f"chat:{CACHE_VERSION}"
 CONV_LIST_TTL = 30
 NAMESPACE_TTL = 60 * 60 * 24 * 30
@@ -362,83 +360,89 @@ class ChatService:
         return copy.deepcopy(items)
 
 
-PRESENCE_TTL = 120
-
-
-def _presence_conns_key(user_id) -> str:
-    return f"chat:{CACHE_VERSION}:presence:{user_id}:conns"
-
-
-def _presence_online_key(user_id) -> str:
-    return f"chat:{CACHE_VERSION}:presence:{user_id}:online"
+@lru_cache(maxsize=4)
+def _presence_redis(url):
+    return Redis.from_url(
+        url,
+        decode_responses=True,
+        socket_connect_timeout=5,
+        socket_timeout=5,
+    )
 
 
 class PresenceService:
-    """Online/offline tracking with per-connection refcounts."""
+    @staticmethod
+    def _client():
+        return _presence_redis(settings.PRESENCE_REDIS_URL)
+
+    @staticmethod
+    def _key(user_id):
+        return f"chat:presence:user:{user_id}:connections"
 
     @classmethod
-    def connect(cls, user) -> bool:
-        conns_key, online_key = (
-            _presence_conns_key(user.id),
-            _presence_online_key(user.id),
-        )
+    def _update_connection_set(cls, user_id, connection_id, *, remove=False):
         try:
-            conns = django_cache.incr(conns_key)
-        except ValueError:
-            cache_set(conns_key, 1, PRESENCE_TTL)
-            conns = 1
-        try:
-            django_cache.touch(conns_key, PRESENCE_TTL)
-        except Exception:
-            pass
-        became_online = conns <= 1
-        if became_online:
-            cache_set(online_key, True, PRESENCE_TTL)
-        else:
-            try:
-                django_cache.touch(online_key, PRESENCE_TTL)
-            except Exception:
-                pass
-        return became_online
+            with cls._client().pipeline(transaction=True) as pipeline:
+                key = cls._key(user_id)
+                if remove:
+                    pipeline.srem(key, connection_id)
+                else:
+                    pipeline.sadd(key, connection_id)
+                pipeline.scard(key)
+                return pipeline.execute()
+        except RedisError:
+            logger.warning(
+                "Presence store unavailable",
+                extra={"event.action": "disconnect" if remove else "register"},
+            )
+            return 0, 0
 
     @classmethod
-    def disconnect(cls, user) -> bool:
-        conns_key, online_key = (
-            _presence_conns_key(user.id),
-            _presence_online_key(user.id),
-        )
-        try:
-            conns = django_cache.decr(conns_key)
-        except ValueError:
-            conns = 0
-        if conns <= 0:
-            cache_delete(conns_key)
-            cache_delete(online_key)
-            return True
-        return False
+    def connect(cls, user, connection_id):
+        added, count = cls._update_connection_set(user.pk, connection_id)
+        return added == 1 and count == 1
 
     @classmethod
-    def heartbeat(cls, user) -> bool:
-        online = cls.is_online(user.id)
-        try:
-            django_cache.touch(_presence_conns_key(user.id), PRESENCE_TTL)
-            django_cache.touch(_presence_online_key(user.id), PRESENCE_TTL)
-        except Exception:
-            pass
-        return online
+    def disconnect(cls, user, connection_id):
+        removed, count = cls._update_connection_set(user.pk, connection_id, remove=True)
+        return removed == 1 and count == 0
 
     @classmethod
-    def is_online(cls, user_id) -> bool:
+    def heartbeat(cls, user, connection_id):
+        _, count = cls._update_connection_set(user.pk, connection_id)
+        return count > 0
+
+    @classmethod
+    def is_online(cls, user_id):
         try:
-            return cache_get(_presence_online_key(user_id)) is not None
-        except Exception:
+            return cls._client().scard(cls._key(user_id)) > 0
+        except RedisError:
+            logger.warning(
+                "Presence store unavailable", extra={"event.action": "is_online"}
+            )
             return False
 
     @classmethod
-    def online_map(cls, user_ids) -> dict[uuid.UUID, bool]:
-        return {uuid.UUID(str(uid)): cls.is_online(uid) for uid in user_ids}
+    def online_map(cls, user_ids):
+        ids = list(dict.fromkeys(uuid.UUID(str(uid)) for uid in user_ids))
+        if not ids:
+            return {}
+        try:
+            with cls._client().pipeline(transaction=False) as pipeline:
+                for uid in ids:
+                    pipeline.scard(cls._key(uid))
+                return {uid: count > 0 for uid, count in zip(ids, pipeline.execute())}
+        except RedisError:
+            logger.warning(
+                "Presence store unavailable", extra={"event.action": "online_map"}
+            )
+            return dict.fromkeys(ids, False)
 
     @classmethod
-    def force_offline(cls, user) -> None:
-        cache_delete(_presence_conns_key(user.id))
-        cache_delete(_presence_online_key(user.id))
+    def force_offline(cls, user):
+        try:
+            cls._client().delete(cls._key(user.pk))
+        except RedisError:
+            logger.warning(
+                "Presence store unavailable", extra={"event.action": "force_offline"}
+            )

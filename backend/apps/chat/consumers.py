@@ -41,25 +41,6 @@ def _json_default(value):
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
-def _dumps(data) -> str:
-    return json.dumps(data, default=_json_default)
-
-
-class RevalidatingWebsocketConsumer(AsyncWebsocketConsumer):
-    """Do not let an open socket outlive the authority of its original JWT."""
-
-    async def require_current_authentication(self):
-        if getattr(self, "authentication_revoked", False):
-            return False
-        user = await _get_user(extract_ws_token(self.scope))
-        if user is None:
-            self.authentication_revoked = True
-            await self.close(code=CLOSE_UNAUTHORIZED)
-            return False
-        self.scope["user"] = user
-        return True
-
-
 class ChatConsumer(AsyncWebsocketConsumer):
     """
     Client frames (JSON):
@@ -217,17 +198,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
         await self.send_json({"type": "error", "code": code, "detail": detail})
 
 
-class PresenceConsumer(RevalidatingWebsocketConsumer):
-    """Online/offline tracking: ws/presence/."""
-
+class PresenceConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope.get("user")
         if user is None or getattr(user, "is_anonymous", False):
             await self.close(code=CLOSE_UNAUTHORIZED)
             return
         await self.channel_layer.group_add(PRESENCE_GROUP, self.channel_name)
+        self.presence_user = user
         await self.accept()
-        became_online = await database_sync_to_async(PresenceService.connect)(user)
+        became_online = await database_sync_to_async(PresenceService.connect)(
+            user, self.channel_name
+        )
         if became_online:
             await self.channel_layer.group_send(
                 PRESENCE_GROUP,
@@ -239,14 +221,16 @@ class PresenceConsumer(RevalidatingWebsocketConsumer):
             )
 
     async def disconnect(self, code):
-        user = self.scope.get("user")
+        user = getattr(self, "presence_user", None)
+        if user is None:
+            return
         try:
             await self.channel_layer.group_discard(PRESENCE_GROUP, self.channel_name)
         except Exception:
             pass
         if user is not None and not getattr(user, "is_anonymous", False):
             became_offline = await database_sync_to_async(PresenceService.disconnect)(
-                user
+                user, self.channel_name
             )
             if became_offline:
                 try:
@@ -272,20 +256,36 @@ class PresenceConsumer(RevalidatingWebsocketConsumer):
         if not isinstance(payload, dict) or payload.get("action") != "heartbeat":
             return
         online = await database_sync_to_async(PresenceService.heartbeat)(
-            self.scope.get("user")
+            self.scope.get("user"), self.channel_name
         )
-        await self.send(text_data=_dumps({"action": "heartbeat_ack", "online": online}))
+        await self.send(
+            text_data=json.dumps(
+                {"action": "heartbeat_ack", "online": online}, default=_json_default
+            )
+        )
 
     @presence_event_schema
     async def presence_event(self, event):
         if not await self.require_current_authentication():
             return
         await self.send(
-            text_data=_dumps(
+            text_data=json.dumps(
                 {
                     "type": "presence",
                     "event": event["event"],
                     "user_id": event["user_id"],
-                }
+                },
+                default=_json_default,
             )
         )
+
+    async def require_current_authentication(self):
+        if getattr(self, "authentication_revoked", False):
+            return False
+        user = await _get_user(extract_ws_token(self.scope))
+        if user is None:
+            self.authentication_revoked = True
+            await self.close(code=CLOSE_UNAUTHORIZED)
+            return False
+        self.scope["user"] = user
+        return True

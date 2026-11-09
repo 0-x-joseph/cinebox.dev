@@ -47,6 +47,7 @@ x-backend-env: &backend-env
   CELERY_BROKER_URL: redis://redis-celery:6379/0
   REDIS_CACHE_URL: redis://redis-cache:6379/0
   REDIS_CHANNEL_URL: redis://redis-channels:6379/0
+  PRESENCE_REDIS_URL: ${PRESENCE_REDIS_URL:-redis://redis-channels:6379/0}
   # Social login (OAuth/OIDC)
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
@@ -154,7 +155,7 @@ services:
     image: api
     # -v 0 disables Daphne's own access log
     command: >-
-      sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application"
+      sh -c "python manage.py collectstatic --noinput && daphne -v 0 -b 0.0.0.0 -p 8000 --ping-interval 30 --ping-timeout 30 core.asgi:application"
     environment: *backend-env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5)"]

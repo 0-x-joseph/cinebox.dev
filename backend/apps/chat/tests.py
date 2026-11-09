@@ -1,27 +1,35 @@
 import contextvars
+import os
 import pickle
 import threading
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import timedelta
 from multiprocessing.reduction import ForkingPickler
-from threading import Barrier, Event
+from threading import Barrier, Event, RLock
+from types import SimpleNamespace
+from unittest import skipUnless
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit, urlunsplit
 
 from asgiref.sync import sync_to_async
 from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator as _BaseCommunicator
+from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection, connections, transaction
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.testcases import skipUnlessDBFeature
 from django.urls import include, path, reverse
 from django.utils import timezone
 from drf_spectacular.generators import SchemaGenerator
 from drf_spectacular.validation import validate_schema
+from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
@@ -57,6 +65,77 @@ User = get_user_model()
 # Shared test helpers
 
 
+class PresenceRedisFake:
+    def __init__(self):
+        self.sets = {}
+        self.lock = RLock()
+
+    def sadd(self, key, connection):
+        with self.lock:
+            members = self.sets.setdefault(key, set())
+            added = connection not in members
+            members.add(connection)
+            return int(added)
+
+    def srem(self, key, connection):
+        with self.lock:
+            members = self.sets.get(key, set())
+            removed = connection in members
+            members.discard(connection)
+            if not members:
+                self.sets.pop(key, None)
+            return int(removed)
+
+    def scard(self, key):
+        with self.lock:
+            return len(self.sets.get(key, set()))
+
+    def delete(self, key):
+        with self.lock:
+            return int(self.sets.pop(key, None) is not None)
+
+    def pipeline(self, transaction=True):
+        return PresencePipelineFake(self, transaction)
+
+
+class PresencePipelineFake:
+    def __init__(self, client, transaction):
+        self.client = client
+        self.transaction = transaction
+        self.commands = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.commands.clear()
+
+    def sadd(self, *args):
+        self.commands.append(("sadd", args))
+        return self
+
+    def srem(self, *args):
+        self.commands.append(("srem", args))
+        return self
+
+    def scard(self, *args):
+        self.commands.append(("scard", args))
+        return self
+
+    def execute(self):
+        with self.client.lock if self.transaction else nullcontext():
+            commands, self.commands = self.commands, []
+            return [getattr(self.client, name)(*args) for name, args in commands]
+
+
+def install_presence_store(testcase):
+    client = PresenceRedisFake()
+    patcher = patch.object(PresenceService, "_client", return_value=client)
+    patcher.start()
+    testcase.addCleanup(patcher.stop)
+    return client
+
+
 class ChatFixtures:
     def setUp(self):
         super().setUp()
@@ -73,6 +152,7 @@ class ChatFixtures:
 
 class ChatAPITests(APITestCase):
     def setUp(self):
+        install_presence_store(self)
         cache.clear()
         self.alice = User.objects.create_user(
             username="alice", password="testpassword123"
@@ -187,7 +267,7 @@ class ChatAPITests(APITestCase):
                 self.assertEqual(response.data, {"error": detail})
 
     def test_presence_online_endpoint(self):
-        PresenceService.connect(self.alice)
+        PresenceService.connect(self.alice, "api-test")
         url = reverse("chat:presence-online")
         ids = [
             str(self.bob.pk),
@@ -927,35 +1007,150 @@ class DirectConversationConcurrencyTests(TransactionTestCase):
 # Presence behavior and Redis integration
 
 
-class PresenceServiceTests(TestCase):
+class PresenceConnectionTests(SimpleTestCase):
     def setUp(self):
+        self.user = SimpleNamespace(pk=uuid.uuid4())
+        self.redis = install_presence_store(self)
+
+    def test_duplicate_registration_and_stale_disconnect_are_idempotent(self):
+        self.assertFalse(PresenceService.is_online(self.user.pk))
+        self.assertTrue(PresenceService.connect(self.user, "a"))
+        self.assertTrue(PresenceService.is_online(self.user.pk))
+        self.assertFalse(PresenceService.connect(self.user, "a"))
+        self.assertFalse(PresenceService.connect(self.user, "b"))
+        self.assertFalse(PresenceService.disconnect(self.user, "a"))
+        self.assertTrue(PresenceService.is_online(self.user.pk))
+        self.assertFalse(PresenceService.disconnect(self.user, "a"))
+        self.assertTrue(PresenceService.disconnect(self.user, "b"))
+        self.assertFalse(PresenceService.is_online(self.user.pk))
+        self.assertTrue(PresenceService.connect(self.user, "new"))
+        self.assertFalse(PresenceService.disconnect(self.user, "b"))
+        self.assertTrue(PresenceService.is_online(self.user.pk))
+
+    def test_heartbeat_reports_online_not_just_a_first_registration(self):
+        self.assertTrue(PresenceService.heartbeat(self.user, "a"))
+        self.assertTrue(PresenceService.heartbeat(self.user, "a"))
+        self.assertFalse(PresenceService.connect(self.user, "a"))
+        self.assertEqual(self.redis.scard(PresenceService._key(self.user.pk)), 1)
+        PresenceService.force_offline(self.user)
+        self.assertFalse(PresenceService.is_online(self.user.pk))
+        self.assertTrue(PresenceService.heartbeat(self.user, "a"))
+
+    def test_presence_is_independent_of_django_query_cache(self):
+        PresenceService.connect(self.user, "a")
         cache.clear()
-        self.alice = User.objects.create_user(
-            username="alice", password="testpassword123"
-        )
+        self.assertTrue(PresenceService.is_online(self.user.pk))
 
-    def test_connect_disconnect_refcount(self):
-        self.assertFalse(PresenceService.is_online(self.alice.id))
-        self.assertTrue(PresenceService.connect(self.alice))
-        self.assertTrue(PresenceService.is_online(self.alice.id))
-        # Second connection: already online.
-        self.assertFalse(PresenceService.connect(self.alice))
-        self.assertTrue(PresenceService.is_online(self.alice.id))
-        # First disconnect: still online.
-        self.assertFalse(PresenceService.disconnect(self.alice))
-        self.assertTrue(PresenceService.is_online(self.alice.id))
-        # Last disconnect: offline.
-        self.assertTrue(PresenceService.disconnect(self.alice))
-        self.assertFalse(PresenceService.is_online(self.alice.id))
+    def test_online_map_normalizes_deduplicates_and_batches_counts(self):
+        unknown = uuid.uuid4()
+        PresenceService.connect(self.user, "a")
+        with patch.object(
+            self.redis, "pipeline", wraps=self.redis.pipeline
+        ) as pipeline:
+            result = PresenceService.online_map(
+                [unknown, str(self.user.pk), self.user.pk]
+            )
+        self.assertEqual(list(result), [unknown, self.user.pk])
+        self.assertEqual(result, {unknown: False, self.user.pk: True})
+        pipeline.assert_called_once_with(transaction=False)
+        with patch.object(PresenceService, "_client") as client:
+            self.assertEqual(PresenceService.online_map([]), {})
+            client.assert_not_called()
 
-    def test_heartbeat_and_map(self):
-        PresenceService.connect(self.alice)
-        other_id = uuid.uuid4()
-        self.assertTrue(PresenceService.heartbeat(self.alice))
+    def test_force_offline_only_removes_the_requested_user(self):
+        other = SimpleNamespace(pk=uuid.uuid4())
+        PresenceService.connect(self.user, "a")
+        PresenceService.connect(other, "b")
+        PresenceService.force_offline(self.user)
         self.assertEqual(
-            PresenceService.online_map([self.alice.id, other_id]),
-            {self.alice.id: True, other_id: False},
+            PresenceService.online_map([self.user.pk, other.pk]),
+            {self.user.pk: False, other.pk: True},
         )
+
+    def test_redis_outage_never_fabricates_a_transition(self):
+        with patch.object(PresenceService, "_client", side_effect=RedisConnectionError):
+            self.assertFalse(PresenceService.connect(self.user, "a"))
+            self.assertFalse(PresenceService.disconnect(self.user, "a"))
+            self.assertFalse(PresenceService.heartbeat(self.user, "a"))
+            self.assertFalse(PresenceService.is_online(self.user.pk))
+            self.assertEqual(
+                PresenceService.online_map([self.user.pk]), {self.user.pk: False}
+            )
+            PresenceService.force_offline(self.user)
+
+    def test_programming_errors_are_not_hidden_as_store_outages(self):
+        with patch.object(PresenceService, "_client", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                PresenceService.connect(self.user, "a")
+
+
+@skipUnless(
+    os.environ.get("REDIS_CHANNEL_URL"), "Redis integration URL is not configured"
+)
+class PresenceRedisIntegrationTests(SimpleTestCase):
+    def setUp(self):
+        self.user = SimpleNamespace(pk=uuid.uuid4())
+        # Never use the live Channels database or flush shared Redis state.
+        url = urlsplit(settings.PRESENCE_REDIS_URL)
+        isolated_url = urlunsplit(url._replace(path="/15"))
+        self.override = override_settings(PRESENCE_REDIS_URL=isolated_url)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.client = PresenceService._client()
+        self.client.ping()
+        self.key = PresenceService._key(self.user.pk)
+        self.addCleanup(self.client.delete, self.key)
+
+    def test_concurrent_connections_emit_one_online_and_one_offline_transition(self):
+        connections = [f"socket-{i}" for i in range(16)]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            online = list(
+                pool.map(
+                    lambda token: PresenceService.connect(self.user, token), connections
+                )
+            )
+        self.assertEqual(sum(online), 1)
+        self.assertEqual(self.client.type(self.key), "set")
+        self.assertEqual(self.client.scard(self.key), 16)
+        self.assertEqual(self.client.ttl(self.key), -1)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            offline = list(
+                pool.map(
+                    lambda token: PresenceService.disconnect(self.user, token),
+                    connections,
+                )
+            )
+        self.assertEqual(sum(offline), 1)
+        self.assertFalse(PresenceService.is_online(self.user.pk))
+        self.assertEqual(self.client.exists(self.key), 0)
+
+    def test_heartbeat_recovers_after_store_reset_without_adding_expiry(self):
+        self.assertTrue(PresenceService.connect(self.user, "a"))
+        self.assertEqual(self.client.ttl(self.key), -1)
+        self.client.delete(self.key)
+        self.assertTrue(PresenceService.heartbeat(self.user, "a"))
+        self.assertEqual(self.client.smembers(self.key), {"a"})
+        self.assertEqual(self.client.ttl(self.key), -1)
+        self.assertFalse(PresenceService.connect(self.user, "a"))
+
+    def test_stale_disconnect_does_not_clear_a_new_connection(self):
+        self.assertTrue(PresenceService.connect(self.user, "old"))
+        self.assertTrue(PresenceService.disconnect(self.user, "old"))
+        self.assertTrue(PresenceService.connect(self.user, "new"))
+        self.assertFalse(PresenceService.disconnect(self.user, "old"))
+        self.assertEqual(self.client.smembers(self.key), {"new"})
+
+    def test_independent_clients_share_presence_state(self):
+        other = Redis.from_url(settings.PRESENCE_REDIS_URL, decode_responses=True)
+        self.addCleanup(other.close)
+        self.assertTrue(PresenceService.connect(self.user, "first-worker"))
+        with patch.object(PresenceService, "_client", return_value=other):
+            self.assertFalse(PresenceService.connect(self.user, "second-worker"))
+            self.assertFalse(PresenceService.disconnect(self.user, "first-worker"))
+        self.assertEqual(
+            PresenceService.online_map([self.user.pk]), {self.user.pk: True}
+        )
+        self.assertEqual(self.client.smembers(self.key), {"second-worker"})
 
 
 # WebSocket lifecycle and parallel execution
@@ -996,6 +1191,7 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
         self._asyncioTestContext = contextvars.copy_context()
 
     async def asyncSetUp(self):
+        install_presence_store(self)
         # The ORM runs on sync_to_async's thread. Close that thread's connection
         # even after a failed setup/test so PostgreSQL can drop the test database.
         self.addAsyncCleanup(sync_to_async(connections.close_all))
@@ -1428,6 +1624,70 @@ class ChatConsumerTests(CommunicatorTestCase):
 
 
 class PresenceConsumerTests(CommunicatorTestCase):
+    async def open_presence(self, token):
+        comm = self.track(
+            WebsocketCommunicator(
+                application, "/ws/presence/", headers=self.cookie_headers(token)
+            )
+        )
+        self.assertTrue((await comm.connect())[0])
+        return comm
+
+    async def test_multiple_tabs_only_emit_offline_when_last_connection_closes(self):
+        first = await self.open_presence(self.alice_token)
+        self.assertEqual((await first.receive_json_from())["event"], "online")
+        second = await self.open_presence(self.alice_token)
+        self.assertTrue(await second.receive_nothing())
+        bob = await self.open_presence(self.bob_token)
+        await bob.receive_json_from()
+        await first.receive_json_from()
+        await second.receive_json_from()
+        await first.disconnect()
+        self.assertTrue(await bob.receive_nothing())
+        self.assertTrue(await sync_to_async(PresenceService.is_online)(self.alice.pk))
+        await second.disconnect()
+        event = await bob.receive_json_from()
+        self.assertEqual(
+            event,
+            {"type": "presence", "event": "offline", "user_id": str(self.alice.pk)},
+        )
+
+    async def test_presence_store_failure_does_not_kill_heartbeat_connection(self):
+        comm = await self.open_presence(self.alice_token)
+        await comm.receive_json_from()
+        with patch(
+            "apps.chat.services.PresenceService._client",
+            side_effect=RedisConnectionError,
+        ):
+            await comm.send_json_to({"action": "heartbeat"})
+            self.assertEqual(
+                await comm.receive_json_from(),
+                {"action": "heartbeat_ack", "online": False},
+            )
+        await comm.send_json_to({"action": "heartbeat"})
+        self.assertEqual(
+            await comm.receive_json_from(), {"action": "heartbeat_ack", "online": True}
+        )
+
+    async def test_password_revocation_closes_presence_socket_and_removes_registration(
+        self,
+    ):
+        comm = await self.open_presence(self.alice_token)
+        await comm.receive_json_from()
+
+        def change():
+            self.alice.set_password("ChangedChatPassword!42")
+            self.alice.save(update_fields=["password"])
+
+        await sync_to_async(change)()
+        await comm.send_json_to({"action": "heartbeat"})
+        self.assertEqual(
+            await comm.receive_output(timeout=2),
+            {"type": "websocket.close", "code": 4401},
+        )
+        await comm.disconnect()
+        self.assertFalse(await sync_to_async(PresenceService.is_online)(self.alice.pk))
+
     async def test_online_offline_events(self):
         alice_comm = self.track(
             WebsocketCommunicator(
