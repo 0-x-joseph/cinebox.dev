@@ -1,3 +1,5 @@
+import threading
+
 from sentence_transformers import SentenceTransformer
 
 from app.pipelines.ingest_catalog import NormalizedCatalogItem
@@ -39,6 +41,7 @@ class CatalogEmbedder:
         self._text_model = SentenceTransformer(text_model_name)
         self._vision_model_name = vision_model_name
         self._vision_model = None
+        self._vision_model_lock = threading.Lock()
 
         # The embedding version allows us to re-embed items if we ever change the model
         # or the build_text_document logic. v2 = title-last document formulation
@@ -103,9 +106,12 @@ class CatalogEmbedder:
         return self._vision_model is not None
 
     def load_vision_model(self) -> None:
-        """Loads the vision model into memory if not already loaded."""
-        if self._vision_model is None:
-            self._vision_model = SentenceTransformer(self._vision_model_name)
+        """Loads the vision model once, even under concurrent callers."""
+        if self._vision_model is not None:
+            return
+        with self._vision_model_lock:
+            if self._vision_model is None:
+                self._vision_model = SentenceTransformer(self._vision_model_name)
 
     def generate_poster_embeddings(
         self, images: list, normalize_embeddings: bool = True
