@@ -17,8 +17,10 @@ from django.core.cache import cache
 from django.db import connection, connections, transaction
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.testcases import skipUnlessDBFeature
-from django.urls import reverse
+from django.urls import include, path, reverse
 from django.utils import timezone
+from drf_spectacular.generators import SchemaGenerator
+from drf_spectacular.validation import validate_schema
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
@@ -168,21 +170,53 @@ class ChatAPITests(APITestCase):
     def test_message_history_pagination_validation(self):
         conv, _ = ChatService.create_direct(self.alice, self.bob)
         url = reverse("chat:message-history", args=[conv.id])
-        res = self.client.get(url + "?limit=500")
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-        res = self.client.get(url + "?limit=abc")
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        cases = (
+            ({"limit": "abc"}, "limit and offset must be integers."),
+            ({"limit": "bad", "offset": -1}, "limit and offset must be integers."),
+            ({"limit": 0}, "limit must be between 1 and 100."),
+            ({"limit": 101}, "limit must be between 1 and 100."),
+            ({"limit": 500}, "limit must be between 1 and 100."),
+            ({"limit": "1.0"}, "limit and offset must be integers."),
+            ({"offset": -1}, "offset must be >= 0."),
+        )
+        for params, detail in cases:
+            with self.subTest(params=params):
+                response = self.client.get(url, params)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {"error": detail})
 
     def test_presence_online_endpoint(self):
         PresenceService.connect(self.alice)
-        url = reverse("chat:presence-online") + f"?ids={self.alice.id},{self.bob.id}"
-        res = self.client.get(url)
+        url = reverse("chat:presence-online")
+        ids = [
+            str(self.bob.pk),
+            str(self.alice.pk),
+            str(self.alice.pk),
+            str(uuid.uuid4()),
+        ]
+        res = self.client.get(url, {"ids": ",".join(ids)})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        by_id = {r["user_id"]: r["online"] for r in res.data["results"]}
-        self.assertEqual(by_id, {str(self.alice.id): True, str(self.bob.id): False})
-
-        bad = self.client.get(reverse("chat:presence-online") + "?ids=a,b")
-        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            res.data["results"],
+            [{"user_id": uid, "online": uid == str(self.alice.pk)} for uid in ids],
+        )
+        for value in ("", ", ,"):
+            with self.subTest(empty=value):
+                self.assertEqual(
+                    self.client.get(url, {"ids": value}).data, {"results": []}
+                )
+        cases = (
+            ("a,b", "ids must be a comma-separated list of user UUIDs."),
+            (
+                ",".join([str(self.alice.pk)] * 201),
+                "Cannot check more than 200 users at once.",
+            ),
+        )
+        for value, detail in cases:
+            with self.subTest(ids=value):
+                response = self.client.get(url, {"ids": value})
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {"error": detail})
 
     def test_unauthenticated(self):
         self.client.credentials()
@@ -222,6 +256,19 @@ class ChatMiddlewareTests(SimpleTestCase):
         self.assertEqual(
             extract_ws_token(scope(f"csrftoken=abc; {name}={token}")), token
         )
+
+
+class ChatSchemaTests(SimpleTestCase):
+    def test_http_schema_has_five_operations_and_presence_result_wrapper(self):
+        schema = SchemaGenerator(
+            patterns=[path("chat/", include("apps.chat.urls"))]
+        ).get_schema(public=True)
+        validate_schema(schema)
+        self.assertEqual(len(schema["paths"]), 5)
+        response = schema["paths"]["/chat/presence/online/"]["get"]["responses"]["200"][
+            "content"
+        ]["application/json"]["schema"]
+        self.assertEqual(response["$ref"], "#/components/schemas/OnlineStatusResponse")
 
 
 # Model querysets, caching, and concurrency
