@@ -242,6 +242,29 @@ Security reports are uploaded even when scans fail, when those reports exist.
 Poetry is pinned to 2.5.1. The security job uses `poetry run poetry audit` so the
 audit plugin from the project's locked dev dependencies is available.
 
+### Isolated local backend tests
+
+From `backend/`, use the single test entry point:
+
+```bash
+sh scripts/test-backend.sh
+sh scripts/test-backend.sh apps.watchlists
+sh scripts/test-backend.sh apps.chat.tests.PresenceRedisIntegrationTests
+sh scripts/test-backend.sh --parallel 4
+```
+
+The script requires a local Docker daemon and project dependencies in `.venv`
+(or a Python interpreter selected with `TEST_PYTHON`). It starts disposable
+PostgreSQL 16 and Redis 7 containers on random localhost ports, waits for them,
+and runs `manage.py test` with test-only credentials and `.env` loading disabled.
+The real Redis presence tests run rather than being skipped. Other external
+service URLs point to a closed loopback port, not deployment services.
+
+Containers and their volumes are removed on completion, test failure, or
+interruption. Existing application containers/databases are never reused or
+stopped. Django test labels/options are forwarded and its exit code is preserved;
+`--keepdb` does not retain the disposable PostgreSQL container between runs.
+
 Run security checks locally from `backend/`:
 
 ```bash
