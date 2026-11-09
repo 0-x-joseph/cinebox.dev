@@ -1,5 +1,6 @@
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -13,27 +14,35 @@ from apps.preferences.docs import (
     top_rated_media_schema,
     user_summary_schema,
 )
-from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
-from apps.preferences.models import Media
+from apps.preferences.exceptions import (
+    InvalidRateError,
+    MediaPreferenceNotFound,
+    PreferenceMediaNotFound,
+)
 from apps.preferences.serializers import (
     BulkSetRateSerializer,
     MediaPreferenceSerializer,
     RateStatsSerializer,
     SetRateSerializer,
+    TopRatedMediaQuerySerializer,
     TopRatedMediaSerializer,
     UserSummarySerializer,
 )
 from apps.preferences.services import MediaPreferenceService
 
 
+def _media_or_404(media_id):
+    try:
+        return MediaPreferenceService.get_media(media_id)
+    except PreferenceMediaNotFound:
+        raise NotFound({"error": "Media not found."}) from None
+
+
 @set_rate_schema
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def set_rate_view(request, media_id):
-    try:
-        media = Media.objects.get(pk=media_id)
-    except Media.DoesNotExist:
-        return Response({"error": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
+    media = _media_or_404(media_id)
 
     serializer = SetRateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -54,10 +63,7 @@ def set_rate_view(request, media_id):
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def delete_rate_view(request, media_id):
-    try:
-        media = Media.objects.get(pk=media_id)
-    except Media.DoesNotExist:
-        return Response({"error": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
+    media = _media_or_404(media_id)
 
     removed = MediaPreferenceService.remove_rate(request.user, media)
     if not removed:
@@ -79,10 +85,7 @@ def my_ratings_view(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def my_rate_for_media_view(request, media_id):
-    try:
-        media = Media.objects.get(pk=media_id)
-    except Media.DoesNotExist:
-        return Response({"error": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
+    media = _media_or_404(media_id)
 
     try:
         pref = MediaPreferenceService.get_rate(request.user, media)
@@ -98,22 +101,11 @@ def bulk_set_rates_view(request):
     serializer = BulkSetRateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    media_ids = [item["media"] for item in serializer.validated_data["items"]]
-    media_map = Media.objects.in_bulk(media_ids)
-
-    media_rates = {}
-    for item in serializer.validated_data["items"]:
-        media = media_map.get(item["media"])
-        if media is None:
-            return Response(
-                {"error": f"Media {item['media']} not found."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        media_rates[media] = item["rate"]
-
     try:
-        prefs = MediaPreferenceService.bulk_set_rates(request.user, media_rates)
-    except InvalidRateError as e:
+        prefs = MediaPreferenceService.set_rates_from_items(
+            request.user, serializer.validated_data["items"]
+        )
+    except (InvalidRateError, PreferenceMediaNotFound) as e:
         return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     return Response(MediaPreferenceSerializer(prefs, many=True).data)
@@ -123,16 +115,8 @@ def bulk_set_rates_view(request):
 @api_view(["GET"])
 @permission_classes([])
 def media_rate_stats_view(request, media_id):
-    try:
-        media = Media.objects.get(pk=media_id)
-    except Media.DoesNotExist:
-        return Response({"error": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    data = {
-        "average": MediaPreferenceService.average_rate(media),
-        "count": MediaPreferenceService.rate_count(media),
-        "distribution": MediaPreferenceService.rate_distribution(media),
-    }
+    media = _media_or_404(media_id)
+    data = MediaPreferenceService.media_stats(media)
     return Response(RateStatsSerializer(data).data)
 
 
@@ -148,18 +132,7 @@ def user_summary_view(request):
 @api_view(["GET"])
 @permission_classes([])
 def top_rated_media_view(request):
-    try:
-        min_votes = int(request.query_params.get("min_votes", 1))
-        limit = int(request.query_params.get("limit", 10))
-    except ValueError:
-        return Response(
-            {"error": "min_votes and limit must be integers."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    qs = MediaPreferenceService.top_rated_media(min_votes=min_votes, limit=limit)
-    data = [
-        {"id": m.id, "title": m.title, "avg_rate": m.avg_rate, "votes": m.votes}
-        for m in qs
-    ]
-    return Response(TopRatedMediaSerializer(data, many=True).data)
+    query = TopRatedMediaQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    media = MediaPreferenceService.top_rated_media(**query.validated_data)
+    return Response(TopRatedMediaSerializer(media, many=True).data)

@@ -24,13 +24,15 @@ from apps.posts.exceptions import (
 from apps.posts.models import Post
 from apps.posts.serializers import (
     CreatePostSerializer,
+    FeedQuerySerializer,
+    PostPaginationQuerySerializer,
     PostSerializer,
     ReplySerializer,
     UpdatePostSerializer,
     UserMoviePostSerializer,
     UserMoviePostsQuerySerializer,
 )
-from apps.posts.services import FEED_MAX_LIMIT, PostService
+from apps.posts.services import PostService
 from apps.users.models import User
 
 
@@ -42,48 +44,11 @@ def _serialize_many(payloads):
     return PostSerializer(payloads, many=True).data
 
 
-def _parse_feed_params(request):
-    sort = request.query_params.get("sort", "hot")
-    try:
-        limit = int(request.query_params.get("limit", 20))
-        offset = int(request.query_params.get("offset", 0))
-    except TypeError, ValueError:
-        return (
-            None,
-            None,
-            Response(
-                {"error": "limit and offset must be integers."},
-                status=status.HTTP_400_BAD_REQUEST,
-            ),
-        )
-    if sort not in ("hot", "top", "new"):
-        return (
-            None,
-            None,
-            Response(
-                {"error": "sort must be one of: hot, top, new."},
-                status=status.HTTP_400_BAD_REQUEST,
-            ),
-        )
-    if not 1 <= limit <= FEED_MAX_LIMIT:
-        return (
-            None,
-            None,
-            Response(
-                {"error": f"limit must be between 1 and {FEED_MAX_LIMIT}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            ),
-        )
-    if offset < 0:
-        return (
-            None,
-            None,
-            Response(
-                {"error": "offset must be >= 0."},
-                status=status.HTTP_400_BAD_REQUEST,
-            ),
-        )
-    return sort, (limit, offset), None
+def _query_error(query):
+    return Response(
+        {"error": query.errors["error"]},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 @create_post_schema
@@ -175,13 +140,13 @@ def delete_post_view(request, post_id):
 @api_view(["GET"])
 @permission_classes([])
 def thread_view(request, post_id):
-    post = get_object_or_404(Post.objects.select_related("author", "media"), pk=post_id)
+    post = get_object_or_404(Post, pk=post_id)
     if post.parent_id is None:
         root = post
     else:
         root = post.root or post
     items = PostService.thread(root, request.user)
-    return Response(_serialize_many(items))
+    return Response(PostSerializer(items, many=True).data)
 
 
 @feed_schema
@@ -189,15 +154,12 @@ def thread_view(request, post_id):
 @permission_classes([])
 def feed_view(request, media_id):
     media = get_object_or_404(Media, pk=media_id)
-    sort, pagination, error = _parse_feed_params(request)
-    if error is not None:
-        return error
-    limit, offset = pagination
-    items, total = PostService.feed(
-        media, sort=sort, limit=limit, offset=offset, user=request.user
-    )
+    query = FeedQuerySerializer(data=request.query_params)
+    if not query.is_valid():
+        return _query_error(query)
+    items, total = PostService.feed(media, user=request.user, **query.validated_data)
     return Response(
-        {"count": total, "results": _serialize_many(items)},
+        {"count": total, "results": PostSerializer(items, many=True).data},
     )
 
 
@@ -205,16 +167,11 @@ def feed_view(request, media_id):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def my_posts_view(request):
-    try:
-        limit = int(request.query_params.get("limit", 20))
-        offset = int(request.query_params.get("offset", 0))
-    except TypeError, ValueError:
-        return Response(
-            {"error": "limit and offset must be integers."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    query = PostPaginationQuerySerializer(data=request.query_params)
+    if not query.is_valid():
+        return _query_error(query)
     items, total = PostService.list_by_author(
-        request.user, limit=limit, offset=offset, user=request.user
+        request.user, user=request.user, **query.validated_data
     )
     return Response({"count": total, "results": _serialize_many(items)})
 

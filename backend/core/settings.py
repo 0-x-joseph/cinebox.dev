@@ -436,13 +436,16 @@ ASGI_APPLICATION = "core.asgi.application"
 # collectstatic step, and Django refuses to collect if the target is missing.
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Channel layer: the Celery broker Redis (noeviction — a dropped pubsub
-# message is a silently lost chat message). Never the LRU cache Redis.
+# Channel delivery and presence use the non-evicting Channels Redis instance,
+# separate from both the Celery broker and the LRU query cache.
+REDIS_CHANNEL_URL = env.str("REDIS_CHANNEL_URL", default="redis://localhost:6379/1")
+PRESENCE_REDIS_URL = env.str("PRESENCE_REDIS_URL", default=REDIS_CHANNEL_URL)
+
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [env.str("REDIS_CHANNEL_URL", default="redis://localhost:6379/1")],
+            "hosts": [REDIS_CHANNEL_URL],
         },
     },
 }

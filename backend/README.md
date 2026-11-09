@@ -242,6 +242,29 @@ Security reports are uploaded even when scans fail, when those reports exist.
 Poetry is pinned to 2.5.1. The security job uses `poetry run poetry audit` so the
 audit plugin from the project's locked dev dependencies is available.
 
+### Isolated local backend tests
+
+From `backend/`, use the single test entry point:
+
+```bash
+sh scripts/test-backend.sh
+sh scripts/test-backend.sh apps.watchlists
+sh scripts/test-backend.sh apps.chat.tests.PresenceRedisIntegrationTests
+sh scripts/test-backend.sh --parallel 4
+```
+
+The script requires a local Docker daemon and project dependencies in `.venv`
+(or a Python interpreter selected with `TEST_PYTHON`). It starts disposable
+PostgreSQL 16 and Redis 7 containers on random localhost ports, waits for them,
+and runs `manage.py test` with test-only credentials and `.env` loading disabled.
+The real Redis presence tests run rather than being skipped. Other external
+service URLs point to a closed loopback port, not deployment services.
+
+Containers and their volumes are removed on completion, test failure, or
+interruption. Existing application containers/databases are never reused or
+stopped. Django test labels/options are forwarded and its exit code is preserved;
+`--keepdb` does not retain the disposable PostgreSQL container between runs.
+
 Run security checks locally from `backend/`:
 
 ```bash
@@ -1229,6 +1252,78 @@ dropped.
 
 # Media, Posts, Reactions, Ratings, Watchlists, AI
 
+## Rating workflows
+
+Preferences expose eight operations under `/api/v1/preferences/`. Ratings remain
+floating-point values from 1 to 5, and writes affect only the authenticated user.
+Statistics and top-rated media are public. The model/service still support legacy
+null ratings, which are excluded from aggregates; HTTP rating requests require a
+non-null value.
+
+`MediaPreferenceService` owns individual and bulk writes, media resolution,
+activity recording, and aggregate queries. Bulk requests are atomic, accept an
+empty `items` list, and collapse duplicate media to the last supplied rating while
+preserving first-appearance result order. Repeating an unchanged rating still
+records an activity.
+
+Preferences, their activities, and the existing AI outbox entries commit or roll
+back together. The AI mapper retains its existing scale conversion: a preference
+rating of `4.5` becomes an AI `rating_value` of `9.0`. Removing a rating records
+`rate_removed` but does not introduce an AI removal action.
+
+`apps/preferences/cache.py` shares the media-statistics payload across its
+accessors and uses versioned cache namespaces for media, user summaries, and
+top-rated queries. Writes change the affected namespace tokens after commit.
+Reads inside transactions bypass shared caches, so uncommitted results cannot
+leak into them. Old namespace entries expire through their normal TTLs, and cache
+failures fall back to database queries. Demo-data cleanup retains its existing
+media invalidation entry point.
+
+Top-rated query parameters retain defaults of `min_votes=1` and `limit=10`.
+`limit=0` returns an empty list, negative limits now return `400` rather than a
+server error, and malformed integer parameters retain the existing error message.
+There is no new upper limit or batch-size restriction. Media identifiers are
+strings such as `301_movie` and `302_tv`.
+
+## Discussion workflows
+
+`PostService` owns post/reply writes, read orchestration, and posts-specific cache
+scopes and TTLs. It uses the namespace utilities in `core/cache.py` directly.
+`Post.objects` exposes the chainable `PostQuerySet` methods from
+`apps/posts/managers.py` for counts, thread/media/author filtering, and database
+ordering. Payload mapping, viewer-vote personalization, and bounded hot ranking
+remain in the service. The default manager still includes deleted posts.
+Public service entry points remain available, including
+`PostService.invalidate_post(post_or_id)` for vote integration and demo cleanup.
+
+Roots point to themselves at depth zero. Replies inherit the parent's media and
+root, use slash-separated eight-digit ID segments, and stop at depth 10. Threads
+are flat path-ordered lists capped at 2,000 nodes. Soft deletion returns a `200`
+tombstone with empty title/body and preserves children; replies to deleted parents
+remain supported. Ranking still uses vote-derived scores and the existing hot
+formula, including its 2,000-candidate bound.
+
+Detail, thread, and media-feed caches use namespace keys. Posts, post-vote totals,
+and preferences share the transaction-aware primitives in `core/cache.py`, while
+retaining app-specific scopes and TTLs. Namespace token changes run after commit;
+transaction-local reads bypass shared caches. Post payloads aggregate vote totals
+directly from SQL rather than nesting a separately cached vote-count response.
+Shared payloads never contain personalized votes: readers copy them before a
+bulk viewer-vote overlay. Cache invalidation is best-effort, not atomic with the
+database; TTLs bound stale entries when cache writes fail. The stored metadata-key
+suffix remains `:generation` for compatibility with existing Redis entries; the
+Python utilities use namespace terminology.
+
+Feed queries default to `limit=20&offset=0&sort=hot` and reject limits outside
+1–100, negative offsets, or unknown sorts. My-posts queries retain integer
+coercion and service clamping (`limit=0` uses 20). The user movie-comments listing
+retains strict bounds, a default limit of 10, optional TV inclusion, and existing
+privacy/block checks. Feed and author listings use `{count, results}` internally;
+the renderer exposes the results as `data` and totals in `meta.pagination`.
+Threads return `data` lists without pagination metadata.
+
+## Route map
+
 Live under `/api/v1/` in the apps listed in [Project Structure](#project-structure).
 The schemas in `/api/v1/docs/` are generated from the views and are authoritative for
 request and response bodies; the route map:
@@ -1330,6 +1425,32 @@ acknowledgement is lost, a later retry can duplicate the import. No upstream
 idempotency contract is introduced. Apply migrations before starting the updated
 backend, workers, and Beat; do not leave old delivery workers running alongside
 the new claim-aware workers.
+
+### Watchlist workflows and caching
+
+Watchlist reads use the model-linked querysets in `apps/watchlists/managers.py`;
+both models attach them directly with `.as_manager()`. `WatchlistService` owns
+mutations, default-list creation, activity records, and transaction boundaries.
+Mutations lock the owner's user row first, so default-list creation/switching,
+item moves, and toggles are serialized per owner. A toggle decides from live
+database state; removing a title still removes it from all of the owner's lists
+and ignores add-only fields.
+
+The page serializers in `apps/watchlists/serializers.py` own collection pagination:
+20 rows by default, `page_size` capped at 100, and support for `page=last`.
+
+Details, items, owner collections, by-media collections, searches, and personal
+media state read PostgreSQL. Only statistics (60 seconds), public discovery
+(5 minutes), and trending discovery (15 minutes) use `core/cache.py` namespace
+caching. Discovery caches ranked IDs for common query variants, not model
+snapshots; current public rows, owners, and item counts are loaded on each read.
+Permissions are always checked against PostgreSQL before returning statistics.
+
+Watchlist/item save and delete signals invalidate affected namespaces after
+commit, including admin changes, moves, and cascades. Bulk create/update bypasses
+signals: bulk writers must call `WatchlistService.invalidate()` with affected
+watchlist IDs where statistics may already be cached. Demo seeding explicitly
+refreshes discovery. No Redis key scans or global cache flushes are needed.
 
 ### Profile collections
 
@@ -1504,7 +1625,7 @@ GET    /api/v1/chat/conversations/                          List my conversation
 POST   /api/v1/chat/conversations/direct/                   Get or create a direct conversation
 POST   /api/v1/chat/conversations/group/                    Create a group conversation
 GET    /api/v1/chat/conversations/<id>/messages/            Message history (marks messages read)
-GET    /api/v1/chat/presence/online/?ids=1,2,3              Online status for up to 200 users
+GET    /api/v1/chat/presence/online/?ids=<uuid1>,<uuid2>     Online status for up to 200 users
 ```
 
 WebSocket endpoints (proxied by nginx on `/ws/`, long timeouts):
@@ -1513,6 +1634,67 @@ WebSocket endpoints (proxied by nginx on `/ws/`, long timeouts):
 ws://…/ws/chat/<conversation_id>/    Send/receive messages in a conversation
 ws://…/ws/presence/                  Online/offline events + heartbeat
 ```
+
+## Chat workflows and storage
+
+`Conversation`, `ConversationParticipant`, and `Message` expose model-linked
+querysets from `apps/chat/managers.py`. Services own validation, access checks,
+payload mapping, and read markers; consumers own the WebSocket transport.
+
+**Message history is not cached.** Every history request reads PostgreSQL,
+orders by descending message ID, and advances the caller's read marker only to
+the newest fetched timestamp. Sending cannot move a read marker or conversation
+recency backwards. HTTP history defaults to 30 messages and accepts limits 1–100;
+direct service calls retain their existing clamping behavior.
+Migration `chat.0003_message_history_index` adds a `(conversation_id, id DESC)`
+index for history and last-message selection, retaining the existing timestamp
+index. A local 25,000-message SQL profile showed that this avoided scanning past
+20,000 unrelated messages for an older conversation; this is not a production
+latency guarantee.
+
+Only the existing conversation-summary cache remains (30 seconds per user), using
+the namespace utilities in `core/cache.py`. Its invalidation runs after commit,
+and transaction-local reads bypass it. A cold non-empty list uses four batched
+queries; a warm list still checks current membership in one SQL query before
+returning cached summaries. Membership changes through admin and user deletion
+invalidate affected lists. Raw/bulk message writes outside the service must call
+`ChatService.invalidate_conversations()` explicitly when summary freshness matters.
+Redis and database updates are not atomic; cache failures fall back to SQL, with
+the summary TTL bounding residual stale data.
+
+Chat membership and blocking decisions use current database rows, not cached
+authorization. Membership is rechecked for incoming frames and outgoing message
+events. Direct creation and sending coordinate block checks with ordered user-pair
+locks. Group sends remain allowed, with blocked recipients filtered at delivery;
+history visibility is unchanged. No new activity or AI interaction events are added.
+
+`PresenceService` lives in `apps/chat/services.py` and is separate from query
+caching. It stores one Redis set per user at
+`chat:presence:user:<uuid>:connections`, containing presence-socket channel names.
+`PRESENCE_REDIS_URL` defaults to `REDIS_CHANNEL_URL`, using the non-evicting
+`redis-channels` service rather than the LRU cache. There are no presence leases,
+TTLs, timestamps, Lua scripts, or in-memory production fallback.
+
+Connect/disconnect update the connection set and count it in one Redis transaction.
+Only the first registration emits online; only the final removal emits offline.
+Duplicate registration and stale disconnects do not affect other tabs. Presence
+queries batch `SCARD` calls, and existing JSON heartbeats idempotently re-register
+their connection after a Redis reset, without refreshing an expiry. Heartbeat
+re-registration acknowledges online status but does not broadcast an online event.
+Only `/ws/presence/` connections count toward presence, not chat sockets alone.
+
+Daphne sends WebSocket protocol pings every 30 seconds with a 30-second pong
+timeout. Browsers reply automatically; unresponsive connections close and trigger
+disconnect cleanup. Protocol ping/pong does not enter the consumer's JSON handler
+or revalidate JWTs. Existing JSON heartbeat frames and acknowledgments are unchanged.
+
+Presence is best-effort: Redis failures return offline/false without inventing
+transition events. **Abrupt API-worker termination can leave stale registrations**
+because keys never expire; those require explicit reconciliation. No automatic
+worker-crash recovery is provided. A Redis reset loses registrations until clients
+send a JSON heartbeat or reconnect. Never clear another live worker's registrations
+as a startup shortcut. The presence endpoint still returns `{"results": [...]}`
+inside the response envelope. Message history remains uncached in PostgreSQL.
 
 ## WebSocket authentication
 
@@ -1550,17 +1732,20 @@ Client → server:
 Server → client:
 
 ```json
-{"type": "message", "message": {"id": 1, "conversation": 1, "sender": 8, "sender_username": "alice", "body": "hello", "created_at": "..."}, "client_msg_id": "c1"}
+{"type": "message", "message": {"id": 1, "conversation": 1, "sender": "<user-uuid>", "sender_username": "alice", "body": "hello", "created_at": "..."}, "client_msg_id": "c1"}
 {"type": "error", "code": "blocked", "detail": "Messaging is not allowed between these users."}
-{"type": "presence", "event": "online", "user_id": 8}
+{"type": "presence", "event": "online", "user_id": "<user-uuid>"}
 {"action": "pong"}
 {"action": "heartbeat_ack", "online": true}
 ```
 
-`client_msg_id` is echoed only to the sender, for optimistic-UI matching. Close
+`client_msg_id` is echoed only to the sender, for optimistic-UI matching; it does
+not deduplicate retried sends. Non-string bodies produce `invalid_message` rather
+than disconnecting the socket with an unhandled error. Close
 codes: `4401` unauthenticated, `4403` not a participant, `4404` conversation not
-found. Messages between blocked users are refused (send) and not delivered
-(receive). Both WS and REST chat endpoints are documented in Swagger/Redoc via
+found. A broadcast failure closes the sending socket with standard code `1011`;
+the message has already committed and can be recovered through history. Broadcasts
+are best-effort, not exactly-once delivery. Both WS and REST chat endpoints are documented in Swagger/Redoc via
 `drf-spectacular-websocket`.
 
 ---

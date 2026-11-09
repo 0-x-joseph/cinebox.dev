@@ -1,52 +1,29 @@
-from __future__ import annotations
-
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 
 from apps.activity.choices import EventType
 from apps.activity.services import log
-from apps.preferences.exceptions import InvalidRateError, MediaPreferenceNotFound
-from apps.preferences.models import Media, MediaPreference
-from core.cache import cache_delete, cached, params_hash
+from apps.media.models import Media
+from apps.preferences.exceptions import (
+    InvalidRateError,
+    MediaPreferenceNotFound,
+    PreferenceMediaNotFound,
+)
+from apps.preferences.models import MediaPreference
+from core.cache import (
+    CACHE_VERSION,
+    cached_namespace,
+    invalidate_namespaces,
+)
 
-CACHE_VERSION = "v1"
+CACHE_PREFIX = f"pref:{CACHE_VERSION}"
 MEDIA_STATS_TTL = 60 * 5
 USER_SUMMARY_TTL = 60 * 5
 TOP_RATED_TTL = 60 * 2
+NAMESPACE_TTL = 60 * 60 * 24 * 30
 
-
-def _media_stats_key(media_id):
-    return f"pref:{CACHE_VERSION}:media:{media_id}:stats"
-
-
-def _media_avg_key(media_id):
-    return f"pref:{CACHE_VERSION}:media:{media_id}:avg"
-
-
-def _media_count_key(media_id):
-    return f"pref:{CACHE_VERSION}:media:{media_id}:count"
-
-
-def _media_dist_key(media_id):
-    return f"pref:{CACHE_VERSION}:media:{media_id}:dist"
-
-
-def _user_summary_key(user_id):
-    return f"pref:{CACHE_VERSION}:user:{user_id}:summary"
-
-
-def _top_rated_key(params_hash_value):
-    return f"pref:{CACHE_VERSION}:top:{params_hash_value}"
-
-
-def _all_media_keys(media_id):
-    return [
-        _media_stats_key(media_id),
-        _media_avg_key(media_id),
-        _media_count_key(media_id),
-        _media_dist_key(media_id),
-    ]
+User = get_user_model()
 
 
 class MediaPreferenceService:
@@ -54,34 +31,49 @@ class MediaPreferenceService:
     MAX_RATE = 5.0
 
     @classmethod
+    def _invalidate(cls, *, media_ids=(), user_id=None):
+        media_ids = tuple(dict.fromkeys(media_ids))
+        scopes = [f"media:{media_id}" for media_id in media_ids]
+        if media_ids:
+            scopes.append("top")
+        if user_id is not None:
+            scopes.append(f"user:{user_id}")
+        invalidate_namespaces(f"pref:{CACHE_VERSION}", scopes, NAMESPACE_TTL)
+
+    @classmethod
     def _invalidate_media(cls, media_id):
-        for key in _all_media_keys(media_id):
-            cache_delete(key)
+        cls._invalidate(media_ids=(media_id,))
 
     @classmethod
     def _invalidate_user(cls, user_id):
-        cache_delete(_user_summary_key(user_id))
+        cls._invalidate(user_id=user_id)
+
+    @classmethod
+    def get_media(cls, media_id) -> Media:
+        try:
+            return Media.objects.get(pk=media_id)
+        except Media.DoesNotExist:
+            raise PreferenceMediaNotFound(media_id) from None
 
     @classmethod
     def _validate_rate(cls, rate):
         if rate is None:
             return
-        if not (cls.MIN_RATE <= float(rate) <= cls.MAX_RATE):
+        try:
+            valid = cls.MIN_RATE <= float(rate) <= cls.MAX_RATE
+        except TypeError, ValueError, OverflowError:
+            valid = False
+        if not valid:
             raise InvalidRateError(
                 f"Rate must be between {cls.MIN_RATE} and {cls.MAX_RATE}."
             )
 
     @classmethod
-    @transaction.atomic
-    def set_rate(cls, user: User, media: Media, rate: float) -> MediaPreference:
+    def _write_rate(cls, user, media, rate):
         cls._validate_rate(rate)
         pref, _ = MediaPreference.objects.update_or_create(
-            user=user,
-            media=media,
-            defaults={"rate": rate},
+            user=user, media=media, defaults={"rate": rate}
         )
-        cls._invalidate_media(media.id)
-        cls._invalidate_user(user.id)
         log(
             user,
             EventType.MEDIA_RATED,
@@ -96,11 +88,16 @@ class MediaPreferenceService:
 
     @classmethod
     @transaction.atomic
+    def set_rate(cls, user: User, media: Media, rate: float) -> MediaPreference:
+        pref = cls._write_rate(user, media, rate)
+        cls._invalidate(media_ids=(media.id,), user_id=user.id)
+        return pref
+
+    @classmethod
+    @transaction.atomic
     def remove_rate(cls, user: User, media: Media) -> bool:
         deleted, _ = MediaPreference.objects.filter(user=user, media=media).delete()
         if deleted:
-            cls._invalidate_media(media.id)
-            cls._invalidate_user(user.id)
             log(
                 user,
                 EventType.RATE_REMOVED,
@@ -110,6 +107,7 @@ class MediaPreferenceService:
                     "media_type": media.media_type,
                 },
             )
+            cls._invalidate(media_ids=(media.id,), user_id=user.id)
         return deleted > 0
 
     @classmethod
@@ -117,32 +115,22 @@ class MediaPreferenceService:
     def bulk_set_rates(
         cls, user: User, media_rates: dict[Media, float]
     ) -> list[MediaPreference]:
-        results = []
-        touched_media_ids = []
-        for media, rate in media_rates.items():
-            cls._validate_rate(rate)
-            pref, _ = MediaPreference.objects.update_or_create(
-                user=user,
-                media=media,
-                defaults={"rate": rate},
-            )
-            results.append(pref)
-            touched_media_ids.append(media.id)
-            log(
-                user,
-                EventType.MEDIA_RATED,
-                {
-                    "media_id": media.id,
-                    "tmdb_id": media.tmdb_id,
-                    "media_type": media.media_type,
-                    "rating": rate,
-                },
-            )
-
-        for mid in touched_media_ids:
-            cls._invalidate_media(mid)
-        cls._invalidate_user(user.id)
+        results = [
+            cls._write_rate(user, media, rate) for media, rate in media_rates.items()
+        ]
+        cls._invalidate(media_ids=(media.id for media in media_rates), user_id=user.id)
         return results
+
+    @classmethod
+    def set_rates_from_items(cls, user, items):
+        media_map = Media.objects.in_bulk([item["media"] for item in items])
+        media_rates = {}
+        for item in items:
+            media = media_map.get(item["media"])
+            if media is None:
+                raise PreferenceMediaNotFound(item["media"])
+            media_rates[media] = item["rate"]
+        return cls.bulk_set_rates(user, media_rates)
 
     @classmethod
     def get_rate(cls, user: User, media: Media) -> MediaPreference:
@@ -167,53 +155,31 @@ class MediaPreferenceService:
 
     @classmethod
     def average_rate(cls, media: Media) -> float | None:
-        def loader():
-            return MediaPreference.objects.filter(
-                media=media, rate__isnull=False
-            ).aggregate(avg=Avg("rate"))["avg"]
-
-        return cached(_media_avg_key(media.id), MEDIA_STATS_TTL, loader)
+        return cls.media_stats(media)["average"]
 
     @classmethod
     def rate_count(cls, media: Media) -> int:
-        def loader():
-            return MediaPreference.objects.filter(
-                media=media, rate__isnull=False
-            ).count()
-
-        return cached(_media_count_key(media.id), MEDIA_STATS_TTL, loader)
+        return cls.media_stats(media)["count"]
 
     @classmethod
     def rate_distribution(cls, media: Media) -> dict[float, int]:
-        def loader():
-            rows = (
-                MediaPreference.objects.filter(media=media, rate__isnull=False)
-                .values("rate")
-                .annotate(count=Count("id"))
-            )
-            return {row["rate"]: row["count"] for row in rows}
-
-        return cached(_media_dist_key(media.id), MEDIA_STATS_TTL, loader)
+        return cls.media_stats(media)["distribution"]
 
     @classmethod
     def media_stats(cls, media: Media) -> dict:
         def loader():
-            agg = MediaPreference.objects.filter(
-                media=media, rate__isnull=False
-            ).aggregate(avg=Avg("rate"), total=Count("id"))
-
-            rows = (
-                MediaPreference.objects.filter(media=media, rate__isnull=False)
-                .values("rate")
-                .annotate(count=Count("id"))
-            )
+            ratings = MediaPreference.objects.filter(media=media, rate__isnull=False)
+            aggregate = ratings.aggregate(avg=Avg("rate"), total=Count("id"))
+            distribution = ratings.values("rate").annotate(count=Count("id"))
             return {
-                "average": agg["avg"],
-                "count": agg["total"] or 0,
-                "distribution": {row["rate"]: row["count"] for row in rows},
+                "average": aggregate["avg"],
+                "count": aggregate["total"] or 0,
+                "distribution": {row["rate"]: row["count"] for row in distribution},
             }
 
-        return cached(_media_stats_key(media.id), MEDIA_STATS_TTL, loader)
+        return cached_namespace(
+            CACHE_PREFIX, f"media:{media.id}", MEDIA_STATS_TTL, loader
+        )
 
     @classmethod
     def top_rated_media(cls, min_votes: int = 1, limit: int = 10):
@@ -227,20 +193,27 @@ class MediaPreferenceService:
                 .order_by("-avg_rate", "-votes")[:limit]
             )
 
-        key = _top_rated_key(params_hash({"min_votes": min_votes, "limit": limit}))
-        return cached(key, TOP_RATED_TTL, loader)
+        return cached_namespace(
+            CACHE_PREFIX,
+            "top",
+            TOP_RATED_TTL,
+            loader,
+            params={"min_votes": min_votes, "limit": limit},
+        )
 
     @classmethod
     def user_preferences_summary(cls, user: User) -> dict:
         def loader():
-            agg = MediaPreference.objects.filter(
+            aggregate = MediaPreference.objects.filter(
                 user=user, rate__isnull=False
             ).aggregate(avg=Avg("rate"), total=Count("id"))
             return {
-                "total_rated": agg["total"] or 0,
+                "total_rated": aggregate["total"] or 0,
                 "average_given": (
-                    round(agg["avg"], 2) if agg["avg"] is not None else None
+                    round(aggregate["avg"], 2) if aggregate["avg"] is not None else None
                 ),
             }
 
-        return cached(_user_summary_key(user.id), USER_SUMMARY_TTL, loader)
+        return cached_namespace(
+            CACHE_PREFIX, f"user:{user.id}", USER_SUMMARY_TTL, loader
+        )

@@ -1,8 +1,9 @@
 import logging
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, models, transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -10,402 +11,295 @@ from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.users.services import UserService
 from apps.watchlists.models import Watchlist, WatchlistItem
-from core.cache import cache_delete, cached
+from core.cache import CACHE_VERSION, cached_namespace, invalidate_namespaces
 
 logger = logging.getLogger("trans")
+User = get_user_model()
 
-TTL_TINY = 30
-TTL_SHORT = 60
-TTL_MEDIUM = 5 * 60
-TTL_LONG = 15 * 60
-
-_PUBLIC_LIMITS = [20, 50, 100]
+CACHE_PREFIX = f"watchlists:{CACHE_VERSION}"
+STATS_TTL = 60
+PUBLIC_TTL = 5 * 60
+TRENDING_TTL = 15 * 60
+NAMESPACE_TTL = 60 * 60 * 24 * 30
+_PUBLIC_LIMITS = (20, 50, 100)
 _UNSET = object()
-
-
-def _k_user_lists(user_id, viewer_id):
-    return f"watchlist:v1:user:{user_id}:lists:{viewer_id or 'anon'}"
-
-
-def _k_detail(watchlist_id):
-    return f"watchlist:v1:detail:{watchlist_id}"
-
-
-def _k_items(watchlist_id, status):
-    return f"watchlist:v1:items:{watchlist_id}:{status or 'all'}"
-
-
-def _k_stats(watchlist_id):
-    return f"watchlist:v1:stats:{watchlist_id}"
-
-
-def _k_public(limit):
-    return f"watchlist:v1:public:{limit}"
-
-
-def _k_trending(days, limit):
-    return f"watchlist:v1:trending:{days}:{limit}"
-
-
-def _k_containing(media_id, viewer_id):
-    return f"watchlist:v1:media:{media_id}:containing:{viewer_id or 'anon'}"
-
-
-def _k_button(user_id, media_id):
-    return f"watchlist:v1:user:{user_id}:media:{media_id}:button"
 
 
 class WatchlistService:
     @classmethod
-    def _invalidate_watchlist(cls, watchlist_id, user_id=None):
-        cache_delete(_k_detail(watchlist_id))
-        cache_delete(_k_stats(watchlist_id))
-        for status in [None, "plan_to_watch", "watching", "completed", "dropped"]:
-            cache_delete(_k_items(watchlist_id, status))
-        if user_id:
-            # Clear owner view and anon view; other viewers expire via TTL.
-            cache_delete(_k_user_lists(user_id, user_id))
-            cache_delete(_k_user_lists(user_id, None))
+    def invalidate(cls, watchlist_ids=(), *, discovery=True):
+        scopes = [f"watchlist:{pk}" for pk in watchlist_ids]
+        if discovery:
+            scopes.append("discovery")
+        invalidate_namespaces(CACHE_PREFIX, scopes, NAMESPACE_TTL)
 
     @classmethod
-    def _invalidate_public(cls):
-        for limit in _PUBLIC_LIMITS:
-            cache_delete(_k_public(limit))
-            cache_delete(_k_trending(7, limit))
-            cache_delete(_k_trending(30, limit))
+    def _lock_owner(cls, user):
+        User.objects.select_for_update().only("pk").get(pk=user.pk)
 
     @classmethod
-    def _invalidate_button(cls, user_id, media_id):
-        cache_delete(_k_button(user_id, media_id))
-        cache_delete(_k_containing(media_id, None))
-        cache_delete(_k_containing(media_id, user_id))
-        cache_delete(_k_user_lists(user_id, user_id))
+    def _validate_choice(cls, value, choices, field):
+        if value not in choices.values:
+            raise ValidationError(
+                f"Invalid {field} '{value}'. Must be one of: "
+                f"{', '.join(choices.values)}"
+            )
 
     @classmethod
+    def _save(cls, instance, *, update_fields=None):
+        try:
+            with transaction.atomic():
+                instance.save(update_fields=update_fields)
+        except IntegrityError as exc:
+            cause = exc.__cause__
+            constraint = (
+                getattr(getattr(cause, "diag", None), "constraint_name", "") or ""
+            )
+            if isinstance(instance, Watchlist):
+                duplicate = constraint == "unique_watchlist_name_per_user" or str(
+                    cause
+                ) == (
+                    "UNIQUE constraint failed: watchlists_watchlist.user_id, "
+                    "watchlists_watchlist.name"
+                )
+                message = f"You already have a watchlist named '{instance.name}'."
+            else:
+                duplicate = constraint.startswith(
+                    "watchlists_watchlistitem_watchlist_id_media_id_"
+                ) or str(cause) == (
+                    "UNIQUE constraint failed: watchlists_watchlistitem.watchlist_id, "
+                    "watchlists_watchlistitem.media_id"
+                )
+                message = "Media already exists in the destination watchlist."
+            if not duplicate:
+                raise
+            raise ValidationError(message) from exc
+        return instance
+
+    @classmethod
+    def _owned(cls, user, watchlist_id, *, hide=False):
+        queryset = Watchlist.objects.select_for_update()
+        if hide:
+            return get_object_or_404(queryset, pk=watchlist_id, user=user)
+        watchlist = get_object_or_404(queryset, pk=watchlist_id)
+        if watchlist.user_id != user.pk:
+            raise PermissionDenied("You don't own this watchlist.")
+        return watchlist
+
+    @classmethod
+    def get_watchlist_detail(cls, watchlist_id, viewer, *, include_items=True):
+        queryset = Watchlist.objects.with_owner()
+        if include_items:
+            queryset = queryset.with_item_count().with_items()
+        watchlist = get_object_or_404(queryset, pk=watchlist_id)
+        if not Watchlist.objects.filter(pk=watchlist_id).visible_to(viewer).exists():
+            raise PermissionDenied("You don't have access to this watchlist.")
+        return watchlist
+
+    @classmethod
+    @transaction.atomic
+    def get_default_watchlist(cls, user):
+        cls._lock_owner(user)
+        existing = Watchlist.objects.owned_by(user).filter(is_default=True).first()
+        if existing is not None:
+            return existing
+        names = set(Watchlist.objects.owned_by(user).values_list("name", flat=True))
+        name, suffix = "My Watchlist", 2
+        while name in names:
+            name = f"My Watchlist {suffix}"
+            suffix += 1
+        return Watchlist.objects.create(user=user, name=name, is_default=True)
+
+    @classmethod
+    @transaction.atomic
     def create_watchlist(cls, user, name, description="", visibility="private"):
+        cls._lock_owner(user)
+        cls._validate_choice(visibility, Watchlist.Visibility, "visibility")
+        watchlist = cls._save(
+            Watchlist(
+                user=user, name=name, description=description, visibility=visibility
+            )
+        )
+        log(
+            user,
+            EventType.WATCHLIST_CREATED,
+            {"watchlist_id": watchlist.pk, "name": name, "visibility": visibility},
+        )
         logger.info(
             "Creating watchlist",
             extra={
-                "user.id": str(user.id),
+                "user.id": str(user.pk),
                 "watchlist.name": name,
                 "watchlist.visibility": visibility,
             },
         )
-
-        if not visibility or visibility not in dict(Watchlist.Visibility.choices):
-            raise ValidationError(
-                f"Invalid visibility '{visibility}'. Must be one of: "
-                f"{', '.join(dict(Watchlist.Visibility.choices).keys())}"
-            )
-
-        if Watchlist.objects.filter(user=user, name=name).exists():
-            raise ValidationError(f"You already have a watchlist named '{name}'.")
-
-        try:
-            watchlist = Watchlist.objects.create(
-                user=user, name=name, description=description, visibility=visibility
-            )
-        except IntegrityError:
-            logger.error(
-                "IntegrityError creating watchlist",
-                exc_info=True,
-                extra={"user.id": str(user.id), "watchlist.name": name},
-            )
-            raise ValidationError(f"You already have a watchlist named '{name}'.")
-
-        log(
-            user=user,
-            event_type=EventType.WATCHLIST_CREATED,
-            properties={
-                "watchlist_id": watchlist.id,
-                "name": name,
-                "visibility": visibility,
-            },
-        )
-
-        cls._invalidate_watchlist(watchlist.id, user.id)
-        cls._invalidate_public()
         return watchlist
 
     @classmethod
+    @transaction.atomic
     def update_watchlist(cls, user, watchlist_id, **fields):
-        watchlist = get_object_or_404(Watchlist, id=watchlist_id)
-
-        if watchlist.user != user:
-            logger.warning(
-                "Unauthorized watchlist update",
-                extra={"user.id": str(user.id), "watchlist.id": str(watchlist_id)},
-            )
-            raise PermissionDenied("You don't own this watchlist.")
-
-        if "visibility" in fields and fields.get("visibility"):
-            visibility = fields["visibility"]
-            if visibility not in dict(Watchlist.Visibility.choices):
-                raise ValidationError(
-                    f"Invalid visibility '{visibility}'. Must be one of: "
-                    f"{', '.join(dict(Watchlist.Visibility.choices).keys())}"
-                )
-
-        allowed = {"name", "description", "visibility"}
+        cls._lock_owner(user)
+        watchlist = cls._owned(user, watchlist_id)
+        visibility = fields.get("visibility")
+        if visibility is not None:
+            cls._validate_choice(visibility, Watchlist.Visibility, "visibility")
         changes = []
         for key, value in fields.items():
-            if key in allowed and value is not None:
+            if key in {"name", "description", "visibility"} and value is not None:
                 setattr(watchlist, key, value)
                 changes.append(key)
-        if "name" in changes:
-            if (
-                Watchlist.objects.filter(user=user, name=watchlist.name)
-                .exclude(id=watchlist.id)
-                .exists()
-            ):
-                raise ValidationError(
-                    f"You already have a watchlist named '{watchlist.name}'."
-                )
-        try:
-            watchlist.save()
-        except IntegrityError:
-            logger.error(
-                "IntegrityError updating watchlist",
-                exc_info=True,
-                extra={
-                    "user.id": str(user.id),
-                    "watchlist.id": str(watchlist_id),
-                    "watchlist.name": watchlist.name,
-                },
-            )
-            raise ValidationError(
-                f"You already have a watchlist named '{watchlist.name}'."
-            )
-
+        cls._save(watchlist)
         log(
-            user=user,
-            event_type=EventType.WATCHLIST_UPDATED,
-            properties={"watchlist_id": watchlist.id, "changes": changes},
+            user,
+            EventType.WATCHLIST_UPDATED,
+            {"watchlist_id": watchlist.pk, "changes": changes},
         )
-
-        cls._invalidate_watchlist(watchlist.id, user.id)
-        cls._invalidate_public()
         return watchlist
 
     @classmethod
+    @transaction.atomic
     def delete_watchlist(cls, user, watchlist_id):
-        watchlist = get_object_or_404(Watchlist, id=watchlist_id)
-
-        if watchlist.user != user:
-            raise PermissionDenied("You don't own this watchlist.")
+        cls._lock_owner(user)
+        watchlist = cls._owned(user, watchlist_id)
         if watchlist.is_default:
             raise ValidationError("You cannot delete your default watchlist.")
-
         log(
-            user=user,
-            event_type=EventType.WATCHLIST_DELETED,
-            properties={"watchlist_id": watchlist.id, "name": watchlist.name},
+            user,
+            EventType.WATCHLIST_DELETED,
+            {"watchlist_id": watchlist.pk, "name": watchlist.name},
         )
-
         watchlist.delete()
-        cls._invalidate_watchlist(watchlist_id, user.id)
-        cls._invalidate_public()
         return True
 
     @classmethod
+    @transaction.atomic
     def set_default_watchlist(cls, user, watchlist_id):
-        watchlist = get_object_or_404(Watchlist, id=watchlist_id, user=user)
-
-        with transaction.atomic():
-            old_default_ids = list(
-                Watchlist.objects.select_for_update()
-                .filter(user=user, is_default=True)
-                .exclude(id=watchlist.id)
-                .values_list("id", flat=True)
-            )
-            Watchlist.objects.filter(user=user, is_default=True).exclude(
-                id=watchlist.id
-            ).update(is_default=False)
-            watchlist.is_default = True
-            watchlist.save(update_fields=["is_default"])
-
-        cls._invalidate_watchlist(watchlist.id, user.id)
-        for old_id in old_default_ids:
-            cls._invalidate_watchlist(old_id, user.id)
+        cls._lock_owner(user)
+        watchlist = cls._owned(user, watchlist_id, hide=True)
+        Watchlist.objects.owned_by(user).filter(is_default=True).exclude(
+            pk=watchlist.pk
+        ).update(is_default=False)
+        watchlist.is_default = True
+        watchlist.save(update_fields=["is_default"])
         return watchlist
 
     @classmethod
+    @transaction.atomic
     def add_to_watchlist(cls, user, media, watchlist_id=None, status="plan_to_watch"):
-        if status not in dict(WatchlistItem.Status.choices):
-            raise ValidationError(
-                f"Invalid status '{status}'. Must be one of: "
-                f"{', '.join(dict(WatchlistItem.Status.choices).keys())}"
-            )
-
-        if watchlist_id:
-            watchlist = get_object_or_404(Watchlist, id=watchlist_id)
-            if watchlist.user != user:
-                raise PermissionDenied("You don't own this watchlist.")
-        else:
-            watchlist = Watchlist.objects.get_default_for(user)
-
+        cls._lock_owner(user)
+        cls._validate_choice(status, WatchlistItem.Status, "status")
+        watchlist = (
+            cls._owned(user, watchlist_id)
+            if watchlist_id
+            else cls.get_default_watchlist(user)
+        )
         item, created = WatchlistItem.objects.get_or_create(
             watchlist=watchlist, media=media, defaults={"status": status}
         )
-
         if created:
             logger.info(
                 "Added media to watchlist",
                 extra={
-                    "user.id": str(user.id),
-                    "movie.id": str(media.id),
-                    "watchlist.id": str(watchlist.id),
+                    "user.id": str(user.pk),
+                    "movie.id": str(media.pk),
+                    "watchlist.id": str(watchlist.pk),
                 },
             )
             log(
-                user=user,
-                event_type=EventType.WATCHLIST_ITEM_ADDED,
-                properties={
-                    "watchlist_id": watchlist.id,
-                    "media_id": media.id,
-                    "status": status,
-                },
+                user,
+                EventType.WATCHLIST_ITEM_ADDED,
+                {"watchlist_id": watchlist.pk, "media_id": media.pk, "status": status},
             )
-
-            cls._invalidate_watchlist(watchlist.id, user.id)
-            cls._invalidate_public()
-            cls._invalidate_button(user.id, media.id)
-
         return item, created
 
     @classmethod
+    @transaction.atomic
     def remove_from_watchlist(cls, user, media, watchlist_id=None):
+        cls._lock_owner(user)
+        items = WatchlistItem.objects.for_user(user).for_media(media)
         if watchlist_id:
-            watchlist = get_object_or_404(Watchlist, id=watchlist_id)
-            if watchlist.user_id != user.id:
-                raise PermissionDenied("You don't own this watchlist.")
-            deleted, _ = WatchlistItem.objects.filter(
-                watchlist=watchlist, media=media
-            ).delete()
-            if deleted:
-                cls._invalidate_watchlist(watchlist.id, user.id)
-            watchlist_ids = [watchlist.id]
-        else:
-            watchlist_ids = list(
-                WatchlistItem.objects.filter(
-                    watchlist__user=user, media=media
-                ).values_list("watchlist_id", flat=True)
-            )
-            deleted, _ = WatchlistItem.objects.filter(
-                watchlist__user=user, media=media
-            ).delete()
-            for watchlist_id in watchlist_ids:
-                cls._invalidate_watchlist(watchlist_id, user.id)
-
+            watchlist = cls._owned(user, watchlist_id)
+            items = items.for_watchlist(watchlist)
+        watchlist_ids = list(items.values_list("watchlist_id", flat=True))
+        deleted, _ = items.delete()
         if deleted:
             logger.info(
                 "Removed media from watchlists",
                 extra={
-                    "user.id": str(user.id),
-                    "movie.id": str(media.id),
+                    "user.id": str(user.pk),
+                    "movie.id": str(media.pk),
                     "watchlist.ids": [str(pk) for pk in watchlist_ids],
                 },
             )
             log(
-                user=user,
-                event_type=EventType.WATCHLIST_ITEM_REMOVED,
-                properties={"media_id": media.id, "watchlist_id": watchlist_ids},
+                user,
+                EventType.WATCHLIST_ITEM_REMOVED,
+                {"media_id": media.pk, "watchlist_id": watchlist_ids},
             )
-            cls._invalidate_public()
-            cls._invalidate_button(user.id, media.id)
-
         return deleted > 0
 
     @classmethod
+    @transaction.atomic
     def update_item_status(cls, user, media, status, watchlist_id=None):
-        if status not in dict(WatchlistItem.Status.choices):
-            raise ValidationError(
-                f"Invalid status '{status}'. Must be one of: "
-                f"{', '.join(dict(WatchlistItem.Status.choices).keys())}"
-            )
-
-        queryset = WatchlistItem.objects.filter(watchlist__user=user, media=media)
+        cls._lock_owner(user)
+        cls._validate_choice(status, WatchlistItem.Status, "status")
+        items = WatchlistItem.objects.for_user(user).for_media(media)
         if watchlist_id:
-            queryset = queryset.filter(watchlist_id=watchlist_id)
-
-        item = queryset.first()
-        if not item:
+            cls._owned(user, watchlist_id)
+            items = items.for_watchlist_id(watchlist_id)
+        item = items.select_for_update().recently_added().first()
+        if item is None:
             raise ValidationError("This media is not in your watchlist.")
-
         old_status = item.status
         item.status = status
         item.save(update_fields=["status", "updated_at"])
-
         log(
-            user=user,
-            event_type=EventType.WATCHLIST_STATUS_CHANGED,
-            properties={
-                "media_id": media.id,
+            user,
+            EventType.WATCHLIST_STATUS_CHANGED,
+            {
+                "media_id": media.pk,
                 "watchlist_id": item.watchlist_id,
                 "old_status": old_status,
                 "new_status": status,
             },
         )
-
-        cls._invalidate_watchlist(item.watchlist_id, user.id)
-        cls._invalidate_button(user.id, media.id)
         return item
 
     @classmethod
+    @transaction.atomic
     def move_item_to_watchlist(cls, user, media, from_watchlist_id, to_watchlist_id):
-        source = get_object_or_404(Watchlist, id=from_watchlist_id, user=user)
-        destination = get_object_or_404(Watchlist, id=to_watchlist_id, user=user)
-        item = get_object_or_404(WatchlistItem, watchlist=source, media=media)
-
-        if WatchlistItem.objects.filter(watchlist=destination, media=media).exists():
+        cls._lock_owner(user)
+        source = cls._owned(user, from_watchlist_id, hide=True)
+        destination = cls._owned(user, to_watchlist_id, hide=True)
+        item = get_object_or_404(
+            WatchlistItem.objects.select_for_update(), watchlist=source, media=media
+        )
+        if WatchlistItem.objects.for_watchlist(destination).for_media(media).exists():
             raise ValidationError("Media already exists in the destination watchlist.")
-
         item.watchlist = destination
-        item.save(update_fields=["watchlist", "updated_at"])
-
+        cls._save(item, update_fields=["watchlist", "updated_at"])
         log(
-            user=user,
-            event_type=EventType.WATCHLIST_ITEM_MOVED,
-            properties={
-                "media_id": media.id,
-                "from_watchlist_id": source.id,
-                "to_watchlist_id": destination.id,
+            user,
+            EventType.WATCHLIST_ITEM_MOVED,
+            {
+                "media_id": media.pk,
+                "from_watchlist_id": source.pk,
+                "to_watchlist_id": destination.pk,
             },
         )
-
-        cls._invalidate_watchlist(source.id, user.id)
-        cls._invalidate_watchlist(destination.id, user.id)
-        cls._invalidate_public()
-        cls._invalidate_button(user.id, media.id)
         return item
-
-    @classmethod
-    def _currently_visible(cls, rows, viewer):
-        if not rows:
-            return rows
-        allowed = set(
-            Watchlist.objects.filter(pk__in=[row.pk for row in rows])
-            .visible_to(viewer)
-            .values_list("pk", flat=True)
-        )
-        return [row for row in rows if row.pk in allowed]
 
     @classmethod
     def get_user_watchlists(cls, user, viewer=_UNSET):
         if viewer is _UNSET:
             viewer = user
-        viewer_id = getattr(viewer, "id", None)
-        key = _k_user_lists(user.id, viewer_id)
-
-        def load():
-            return list(
-                Watchlist.objects.owned_by(user)
-                .visible_to(viewer)
-                .default_first()
-                .with_item_count()
-            )
-
-        return cls._currently_visible(cached(key, TTL_MEDIUM, load), viewer)
+        return (
+            Watchlist.objects.owned_by(user)
+            .visible_to(viewer)
+            .with_owner()
+            .with_item_count()
+            .default_first()
+        )
 
     @classmethod
     def get_user_public_watchlists(cls, owner, viewer=None):
@@ -415,171 +309,130 @@ class WatchlistService:
             .public()
             .with_owner()
             .with_item_count()
-            .order_by("-created_at", "-pk")
+            .newest()
         )
-
-    @classmethod
-    def get_watchlist_detail(cls, watchlist_id, viewer):
-        key = _k_detail(watchlist_id)
-
-        def load():
-            return get_object_or_404(
-                Watchlist.objects.with_owner().with_items(), id=watchlist_id
-            )
-
-        watchlist = cached(key, TTL_MEDIUM, load)
-        if not Watchlist.objects.filter(pk=watchlist_id).visible_to(viewer).exists():
-            raise PermissionDenied("You don't have access to this watchlist.")
-        return watchlist
 
     @classmethod
     def get_watchlist_items(
         cls, watchlist_id, viewer, status=None, ordering="-added_at"
     ):
-        cls.get_watchlist_detail(watchlist_id, viewer)
-        key = _k_items(watchlist_id, status)
+        cls.get_watchlist_detail(watchlist_id, viewer, include_items=False)
+        items = WatchlistItem.objects.for_watchlist_id(watchlist_id).with_media()
+        if status:
+            items = items.with_status(status)
+        return items.order_by(ordering, "-pk")
 
+    @classmethod
+    def _discovery(cls, queryset, *, ttl, params, cacheable):
         def load():
-            queryset = WatchlistItem.objects.for_watchlist_id(watchlist_id).with_media()
-            if status:
-                queryset = queryset.with_status(status)
-            return list(queryset.order_by(ordering))
+            return list(queryset.values_list("pk", flat=True))
 
-        return cached(key, TTL_SHORT, load)
+        ids = (
+            cached_namespace(CACHE_PREFIX, "discovery", ttl, load, params=params)
+            if cacheable
+            else load()
+        )
+        rows = Watchlist.objects.public().with_owner().with_item_count().in_bulk(ids)
+        return [rows[pk] for pk in ids if pk in rows]
 
     @classmethod
     def get_public_watchlists(cls, limit=50, exclude_user=None):
-        def load():
-            queryset = (
-                Watchlist.objects.public()
-                .with_owner()
-                .with_item_count()
-                .recently_updated()
-            )
-            if exclude_user:
-                queryset = queryset.exclude_user(exclude_user)
-            return list(queryset[:limit])
-
-        if limit not in _PUBLIC_LIMITS or exclude_user is not None:
-            return load()
-        return cached(_k_public(limit), TTL_MEDIUM, load)
-
-    @classmethod
-    def get_trending_watchlists(cls, days=7, limit=20):
-        def load():
-            cutoff = timezone.now() - timedelta(days=days)
-            return list(
-                Watchlist.objects.public()
-                .with_owner()
-                .with_item_count()
-                .annotate(
-                    recent_additions=models.Count(
-                        "items", filter=models.Q(items__added_at__gte=cutoff)
-                    )
-                )
-                .filter(recent_additions__gt=0)
-                .order_by("-recent_additions")[:limit]
-            )
-
-        if (days, limit) not in [(7, value) for value in _PUBLIC_LIMITS] + [
-            (30, value) for value in _PUBLIC_LIMITS
-        ]:
-            return load()
-        return cached(_k_trending(days, limit), TTL_LONG, load)
-
-    @classmethod
-    def get_watchlists_containing(cls, media, viewer=None, limit=20):
-        viewer_id = getattr(viewer, "id", None)
-        key = _k_containing(media.id, viewer_id)
-
-        def load():
-            queryset = Watchlist.objects.filter(items__media=media)
-            queryset = queryset.visible_to(viewer) if viewer else queryset.public()
-            return list(queryset.with_owner().with_item_count().distinct()[:limit])
-
-        return cls._currently_visible(cached(key, TTL_MEDIUM, load), viewer)
-
-    @classmethod
-    def get_user_watchlist_status_for_media(cls, user, media):
-        key = _k_button(user.id, media.id)
-
-        def load():
-            item = WatchlistItem.objects.for_user(user).for_media(media).first()
-            if not item:
-                return {"in_watchlist": False, "status": None, "watchlist_id": None}
-            return {
-                "in_watchlist": True,
-                "status": item.status,
-                "watchlist_id": item.watchlist_id,
-                "item_id": item.id,
-            }
-
-        return cached(key, TTL_TINY, load)
-
-    @classmethod
-    def get_watchlist_stats(cls, watchlist_id, viewer):
-        cls.get_watchlist_detail(watchlist_id, viewer)
-        key = _k_stats(watchlist_id)
-
-        def load():
-            rows = (
-                WatchlistItem.objects.for_watchlist_id(watchlist_id)
-                .values("status")
-                .annotate(count=models.Count("id"))
-            )
-            result = {
-                "plan_to_watch": 0,
-                "watching": 0,
-                "completed": 0,
-                "dropped": 0,
-                "total": 0,
-            }
-            for row in rows:
-                result[row["status"]] = row["count"]
-                result["total"] += row["count"]
-            return result
-
-        return cached(key, TTL_SHORT, load)
-
-    @classmethod
-    def is_media_in_user_watchlist(cls, user, media, watchlist_id=None):
-        state = cls.get_user_watchlist_status_for_media(user, media)
-        if not state["in_watchlist"]:
-            return False
-        if watchlist_id:
-            return state["watchlist_id"] == watchlist_id
-        return True
-
-    @classmethod
-    def toggle_watchlist_item(
-        cls, user, media, watchlist_id=None, status="plan_to_watch"
-    ):
-        if cls.is_media_in_user_watchlist(user, media):
-            cls.remove_from_watchlist(user, media)
-            return {"in_watchlist": False}
-        item, _ = cls.add_to_watchlist(user, media, watchlist_id, status)
-        return {"in_watchlist": True, "item_id": item.id}
-
-    @classmethod
-    def search_user_watchlists(cls, user, query, viewer=_UNSET):
-        if viewer is _UNSET:
-            viewer = user
-        return (
-            Watchlist.objects.owned_by(user)
-            .visible_to(viewer)
-            .filter(
-                models.Q(name__icontains=query) | models.Q(description__icontains=query)
-            )
-            .default_first()
-            .with_item_count()
+        queryset = Watchlist.objects.public().recently_updated()
+        if exclude_user is not None:
+            queryset = queryset.exclude_user(exclude_user)
+        return cls._discovery(
+            queryset[:limit],
+            ttl=PUBLIC_TTL,
+            params={"kind": "public", "limit": limit},
+            cacheable=limit in _PUBLIC_LIMITS and exclude_user is None,
         )
 
     @classmethod
+    def get_trending_watchlists(cls, days=7, limit=20):
+        queryset = Watchlist.objects.public().trending_since(
+            timezone.now() - timedelta(days=days)
+        )
+        return cls._discovery(
+            queryset[:limit],
+            ttl=TRENDING_TTL,
+            params={"kind": "trending", "days": days, "limit": limit},
+            cacheable=days in (7, 30) and limit in _PUBLIC_LIMITS,
+        )
+
+    @classmethod
+    def get_watchlists_containing(cls, media, viewer=None, limit=20):
+        return (
+            Watchlist.objects.containing(media)
+            .visible_to(viewer)
+            .with_owner()
+            .with_item_count()
+            .default_first()[:limit]
+        )
+
+    @classmethod
+    def get_user_watchlist_status_for_media(cls, user, media):
+        item = (
+            WatchlistItem.objects.for_user(user)
+            .for_media(media)
+            .recently_added()
+            .first()
+        )
+        if item is None:
+            return {"in_watchlist": False, "status": None, "watchlist_id": None}
+        return {
+            "in_watchlist": True,
+            "status": item.status,
+            "watchlist_id": item.watchlist_id,
+            "item_id": item.pk,
+        }
+
+    @classmethod
+    def get_watchlist_stats(cls, watchlist_id, viewer):
+        cls.get_watchlist_detail(watchlist_id, viewer, include_items=False)
+        items = WatchlistItem.objects.for_watchlist_id(watchlist_id)
+        return cached_namespace(
+            CACHE_PREFIX, f"watchlist:{watchlist_id}", STATS_TTL, items.statistics
+        )
+
+    @classmethod
+    def is_media_in_user_watchlist(cls, user, media, watchlist_id=None):
+        items = WatchlistItem.objects.for_user(user).for_media(media)
+        if watchlist_id:
+            items = items.for_watchlist_id(watchlist_id)
+        return items.exists()
+
+    @classmethod
+    @transaction.atomic
+    def toggle_watchlist_item(
+        cls,
+        user,
+        media,
+        watchlist_id=None,
+        status="plan_to_watch",
+        *,
+        validate_add=None,
+    ):
+        cls._lock_owner(user)
+        if cls.is_media_in_user_watchlist(user, media):
+            cls.remove_from_watchlist(user, media)
+            return {"in_watchlist": False}
+        if validate_add is not None:
+            fields = validate_add()
+            watchlist_id = fields.get("watchlist_id")
+            status = fields["status"]
+        item, _ = cls.add_to_watchlist(user, media, watchlist_id, status)
+        return {"in_watchlist": True, "item_id": item.pk}
+
+    @classmethod
+    def search_user_watchlists(cls, user, query, viewer=_UNSET):
+        return cls.get_user_watchlists(user, viewer).search(query)
+
+    @classmethod
     def search_in_watchlist(cls, watchlist_id, viewer, query):
-        cls.get_watchlist_detail(watchlist_id, viewer)
+        cls.get_watchlist_detail(watchlist_id, viewer, include_items=False)
         return (
             WatchlistItem.objects.for_watchlist_id(watchlist_id)
-            .filter(media__title__icontains=query)
+            .search(query)
             .with_media()
-            .order_by("-added_at")
+            .recently_added()
         )

@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework.pagination import PageNumberPagination
 
 from apps.watchlists.models import Watchlist, WatchlistItem
 
@@ -56,17 +57,34 @@ class WatchlistDetailSerializer(WatchlistSerializer):
         fields = WatchlistSerializer.Meta.fields + ["items"]
 
 
-class PublicUserWatchlistsPageSerializer(serializers.Serializer):
+class WatchlistPageSerializer(serializers.Serializer):
     count = serializers.IntegerField(read_only=True)
     next = serializers.URLField(read_only=True, allow_null=True)
     previous = serializers.URLField(read_only=True, allow_null=True)
+
+    @classmethod
+    def paginate(cls, queryset, request):
+        paginator = PageNumberPagination()
+        paginator.page_size = 20
+        paginator.page_size_query_param = "page_size"
+        paginator.max_page_size = 100
+        page = paginator.paginate_queryset(queryset, request)
+        return cls(
+            {
+                "count": paginator.page.paginator.count,
+                "next": paginator.get_next_link(),
+                "previous": paginator.get_previous_link(),
+                "results": page,
+            },
+            context={"request": request},
+        ).data
+
+
+class PublicUserWatchlistsPageSerializer(WatchlistPageSerializer):
     results = WatchlistSerializer(many=True, read_only=True)
 
 
-class WatchlistItemsPageSerializer(serializers.Serializer):
-    count = serializers.IntegerField(read_only=True)
-    next = serializers.URLField(read_only=True, allow_null=True)
-    previous = serializers.URLField(read_only=True, allow_null=True)
+class WatchlistItemsPageSerializer(WatchlistPageSerializer):
     results = WatchlistItemSerializer(many=True, read_only=True)
 
 

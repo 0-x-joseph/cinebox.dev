@@ -6,7 +6,13 @@ from apps.activity.choices import EventType
 from apps.activity.services import log
 from apps.reactions.exceptions import InvalidVoteError
 from apps.reactions.models import PostVote, Reaction
-from core.cache import cache_delete, cache_get, cache_set, cached
+from core.cache import (
+    cache_get,
+    cache_set,
+    cached_namespace,
+    invalidate_namespaces,
+    namespaced_cache_key,
+)
 
 User = get_user_model()
 
@@ -21,12 +27,9 @@ def _lock_user(user):
 
 
 class ReactionService:
-    """Media reaction workflows; callers supply serializer-validated input."""
-
     @classmethod
     @transaction.atomic
     def toggle(cls, user, media, kind):
-        """Create, remove an identical kind, or switch; return (state, created)."""
         _lock_user(user)
         reaction, created = Reaction.objects.select_for_update().get_or_create(
             user=user, media=media, defaults={"kind": kind}
@@ -78,7 +81,6 @@ class ReactionService:
 
     @classmethod
     def get_bulk_states(cls, user, media_ids):
-        """Return state in input order, including zero counts for unknown IDs."""
         counts_map = cls.get_bulk_counts(media_ids)
         user_map = cls.get_bulk_user_reactions(user, media_ids)
         return [
@@ -115,55 +117,34 @@ class ReactionService:
 
 CACHE_VERSION = "v1"
 POST_COUNTS_TTL = 60 * 2
-POST_SCORE_TTL = 60 * 2
+POST_NAMESPACE_TTL = 60 * 60 * 24 * 30
 
 
 def _post_counts_key(post_id):
-    return f"react:{CACHE_VERSION}:post:{post_id}:counts"
-
-
-def _post_score_key(post_id):
-    return f"react:{CACHE_VERSION}:post:{post_id}:score"
+    return namespaced_cache_key(f"react:{CACHE_VERSION}", f"post:{post_id}")
 
 
 class PostVoteService:
-    """Reddit-style votes (+1 upvote / -1 downvote) on posts.
-
-    Score = upvotes - downvotes, always derived from PostVote rows.
-    Service writes lock the acting user, including when no vote exists yet.
-    Vote changes, notification signals, and activity share one transaction.
-    Caches are invalidated synchronously inside the transaction.
-    """
-
     UPVOTE = PostVote.UPVOTE
     DOWNVOTE = PostVote.DOWNVOTE
 
     @classmethod
     def _validate_value(cls, value):
-        # Keep the domain invariant for direct callers (also enforced by the DB).
-        # HTTP input coercion and validation belong to VoteInputSerializer.
         if value not in PostVote.VoteKind.values:
             raise InvalidVoteError("Vote value must be +1 (upvote) or -1 (downvote).")
 
     @classmethod
     def _invalidate_post(cls, post_id):
-        cache_delete(_post_counts_key(post_id))
-        cache_delete(_post_score_key(post_id))
-        try:
-            from apps.posts.services import PostService
+        from apps.posts.services import PostService
 
-            PostService.invalidate_post(post_id)
-        except Exception:
-            pass
+        invalidate_namespaces(
+            f"react:{CACHE_VERSION}", (f"post:{post_id}",), POST_NAMESPACE_TTL
+        )
+        PostService.invalidate_post(post_id)
 
     @classmethod
     @transaction.atomic
     def set_vote(cls, user, post, value):
-        """Set an explicit vote. Returns (vote_or_None, action).
-
-        action is one of "created" | "switched" | "removed".
-        Setting the same value twice toggles the vote off (reddit behavior).
-        """
         cls._validate_value(value)
         _lock_user(user)
         vote, created = PostVote.objects.select_for_update().get_or_create(
@@ -222,7 +203,6 @@ class PostVoteService:
 
     @classmethod
     def get_user_vote(cls, user, post):
-        """Returns +1, -1, or None. Anonymous users always get None."""
         if user is None or getattr(user, "is_anonymous", False):
             return None
         vote = PostVote.objects.filter(user=user, post=post).first()
@@ -254,33 +234,30 @@ class PostVoteService:
 
     @classmethod
     def get_counts(cls, post) -> dict:
-        """Returns {'upvotes': N, 'downvotes': M, 'score': N-M} (cached)."""
         post_id = post.id if hasattr(post, "id") else post
 
         def loader():
             return cls._compute_counts(post)
 
-        return cached(_post_counts_key(post_id), POST_COUNTS_TTL, loader)
+        return cached_namespace(
+            f"react:{CACHE_VERSION}", f"post:{post_id}", POST_COUNTS_TTL, loader
+        )
 
     @classmethod
     def get_score(cls, post) -> int:
-        def loader():
-            return cls._compute_counts(post)["score"]
-
-        post_id = post.id if hasattr(post, "id") else post
-        return cached(_post_score_key(post_id), POST_SCORE_TTL, loader)
+        return cls.get_counts(post)["score"]
 
     @classmethod
     def get_bulk_counts(cls, post_ids) -> dict:
         post_ids = list(post_ids)
         result = {}
         missing = []
+        keys = {}
+        use_cache = not transaction.get_connection().in_atomic_block
 
         for pid in post_ids:
-            try:
-                hit = cache_get(_post_counts_key(pid))
-            except Exception:
-                hit = None
+            keys[pid] = _post_counts_key(pid) if use_cache else None
+            hit = cache_get(keys[pid]) if use_cache else None
             if hit is not None:
                 result[pid] = hit
             else:
@@ -304,8 +281,6 @@ class PostVoteService:
                     - (row.get("downvotes", 0) or 0),
                 }
                 result[pid] = counts
-                try:
-                    cache_set(_post_counts_key(pid), counts, POST_COUNTS_TTL)
-                except Exception:
-                    pass
+                if use_cache:
+                    cache_set(keys[pid], counts, POST_COUNTS_TTL)
         return result
