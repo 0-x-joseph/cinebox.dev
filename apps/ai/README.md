@@ -818,6 +818,7 @@ The offline catalog-build commands live at the bottom of the `Makefile` under **
 | `make pipeline-status` | queue + catalog queries | Show queue and embedding status together |
 | `make crawl` | `scripts/run_ingest.py --persist` | Legacy non-queue source crawl |
 | `make offline-build` | ordered sequence below | Full offline rebuild; requires `CONFIRM=1` |
+| `make offline-smoke-test` | small end-to-end sequence | 10-title pipeline in a separate database |
 | `make freeze-seed` | stats + `dump-seed` | Export the small seed after a build |
 | `make freeze-full` | stats + `dump-seed-full` | Export the full seed after a build |
 
@@ -828,6 +829,24 @@ make offline-build CONFIRM=1 QUEUE_MOVIES=16000 QUEUE_TV=12000
 ```
 
 It runs `db-up -> db-init -> hnsw-drop -> queue-build -> ingest -> embed-all -> hnsw-rebuild -> catalog-stats`.
+
+### Offline Smoke Test
+
+For a reproducible demonstration without touching the main catalog:
+
+```bash
+make offline-smoke-test
+```
+
+The target starts the database, **drops and recreates only `cinebox_ai_test_pipeline`**, then runs queue build (10 movies / 5 TV), ingestion (10 items), text and poster embeddings (10 each), HNSW rebuild, and final status. The main `cinebox_ai` catalog is untouched.
+
+The smoke database is kept after the run for inspection:
+
+```bash
+make pipeline-status DB_NAME=cinebox_ai_test_pipeline
+```
+
+The next smoke run resets it again. The first queue build downloads the TMDB daily export files, so allow a little time on a cold run. Override the sample size with `SMOKE_QUEUE_MOVIES`, `SMOKE_QUEUE_TV`, `SMOKE_INGEST_LIMIT`, `SMOKE_EMBED_LIMIT`, `SMOKE_POSTER_LIMIT`, or the database name with `SMOKE_DB`.
 
 Useful partial runs:
 

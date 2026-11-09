@@ -38,6 +38,7 @@ help:
 	@echo "  make catalog-stats  - Show catalog and embedding coverage"
 	@echo "  make pipeline-status - Show queue, catalog and embedding status"
 	@echo "  make offline-build  - Run the full offline pipeline (CONFIRM=1)"
+	@echo "  make offline-smoke-test - Run a 10-title end-to-end pipeline in a separate DB"
 	@echo "  make crawl          - Legacy non-queue TMDB source crawl"
 	@echo ""
 	@echo "Seed and release:"
@@ -284,3 +285,31 @@ freeze-seed:
 freeze-full:
 	$(MAKE) catalog-stats
 	$(MAKE) dump-seed-full
+
+SMOKE_DB ?= cinebox_ai_test_pipeline
+SMOKE_DATABASE_URL := postgresql://postgres:postgres@localhost:5432/$(SMOKE_DB)
+SMOKE_QUEUE_MOVIES ?= 10
+SMOKE_QUEUE_TV ?= 5
+SMOKE_INGEST_LIMIT ?= 10
+SMOKE_EMBED_LIMIT ?= 10
+SMOKE_POSTER_LIMIT ?= 10
+SMOKE_CONCURRENCY ?= 2
+
+.PHONY: offline-smoke-test
+
+offline-smoke-test:
+	@echo "Running offline smoke test against $(SMOKE_DB)..."
+	$(MAKE) db-up
+	@echo "Resetting only $(SMOKE_DB)..."
+	@docker exec $(DB_SERVICE) psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$(SMOKE_DB)' AND pid <> pg_backend_pid();" >/dev/null
+	@docker exec $(DB_SERVICE) dropdb -U $(DB_USER) --if-exists $(SMOKE_DB)
+	@docker exec $(DB_SERVICE) createdb -U $(DB_USER) $(SMOKE_DB)
+	$(MAKE) db-init DB_NAME=$(SMOKE_DB) OFFLINE_DATABASE_URL=$(SMOKE_DATABASE_URL)
+	$(MAKE) queue-build DB_NAME=$(SMOKE_DB) OFFLINE_DATABASE_URL=$(SMOKE_DATABASE_URL) QUEUE_MOVIES=$(SMOKE_QUEUE_MOVIES) QUEUE_TV=$(SMOKE_QUEUE_TV)
+	$(MAKE) ingest DB_NAME=$(SMOKE_DB) OFFLINE_DATABASE_URL=$(SMOKE_DATABASE_URL) INGEST_LIMIT=$(SMOKE_INGEST_LIMIT) INGEST_CONCURRENCY=$(SMOKE_CONCURRENCY)
+	$(MAKE) embed-text DB_NAME=$(SMOKE_DB) OFFLINE_DATABASE_URL=$(SMOKE_DATABASE_URL) EMBED_LIMIT=$(SMOKE_EMBED_LIMIT)
+	$(MAKE) embed-posters DB_NAME=$(SMOKE_DB) OFFLINE_DATABASE_URL=$(SMOKE_DATABASE_URL) POSTER_LIMIT=$(SMOKE_POSTER_LIMIT) POSTER_CONCURRENCY=$(SMOKE_CONCURRENCY)
+	$(MAKE) hnsw-rebuild DB_NAME=$(SMOKE_DB)
+	$(MAKE) pipeline-status DB_NAME=$(SMOKE_DB)
+	@echo "Offline smoke test complete. Inspect with: make pipeline-status DB_NAME=$(SMOKE_DB)"
