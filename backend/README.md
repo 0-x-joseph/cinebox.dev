@@ -1403,6 +1403,32 @@ idempotency contract is introduced. Apply migrations before starting the updated
 backend, workers, and Beat; do not leave old delivery workers running alongside
 the new claim-aware workers.
 
+### Watchlist workflows and caching
+
+Watchlist reads use the model-linked querysets in `apps/watchlists/managers.py`;
+both models attach them directly with `.as_manager()`. `WatchlistService` owns
+mutations, default-list creation, activity records, and transaction boundaries.
+Mutations lock the owner's user row first, so default-list creation/switching,
+item moves, and toggles are serialized per owner. A toggle decides from live
+database state; removing a title still removes it from all of the owner's lists
+and ignores add-only fields.
+
+The page serializers in `apps/watchlists/serializers.py` own collection pagination:
+20 rows by default, `page_size` capped at 100, and support for `page=last`.
+
+Details, items, owner collections, by-media collections, searches, and personal
+media state read PostgreSQL. Only statistics (60 seconds), public discovery
+(5 minutes), and trending discovery (15 minutes) use `core/cache.py` namespace
+caching. Discovery caches ranked IDs for common query variants, not model
+snapshots; current public rows, owners, and item counts are loaded on each read.
+Permissions are always checked against PostgreSQL before returning statistics.
+
+Watchlist/item save and delete signals invalidate affected namespaces after
+commit, including admin changes, moves, and cascades. Bulk create/update bypasses
+signals: bulk writers must call `WatchlistService.invalidate()` with affected
+watchlist IDs where statistics may already be cached. Demo seeding explicitly
+refreshes discovery. No Redis key scans or global cache flushes are needed.
+
 ### Profile collections
 
 - `GET /api/v1/posts/user/<username>/movies/?limit=10&offset=0` returns
