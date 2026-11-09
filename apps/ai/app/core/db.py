@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 import psycopg
@@ -48,6 +49,7 @@ class PooledConnectionWrapper:
 
 
 _POOL: ConnectionPool | None = None
+_POOL_LOCK = threading.Lock()
 
 
 def get_connection_pool(settings: Settings) -> ConnectionPool | None:
@@ -55,37 +57,39 @@ def get_connection_pool(settings: Settings) -> ConnectionPool | None:
     global _POOL
     if ConnectionPool is None:
         return None
-    if _POOL is None or getattr(_POOL, "closed", False):
-        try:
-            _POOL = ConnectionPool(
-                settings.database_url,
-                min_size=2,
-                max_size=10,
-                kwargs={"row_factory": dict_row},
-                open=True,
-            )
-            logger.info(
-                "Database connection pool initialized",
-                extra={"db.pool.min_size": 2, "db.pool.max_size": 10},
-            )
-        except Exception as e:
-            logger.warning(
-                f"Could not initialize connection pool: {e}. Falling back to unpooled connections.",
-                extra={"db.pool.initialized": False, "error.type": type(e).__name__},
-            )
-            return None
-    return _POOL
+    with _POOL_LOCK:
+        if _POOL is None or getattr(_POOL, "closed", False):
+            try:
+                _POOL = ConnectionPool(
+                    settings.database_url,
+                    min_size=2,
+                    max_size=10,
+                    kwargs={"row_factory": dict_row},
+                    open=True,
+                )
+                logger.info(
+                    "Database connection pool initialized",
+                    extra={"db.pool.min_size": 2, "db.pool.max_size": 10},
+                )
+            except Exception as e:
+                logger.warning(
+                    f"Could not initialize connection pool: {e}. Falling back to unpooled connections.",
+                    extra={"db.pool.initialized": False, "error.type": type(e).__name__},
+                )
+                return None
+        return _POOL
 
 
 def close_connection_pool() -> None:
     """Gracefully close the global connection pool."""
     global _POOL
-    if _POOL is not None and not getattr(_POOL, "closed", False):
-        try:
-            _POOL.close()
-        except Exception:
-            pass
-        _POOL = None
+    with _POOL_LOCK:
+        if _POOL is not None and not getattr(_POOL, "closed", False):
+            try:
+                _POOL.close()
+            except Exception:
+                pass
+            _POOL = None
 
 
 def apply_connection_settings(connection: psycopg.Connection, settings: Settings) -> None:
