@@ -1576,7 +1576,7 @@ GET    /api/v1/chat/conversations/                          List my conversation
 POST   /api/v1/chat/conversations/direct/                   Get or create a direct conversation
 POST   /api/v1/chat/conversations/group/                    Create a group conversation
 GET    /api/v1/chat/conversations/<id>/messages/            Message history (marks messages read)
-GET    /api/v1/chat/presence/online/?ids=1,2,3              Online status for up to 200 users
+GET    /api/v1/chat/presence/online/?ids=<uuid1>,<uuid2>     Online status for up to 200 users
 ```
 
 WebSocket endpoints (proxied by nginx on `/ws/`, long timeouts):
@@ -1585,6 +1585,67 @@ WebSocket endpoints (proxied by nginx on `/ws/`, long timeouts):
 ws://…/ws/chat/<conversation_id>/    Send/receive messages in a conversation
 ws://…/ws/presence/                  Online/offline events + heartbeat
 ```
+
+## Chat workflows and storage
+
+`Conversation`, `ConversationParticipant`, and `Message` expose model-linked
+querysets from `apps/chat/managers.py`. Services own validation, access checks,
+payload mapping, and read markers; consumers own the WebSocket transport.
+
+**Message history is not cached.** Every history request reads PostgreSQL,
+orders by descending message ID, and advances the caller's read marker only to
+the newest fetched timestamp. Sending cannot move a read marker or conversation
+recency backwards. HTTP history defaults to 30 messages and accepts limits 1–100;
+direct service calls retain their existing clamping behavior.
+Migration `chat.0003_message_history_index` adds a `(conversation_id, id DESC)`
+index for history and last-message selection, retaining the existing timestamp
+index. A local 25,000-message SQL profile showed that this avoided scanning past
+20,000 unrelated messages for an older conversation; this is not a production
+latency guarantee.
+
+Only the existing conversation-summary cache remains (30 seconds per user), using
+the namespace utilities in `core/cache.py`. Its invalidation runs after commit,
+and transaction-local reads bypass it. A cold non-empty list uses four batched
+queries; a warm list still checks current membership in one SQL query before
+returning cached summaries. Membership changes through admin and user deletion
+invalidate affected lists. Raw/bulk message writes outside the service must call
+`ChatService.invalidate_conversations()` explicitly when summary freshness matters.
+Redis and database updates are not atomic; cache failures fall back to SQL, with
+the summary TTL bounding residual stale data.
+
+Chat membership and blocking decisions use current database rows, not cached
+authorization. Membership is rechecked for incoming frames and outgoing message
+events. Direct creation and sending coordinate block checks with ordered user-pair
+locks. Group sends remain allowed, with blocked recipients filtered at delivery;
+history visibility is unchanged. No new activity or AI interaction events are added.
+
+`PresenceService` lives in `apps/chat/services.py` and is separate from query
+caching. It stores one Redis set per user at
+`chat:presence:user:<uuid>:connections`, containing presence-socket channel names.
+`PRESENCE_REDIS_URL` defaults to `REDIS_CHANNEL_URL`, using the non-evicting
+`redis-channels` service rather than the LRU cache. There are no presence leases,
+TTLs, timestamps, Lua scripts, or in-memory production fallback.
+
+Connect/disconnect update the connection set and count it in one Redis transaction.
+Only the first registration emits online; only the final removal emits offline.
+Duplicate registration and stale disconnects do not affect other tabs. Presence
+queries batch `SCARD` calls, and existing JSON heartbeats idempotently re-register
+their connection after a Redis reset, without refreshing an expiry. Heartbeat
+re-registration acknowledges online status but does not broadcast an online event.
+Only `/ws/presence/` connections count toward presence, not chat sockets alone.
+
+Daphne sends WebSocket protocol pings every 30 seconds with a 30-second pong
+timeout. Browsers reply automatically; unresponsive connections close and trigger
+disconnect cleanup. Protocol ping/pong does not enter the consumer's JSON handler
+or revalidate JWTs. Existing JSON heartbeat frames and acknowledgments are unchanged.
+
+Presence is best-effort: Redis failures return offline/false without inventing
+transition events. **Abrupt API-worker termination can leave stale registrations**
+because keys never expire; those require explicit reconciliation. No automatic
+worker-crash recovery is provided. A Redis reset loses registrations until clients
+send a JSON heartbeat or reconnect. Never clear another live worker's registrations
+as a startup shortcut. The presence endpoint still returns `{"results": [...]}`
+inside the response envelope. Message history remains uncached in PostgreSQL.
 
 ## WebSocket authentication
 
@@ -1622,17 +1683,20 @@ Client → server:
 Server → client:
 
 ```json
-{"type": "message", "message": {"id": 1, "conversation": 1, "sender": 8, "sender_username": "alice", "body": "hello", "created_at": "..."}, "client_msg_id": "c1"}
+{"type": "message", "message": {"id": 1, "conversation": 1, "sender": "<user-uuid>", "sender_username": "alice", "body": "hello", "created_at": "..."}, "client_msg_id": "c1"}
 {"type": "error", "code": "blocked", "detail": "Messaging is not allowed between these users."}
-{"type": "presence", "event": "online", "user_id": 8}
+{"type": "presence", "event": "online", "user_id": "<user-uuid>"}
 {"action": "pong"}
 {"action": "heartbeat_ack", "online": true}
 ```
 
-`client_msg_id` is echoed only to the sender, for optimistic-UI matching. Close
+`client_msg_id` is echoed only to the sender, for optimistic-UI matching; it does
+not deduplicate retried sends. Non-string bodies produce `invalid_message` rather
+than disconnecting the socket with an unhandled error. Close
 codes: `4401` unauthenticated, `4403` not a participant, `4404` conversation not
-found. Messages between blocked users are refused (send) and not delivered
-(receive). Both WS and REST chat endpoints are documented in Swagger/Redoc via
+found. A broadcast failure closes the sending socket with standard code `1011`;
+the message has already committed and can be recovered through history. Broadcasts
+are best-effort, not exactly-once delivery. Both WS and REST chat endpoints are documented in Swagger/Redoc via
 `drf-spectacular-websocket`.
 
 ---
