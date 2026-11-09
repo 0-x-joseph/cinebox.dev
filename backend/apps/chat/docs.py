@@ -158,7 +158,8 @@ chat_receive_schema = _ws_schema(
         "The persisted message is broadcast to the conversation group and "
         "echoed to the sender with the `client_msg_id` it sent. "
         "Close codes: 4401 unauthenticated, 4403 not a participant, "
-        "4404 conversation not found. " + WS_HANDSHAKE
+        "4404 conversation not found; 1011 broadcast failure "
+        "(message remains in history). " + WS_HANDSHAKE
     ),
     parameters=[CONVERSATION_ID_PARAM],
     request=ChatSendFrameSerializer,

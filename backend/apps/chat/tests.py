@@ -7,9 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from multiprocessing.reduction import ForkingPickler
 from threading import Barrier, Event
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from asgiref.sync import sync_to_async
+from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator as _BaseCommunicator
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
@@ -1045,6 +1046,104 @@ class CommunicatorTestCase(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatConsumerTests(CommunicatorTestCase):
+    async def open_chat(self, token=None):
+        conv, _ = await self.make_direct()
+        comm = self.track(
+            WebsocketCommunicator(
+                application,
+                f"/ws/chat/{conv.pk}/",
+                headers=self.cookie_headers(token or self.alice_token),
+            )
+        )
+        self.assertTrue((await comm.connect())[0])
+        return conv, comm
+
+    async def test_malformed_and_wrong_type_frames_leave_socket_usable(self):
+        _, comm = await self.open_chat()
+        await comm.send_to(text_data="not-json")
+        self.assertEqual((await comm.receive_json_from())["code"], "invalid_json")
+        await comm.send_json_to(["not", "an", "object"])
+        self.assertEqual((await comm.receive_json_from())["code"], "invalid_frame")
+        await comm.send_to(bytes_data=b"binary")
+        self.assertEqual((await comm.receive_json_from())["code"], "invalid_json")
+        for body in (1, False, ["message"], {"message": "bad"}, None):
+            await comm.send_json_to({"body": body})
+            self.assertEqual(
+                (await comm.receive_json_from())["code"], "invalid_message"
+            )
+        await comm.send_json_to({"action": "ping"})
+        self.assertEqual(await comm.receive_json_from(), {"action": "pong"})
+        self.assertEqual(await sync_to_async(Message.objects.count)(), 0)
+
+    async def test_client_message_id_remains_an_unrestricted_correlation_value(self):
+        _, comm = await self.open_chat()
+        correlation = {"client": "x" * 100}
+        for body in ("First", "Second"):
+            await comm.send_json_to({"body": body, "client_msg_id": correlation})
+            event = await comm.receive_json_from()
+            self.assertEqual(event["client_msg_id"], correlation)
+            self.assertEqual(event["message"]["body"], body)
+        self.assertEqual(await sync_to_async(Message.objects.count)(), 2)
+
+    async def test_membership_removal_closes_open_socket_on_ping(self):
+        conv, comm = await self.open_chat()
+        await sync_to_async(
+            lambda: (
+                ConversationParticipant.objects.for_conversation(conv.pk)
+                .for_user(self.alice)
+                .delete()
+            )
+        )()
+        await comm.send_json_to({"action": "ping"})
+        self.assertEqual(
+            await comm.receive_output(timeout=2),
+            {"type": "websocket.close", "code": 4403},
+        )
+
+    async def test_membership_removal_prevents_outbound_delivery(self):
+        conv, comm = await self.open_chat()
+        message = await sync_to_async(ChatService.send_message)(
+            self.bob, conv.pk, "Private"
+        )
+        await sync_to_async(
+            lambda: (
+                ConversationParticipant.objects.for_conversation(conv.pk)
+                .for_user(self.alice)
+                .delete()
+            )
+        )()
+        await get_channel_layer().group_send(
+            f"chat_{conv.pk}", {"type": "chat.message", "message": message}
+        )
+        self.assertEqual(
+            await comm.receive_output(timeout=2),
+            {"type": "websocket.close", "code": 4403},
+        )
+
+    async def test_deleted_conversation_closes_open_socket(self):
+        conv, comm = await self.open_chat()
+        await sync_to_async(conv.delete)()
+        await comm.send_json_to({"action": "ping"})
+        self.assertEqual(
+            await comm.receive_output(timeout=2),
+            {"type": "websocket.close", "code": 4404},
+        )
+
+    async def test_broadcast_failure_keeps_committed_message_for_history(self):
+        conv, comm = await self.open_chat()
+        with patch(
+            "channels.layers.InMemoryChannelLayer.group_send",
+            new=AsyncMock(side_effect=ConnectionError),
+        ):
+            await comm.send_json_to({"body": "Saved despite broadcast outage"})
+            self.assertEqual(
+                await comm.receive_output(timeout=2),
+                {"type": "websocket.close", "code": 1011},
+            )
+        items, total = await sync_to_async(ChatService.history)(self.bob, conv.pk)
+        self.assertEqual(total, 1)
+        self.assertEqual(items[0]["body"], "Saved despite broadcast outage")
+
     async def change_alice_password(self):
         def change():
             self.alice.set_password("ChangedCinemaPassword!42")

@@ -1,11 +1,3 @@
-"""JWT authentication for WebSocket connections.
-
-The access token travels in the ``access-token`` HttpOnly cookie -- the same
-cookie the REST API uses -- never in the handshake itself. Browsers attach
-cookies to the WebSocket upgrade automatically, so JavaScript never touches the
-token, and there is nothing to leak into logs.
-"""
-
 import logging
 from http.cookies import SimpleCookie
 from ipaddress import ip_address
@@ -41,11 +33,6 @@ def _query_has_credentials(query_string: bytes) -> bool:
 
 
 def _header(scope, name: bytes) -> str | None:
-    """An ASGI request header as text, or ``None`` if absent.
-
-    ASGI hands headers over as raw lowercase byte pairs, so a plain dict lookup
-    is not enough.
-    """
     for key, value in scope.get("headers", []):
         if key == name:
             return value.decode("latin-1")
@@ -75,7 +62,7 @@ def _get_user(token: str):
 
 
 class JWTAuthMiddleware:
-    """Resolves ``scope["user"]`` from the cookie JWT, else closes 4401."""
+    """Authenticate user that asks for websocket connection, else closes 4401."""
 
     def __init__(self, inner):
         self.inner = inner
@@ -117,14 +104,8 @@ class JWTAuthMiddleware:
             await send({"type": "websocket.close", "code": CLOSE_UNAUTHORIZED})
 
 
-def JWTAuthMiddlewareStack(inner):
-    """Convenience wrapper mirroring channels' AuthMiddlewareStack."""
-    return JWTAuthMiddleware(inner)
-
-
 __all__ = [
     "CLOSE_UNAUTHORIZED",
     "JWTAuthMiddleware",
-    "JWTAuthMiddlewareStack",
     "extract_ws_token",
 ]

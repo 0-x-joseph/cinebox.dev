@@ -1,11 +1,3 @@
-"""WebSocket consumers for chat and presence.
-
-Auth is enforced on connection by JWTAuthMiddleware and revalidated before
-frames/events so open sockets cannot bypass expiry or password recovery.
-Domain DB/cache work goes through services via database_sync_to_async;
-services return plain dicts.
-"""
-
 import json
 import logging
 import uuid
@@ -26,6 +18,7 @@ from apps.chat.exceptions import (
     NotParticipantError,
 )
 from apps.chat.middleware import _get_user, extract_ws_token
+from apps.chat.serializers import ChatSendFrameSerializer
 from apps.chat.services import (
     ChatService,
     ConversationAccessService,
@@ -43,7 +36,6 @@ PRESENCE_GROUP = "presence"
 
 
 def _json_default(value):
-    """Render UUIDs (user ids) as strings in WebSocket frames."""
     if isinstance(value, uuid.UUID):
         return str(value)
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
@@ -68,9 +60,8 @@ class RevalidatingWebsocketConsumer(AsyncWebsocketConsumer):
         return True
 
 
-class ChatConsumer(RevalidatingWebsocketConsumer):
-    """One socket per open conversation: ws/chat/<conversation_id>/.
-
+class ChatConsumer(AsyncWebsocketConsumer):
+    """
     Client frames (JSON):
       {"action": "send", "body": "...", "client_msg_id": "..." (optional)}
       {"action": "ping"}
@@ -109,8 +100,6 @@ class ChatConsumer(RevalidatingWebsocketConsumer):
         self.conversation_id = conversation_id
         self.group_name = CHAT_GROUP.format(conversation_id=conversation_id)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
-        # No subprotocol is ever selected: auth arrives via the HttpOnly cookie,
-        # so there is nothing to negotiate.
         await self.accept()
 
     async def disconnect(self, code):
@@ -125,6 +114,8 @@ class ChatConsumer(RevalidatingWebsocketConsumer):
     async def receive(self, text_data=None, bytes_data=None):
         if not await self.require_current_authentication():
             return
+        if not await self.require_current_membership():
+            return
         try:
             payload = json.loads(text_data or "")
         except TypeError, ValueError:
@@ -134,12 +125,16 @@ class ChatConsumer(RevalidatingWebsocketConsumer):
             await self._send_error("invalid_frame", "Frame must be a JSON object.")
             return
 
-        action = payload.get("action", "send")
+        serializer = ChatSendFrameSerializer(data=payload)
+        if not serializer.is_valid():
+            await self._send_error(
+                serializer.errors["code"], serializer.errors["detail"]
+            )
+            return
+        payload = serializer.validated_data
+        action = payload["action"]
         if action == "ping":
             await self.send_json({"action": "pong"})
-            return
-        if action != "send":
-            await self._send_error("unknown_action", f"Unknown action: {action}.")
             return
 
         user = self.scope.get("user")
@@ -160,21 +155,29 @@ class ChatConsumer(RevalidatingWebsocketConsumer):
             await self._send_error("invalid_message", str(e))
             return
 
-        await self.channel_layer.group_send(
-            self.group_name,
-            {
-                "type": "chat.message",
-                "message": message,
-                "client_msg_id": payload.get("client_msg_id"),
-            },
-        )
+        try:
+            await self.channel_layer.group_send(
+                self.group_name,
+                {
+                    "type": "chat.message",
+                    "message": message,
+                    "client_msg_id": payload.get("client_msg_id"),
+                },
+            )
+        except Exception:
+            logger.exception(
+                "Chat broadcast failed", extra={"conversation_id": self.conversation_id}
+            )
+            await self.close(code=1011)
 
     @chat_message_schema
     async def chat_message(self, event):
         if not await self.require_current_authentication():
             return
+        if not await self.require_current_membership():
+            return
         user = self.scope.get("user")
-        if await database_sync_to_async(self._is_blocked)(
+        if await database_sync_to_async(ConversationAccessService.is_blocked)(
             user, event["message"]["sender"]
         ):
             return
@@ -183,18 +186,32 @@ class ChatConsumer(RevalidatingWebsocketConsumer):
             frame["client_msg_id"] = event.get("client_msg_id")
         await self.send_json(frame)
 
-    @staticmethod
-    def _is_blocked(user, sender_id) -> bool:
-        from django.contrib.auth import get_user_model
-
-        from apps.social.services.block import BlockService
-
-        if user is None or sender_id is None or str(user.id) == str(sender_id):
+    async def require_current_membership(self):
+        try:
+            await database_sync_to_async(ConversationAccessService.require_access)(
+                self.scope.get("user"), self.conversation_id
+            )
+        except ConversationNotFound:
+            await self.close(code=CLOSE_NOT_FOUND)
             return False
-        return BlockService.is_blocked(user, get_user_model()(id=sender_id))
+        except NotParticipantError:
+            await self.close(code=CLOSE_FORBIDDEN)
+            return False
+        return True
+
+    async def require_current_authentication(self):
+        if getattr(self, "authentication_revoked", False):
+            return False
+        user = await _get_user(extract_ws_token(self.scope))
+        if user is None:
+            self.authentication_revoked = True
+            await self.close(code=CLOSE_UNAUTHORIZED)
+            return False
+        self.scope["user"] = user
+        return True
 
     async def send_json(self, data):
-        await self.send(text_data=_dumps(data))
+        await self.send(text_data=json.dumps(data, default=_json_default))
 
     async def _send_error(self, code, detail):
         await self.send_json({"type": "error", "code": code, "detail": detail})
