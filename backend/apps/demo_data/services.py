@@ -48,6 +48,7 @@ def invalidate_data(posts, media_ids):
     from apps.posts.services import PostService
     from apps.preferences.services import MediaPreferenceService
     from apps.reactions.services import PostVoteService
+    from apps.watchlists.services import WatchlistService
 
     try:
         cache.get("demo_data:cache_probe")
@@ -62,6 +63,7 @@ def invalidate_data(posts, media_ids):
         PostVoteService._invalidate_post(post.pk)
     for media_id in media_ids:
         MediaPreferenceService._invalidate_media(media_id)
+    WatchlistService.invalidate()
 
 
 class DemoSeeder:

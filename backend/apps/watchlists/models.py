@@ -1,7 +1,10 @@
 from django.conf import settings
 from django.db import models
 
-from apps.watchlists.managers import WatchlistItemManager, WatchlistManager
+from apps.watchlists.managers import (
+    WatchlistItemQuerySet,
+    WatchlistQuerySet,
+)
 
 
 class Watchlist(models.Model):
@@ -31,7 +34,7 @@ class Watchlist(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    objects = WatchlistManager()
+    objects = WatchlistQuerySet.as_manager()
 
     class Meta:
         ordering = ["-is_default", "-updated_at"]
@@ -78,7 +81,7 @@ class WatchlistItem(models.Model):
     added_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    objects = WatchlistItemManager()
+    objects = WatchlistItemQuerySet.as_manager()
 
     class Meta:
         unique_together = [["watchlist", "media"]]

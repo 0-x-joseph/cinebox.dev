@@ -35,7 +35,6 @@ from apps.watchlists.docs import (
     watchlists_containing_media_schema,
 )
 from apps.watchlists.models import Watchlist
-from apps.watchlists.pagination import WatchlistPagination
 from apps.watchlists.permissions import (
     IsOwnerOrReadOnly,
     IsWatchlistOwner,
@@ -46,6 +45,7 @@ from apps.watchlists.serializers import (
     AddWatchlistItemSerializer,
     CreateWatchlistSerializer,
     MoveWatchlistItemSerializer,
+    PublicUserWatchlistsPageSerializer,
     PublicWatchlistsQuerySerializer,
     SearchWatchlistsQuerySerializer,
     ToggleWatchlistItemResponseSerializer,
@@ -55,6 +55,7 @@ from apps.watchlists.serializers import (
     UpdateWatchlistSerializer,
     WatchlistDetailSerializer,
     WatchlistItemSerializer,
+    WatchlistItemsPageSerializer,
     WatchlistItemsQuerySerializer,
     WatchlistMediaStateSerializer,
     WatchlistSerializer,
@@ -63,14 +64,6 @@ from apps.watchlists.serializers import (
 from apps.watchlists.services import WatchlistService
 
 User = get_user_model()
-
-
-def _paginated_response(request, items, serializer_class):
-    paginator = WatchlistPagination()
-    page = paginator.paginate_queryset(items, request)
-    if page is not None:
-        return paginator.get_paginated_response(serializer_class(page, many=True).data)
-    return Response(serializer_class(items, many=True).data)
 
 
 @public_watchlists_schema
@@ -99,7 +92,7 @@ def trending_watchlists(request):
 def watchlists_containing_media(request, media_id):
     media = get_object_or_404(Media, id=media_id)
     items = WatchlistService.get_watchlists_containing(media, viewer=request.user)
-    return _paginated_response(request, items, WatchlistSerializer)
+    return Response(PublicUserWatchlistsPageSerializer.paginate(items, request))
 
 
 @user_watchlists_schema
@@ -110,7 +103,7 @@ def user_watchlists(request, username):
     owner = get_object_or_404(User, username=username)
     if request.method == "GET":
         items = WatchlistService.get_user_watchlists(owner, viewer=request.user)
-        return _paginated_response(request, items, WatchlistSerializer)
+        return Response(PublicUserWatchlistsPageSerializer.paginate(items, request))
 
     if request.user != owner:
         return Response(
@@ -135,7 +128,7 @@ def user_watchlists(request, username):
 def user_public_watchlists(request, username):
     owner = get_object_or_404(User, username=username)
     items = WatchlistService.get_user_public_watchlists(owner, viewer=request.user)
-    return _paginated_response(request, items, WatchlistSerializer)
+    return Response(PublicUserWatchlistsPageSerializer.paginate(items, request))
 
 
 @my_watchlists_schema
@@ -143,7 +136,7 @@ def user_public_watchlists(request, username):
 @permission_classes([IsAuthenticated])
 def my_watchlists(request):
     items = WatchlistService.get_user_watchlists(request.user, viewer=request.user)
-    return _paginated_response(request, items, WatchlistSerializer)
+    return Response(PublicUserWatchlistsPageSerializer.paginate(items, request))
 
 
 @watchlist_detail_schema
@@ -153,7 +146,9 @@ def my_watchlists(request):
 @permission_classes([IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly])
 def watchlist_detail(request, watchlist_id):
     try:
-        watchlist = WatchlistService.get_watchlist_detail(watchlist_id, request.user)
+        watchlist = WatchlistService.get_watchlist_detail(
+            watchlist_id, request.user, include_items=request.method == "GET"
+        )
     except PermissionDenied as exc:
         return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
 
@@ -203,7 +198,7 @@ def watchlist_items(request, watchlist_id):
         )
     except PermissionDenied as exc:
         return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
-    return _paginated_response(request, items, WatchlistItemSerializer)
+    return Response(WatchlistItemsPageSerializer.paginate(items, request))
 
 
 @watchlist_stats_schema
@@ -300,17 +295,20 @@ def move_item(request, media_id):
 @permission_classes([IsAuthenticated])
 def toggle_watchlist_item(request, media_id):
     media = get_object_or_404(Media, id=media_id)
-    state = WatchlistService.get_user_watchlist_status_for_media(request.user, media)
     if request.method == "GET":
+        state = WatchlistService.get_user_watchlist_status_for_media(
+            request.user, media
+        )
         return Response(WatchlistMediaStateSerializer(state).data)
 
-    serializer = ToggleWatchlistItemSerializer(
-        data={} if state["in_watchlist"] else request.data
-    )
-    serializer.is_valid(raise_exception=True)
+    def validate_add():
+        serializer = ToggleWatchlistItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
     try:
         result = WatchlistService.toggle_watchlist_item(
-            request.user, media, **serializer.validated_data
+            request.user, media, validate_add=validate_add
         )
     except PermissionDenied as exc:
         return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
@@ -329,7 +327,7 @@ def search_watchlists(request, username):
     items = WatchlistService.search_user_watchlists(
         owner, query.validated_data["q"], viewer=request.user
     )
-    return _paginated_response(request, items, WatchlistSerializer)
+    return Response(PublicUserWatchlistsPageSerializer.paginate(items, request))
 
 
 @search_in_watchlist_schema
@@ -344,4 +342,4 @@ def search_in_watchlist(request, watchlist_id):
         )
     except PermissionDenied as exc:
         return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
-    return _paginated_response(request, items, WatchlistItemSerializer)
+    return Response(WatchlistItemsPageSerializer.paginate(items, request))

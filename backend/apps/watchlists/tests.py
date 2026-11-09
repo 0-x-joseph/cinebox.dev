@@ -1,10 +1,18 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
+from datetime import timedelta
 from io import StringIO
+from threading import Barrier, Event
 from unittest.mock import patch
 
+from django.contrib.admin.sites import AdminSite
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, connection, connections, transaction
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test.testcases import skipUnlessDBFeature
 from django.urls import include, path, reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
@@ -14,14 +22,18 @@ from apps.activity.models import Activity
 from apps.media.models import Media
 from apps.social.models import Block, Follow
 from apps.users.models import User
+from apps.watchlists.admin import WatchlistAdmin, WatchlistItemAdmin
+from apps.watchlists.managers import WatchlistItemQuerySet, WatchlistQuerySet
 from apps.watchlists.models import Watchlist, WatchlistItem
 from apps.watchlists.serializers import (
     PublicWatchlistsQuerySerializer,
     TrendingWatchlistsQuerySerializer,
+    WatchlistDetailSerializer,
     WatchlistItemSerializer,
     WatchlistSerializer,
 )
-from apps.watchlists.services import WatchlistService
+from apps.watchlists.services import CACHE_PREFIX, WatchlistService
+from core.cache import namespace_key, namespaced_cache_key
 
 
 def _auth(client, user):
@@ -937,3 +949,750 @@ class WatchlistSchemaTests(SimpleTestCase):
         self.assertIn("requestBody", detail["patch"])
         self.assertNotIn("requestBody", detail["get"])
         self.assertNotIn("requestBody", detail["delete"])
+
+
+class WatchlistFixtures:
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.owner = User.objects.create_user(username="list-owner")
+        self.viewer = User.objects.create_user(username="list-viewer")
+        self.media = Media.objects.create(
+            tmdb_id=910001, media_type="movie", title="One"
+        )
+        self.other_media = Media.objects.create(
+            tmdb_id=910002, media_type="movie", title="Two"
+        )
+        self.watchlist = Watchlist.objects.create(
+            user=self.owner, name="Public collection", visibility="public"
+        )
+
+
+class WatchlistQuerySetTests(WatchlistFixtures, TestCase):
+    def test_model_managers_expose_lazy_chainable_querysets(self):
+        with self.assertNumQueries(0):
+            lists = (
+                Watchlist.objects.owned_by(self.owner)
+                .visible_to(self.viewer)
+                .containing(self.media)
+                .search("Public")
+                .with_item_count()
+            )
+            items = (
+                WatchlistItem.objects.for_user(self.owner)
+                .for_media(self.media)
+                .search("One")
+                .with_status("watching")
+                .with_media()
+            )
+            self.assertIsInstance(lists, WatchlistQuerySet)
+            self.assertIsInstance(items, WatchlistItemQuerySet)
+
+    def test_membership_and_follower_filters_preserve_full_item_count(self):
+        for media in (self.media, self.other_media):
+            WatchlistItem.objects.create(watchlist=self.watchlist, media=media)
+        Follow.objects.create(follower=self.viewer, following=self.owner)
+        another = User.objects.create_user(username="another-follower")
+        Follow.objects.create(follower=another, following=self.owner)
+        for visibility in ("public", "followers_only"):
+            self.watchlist.visibility = visibility
+            self.watchlist.save(update_fields=["visibility"])
+            with self.subTest(visibility=visibility), self.assertNumQueries(1):
+                data = WatchlistSerializer(
+                    WatchlistService.get_watchlists_containing(self.media, self.viewer),
+                    many=True,
+                ).data
+                self.assertEqual(len(data), 1)
+                self.assertEqual(data[0]["item_count"], 2)
+
+    def test_live_reads_do_not_use_namespace_cache(self):
+        with patch("apps.watchlists.services.cached_namespace") as cached:
+            self.assertEqual(len(WatchlistService.get_user_watchlists(self.owner)), 2)
+            self.assertEqual(
+                len(WatchlistService.get_watchlists_containing(self.media)), 0
+            )
+            WatchlistService.get_watchlist_detail(self.watchlist.pk, self.owner)
+            self.assertEqual(
+                len(
+                    WatchlistService.get_watchlist_items(self.watchlist.pk, self.owner)
+                ),
+                0,
+            )
+            WatchlistService.get_user_watchlist_status_for_media(self.owner, self.media)
+            self.assertEqual(
+                len(WatchlistService.search_user_watchlists(self.owner, "Public")), 1
+            )
+            self.assertEqual(
+                len(
+                    WatchlistService.search_in_watchlist(
+                        self.watchlist.pk, self.owner, "One"
+                    )
+                ),
+                0,
+            )
+            cached.assert_not_called()
+
+    def test_follow_grant_and_revocation_are_immediately_visible(self):
+        self.watchlist.visibility = "followers_only"
+        self.watchlist.save(update_fields=["visibility"])
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+
+        def visible():
+            return (
+                list(WatchlistService.get_user_watchlists(self.owner, self.viewer)),
+                list(
+                    WatchlistService.get_watchlists_containing(self.media, self.viewer)
+                ),
+            )
+
+        self.assertEqual(visible(), ([], []))
+        follow = Follow.objects.create(follower=self.viewer, following=self.owner)
+        self.assertEqual(visible(), ([self.watchlist], [self.watchlist]))
+        follow.delete()
+        self.assertEqual(visible(), ([], []))
+
+    def test_endpoint_specific_public_and_profile_privacy_is_preserved(self):
+        self.owner.is_private = True
+        self.owner.save(update_fields=["is_private"])
+        Block.objects.create(blocker=self.owner, blocked=self.viewer)
+        self.assertEqual(
+            WatchlistService.get_watchlist_detail(self.watchlist.pk, self.viewer).pk,
+            self.watchlist.pk,
+        )
+        with self.assertRaises(PermissionDenied):
+            WatchlistService.get_user_public_watchlists(self.owner, self.viewer)
+        self.watchlist.visibility = "followers_only"
+        self.watchlist.save(update_fields=["visibility"])
+        Follow.objects.create(follower=self.viewer, following=self.owner)
+        with self.assertRaises(PermissionDenied):
+            WatchlistService.get_watchlist_detail(self.watchlist.pk, self.viewer)
+
+    def test_item_ordering_and_containing_limits_do_not_share_results(self):
+        first = WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        second = WatchlistItem.objects.create(
+            watchlist=self.watchlist, media=self.other_media, status="completed"
+        )
+        for ordering, expected in (
+            ("added_at", [first, second]),
+            ("-added_at", [second, first]),
+        ):
+            self.assertEqual(
+                list(
+                    WatchlistService.get_watchlist_items(
+                        self.watchlist.pk, self.owner, ordering=ordering
+                    )
+                ),
+                expected,
+            )
+        self.assertEqual(
+            list(
+                WatchlistService.get_watchlist_items(
+                    self.watchlist.pk, self.owner, status="completed"
+                )
+            ),
+            [second],
+        )
+        other = Watchlist.objects.create(
+            user=self.owner, name="Second", visibility="public"
+        )
+        WatchlistItem.objects.create(watchlist=other, media=self.media)
+        self.assertEqual(
+            len(WatchlistService.get_watchlists_containing(self.media, limit=1)), 1
+        )
+        self.assertEqual(
+            len(WatchlistService.get_watchlists_containing(self.media, limit=2)), 2
+        )
+
+    def test_detail_serialization_is_bounded_and_includes_total_count(self):
+        for media in (self.media, self.other_media):
+            WatchlistItem.objects.create(watchlist=self.watchlist, media=media)
+        with self.assertNumQueries(3):
+            data = WatchlistDetailSerializer(
+                WatchlistService.get_watchlist_detail(self.watchlist.pk, self.owner)
+            ).data
+            self.assertEqual(data["item_count"], 2)
+            self.assertEqual(len(data["items"]), 2)
+        with self.assertNumQueries(3):
+            data = WatchlistItemSerializer(
+                WatchlistService.get_watchlist_items(self.watchlist.pk, self.owner),
+                many=True,
+            ).data
+            self.assertEqual(len(data), 2)
+
+    def test_live_media_and_owner_data_are_not_stale_snapshots(self):
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        WatchlistService.get_watchlist_detail(self.watchlist.pk, self.owner)
+        self.media.title = "Updated title"
+        self.media.save(update_fields=["title"])
+        self.owner.username = "renamed-owner"
+        self.owner.save(update_fields=["username"])
+        data = WatchlistDetailSerializer(
+            WatchlistService.get_watchlist_detail(self.watchlist.pk, self.owner)
+        ).data
+        self.assertEqual(data["owner_username"], "renamed-owner")
+        self.assertEqual(data["items"][0]["media_title"], "Updated title")
+
+    def test_default_creation_handles_reserved_names_without_audit_events(self):
+        Watchlist.objects.owned_by(self.owner).update(is_default=False)
+        Watchlist.objects.create(user=self.owner, name="My Watchlist 2")
+        default = WatchlistService.get_default_watchlist(self.owner)
+        self.assertEqual(default.name, "My Watchlist 3")
+        self.assertTrue(default.is_default)
+        self.assertEqual(WatchlistService.get_default_watchlist(self.owner), default)
+        self.assertFalse(Activity.objects.filter(user=self.owner).exists())
+
+    def test_scoped_membership_checks_each_list_not_only_the_latest_item(self):
+        other = WatchlistService.get_default_watchlist(self.owner)
+        for watchlist in (self.watchlist, other):
+            WatchlistItem.objects.create(watchlist=watchlist, media=self.media)
+        self.assertTrue(
+            WatchlistService.is_media_in_user_watchlist(
+                self.owner, self.media, self.watchlist.pk
+            )
+        )
+
+    def test_unknown_integrity_failures_are_not_reported_as_duplicate_names(self):
+        with patch.object(Watchlist, "save", side_effect=IntegrityError("unknown")):
+            with self.assertRaisesRegex(IntegrityError, "unknown"):
+                WatchlistService.create_watchlist(self.owner, "New")
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        with patch.object(Watchlist, "save", side_effect=IntegrityError("unknown")):
+            with self.assertRaisesRegex(IntegrityError, "unknown"):
+                WatchlistService.update_watchlist(
+                    self.owner, self.watchlist.pk, name="Changed"
+                )
+        self.watchlist.refresh_from_db()
+        self.assertEqual(self.watchlist.name, "Public collection")
+
+    def test_named_duplicate_constraints_are_translated_after_savepoint_rollback(self):
+        with self.assertRaises(IntegrityError) as captured:
+            with transaction.atomic():
+                Watchlist.objects.create(user=self.owner, name=self.watchlist.name)
+        with patch.object(Watchlist, "save", side_effect=captured.exception):
+            with self.assertRaisesRegex(ValidationError, "already have a watchlist"):
+                WatchlistService.create_watchlist(self.owner, "New name")
+        with patch.object(Watchlist, "save", side_effect=captured.exception):
+            with self.assertRaisesRegex(ValidationError, "already have a watchlist"):
+                WatchlistService.update_watchlist(
+                    self.owner, self.watchlist.pk, name="New name"
+                )
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+
+    def test_move_translates_only_the_item_membership_constraint(self):
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        with self.assertRaises(IntegrityError) as captured:
+            with transaction.atomic():
+                WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        destination = WatchlistService.get_default_watchlist(self.owner)
+        for error, expected in (
+            (captured.exception, ValidationError),
+            (IntegrityError("unrelated integrity error"), IntegrityError),
+        ):
+            with (
+                self.subTest(error=error),
+                patch.object(WatchlistItem, "save", side_effect=error),
+                self.assertRaises(expected),
+            ):
+                WatchlistService.move_item_to_watchlist(
+                    self.owner, self.media, self.watchlist.pk, destination.pk
+                )
+        self.assertTrue(
+            WatchlistItem.objects.for_watchlist(self.watchlist)
+            .for_media(self.media)
+            .exists()
+        )
+
+    def test_activity_failures_rollback_the_entire_mutation(self):
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        destination = WatchlistService.get_default_watchlist(self.owner)
+        operations = (
+            lambda: WatchlistService.create_watchlist(self.owner, "Transient"),
+            lambda: WatchlistService.update_watchlist(
+                self.owner, self.watchlist.pk, name="Transient"
+            ),
+            lambda: WatchlistService.delete_watchlist(self.owner, self.watchlist.pk),
+            lambda: WatchlistService.add_to_watchlist(
+                self.owner, self.other_media, self.watchlist.pk
+            ),
+            lambda: WatchlistService.remove_from_watchlist(self.owner, self.media),
+            lambda: WatchlistService.update_item_status(
+                self.owner, self.media, "completed"
+            ),
+            lambda: WatchlistService.move_item_to_watchlist(
+                self.owner, self.media, self.watchlist.pk, destination.pk
+            ),
+            lambda: WatchlistService.toggle_watchlist_item(self.owner, self.media),
+        )
+        before_lists = list(Watchlist.objects.order_by("pk").values())
+        before_items = list(WatchlistItem.objects.order_by("pk").values())
+        for operation in operations:
+            with (
+                self.subTest(operation=operation),
+                patch(
+                    "apps.watchlists.services.log",
+                    side_effect=RuntimeError("audit failed"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "audit failed"),
+            ):
+                operation()
+            self.assertEqual(
+                list(Watchlist.objects.order_by("pk").values()), before_lists
+            )
+            self.assertEqual(
+                list(WatchlistItem.objects.order_by("pk").values()), before_items
+            )
+
+
+class WatchlistToggleRegressionTests(WatchlistFixtures, APITestCase):
+    def test_post_uses_live_state_without_an_unlocked_state_preread(self):
+        _auth(self.client, self.owner)
+        url = reverse("watchlists:watchlist-toggle-item", args=[self.media.pk])
+        cache.set(
+            f"watchlist:v1:user:{self.owner.pk}:media:{self.media.pk}:button",
+            {"in_watchlist": True},
+        )
+        with patch.object(
+            WatchlistService,
+            "get_user_watchlist_status_for_media",
+            side_effect=AssertionError("unlocked state read"),
+        ):
+            self.assertEqual(
+                self.client.post(url, {"status": "watching"}).status_code, 200
+            )
+            response = self.client.post(url, {"watchlist_id": "bad", "status": "bad"})
+            self.assertEqual(response.data, {"in_watchlist": False})
+        self.assertFalse(WatchlistItem.objects.for_user(self.owner).exists())
+
+
+class WatchlistCacheTests(WatchlistFixtures, TransactionTestCase):
+    def test_status_changes_invalidate_only_the_affected_statistics(self):
+        item = WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        other = WatchlistService.get_default_watchlist(self.owner)
+        keys = [
+            namespace_key(CACHE_PREFIX, f"watchlist:{watchlist.pk}")
+            for watchlist in (self.watchlist, other)
+        ]
+        discovery_key = namespace_key(CACHE_PREFIX, "discovery")
+        tokens = [cache.get(key) for key in keys]
+        discovery_token = cache.get(discovery_key)
+        item.status = "completed"
+        item.save(update_fields=["status", "updated_at"])
+        self.assertNotEqual(cache.get(keys[0]), tokens[0])
+        self.assertEqual(cache.get(keys[1]), tokens[1])
+        self.assertEqual(cache.get(discovery_key), discovery_token)
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "completed"
+            ],
+            1,
+        )
+
+    def test_late_discovery_reader_cannot_restore_an_old_ranking(self):
+        def stale_fill(key, timeout, loader):
+            value = loader()
+            WatchlistService.create_watchlist(
+                self.owner, "New public", visibility="public"
+            )
+            cache.set(key, value, timeout)
+            return value
+
+        with patch("core.cache.cached", side_effect=stale_fill):
+            self.assertEqual(len(WatchlistService.get_public_watchlists()), 1)
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 2)
+
+    def test_stats_and_discovery_have_real_cache_hits_outside_transactions(self):
+        with self.assertNumQueries(3):
+            self.assertEqual(
+                WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                    "total"
+                ],
+                0,
+            )
+        with self.assertNumQueries(2):
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        for method in (
+            WatchlistService.get_public_watchlists,
+            WatchlistService.get_trending_watchlists,
+        ):
+            with self.subTest(method=method), self.assertNumQueries(2):
+                self.assertEqual(method()[0].pk, self.watchlist.pk)
+            with self.assertNumQueries(1):
+                self.assertEqual(method()[0].pk, self.watchlist.pk)
+
+    def test_invalidation_waits_for_commit_and_rollback_preserves_cached_data(self):
+        WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)
+        key = namespace_key(CACHE_PREFIX, f"watchlist:{self.watchlist.pk}")
+        token = cache.get(key)
+        with self.assertRaisesRegex(RuntimeError, "rollback"):
+            with transaction.atomic():
+                WatchlistService.add_to_watchlist(
+                    self.owner, self.media, self.watchlist.pk
+                )
+                self.assertEqual(cache.get(key), token)
+                self.assertEqual(
+                    WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                        "total"
+                    ],
+                    1,
+                )
+                raise RuntimeError("rollback")
+        self.assertEqual(cache.get(key), token)
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            0,
+        )
+        self.assertFalse(Activity.objects.filter(user=self.owner).exists())
+        with transaction.atomic():
+            WatchlistService.add_to_watchlist(self.owner, self.media, self.watchlist.pk)
+            self.assertEqual(cache.get(key), token)
+        self.assertNotEqual(cache.get(key), token)
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            1,
+        )
+
+    def test_cache_failure_does_not_prevent_writes_or_reads(self):
+        with (
+            patch("core.cache.cache.get", side_effect=ConnectionError),
+            patch("core.cache.cache.set", side_effect=ConnectionError),
+        ):
+            WatchlistService.add_to_watchlist(self.owner, self.media, self.watchlist.pk)
+            self.assertEqual(
+                WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                    "total"
+                ],
+                1,
+            )
+            self.assertEqual(len(WatchlistService.get_trending_watchlists()), 1)
+            self.assertEqual(len(WatchlistService.get_public_watchlists()), 1)
+
+    def test_late_stats_reader_cannot_fill_the_new_namespace(self):
+        def stale_fill(key, timeout, loader):
+            value = loader()
+            WatchlistService.add_to_watchlist(self.owner, self.media, self.watchlist.pk)
+            cache.set(key, value, timeout)
+            return value
+
+        with patch("core.cache.cached", side_effect=stale_fill):
+            self.assertEqual(
+                WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                    "total"
+                ],
+                0,
+            )
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            1,
+        )
+
+    def test_cached_stats_do_not_authorize_private_reads(self):
+        WatchlistService.get_watchlist_stats(self.watchlist.pk, self.viewer)
+        self.watchlist.visibility = "private"
+        with patch("core.cache.cache_set"):
+            self.watchlist.save(update_fields=["visibility"])
+        with self.assertRaises(PermissionDenied):
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.viewer)
+
+    def test_discovery_caches_only_ids_and_hydrates_current_public_rows(self):
+        WatchlistService.get_public_watchlists()
+        key = namespaced_cache_key(
+            CACHE_PREFIX, "discovery", {"kind": "public", "limit": 50}
+        )
+        self.assertEqual(cache.get(key), [self.watchlist.pk])
+        self.owner.username = "current-username"
+        self.owner.save(update_fields=["username"])
+        self.assertEqual(
+            WatchlistService.get_public_watchlists()[0].user.username,
+            "current-username",
+        )
+        with patch("core.cache.cache_set"):
+            self.watchlist.visibility = "private"
+            self.watchlist.save(update_fields=["visibility"])
+        self.assertEqual(WatchlistService.get_public_watchlists(), [])
+
+    def test_public_limits_and_trending_windows_are_separate_variants(self):
+        Watchlist.objects.bulk_create(
+            [
+                Watchlist(user=self.owner, name=f"Variant {n}", visibility="public")
+                for n in range(24)
+            ]
+        )
+        WatchlistService.invalidate()
+        self.assertEqual(len(WatchlistService.get_public_watchlists(limit=20)), 20)
+        self.assertEqual(len(WatchlistService.get_public_watchlists(limit=50)), 25)
+        item = WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        WatchlistItem.objects.filter(pk=item.pk).update(
+            added_at=timezone.now() - timedelta(days=14)
+        )
+        self.assertEqual(WatchlistService.get_trending_watchlists(days=7), [])
+        self.assertEqual(
+            [row.pk for row in WatchlistService.get_trending_watchlists(days=30)],
+            [self.watchlist.pk],
+        )
+        self.assertEqual(
+            WatchlistService.get_public_watchlists(exclude_user=self.owner), []
+        )
+
+    def test_arbitrary_discovery_variants_bypass_the_cache(self):
+        with patch("apps.watchlists.services.cached_namespace") as cached:
+            self.assertEqual(len(WatchlistService.get_public_watchlists(limit=3)), 1)
+            WatchlistService.get_trending_watchlists(days=3, limit=50)
+            WatchlistService.get_public_watchlists(exclude_user=self.viewer)
+            cached.assert_not_called()
+
+    def test_admin_item_save_move_and_delete_refresh_both_stats(self):
+        destination = WatchlistService.get_default_watchlist(self.owner)
+        for watchlist in (self.watchlist, destination):
+            WatchlistService.get_watchlist_stats(watchlist.pk, self.owner)
+        admin = WatchlistItemAdmin(WatchlistItem, AdminSite())
+        item = WatchlistItem(
+            watchlist=self.watchlist, media=self.media, status="watching"
+        )
+        admin.save_model(None, item, None, False)
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "watching"
+            ],
+            1,
+        )
+        item.watchlist = destination
+        admin.save_model(None, item, None, True)
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            0,
+        )
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(destination.pk, self.owner)["total"], 1
+        )
+        admin.delete_queryset(None, WatchlistItem.objects.filter(pk=item.pk))
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(destination.pk, self.owner)["total"], 0
+        )
+
+    def test_service_move_and_status_change_refresh_statistics(self):
+        item, _ = WatchlistService.add_to_watchlist(
+            self.owner, self.media, self.watchlist.pk
+        )
+        destination = WatchlistService.get_default_watchlist(self.owner)
+        for watchlist in (self.watchlist, destination):
+            WatchlistService.get_watchlist_stats(watchlist.pk, self.owner)
+        WatchlistService.move_item_to_watchlist(
+            self.owner, self.media, self.watchlist.pk, destination.pk
+        )
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            0,
+        )
+        WatchlistService.update_item_status(
+            self.owner, self.media, "completed", destination.pk
+        )
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(destination.pk, self.owner)[
+                "completed"
+            ],
+            1,
+        )
+        self.assertTrue(WatchlistItem.objects.filter(pk=item.pk).exists())
+
+    def test_admin_visibility_changes_and_deletion_refresh_discovery(self):
+        WatchlistService.get_public_watchlists()
+        admin = WatchlistAdmin(Watchlist, AdminSite())
+        new = Watchlist(user=self.owner, name="Admin list", visibility="public")
+        admin.save_model(None, new, None, False)
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 2)
+        new.visibility = "private"
+        admin.save_model(None, new, None, True)
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 1)
+        admin.delete_queryset(None, Watchlist.objects.filter(pk=self.watchlist.pk))
+        self.assertEqual(WatchlistService.get_public_watchlists(), [])
+
+    def test_media_and_user_cascades_invalidate_without_dereferencing_deleted_rows(
+        self,
+    ):
+        WatchlistItem.objects.create(watchlist=self.watchlist, media=self.media)
+        WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)
+        WatchlistService.get_trending_watchlists()
+        self.media.delete()
+        self.assertEqual(
+            WatchlistService.get_watchlist_stats(self.watchlist.pk, self.owner)[
+                "total"
+            ],
+            0,
+        )
+        self.assertEqual(WatchlistService.get_trending_watchlists(), [])
+        WatchlistService.get_public_watchlists()
+        self.owner.delete()
+        self.assertEqual(WatchlistService.get_public_watchlists(), [])
+
+    def test_bulk_demo_seeding_refreshes_warm_discovery(self):
+        from apps.demo_data.services import cleanup_demo, seed_demo
+
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 1)
+        seed_demo("watchlist-cache", users=2)
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 5)
+        cleanup_demo("watchlist-cache")
+        self.assertEqual(len(WatchlistService.get_public_watchlists()), 1)
+
+
+class WatchlistConcurrencyTests(WatchlistFixtures, TransactionTestCase):
+    def race(self, *operations):
+        barrier = Barrier(len(operations))
+
+        def run(operation):
+            try:
+                barrier.wait(timeout=10)
+                return operation()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(operations)) as pool:
+            futures = [pool.submit(run, operation) for operation in operations]
+            return [future.result(timeout=20) for future in futures]
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_default_creation_returns_the_same_list(self):
+        Watchlist.objects.owned_by(self.owner).update(is_default=False)
+        ids = self.race(
+            *[lambda: WatchlistService.get_default_watchlist(self.owner).pk] * 2
+        )
+        self.assertEqual(ids[0], ids[1])
+        self.assertEqual(
+            Watchlist.objects.owned_by(self.owner).filter(is_default=True).count(), 1
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_default_switches_keep_exactly_one_default(self):
+        other = WatchlistService.get_default_watchlist(self.owner)
+        self.race(
+            lambda: WatchlistService.set_default_watchlist(
+                self.owner, self.watchlist.pk
+            ),
+            lambda: WatchlistService.set_default_watchlist(self.owner, other.pk),
+        )
+        self.assertEqual(
+            Watchlist.objects.owned_by(self.owner).filter(is_default=True).count(), 1
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_toggles_are_two_serialized_transitions(self):
+        results = self.race(
+            *[lambda: WatchlistService.toggle_watchlist_item(self.owner, self.media)]
+            * 2
+        )
+        self.assertCountEqual(
+            [result["in_watchlist"] for result in results], [True, False]
+        )
+        self.assertFalse(WatchlistItem.objects.for_user(self.owner).exists())
+        self.assertEqual(
+            Activity.objects.filter(
+                user=self.owner, event_type=EventType.WATCHLIST_ITEM_ADDED
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Activity.objects.filter(
+                user=self.owner, event_type=EventType.WATCHLIST_ITEM_REMOVED
+            ).count(),
+            1,
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_duplicate_adds_create_one_item_and_one_event(self):
+        created = self.race(
+            *[
+                lambda: WatchlistService.add_to_watchlist(
+                    self.owner, self.media, self.watchlist.pk
+                )[1]
+            ]
+            * 2
+        )
+        self.assertCountEqual(created, [True, False])
+        self.assertEqual(WatchlistItem.objects.for_watchlist(self.watchlist).count(), 1)
+        self.assertEqual(
+            Activity.objects.filter(
+                user=self.owner, event_type=EventType.WATCHLIST_ITEM_ADDED
+            ).count(),
+            1,
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_competing_moves_to_one_destination_preserve_the_losing_source(self):
+        other = Watchlist.objects.create(user=self.owner, name="Other source")
+        destination = WatchlistService.get_default_watchlist(self.owner)
+        for watchlist in (self.watchlist, other):
+            WatchlistItem.objects.create(watchlist=watchlist, media=self.media)
+
+        def move(source):
+            try:
+                WatchlistService.move_item_to_watchlist(
+                    self.owner, self.media, source.pk, destination.pk
+                )
+                return "moved"
+            except ValidationError:
+                return "duplicate"
+
+        results = self.race(lambda: move(self.watchlist), lambda: move(other))
+        self.assertCountEqual(results, ["moved", "duplicate"])
+        self.assertEqual(WatchlistItem.objects.for_media(self.media).count(), 2)
+        self.assertEqual(WatchlistItem.objects.for_watchlist(destination).count(), 1)
+        self.assertEqual(
+            Activity.objects.filter(
+                user=self.owner, event_type=EventType.WATCHLIST_ITEM_MOVED
+            ).count(),
+            1,
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_queued_delete_rechecks_default_status_after_acquiring_owner_lock(self):
+        locked, reached_lock, release = Event(), Event(), Event()
+
+        def setter():
+            try:
+                with transaction.atomic():
+                    WatchlistService.set_default_watchlist(
+                        self.owner, self.watchlist.pk
+                    )
+                    locked.set()
+                    if not release.wait(10):
+                        raise AssertionError("Default switch timed out")
+            finally:
+                connections.close_all()
+
+        def deleter():
+            def capture(execute, sql, params, many, context):
+                if "FOR UPDATE" in sql:
+                    reached_lock.set()
+                return execute(sql, params, many, context)
+
+            try:
+                with connection.execute_wrapper(capture):
+                    with self.assertRaises(ValidationError):
+                        WatchlistService.delete_watchlist(self.owner, self.watchlist.pk)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            setter_future = pool.submit(setter)
+            try:
+                self.assertTrue(locked.wait(10))
+                delete_future = pool.submit(deleter)
+                self.assertTrue(reached_lock.wait(10))
+            finally:
+                release.set()
+            setter_future.result(timeout=20)
+            delete_future.result(timeout=20)
+        self.assertTrue(
+            Watchlist.objects.filter(pk=self.watchlist.pk, is_default=True).exists()
+        )

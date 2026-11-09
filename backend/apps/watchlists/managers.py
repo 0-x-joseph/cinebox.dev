@@ -1,6 +1,6 @@
 from django.db import models
 
-from apps.social.models import Block
+from apps.social.models import Block, Follow
 
 
 class WatchlistQuerySet(models.QuerySet):
@@ -16,19 +16,22 @@ class WatchlistQuerySet(models.QuerySet):
     def visible_to(self, viewer):
         if not viewer or not viewer.is_authenticated:
             return self.public()
+        follows = Follow.objects.filter(
+            follower=viewer, following_id=models.OuterRef("user_id")
+        )
+        blocks = Block.objects.filter(
+            models.Q(blocker=viewer, blocked_id=models.OuterRef("user_id"))
+            | models.Q(blocked=viewer, blocker_id=models.OuterRef("user_id"))
+        )
         return self.filter(
             models.Q(user=viewer)
             | models.Q(visibility="public")
-            | models.Q(
-                visibility="followers_only", user__follower_relations__follower=viewer
+            | (
+                models.Q(visibility="followers_only")
+                & models.Q(models.Exists(follows))
+                & ~models.Q(models.Exists(blocks))
             )
-            & ~models.Q(
-                user__in=Block.objects.filter(blocker=viewer).values("blocked_id")
-            )
-            & ~models.Q(
-                user__in=Block.objects.filter(blocked=viewer).values("blocker_id")
-            )
-        ).distinct()
+        )
 
     def owned_by(self, user):
         return self.filter(user=user)
@@ -41,7 +44,7 @@ class WatchlistQuerySet(models.QuerySet):
 
         return self.prefetch_related(
             models.Prefetch(
-                "items", queryset=WatchlistItem.objects.select_related("media")
+                "items", queryset=WatchlistItem.objects.with_media().recently_added()
             )
         )
 
@@ -52,13 +55,40 @@ class WatchlistQuerySet(models.QuerySet):
         return self.select_related("user")
 
     def newest(self):
-        return self.order_by("-created_at")
+        return self.order_by("-created_at", "-pk")
 
     def recently_updated(self):
-        return self.order_by("-updated_at")
+        return self.order_by("-updated_at", "-pk")
 
     def default_first(self):
-        return self.order_by("-is_default", "-updated_at")
+        return self.order_by("-is_default", "-updated_at", "-pk")
+
+    def search(self, query):
+        return self.filter(
+            models.Q(name__icontains=query) | models.Q(description__icontains=query)
+        )
+
+    def containing(self, media):
+        from apps.watchlists.models import WatchlistItem
+
+        return self.filter(
+            models.Exists(
+                WatchlistItem.objects.filter(
+                    watchlist_id=models.OuterRef("pk"), media=media
+                )
+            )
+        )
+
+    def trending_since(self, cutoff):
+        return (
+            self.annotate(
+                recent_additions=models.Count(
+                    "items", filter=models.Q(items__added_at__gte=cutoff)
+                )
+            )
+            .filter(recent_additions__gt=0)
+            .order_by("-recent_additions", "-pk")
+        )
 
 
 class WatchlistItemQuerySet(models.QuerySet):
@@ -90,31 +120,18 @@ class WatchlistItemQuerySet(models.QuerySet):
         return self.filter(status="dropped")
 
     def recently_added(self):
-        return self.order_by("-added_at")
+        return self.order_by("-added_at", "-pk")
+
+    def search(self, query):
+        return self.filter(media__title__icontains=query)
+
+    def status_counts(self):
+        return self.order_by().values("status").annotate(count=models.Count("pk"))
+
+    def statistics(self):
+        counts = dict.fromkeys(self.model.Status.values, 0)
+        counts.update({row["status"]: row["count"] for row in self.status_counts()})
+        return {**counts, "total": sum(counts.values())}
 
     def with_media(self):
         return self.select_related("media", "watchlist", "watchlist__user")
-
-
-class WatchlistManager(models.Manager.from_queryset(WatchlistQuerySet)):
-    def get_default_for(self, user):
-        existing = self.filter(user=user, is_default=True).first()
-        if existing:
-            return existing
-        name = "My Watchlist"
-        if self.filter(user=user, name=name).exists():
-            base = name
-            i = 2
-            while self.filter(user=user, name=f"{base} {i}").exists():
-                i += 1
-            name = f"{base} {i}"
-        wl, _ = self.get_or_create(
-            user=user,
-            is_default=True,
-            defaults={"name": name, "visibility": "private"},
-        )
-        return wl
-
-
-class WatchlistItemManager(models.Manager.from_queryset(WatchlistItemQuerySet)):
-    pass
