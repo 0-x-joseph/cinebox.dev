@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 case "${1-}" in
     ''|-*)
         set -- apps.authentication.tests.test_security_hardening \
-            apps.chat.tests.test_consumers apps.social.tests.test_security "$@"
+            apps.chat.tests.ChatConsumerTests apps.chat.tests.PresenceConsumerTests \
+            apps.social.tests.test_security "$@"
         ;;
 esac
 
