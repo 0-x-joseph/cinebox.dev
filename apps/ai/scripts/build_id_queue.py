@@ -38,6 +38,10 @@ DEFAULT_DATABASE_URL = os.environ.get(
 EXPORTS_BASE_URL = "http://files.tmdb.org/p/exports"
 
 
+# -----------------------------------------------------------------------
+# Export sources
+# -----------------------------------------------------------------------
+
 def resolve_export_url(
     content_type: str, start_date: datetime.date | None = None, max_fallback_days: int = 7
 ) -> tuple[str, str]:
@@ -88,6 +92,10 @@ def stream_export_records(url_or_file: str) -> Generator[dict[str, Any], None, N
                     yield json.loads(line)
 
 
+# -----------------------------------------------------------------------
+# Catalog and queue state
+# -----------------------------------------------------------------------
+
 def get_existing_catalog_ids(conn: psycopg.Connection, content_type: str) -> set[int]:
     """Returns the set of tmdb_ids already present in the catalog."""
     with conn.cursor() as cur:
@@ -105,6 +113,10 @@ def get_existing_queue_ids(conn: psycopg.Connection, content_type: str) -> set[i
         )
         return {r[0] if not isinstance(r, dict) else r["tmdb_id"] for r in cur.fetchall()}
 
+
+# -----------------------------------------------------------------------
+# Processing
+# -----------------------------------------------------------------------
 
 def process_content_type(
     conn: psycopg.Connection | None,
@@ -204,7 +216,12 @@ def process_content_type(
     return stats
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> int:
+    """Run the queue-builder CLI."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url", default=DEFAULT_DATABASE_URL, help="PostgreSQL connection string")
     parser.add_argument("--movies", type=int, default=16000, help="Number of movie candidates to queue")

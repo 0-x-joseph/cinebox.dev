@@ -1,3 +1,5 @@
+"""Health and readiness endpoints."""
+
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response, status

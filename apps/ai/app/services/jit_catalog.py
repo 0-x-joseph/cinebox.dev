@@ -1,3 +1,5 @@
+"""Just-in-time catalog ingestion and deferred poster embeddings."""
+
 from __future__ import annotations
 
 import logging
@@ -45,6 +47,10 @@ class JitCatalogService:
     def vision_model_ready(self) -> bool:
         """True when the CLIP model is already in memory (no cold-start bypass needed)."""
         return self._embedder.is_vision_model_loaded()
+
+    # -----------------------------------------------------------------------
+    # Item resolution
+    # -----------------------------------------------------------------------
 
     def ensure_item(
         self,
@@ -120,6 +126,10 @@ class JitCatalogService:
                 extra={"jit.item": f"{content_type}:{tmdb_id}"},
             )
             return None
+
+    # -----------------------------------------------------------------------
+    # Poster embedding
+    # -----------------------------------------------------------------------
 
     def ensure_poster_embedding(
         self,
@@ -213,6 +223,10 @@ class JitCatalogService:
             )
             return None
 
+    # -----------------------------------------------------------------------
+    # Background jobs
+    # -----------------------------------------------------------------------
+
     def schedule_poster_embedding_job(
         self,
         tmdb_id: int,
@@ -275,6 +289,10 @@ class JitCatalogService:
             if entry is not None and entry[0] == token:
                 cls._inflight_posters.pop(key, None)
 
+    # -----------------------------------------------------------------------
+    # Model loading
+    # -----------------------------------------------------------------------
+
     @staticmethod
     def _load_vision_model_with_timeout(embedder: CatalogEmbedder, timeout_s: float) -> bool:
         """
@@ -288,6 +306,7 @@ class JitCatalogService:
         done = threading.Event()
 
         def _load() -> None:
+            """Load the vision model and signal completion."""
             try:
                 embedder.load_vision_model()
             except Exception:

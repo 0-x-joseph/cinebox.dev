@@ -1,3 +1,5 @@
+"""User data export and import routes."""
+
 from __future__ import annotations
 
 from collections.abc import Generator
@@ -18,6 +20,7 @@ router = APIRouter(prefix="/ai/data", tags=["data-transfer"])
 
 
 def get_data_transfer_service() -> Generator[DataTransferService, None, None]:
+    """Yield a data-transfer service with request-scoped repositories."""
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -52,6 +55,7 @@ def export_user_data(
     ),
     service: DataTransferService = Depends(get_data_transfer_service),
 ) -> Response:
+    """Export the verified user's interactions and conversations."""
     try:
         content, mime_type = service.export_data(
             user_id=user_id, data_type=data_type, format=format
@@ -79,6 +83,7 @@ async def import_user_data(
     user_id: str = Depends(get_current_user_id),
     service: DataTransferService = Depends(get_data_transfer_service),
 ) -> ImportResponse:
+    """Validate and import user-owned records for the verified user."""
     body = await request.body()
     try:
         result = service.import_data(raw_content=body, format=format, target_user_id=user_id)

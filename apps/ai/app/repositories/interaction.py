@@ -1,3 +1,5 @@
+"""Interaction persistence and user taste analytics."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -16,6 +18,10 @@ ANALYTICS_ACTIONS = {
 }
 ALL_VALID_ACTIONS = CORE_RECOMMENDATION_ACTIONS | ANALYTICS_ACTIONS
 
+
+# -----------------------------------------------------------------------
+# Interaction weights
+# -----------------------------------------------------------------------
 
 def calculate_interaction_weight(action: str, rating_value: float | None = None) -> float:
     """Compute numerical affinity weight based on action type and optional rating."""
@@ -46,6 +52,10 @@ def calculate_interaction_weight(action: str, rating_value: float | None = None)
 class InteractionRepository:
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
+
+    # -----------------------------------------------------------------------
+    # Writes
+    # -----------------------------------------------------------------------
 
     def record_interaction(
         self,
@@ -82,6 +92,10 @@ class InteractionRepository:
             )
         self._connection.commit()
         return len(records)
+
+    # -----------------------------------------------------------------------
+    # Reads and co-occurrence
+    # -----------------------------------------------------------------------
 
     def get_user_interactions(self, user_id: str, limit: int = 100) -> list[dict]:
         """Fetch user interaction history ordered by most recent first."""
@@ -226,6 +240,10 @@ class InteractionRepository:
                 }
             )
         return results
+
+    # -----------------------------------------------------------------------
+    # User analytics
+    # -----------------------------------------------------------------------
 
     def get_user_genre_affinity(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
         """Return aggregated genre affinity scores for a user ordered by highest affinity."""

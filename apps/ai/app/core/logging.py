@@ -1,3 +1,5 @@
+"""Structured ECS logging and request-scoped log context."""
+
 from __future__ import annotations
 
 import contextvars
@@ -31,6 +33,7 @@ def bind_request_context(fields: dict[str, str | None]) -> contextvars.Token:
 
 
 def reset_request_context(token: contextvars.Token) -> None:
+    """Clear request-scoped ECS context after a request."""
     current_request_context.reset(token)
 
 
@@ -43,6 +46,7 @@ class ECSFormatter(ecs_logging.StdlibFormatter):
     """
 
     def format_to_ecs(self, record: logging.LogRecord) -> dict[str, Any]:
+        """Build the ECS document and redact free-text messages."""
         document = super().format_to_ecs(record)
         # Library loggers can embed request URLs in free-text messages. Sanitize
         # them here so credentials never reach a log line, whatever emitted them.
@@ -51,6 +55,7 @@ class ECSFormatter(ecs_logging.StdlibFormatter):
         return document
 
     def format(self, record: logging.LogRecord) -> str:
+        """Serialize the ECS document as compact, key-sorted JSON."""
         document = self.format_to_ecs(record)
         timestamp = document.pop("@timestamp", None)
         ordered: dict[str, Any] = {}
@@ -70,6 +75,7 @@ class RequestContextFilter(logging.Filter):
     """Copy request-scoped ECS fields onto every record emitted during a request."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Copy request context fields onto the current log record."""
         context = current_request_context.get()
         if context:
             for key, value in context.items():
@@ -101,6 +107,7 @@ def _build_formatter() -> ECSFormatter:
 
 
 def _remove_handlers(root_logger: logging.Logger) -> None:
+    """Close and detach every handler from the root logger."""
     for handler in list(root_logger.handlers):
         handler.close()
         root_logger.removeHandler(handler)

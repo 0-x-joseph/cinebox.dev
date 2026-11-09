@@ -1,3 +1,5 @@
+"""Schema initialization loaded from SQL baselines."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,6 +11,7 @@ SQL_DIR = Path(__file__).resolve().parent / "sql"
 
 
 def _read_sql(filename: str) -> str:
+    """Read one SQL baseline from the package directory."""
     return (SQL_DIR / filename).read_text(encoding="utf-8")
 
 

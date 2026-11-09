@@ -1,3 +1,5 @@
+"""Text and poster embedding models and document assembly."""
+
 import threading
 
 from sentence_transformers import SentenceTransformer
@@ -48,6 +50,10 @@ class CatalogEmbedder:
         # (commit 3253399); the v1 catalog was embedded title-first.
         self.embedding_version = 2
         self.poster_embedding_version = 1
+
+    # -----------------------------------------------------------------------
+    # Text embeddings
+    # -----------------------------------------------------------------------
 
     def build_text_document(self, item: NormalizedCatalogItem) -> str:
         """
@@ -104,6 +110,10 @@ class CatalogEmbedder:
     def is_vision_model_loaded(self) -> bool:
         """Returns True if the CLIP vision model is already loaded in memory."""
         return self._vision_model is not None
+
+    # -----------------------------------------------------------------------
+    # Vision embeddings
+    # -----------------------------------------------------------------------
 
     def load_vision_model(self) -> None:
         """Loads the vision model once, even under concurrent callers."""

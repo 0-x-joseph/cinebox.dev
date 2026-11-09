@@ -1,3 +1,5 @@
+"""Prometheus metrics middleware and exposition."""
+
 from __future__ import annotations
 
 import time
@@ -26,6 +28,7 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        """Record request metrics while excluding self-scrapes and health probes."""
         if request.url.path == "/metrics":
             return await call_next(request)
 
@@ -43,4 +46,5 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
 
 
 def metrics_response() -> Response:
+    """Return the Prometheus exposition response."""
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

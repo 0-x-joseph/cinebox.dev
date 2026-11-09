@@ -1,3 +1,5 @@
+"""Recommendation API routes."""
+
 import logging
 import time
 from collections import Counter
@@ -30,12 +32,18 @@ def match_type_counts(results: list[dict]) -> dict[str, int]:
     return dict(Counter(item.get("match_type", "unknown") for item in results))
 
 
+# -----------------------------------------------------------------------
+# Dependencies
+# -----------------------------------------------------------------------
+
 @lru_cache(maxsize=1)
 def get_embedder() -> CatalogEmbedder:
+    """Return the process-wide catalog embedder."""
     return CatalogEmbedder()
 
 
 def get_repository() -> Generator[CatalogRepository, None, None]:
+    """Yield a catalog repository bound to the request connection."""
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -55,6 +63,7 @@ def get_jit_service(
     repository: CatalogRepository = Depends(get_repository),
     embedder: CatalogEmbedder = Depends(get_embedder),
 ) -> JitCatalogService:
+    """Build a JIT catalog service for the current request."""
     settings = get_settings()
     pipeline = CatalogIngestionPipeline(get_tmdb_client())
     return JitCatalogService(
@@ -66,6 +75,7 @@ def get_jit_service(
 
 
 def get_recommender_service() -> Generator[HybridRecommenderService, None, None]:
+    """Yield a hybrid recommender with request-scoped repositories."""
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -123,6 +133,10 @@ class RecommendationResponse(BaseModel):
     source: str
 
 
+# -----------------------------------------------------------------------
+# Endpoints
+# -----------------------------------------------------------------------
+
 @router.get("/for-you", response_model=RecommendationResponse)
 def recommend_for_you(
     user_id: str = Depends(get_current_user_id),
@@ -130,6 +144,7 @@ def recommend_for_you(
     offset: int = Query(default=0, ge=0, description="Pagination offset"),
     service: HybridRecommenderService = Depends(get_recommender_service),
 ) -> RecommendationResponse:
+    """Return hybrid recommendations for the verified user."""
     results_data = service.recommend_for_you(user_id=user_id, limit=limit, offset=offset)
     return RecommendationResponse(
         results=results_data["results"],
@@ -146,6 +161,7 @@ def recommend_by_description(
     embedder: CatalogEmbedder = Depends(get_embedder),
     jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
+    """Return titles with similar plot and theme embeddings."""
     # Resolve films the catalog has never seen, so a known title still gets
     # plot-similar results on the first request instead of a popular backfill.
     if not repository.item_exists(req.tmdb_id, req.content_type):
@@ -197,6 +213,7 @@ def recommend_by_cast(
     repository: CatalogRepository = Depends(get_repository),
     jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
+    """Return titles sharing cast or crew with the seed."""
     jit_service.ensure_item(req.tmdb_id, req.content_type, require_people=True)
 
     try:
@@ -240,6 +257,7 @@ def recommend_by_covers(
     repository: CatalogRepository = Depends(get_repository),
     jit_service: JitCatalogService = Depends(get_jit_service),
 ) -> RecommendationResponse:
+    """Return titles with visually similar poster embeddings."""
     if not (1 <= len(req.items) <= 3):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -1,3 +1,5 @@
+"""TMDB catalog ingestion, normalization and JIT item fetching."""
+
 from __future__ import annotations
 
 import asyncio
@@ -10,6 +12,10 @@ from app.core.tmdb import (
 
 CONTENT_TYPES = ("movie", "tv")
 
+
+# -----------------------------------------------------------------------
+# Data models and quality gate
+# -----------------------------------------------------------------------
 
 class IngestQualityGateError(ValueError):
     """Raised when an ingested item fails quality gate criteria."""
@@ -117,6 +123,7 @@ class NormalizedCatalogItem:
     keywords: list[NormalizedKeyword]
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the item as an ingestion dictionary."""
         return {
             "tmdb_id": self.tmdb_id,
             "content_type": self.content_type,
@@ -160,6 +167,10 @@ class IngestedCatalogPage:
     items: list[NormalizedCatalogItem]
 
 
+# -----------------------------------------------------------------------
+# Pipeline
+# -----------------------------------------------------------------------
+
 class CatalogIngestionPipeline:
     def __init__(self, tmdb_client: TMDBClient) -> None:
         self._tmdb_client = tmdb_client
@@ -171,6 +182,7 @@ class CatalogIngestionPipeline:
         page: int = 1,
         language: str = "en-US",
     ) -> list[NormalizedCatalogItem]:
+        """Ingest the configured popular-list sources."""
         self._validate_content_type(content_type)
         source = self._get_source(f"{content_type}_popular")
         return await self.ingest_source(source.name, page=page, language=language)
@@ -182,6 +194,7 @@ class CatalogIngestionPipeline:
         page: int = 1,
         language: str = "en-US",
     ) -> list[NormalizedCatalogItem]:
+        """Ingest one source across the requested pages."""
         source = self._get_source(source_name)
         listing = await self._tmdb_client.get_json(
             source.path,
@@ -195,6 +208,7 @@ class CatalogIngestionPipeline:
         semaphore = asyncio.Semaphore(15)
 
         async def _process_item(item: dict[str, Any]) -> NormalizedCatalogItem | None:
+            """Normalize and validate one item for persistence."""
             tmdb_id = item.get("id")
             if not isinstance(tmdb_id, int):
                 return None
@@ -227,6 +241,7 @@ class CatalogIngestionPipeline:
         pages: int = 1,
         language: str = "en-US",
     ) -> list[NormalizedCatalogItem]:
+        """Ingest several sources concurrently."""
         records: list[NormalizedCatalogItem] = []
         seen: set[tuple[int, str]] = set()
 
@@ -254,6 +269,7 @@ class CatalogIngestionPipeline:
         pages: int = 1,
         language: str = "en-US",
     ):
+        """Yield normalized item batches page by page from one source."""
         if start_page < 1:
             raise ValueError("start_page must be greater than 0")
         if pages < 1:
@@ -277,6 +293,7 @@ class CatalogIngestionPipeline:
         tmdb_id: int,
         language: str,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        """Fetch details, credits and keywords for one item asynchronously."""
         payload = await self._tmdb_client.get_json(
             f"/{content_type}/{tmdb_id}",
             params={
@@ -322,6 +339,7 @@ class CatalogIngestionPipeline:
         tmdb_id: int,
         language: str,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        """Fetch details, credits and keywords synchronously for JIT."""
         payload = self._tmdb_client.get_json_sync(
             f"/{content_type}/{tmdb_id}",
             params={
@@ -361,10 +379,12 @@ class CatalogIngestionPipeline:
         )
 
     def _validate_content_type(self, content_type: str) -> None:
+        """Reject unsupported movie or TV content types."""
         if content_type not in CONTENT_TYPES:
             raise ValueError(f"Unsupported content type: {content_type}")
 
     def _get_source(self, source_name: str) -> CatalogSource:
+        """Return a configured source by name."""
         for source in CATALOG_SOURCES:
             if source.name == source_name:
                 return source
@@ -376,6 +396,7 @@ class CatalogIngestionPipeline:
         source_names: list[str] | None,
         content_types: list[str] | None,
     ) -> list[CatalogSource]:
+        """Resolve requested source names or return the defaults."""
         if content_types:
             for content_type in content_types:
                 self._validate_content_type(content_type)
@@ -391,6 +412,10 @@ class CatalogIngestionPipeline:
         return selected
 
 
+# -----------------------------------------------------------------------
+# Normalization
+# -----------------------------------------------------------------------
+
 def normalize_catalog_item(
     *,
     content_type: str,
@@ -399,6 +424,7 @@ def normalize_catalog_item(
     keywords: dict[str, Any],
     cast_limit: int = 15,
 ) -> NormalizedCatalogItem:
+    """Normalize one TMDB payload into the catalog row model."""
     title = _pick_value(details, content_type, primary="title", secondary="name")
     original_title = _pick_value(
         details,
@@ -458,7 +484,12 @@ def normalize_and_validate_item(
     )
 
 
+# -----------------------------------------------------------------------
+# Payload helpers
+# -----------------------------------------------------------------------
+
 def _normalize_people(payload: dict[str, Any], cast_limit: int = 15) -> list[NormalizedPerson]:
+    """Normalize directors, writers and top-billed cast."""
     people: list[NormalizedPerson] = []
     seen: set[tuple[int, str, str | None, int | None]] = set()
 
@@ -492,6 +523,7 @@ def _remember_person(
     seen: set[tuple[int, str, str | None, int | None]],
     person: NormalizedPerson,
 ) -> bool:
+    """Record a person key and report whether it is new."""
     key = (
         person.person_tmdb_id,
         person.role_type,
@@ -510,6 +542,7 @@ def _build_person(
     *,
     role_type: str,
 ) -> NormalizedPerson | None:
+    """Build one normalized person from a TMDB credit."""
     person_id = payload.get("id")
     person_name = payload.get("name")
     if not isinstance(person_id, int) or not isinstance(person_name, str) or not person_name:
@@ -525,6 +558,7 @@ def _build_person(
 
 
 def _normalize_keywords(payload: dict[str, Any]) -> list[NormalizedKeyword]:
+    """Normalize TMDB keyword payloads."""
     rows = payload.get("keywords")
     if not isinstance(rows, list):
         rows = payload.get("results", [])
@@ -545,6 +579,7 @@ def _normalize_keywords(payload: dict[str, Any]) -> list[NormalizedKeyword]:
 
 
 def _extract_genre_ids(raw_genres: Any) -> list[int]:
+    """Extract unique integer genre IDs."""
     if not isinstance(raw_genres, list):
         return []
 
@@ -570,6 +605,7 @@ def _pick_value(
     primary: str,
     secondary: str,
 ) -> str:
+    """Return a required title field, or raise when both variants are empty."""
     value = _pick_optional_value(
         payload,
         content_type,
@@ -588,6 +624,7 @@ def _pick_optional_value(
     primary: str,
     secondary: str,
 ) -> str | None:
+    """Return the first non-empty title variant for the content type."""
     key = primary if content_type == "movie" else secondary
     fallback_key = secondary if key == primary else primary
 
@@ -598,18 +635,21 @@ def _pick_optional_value(
 
 
 def _optional_str(value: Any) -> str | None:
+    """Return a non-empty string or None."""
     if isinstance(value, str) and value:
         return value
     return None
 
 
 def _optional_int(value: Any) -> int | None:
+    """Return an integer or None."""
     if isinstance(value, int):
         return value
     return None
 
 
 def _optional_float(value: Any) -> float | None:
+    """Return a float or None."""
     if isinstance(value, int | float):
         return float(value)
     return None

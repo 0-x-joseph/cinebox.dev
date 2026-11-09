@@ -1,3 +1,5 @@
+"""Internal JWT creation and verification."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

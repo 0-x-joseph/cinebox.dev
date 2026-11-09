@@ -1,3 +1,5 @@
+"""LLM provider failover and streaming RAG responses."""
+
 from __future__ import annotations
 
 import json
@@ -52,6 +54,10 @@ class LLMService:
         # Groq model
         self.groq_model = "openai/gpt-oss-120b"
         self.primary_provider = getattr(settings, "primary_llm_provider", "gemini").lower()
+
+    # -----------------------------------------------------------------------
+    # Provider calls
+    # -----------------------------------------------------------------------
 
     def _extract_retry_delay(self, error: Exception) -> float | None:
         """Extracts retry delay in seconds from Google/Groq rate-limit errors if small."""
@@ -115,6 +121,10 @@ class LLMService:
 
         return None
 
+    # -----------------------------------------------------------------------
+    # Query preparation
+    # -----------------------------------------------------------------------
+
     def prepare_search_expansion(self, query: str, history: list[dict] | None = None) -> str:
         """
         Unified single LLM step: contextual multi-turn reformulation + HyDE thematic expansion.
@@ -156,6 +166,10 @@ class LLMService:
             return []
         sorted_candidates = sorted(candidates, key=lambda x: x.get("score", 0.0), reverse=True)
         return sorted_candidates[:max_sources]
+
+    # -----------------------------------------------------------------------
+    # Streaming
+    # -----------------------------------------------------------------------
 
     def _stream_gemini(self, prompt: str) -> Generator[str, None, bool]:
         """Generator yielding tokens from Gemini streaming."""
@@ -286,11 +300,16 @@ class LLMService:
 
     @staticmethod
     def _source_payload(item: dict) -> dict[str, Any]:
+        """Return the public citation fields for one catalog item."""
         return {
             "tmdb_id": item["tmdb_id"],
             "content_type": item.get("content_type", "movie"),
             "title": item["title"],
         }
+
+    # -----------------------------------------------------------------------
+    # RAG response
+    # -----------------------------------------------------------------------
 
     def stream_rag_response(
         self,

@@ -1,3 +1,5 @@
+"""Redis-backed fixed-window rate limiting."""
+
 from __future__ import annotations
 
 import logging
@@ -22,6 +24,10 @@ return {current, ttl}
 """
 
 
+# -----------------------------------------------------------------------
+# Result
+# -----------------------------------------------------------------------
+
 class RateLimitResult(tuple):
     """Tuple of (allowed: bool, retry_after: int) evaluating to bool(allowed) in boolean contexts."""
 
@@ -30,15 +36,21 @@ class RateLimitResult(tuple):
 
     @property
     def allowed(self) -> bool:
+        """Whether the request is within the current window."""
         return self[0]
 
     @property
     def retry_after(self) -> int:
+        """Seconds remaining in the current window."""
         return self[1]
 
     def __bool__(self) -> bool:
         return bool(self[0])
 
+
+# -----------------------------------------------------------------------
+# Limiter
+# -----------------------------------------------------------------------
 
 class RateLimiter:
     def __init__(self, settings: Settings):
@@ -63,6 +75,7 @@ class RateLimiter:
     def _consume(
         self, key: str, max_requests: int, window_seconds: int
     ) -> RateLimitResult:
+        """Atomically increment the window and return its state."""
         current, ttl = self.redis.eval(
             _RATE_LIMIT_SCRIPT, 1, key, int(window_seconds)
         )

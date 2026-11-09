@@ -1,3 +1,5 @@
+"""Resumable ingestion queue backed by PostgreSQL."""
+
 from __future__ import annotations
 
 import logging
@@ -17,11 +19,19 @@ class IngestQueueRepository:
         self._connection = connection
         self._table = table_name
 
+    # -----------------------------------------------------------------------
+    # Schema
+    # -----------------------------------------------------------------------
+
     def init_schema(self) -> None:
         """Initializes the ingest_queue table and indexes if they do not exist."""
         initialize_ingest_queue_schema(self._connection, self._table)
         if hasattr(self._connection, "commit") and not getattr(self._connection, "autocommit", False):
             self._connection.commit()
+
+    # -----------------------------------------------------------------------
+    # Queue operations
+    # -----------------------------------------------------------------------
 
     def enqueue_candidates(self, candidates: list[dict[str, Any]], batch_size: int = 2000) -> int:
         """
@@ -91,6 +101,10 @@ class IngestQueueRepository:
             # Tuple fallback if connection doesn't use dict_row
             desc = [d[0] for d in cur.description] if cur.description else []
             return [dict(zip(desc, r)) for r in rows]
+
+    # -----------------------------------------------------------------------
+    # Status updates
+    # -----------------------------------------------------------------------
 
     def mark_done(self, tmdb_id: int, content_type: str) -> None:
         """Marks a candidate item as successfully ingested."""

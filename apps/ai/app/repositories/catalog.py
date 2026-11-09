@@ -1,3 +1,5 @@
+"""Catalog persistence, embeddings, JIT ingestion and recommendation queries."""
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -13,6 +15,9 @@ from app.pipelines.ingest_catalog import (
 )
 from app.services.embedder import GENRE_MAP
 
+# -----------------------------------------------------------------------
+# Seed and reason helpers
+# -----------------------------------------------------------------------
 
 def build_profile_seed_map(
     user_interacted_items: list[dict],
@@ -126,21 +131,33 @@ class CatalogRepository:
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
 
+    # -----------------------------------------------------------------------
+    # Schema
+    # -----------------------------------------------------------------------
+
     def init_schema(self) -> None:
+        """Create or reconcile the catalog and user-state schema."""
         initialize_catalog_schema(self._connection)
         self._connection.commit()
 
+    # -----------------------------------------------------------------------
+    # Item writes
+    # -----------------------------------------------------------------------
+
     def upsert_items(self, items: list[NormalizedCatalogItem]) -> int:
+        """Upsert catalog items and their child rows."""
         for item in items:
             self._upsert_item(item)
         self._connection.commit()
         return len(items)
 
     def count_items(self) -> int:
+        """Return the number of catalog rows."""
         row = self._connection.execute("SELECT COUNT(*) AS count FROM catalog_items").fetchone()
         return int(row["count"])
 
     def _upsert_item(self, item: NormalizedCatalogItem) -> None:
+        """Replace one item and its genres, people and keywords."""
         self._connection.execute(
             """
             INSERT INTO catalog_items (
@@ -255,6 +272,10 @@ class CatalogRepository:
                 for keyword in item.keywords
             ],
         )
+
+    # -----------------------------------------------------------------------
+    # Embedding state
+    # -----------------------------------------------------------------------
 
     def get_items_missing_embeddings(self, version: int, limit: int = 100) -> list[NormalizedCatalogItem]:
         """Fetch items that either have no embedding or an outdated embedding version."""
@@ -499,6 +520,10 @@ class CatalogRepository:
         with self._connection.cursor() as cur:
             cur.executemany(sql, [(err[:1000], tid, ctype) for err, tid, ctype in failures])
         self._connection.commit()
+
+    # -----------------------------------------------------------------------
+    # Recommendations
+    # -----------------------------------------------------------------------
 
     def recommend_by_description(
         self,
@@ -905,6 +930,10 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
+    # -----------------------------------------------------------------------
+    # JIT ingestion
+    # -----------------------------------------------------------------------
+
     def ingest_jit_item(
         self,
         tmdb_id: int,
@@ -1143,6 +1172,10 @@ class CatalogRepository:
 
         self._connection.commit()
 
+    # -----------------------------------------------------------------------
+    # Profile and text recommendations
+    # -----------------------------------------------------------------------
+
     def recommend_by_profile_embedding(
         self,
         user_interacted_items: list[dict],
@@ -1302,6 +1335,10 @@ class CatalogRepository:
         ]
         results.sort(key=lambda r: r["score"], reverse=True)
         return results
+
+    # -----------------------------------------------------------------------
+    # Analytics
+    # -----------------------------------------------------------------------
 
     def get_catalog_analytics(
         self,
