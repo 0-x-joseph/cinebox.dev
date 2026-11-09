@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import uuid
 
 from fastapi import BackgroundTasks
 
@@ -23,8 +24,9 @@ class JitCatalogService:
     and database upserts with strict latency budgets and non-blocking background jobs.
     """
 
-    # key -> monotonic start time, so an abandoned job cannot block retries forever
-    _inflight_posters: dict[tuple[int, str], float] = {}
+    # key -> (job token, monotonic start time); the token lets a finishing job
+    # remove only its own entry, not a newer job that reclaimed the key.
+    _inflight_posters: dict[tuple[int, str], tuple[str, float]] = {}
     _inflight_lock = threading.Lock()
 
     def __init__(
@@ -229,8 +231,10 @@ class JitCatalogService:
         key = (tmdb_id, content_type)
         now = time.monotonic()
         ttl_s = getattr(self._settings, "jit_inflight_ttl_s", 300.0)
+        token = uuid.uuid4().hex
         with self._inflight_lock:
-            started = self._inflight_posters.get(key)
+            entry = self._inflight_posters.get(key)
+            started = entry[1] if entry is not None else None
             if started is not None and (now - started) < ttl_s:
                 logger.info(
                     "JIT poster job already in flight",
@@ -250,7 +254,7 @@ class JitCatalogService:
                         "jit.inflight_ttl_s": ttl_s,
                     },
                 )
-            self._inflight_posters[key] = now
+            self._inflight_posters[key] = (token, now)
 
         background_tasks.add_task(
             self._background_poster_worker,
@@ -259,8 +263,17 @@ class JitCatalogService:
             poster_path=poster_path,
             settings=self._settings,
             embedder=self._embedder,
+            token=token,
         )
         return True
+
+    @classmethod
+    def _release_inflight(cls, key: tuple[int, str], token: str) -> None:
+        """Remove the marker only if this job still owns it."""
+        with cls._inflight_lock:
+            entry = cls._inflight_posters.get(key)
+            if entry is not None and entry[0] == token:
+                cls._inflight_posters.pop(key, None)
 
     @staticmethod
     def _load_vision_model_with_timeout(embedder: CatalogEmbedder, timeout_s: float) -> bool:
@@ -293,6 +306,7 @@ class JitCatalogService:
         poster_path: str | None,
         settings: Settings,
         embedder: CatalogEmbedder,
+        token: str,
     ) -> None:
         """
         Background task worker running in FastAPI threadpool.
@@ -366,5 +380,4 @@ class JitCatalogService:
                     "jit.background_completed_ms": round((time.perf_counter() - started) * 1000, 2),
                 },
             )
-            with cls._inflight_lock:
-                cls._inflight_posters.pop(key, None)
+            cls._release_inflight(key, token)
