@@ -14,6 +14,11 @@ from apps.chat.exceptions import (
     InvalidMessageError,
     NotParticipantError,
 )
+from apps.chat.managers import (
+    ConversationQuerySet,
+    MessageQuerySet,
+    ParticipantQuerySet,
+)
 from apps.chat.models import Conversation, ConversationParticipant, Message
 from apps.chat.services import (
     ChatService,
@@ -418,3 +423,40 @@ class DirectConversationConcurrencyTests(TransactionTestCase):
         self.assertFalse(created_again)
         self.assertEqual(first.id, second.id)
         self.assertEqual(Conversation.objects.filter(kind="direct").count(), 1)
+
+
+class ChatQuerySetTests(TestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.alice = User.objects.create_user(username="chat_query_alice")
+        self.bob = User.objects.create_user(username="chat_query_bob")
+        self.carl = User.objects.create_user(username="chat_query_carl")
+        self.conv, _ = ChatService.create_direct(self.alice, self.bob)
+
+    def test_history_index_is_present_without_replacing_timestamp_index(self):
+        with connection.cursor() as cursor:
+            constraints = connection.introspection.get_constraints(
+                cursor, Message._meta.db_table
+            )
+        self.assertEqual(
+            constraints["chat_msg_conv_id_idx"]["columns"], ["conversation_id", "id"]
+        )
+        self.assertIn(
+            ["conversation_id", "created_at"],
+            [value["columns"] for value in constraints.values() if value.get("index")],
+        )
+
+    def test_managers_are_linked_lazy_and_chainable(self):
+        with self.assertNumQueries(0):
+            self.assertIsInstance(
+                Conversation.objects.for_user(self.alice), ConversationQuerySet
+            )
+            self.assertIsInstance(
+                Message.objects.for_conversation(self.conv.pk).newest(), MessageQuerySet
+            )
+            self.assertIsInstance(
+                ConversationParticipant.objects.for_user(self.alice),
+                ParticipantQuerySet,
+            )

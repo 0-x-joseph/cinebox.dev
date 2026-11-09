@@ -1,6 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.db import models
 
+from apps.chat.managers import (
+    ConversationQuerySet,
+    MessageQuerySet,
+    ParticipantQuerySet,
+)
+
 User = get_user_model()
 
 
@@ -18,7 +24,9 @@ class Conversation(models.Model):
         related_name="created_conversations",
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)  # bump on new message
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ConversationQuerySet.as_manager()
 
     class Meta:
         indexes = [models.Index(fields=["updated_at"])]
@@ -35,6 +43,8 @@ class ConversationParticipant(models.Model):
     )
     joined_at = models.DateTimeField(auto_now_add=True)
     last_read_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ParticipantQuerySet.as_manager()
 
     class Meta:
         constraints = [
@@ -61,8 +71,11 @@ class Message(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     edited_at = models.DateTimeField(null=True, blank=True)
 
+    objects = MessageQuerySet.as_manager()
+
     class Meta:
         indexes = [
             models.Index(fields=["conversation", "-created_at"]),
+            models.Index(fields=["conversation", "-id"], name="chat_msg_conv_id_idx"),
         ]
         ordering = ["-created_at"]
