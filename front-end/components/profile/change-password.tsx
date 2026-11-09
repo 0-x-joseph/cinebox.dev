@@ -26,7 +26,11 @@ export function ChangePassword() {
     lock.current = true;
     setBusy(true);
     try {
-      await authApi.changePassword(fields.old_password, fields.new_password1, fields.new_password2);
+      await authApi.changePassword(
+        validation.data.old_password,
+        validation.data.new_password1,
+        validation.data.new_password2,
+      );
       setFields({ old_password: "", new_password1: "", new_password2: "" });
       setMessage("Your password has been changed.");
     } catch (error) {
@@ -48,7 +52,7 @@ export function ChangePassword() {
       <h3 id="change-password-title" className="text-lg font-semibold">
         Change password
       </h3>
-      <form onSubmit={submit} className="mt-4 grid max-w-lg gap-4">
+      <form noValidate onSubmit={submit} className="mt-4 grid max-w-lg gap-4">
         {(
           [
             ["old_password", "Current password"],
@@ -68,7 +72,10 @@ export function ChangePassword() {
               maxLength={128}
               disabled={busy}
               value={fields[key]}
-              onChange={(event) => setFields({ ...fields, [key]: event.target.value })}
+              onChange={(event) => {
+                setFields({ ...fields, [key]: event.target.value });
+                setErrors({});
+              }}
               aria-invalid={!!errors[key]}
               aria-describedby={errors[key] ? `${key}-error` : undefined}
             />

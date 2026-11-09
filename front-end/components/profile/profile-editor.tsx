@@ -8,18 +8,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { avatarUrl, ProfileError, usersApi, type UserProfile } from "@/lib/users-api";
-import { profileFieldSchema, zodFieldErrors } from "@/lib/form-validation";
+import { profileUpdateSchema, zodFieldErrors } from "@/lib/form-validation";
 import styles from "./profile.module.css";
 
-const editable = [
-  "display_name",
-  "username",
-  "email",
-  "bio",
-  "timezone",
-  "language",
-  "is_private",
-] as const;
+const editable = ["display_name", "username", "bio", "timezone", "language", "is_private"] as const;
 const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 
 export function ProfileEditor({
@@ -93,30 +85,26 @@ export function ProfileEditor({
     if (!dirty || saving) return;
     setErrors({});
     setMessage("");
-    const validation = profileFieldSchema.safeParse({
-      display_name: draft.display_name,
-      username: draft.username,
-      email: draft.email,
-      bio: draft.bio,
-      timezone: draft.timezone,
-      language: draft.language,
-      is_private: draft.is_private,
-    });
+    const changes = Object.fromEntries(
+      editable.filter((key) => draft[key] !== baseline[key]).map((key) => [key, draft[key]]),
+    );
+    const validation = profileUpdateSchema.safeParse(changes);
     if (!validation.success) {
       setErrors(zodFieldErrors(validation.error));
       return;
     }
     setSaving(true);
     const body = new FormData();
-    for (const key of editable)
-      if (draft[key] !== baseline[key]) body.append(key, String(draft[key]));
+    for (const [key, value] of Object.entries(validation.data)) body.append(key, String(value));
+    const savedDraft = { ...draft, ...validation.data };
     try {
       if ([...body.keys()].length) await usersApi.update(body);
       // The profile serializer no longer accepts avatar uploads.
       if (avatar) await usersApi.uploadAvatar(avatar);
-      setBaseline(draft);
+      setBaseline(savedDraft);
+      setDraft(savedDraft);
       setAvatar(null);
-      onSaved(draft);
+      onSaved(savedDraft);
       setMessage("Your changes are saved.");
       try {
         const fresh = await usersApi.me();
@@ -150,7 +138,7 @@ export function ProfileEditor({
   const image = preview || avatarUrl(draft.avatar);
 
   return (
-    <form onSubmit={save} className={styles.editor}>
+    <form noValidate onSubmit={save} className={styles.editor}>
       <div className={styles.sectionTitle} id="personal-info">
         <div>
           <p className={styles.eyebrow}>MAKE YOURSELF AT HOME</p>
@@ -249,7 +237,6 @@ export function ProfileEditor({
             [
               ["display_name", "Display name", "Your name", 50],
               ["username", "Username", "Your username", 150],
-              ["email", "Email address", "you@example.com", 254],
             ] as const
           ).map(([key, label, placeholder, maxLength]) => (
             <label key={key} className={styles.field}>
@@ -257,7 +244,7 @@ export function ProfileEditor({
               <Input
                 aria-label={label}
                 name={key}
-                type={key === "email" ? "email" : "text"}
+                type="text"
                 autoComplete={key === "display_name" ? "nickname" : key}
                 value={draft[key]}
                 required={key !== "display_name"}
@@ -274,7 +261,12 @@ export function ProfileEditor({
               )}
             </label>
           ))}
-          {/* <label className={styles.field}>Language<select value={draft.language} onChange={(event) => change("language", event.target.value)} aria-invalid={!!errors.language}><option value="en">English</option><option value="fr">French</option><option value="ar">Arabic</option>{!["en", "fr", "ar"].includes(draft.language) && <option>{draft.language}</option>}</select><span className={styles.hint}>Your preferred account language.</span>{errors.language && <span className={styles.error}>{errors.language}</span>}</label> */}
+          <label className={styles.field}>
+            Email address
+            <Input aria-label="Email address" value={draft.email} readOnly />
+            <span className={styles.hint}>Read-only on your account.</span>
+          </label>
+
           <label className={styles.field}>
             First name
             <Input value={draft.first_name || ""} placeholder="Not provided" readOnly />
