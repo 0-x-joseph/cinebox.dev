@@ -10,63 +10,106 @@ Users can browse TMDB metadata, maintain watchlists, rate titles, publish discus
 
 The project runs as one Docker Compose stack: a Next.js frontend, a Django application backend, and an independent FastAPI AI service. Nginx is the public HTTPS entrypoint; PostgreSQL and Redis provide persistence, caching, messaging, and background-job support; SeaweedFS stores media and exports; Prometheus/Grafana/Alertmanager provide monitoring; and ELK centralizes logs.
 
-
 ### Key features
 
 - **Frontend:** responsive discovery galleries, rich title pages, profiles, watchlists, discussions, messaging, account security, and analytics views.
+
 - **Backend:** secure authentication, social relationships, transactional community APIs, WebSocket chat/presence, notifications, private exports, and asynchronous AI integration.
+
 - **AI:** semantic and visual recommendations, behavior-aware personalization, grounded streaming chat, catalog pipelines, and taste analytics.
+
 - **DevOps:** one-command deployment, HTTPS/WSS proxying, object storage, centralized logs, metrics dashboards, Discord alerts, health checks, and CI image security scanning.
 
 ### Contents
 
 - [Architecture](#architecture)
+
 - [Team information](#team-information)
+
 - [Project management](#project-management)
+
 - [Technical stack](#technical-stack)
+
 - [Instructions](#instructions)
+
 - [Database schema](#database-schema)
+
 - [Features list and ownership](#features-list-and-ownership)
+
 - [Modules and point calculation](#modules-and-point-calculation)
+
 - [Individual contributions](#individual-contributions)
+
 - [Resources](#resources)
+
 - [License](#license)
 
 ## Architecture
 
 ```mermaid
+
 flowchart TD
+
     Browser[Browser] -->|HTTPS / WSS| Nginx[Nginx]
+
     Nginx --> Frontend[Next.js frontend]
+
     Nginx -->|REST / WebSockets| Backend[Django / Daphne]
+
     Nginx -->|Avatars / static assets| Storage[SeaweedFS object storage]
+
     Frontend -->|Server-side API proxy| Backend
+
     Backend --> AppDB[(Application PostgreSQL)]
+
     Backend --> Cache[(Redis cache)]
+
     Backend --> Channels[(Redis channel layer)]
+
     Backend --> Storage
+
     Backend -->|Internal REST / SSE + signed identity| AI[FastAPI AI service]
+
     AI --> AIDB[(PostgreSQL + pgvector)]
+
     AI --> AIRedis[(AI Redis)]
+
     AI --> LLM[Gemini / Groq]
+
     Backend --> Broker[(Redis Celery broker)]
+
     Beat[Celery Beat] --> Broker
+
     Broker --> Worker[Celery worker]
+
     Worker --> AppDB
+
     Worker --> AI
+
     Worker --> Storage
+
     Backend --> Logs[Logstash / Elasticsearch / Kibana]
+
     AI --> Logs
+
     Metrics[Prometheus / exporters] --> Backend
+
     Metrics --> AI
+
     Metrics --> Grafana[Grafana]
+
     Metrics --> Alerts[Alertmanager / Discord]
+
 ```
 
 - The browser uses same-origin `/backend/api/v1/...` requests through Next.js, direct HTTPS API paths where appropriate, and `/ws/...` for WSS. It never holds the internal AI signing secret.
+
 - Django authenticates the user and mints short-lived internal JWTs for protected AI calls. FastAPI owns its catalog and conversation/interactions database independently.
+
 - Application actions feed an interaction outbox. Celery delivers batches after transaction commit with claims, bounded retries, and backoff. This provides **eventual consistency and at-least-once delivery**, not an exactly-once guarantee.
+
 - Redis responsibilities are separated: evictable cache, persistent Celery broker, Channels fan-out, and AI rate limiting.
+
 - External application traffic is encrypted at Nginx. Unencrypted service-to-service traffic remains on the Compose network.
 
 ## Team information
@@ -74,18 +117,27 @@ flowchart TD
 The team has **four members**. All frontend contributions belong to **moraouf**, including work recorded under other Git identities. Leadership assignments are recorded below.
 
 | Member / 42 login | Role(s) | Responsibilities |
+
 | --- | --- | --- |
+
 | **moirhira** | DevOps Engineer / Developer | Compose orchestration, Nginx, object storage, metrics/exporters, Grafana, ELK, alerting, CI/CD, operational documentation, and deployment verification. |
+
 | **abounade** | AI Developer | FastAPI service, catalog ingestion, embeddings, retrieval, recommendations, conversational generation, analytics, and AI tests. |
+
 | **moraouf** | Frontend Developer | Frontend foundation/themes, discovery and media pages, profiles, watchlists, discussions, messaging, notifications, account security, AI chat, analytics UI, legal pages, and browser tests. |
+
 | **ybouryal** | Backend Developer | Django API, authentication, data models, social features, messaging, AI gateway/outbox, private data exports, tests, and backend documentation. |
 
 ### Assigned leadership roles
 
 | Required role | Team member | Responsibilities |
+
 | --- | --- | --- |
+
 | Product Owner (PO) | abounade | Product vision, backlog priorities, feature acceptance, and evaluation scope. |
+
 | Project Manager (PM) / Scrum Master | moirhira | Planning, coordination, deadlines, meetings, and blocker tracking. |
+
 | Technical Lead / Architect | ybouryal | Architecture, integration contracts, stack decisions, and critical code review. |
 
 All four members participate as developers. 
@@ -109,19 +161,33 @@ Discord was the team's communication server. Scrum meetings were held weekly to 
 ## Technical stack
 
 | Layer | Technologies | Technical rationale |
+
 | --- | --- | --- |
+
 | Frontend | Next.js **16.4.1**, React **19.2.8**, TypeScript, Node.js **22** | Component-based routing and UI with typed API integration; a standalone production build for containers. |
+
 | Styling and interaction | Tailwind CSS **4**, local shadcn-style components, Base UI/Radix primitives, Lucide, CSS Modules, Framer Motion, GSAP, OGL | Shared controls and utility styling, with specialized animation and gallery rendering. Using these libraries is not itself a claim of a custom design-system or advanced-3D module. |
+
 | Application backend | Python **3.14**, Django **6.0.9**, Django REST Framework **3.17.2**, Daphne | ORM, migrations, administration, request validation, REST endpoints, and an ASGI runtime for live connections. |
+
 | Authentication | django-allauth, dj-rest-auth, SimpleJWT, TOTP, WebAuthn | Established authentication building blocks, OAuth provider integration, secure-cookie sessions, second factors, and passkeys. The dj-rest-auth source revision is pinned in `backend/pyproject.toml`. |
+
 | Real-time messaging | Django Channels, Redis channel layer, WebSockets | Authenticated conversation groups, online presence, and targeted live delivery. |
+
 | AI backend | Python **3.11**, FastAPI, Pydantic, Uvicorn, psycopg | Independent, validated API for retrieval, recommendation, and model-serving workflows. |
+
 | ML and generation | SentenceTransformers, CPU PyTorch, `all-MiniLM-L6-v2`, `clip-ViT-B-32`, Gemini/Groq | Local text and poster representations with hosted generation; separates vector retrieval from LLM response generation. |
+
 | Databases | PostgreSQL **16** for application data; PostgreSQL **16 + pgvector** for AI data | Relational constraints and transactions for multi-user data, plus vector search without a separate vector database. |
+
 | Background work and caching | Celery worker/Beat, Redis, django-celery-results | Asynchronous interaction delivery, export generation, scheduled cleanup, task results, and cache isolation. |
+
 | Object storage | SeaweedFS **4.47**, S3-compatible access | Self-hosted avatar storage, private personal-data exports, and Elasticsearch snapshot archives. No AWS account is required. |
+
 | Entry point and deployment | Nginx, Docker Compose | HTTPS/WSS termination, streaming/WebSocket forwarding, and one-command orchestration. |
+
 | Observability | Prometheus **3.5.0**, Grafana **13.2.2**, Alertmanager **0.28.0**, PostgreSQL/Redis exporters; Elasticsearch, Logstash, Kibana **9.1.4** | Metrics, dashboards, alert routing, centralized log searches, retention, and snapshot policies. |
+
 | Testing and tooling | Django/unittest, Playwright, Node test runner, Ruff, ESLint, Prettier, Bandit, dependency audits, Gitleaks, Trivy | Unit/integration/browser checks and automated quality/security feedback. |
 
 The manifests, lockfiles, and image tags are authoritative for dependency versions: [frontend](front-end/package.json), [backend](backend/pyproject.toml), [AI](apps/ai/pyproject.toml), and [Compose](docker-compose.yml).
@@ -135,9 +201,13 @@ Frontend form checks provide immediate feedback, while DRF serializers and FastA
 ### DevOps design choices
 
 - Nginx is the normal public entrypoint. Internal services communicate through the Compose network rather than exposing every service port.
+
 - SeaweedFS uses separate identities and buckets for the application and Elasticsearch snapshots. Only avatar/static prefixes are anonymously readable; personal-data exports remain private.
+
 - Prometheus collects metrics, Grafana queries Prometheus for dashboards, and Alertmanager routes notifications to Discord.
+
 - Logstash indexes service logs in Elasticsearch; Kibana supports incident investigation. Elasticsearch has explicit retention and snapshot policies.
+
 - GitHub Actions combines dependency audits, health/integration checks, and Trivy image scans before GHCR publishing. Images are processed sequentially with build-cache/image cleanup to limit runner disk exhaustion.
 
 ## Instructions
@@ -147,16 +217,27 @@ All commands in this section run from the **repository root**, unless stated oth
 ### Prerequisites
 
 | Requirement | Notes |
+
 | --- | --- |
+
 | Git | Access to this repository; SSH authentication for the clone command below. |
+
 | Docker Engine or Docker Desktop | Running daemon with Linux-container support and permission to run Docker. |
+
 | Docker Compose v2+ | Must support `docker compose`, health-based dependencies, and one-shot setup services. |
+
 | GNU Make | Wraps the Compose commands; direct Compose commands also work. |
+
 | Google Chrome | Latest stable release for the required browser evaluation. |
+
 | Internet access | Needed for the initial images, Python/npm dependencies, model weights, TMDB, and LLM calls. |
+
 | TMDB API key | Required for live movie/TV browsing and on-demand catalog enrichment. |
+
 | Gemini or Groq API key | At least one working provider is needed to demonstrate real AI-generated chat answers. |
+
 | SMTP service | Required for confirmation emails, password recovery, and emailed export links. |
+
 | Discord webhook | Used by Alertmanager; store its URL in the local secret file described below. |
 
 The complete stack includes two PostgreSQL databases, several Redis instances, ML models, Elasticsearch, Logstash, and Grafana. Allow substantial memory and disk space; **8 GB available RAM is a practical starting recommendation, not a measured minimum**. The AI image uses CPU-only PyTorch; a GPU is not required.
@@ -170,35 +251,57 @@ For development outside Docker, the repository uses **Node.js 22**, **Python 3.1
 Clone into a new directory:
 
 ```bash
+
 git clone git@github.com:bneayoub/ft_transcendence.git
+
 cd ft_transcendence
+
 ```
 
 Create the local environment file:
 
 ```bash
+
 cp .env.example .env
+
 ```
 
 Edit `.env` before starting the stack. Do not overwrite an existing configuration. The root [`.env.example`](.env.example) is the reference for variable names; `.env`, `.secrets/`, and runtime data are ignored by Git.
 
 | Variables | Configuration |
+
 | --- | --- |
+
 | `SECRET_KEY` | Long, randomly generated Django secret. |
+
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Application PostgreSQL database and credentials. Keep the example names or change them consistently. |
+
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Independent AI PostgreSQL database and credentials. |
+
 | `AI_SERVICE_SECRET` | Long random signing secret, shared by Django and FastAPI through Compose. Never expose it to browser code. |
+
 | `TMDB_API_KEY` | Your TMDB API key. |
+
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | Provider keys; configure at least one. `PRIMARY_LLM_PROVIDER` defaults to `gemini` and can be set to `groq`. |
+
 | `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD` | Grafana administrator credentials. |
+
 | `S3_BOOTSTRAP_ACCESS_KEY`, `S3_BOOTSTRAP_SECRET_KEY` | SeaweedFS bootstrap identity for storage provisioning. |
+
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Separate application storage identity. |
+
 | `ELASTIC_S3_ACCESS_KEY`, `ELASTIC_S3_SECRET_KEY` | Separate identity for Elasticsearch snapshot storage. |
+
 | `ELASTIC_PASSWORD`, `KIBANA_SYSTEM_PASSWORD` | Elasticsearch administrator and Kibana service passwords; replace the example values. |
+
 | `KIBANA_SECURITY_ENCRYPTION_KEY`, `KIBANA_REPORTING_ENCRYPTION_KEY`, `KIBANA_SAVED_OBJECTS_ENCRYPTION_KEY` | Independent random values of at least 32 characters each. |
+
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Reachable SMTP server and sender. `localhost` inside a container is not your host's mail server. |
+
 | `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Match the mail provider: typically TLS on port 587, or SSL on port 465, not both. |
+
 | `FORTY_TWO_CLIENT_ID`, `FORTY_TWO_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Needed only for the corresponding OAuth login demonstrations. |
+
 | `PASSKEY_RP_ID`, `PASSKEY_RP_ORIGINS` | Default to `localhost` and `https://localhost`; match the browser origin when changing domains. |
 
 For example, generate a secret locally with `openssl rand -hex 32`, or use a password manager. Generate a different value for each independent credential. Database passwords used in connection URLs should be URL-safe, or correctly percent-encoded.
@@ -206,16 +309,27 @@ For example, generate a secret locally with `openssl rand -hex 32`, or use a pas
 The environment example contains development URLs on port 3000. For the HTTPS application at `https://localhost`, change the following entries in `.env`:
 
 ```dotenv
+
 EMAIL_CONFIRM_REDIRECT_BASE_URL=https://localhost/email/confirm/
+
 PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL=https://localhost/password-reset/confirm/
+
 PASSWORD_RESET_REDIRECT_BASE_URL=https://localhost/password-reset
+
 SIGNUP_REDIRECT_BASE_URL=https://localhost/login
+
 LOGIN_REDIRECT_URL=https://localhost/
+
 FORTY_TWO_REDIRECT_URI=https://localhost/backend/api/v1/auth/social/42/login/callback/
+
 GOOGLE_REDIRECT_URI=https://localhost/backend/api/v1/auth/social/google/login/callback/
+
 PASSKEY_RP_ID=localhost
+
 PASSKEY_RP_ORIGINS=https://localhost
+
 SESSION_COOKIE_SECURE=true
+
 ```
 
 Register each OAuth callback URL **exactly**, including its trailing slash, in the corresponding provider application. Use `localhost` consistently rather than switching between it and `127.0.0.1`. Provider availability and valid credentials are necessary to validate the OAuth module.
@@ -225,13 +339,17 @@ Keep Docker-internal addresses such as `AI_SERVICE_URL=http://ai-api:8000` and `
 Create the alerting secret directory:
 
 ```bash
+
 mkdir -p .secrets
+
 ```
 
 Create `.secrets/discord_webhook_url` containing only your Discord webhook URL, then restrict its permissions:
 
 ```bash
+
 chmod 600 .secrets/discord_webhook_url
+
 ```
 
 The file must exist because Compose mounts it into Alertmanager. Keep it private and do not copy real webhook URLs into documentation or tracked configuration.
@@ -239,13 +357,17 @@ The file must exist because Compose mounts it into Alertmanager. Keep it private
 ### Start the standard stack
 
 ```bash
+
 make up
+
 ```
 
 Equivalent single-command deployment:
 
 ```bash
+
 docker compose up -d --build
+
 ```
 
 The first build downloads dependencies and both embedding models. Startup provisions object-storage identities, applies Django migrations and bucket policy, restores the bundled AI catalog on an empty AI data directory, and starts the application and monitoring services. Initialization jobs such as `migrate` and `elk-setup` are expected to finish rather than remain running.
@@ -257,7 +379,9 @@ Nginx generates a self-signed development certificate on first boot. Trust its p
 ### Start with the full AI catalog
 
 ```bash
+
 make up-full
+
 ```
 
 This downloads the checksum-verified full seed and starts Compose with [docker-compose.ai-full.yml](docker-compose.ai-full.yml). The release catalog is documented as 32,671 titles. Python 3 is required by the downloader; private releases also require repository access through `gh auth login`, `GITHUB_TOKEN`, or `GH_TOKEN`.
@@ -265,39 +389,61 @@ This downloads the checksum-verified full seed and starts Compose with [docker-c
 To download the seed separately, including GitHub authentication when required:
 
 ```bash
+
 gh auth login
+
 make seed-download
+
 ```
 
 Full mode uses `data/pgdata-full`, separate from the default `data/pgdata`. Stop the default stack with `make down` before switching an already-running deployment. For subsequent operations, use the same pair of Compose files:
 
 ```bash
+
 docker compose -f docker-compose.yml -f docker-compose.ai-full.yml ps
+
 docker compose -f docker-compose.yml -f docker-compose.ai-full.yml down
+
 ```
 
 The convenience target `make catalog-status` assumes the example AI database/user names. With customized names, query the container's actual configuration instead:
 
 ```bash
+
 docker compose exec ai-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) AS catalog_titles FROM catalog_items;"'
+
 ```
 
 ### Useful commands
 
 | Command | Purpose |
+
 | --- | --- |
+
 | `make up` | Build and start the standard stack. |
+
 | `make up-full` | Download/check the full AI seed and start full-catalog mode. |
+
 | `make seed-download` | Download or verify the cached full catalog seed. |
+
 | `make catalog-status` | Show the current AI catalog row count. |
+
 | `make ps` | Show running container status. |
+
 | `make logs` | Follow all container logs. |
+
 | `make build` | Rebuild images. |
+
 | `make restart` | Restart existing containers; does **not** reload changed environment values. |
+
 | `make test` | Run backend and AI test suites. |
+
 | `make migrate` | Run the backend migration/provisioning job. |
+
 | `make down` | Stop services without deleting persistent volumes. |
+
 | `make clean` | Stop services and remove orphan containers; keep volumes. |
+
 | `make reset-data` | Destructive, confirmation-protected removal of Compose-managed volumes. |
 
 After editing `.env`, recreate affected services with `docker compose up -d`, adding `--build` when code or image dependencies changed. AI databases live in bind-mounted `data/pgdata*` directories and are **not** removed by the volume-reset target. Do not delete these directories to troubleshoot without backing up data first.
@@ -307,18 +453,31 @@ Offline AI catalog-build targets (`db-init`, `queue-build`, `ingest`, `embed-tex
 ### Service access
 
 | Service | Address | Authentication / purpose |
+
 | --- | --- | --- |
+
 | CineBox | [https://localhost](https://localhost) | Public browsing; register or sign in for personal and social actions. |
+
 | Privacy Policy | [https://localhost/privacy](https://localhost/privacy) | Linked from the application footer. |
+
 | Terms of Service | [https://localhost/terms](https://localhost/terms) | Linked from the application footer. |
+
 | API documentation | [https://localhost/api/v1/docs/](https://localhost/api/v1/docs/) | Swagger UI; schema at `/api/v1/schema/`, ReDoc at `/api/v1/redoc/`. |
+
 | Django administration | [https://localhost/admin/](https://localhost/admin/) | Requires a staff/superuser account. |
+
 | Frontend development port | [http://localhost:3000](http://localhost:3000) | Loopback binding; use Nginx/HTTPS for the integrated application. |
+
 | Grafana | [http://localhost:3002](http://localhost:3002) | Use `GF_SECURITY_ADMIN_USER` / `GF_SECURITY_ADMIN_PASSWORD`. |
+
 | Kibana | [http://localhost:5601](http://localhost:5601) | For local administration, use `elastic` / `ELASTIC_PASSWORD`. `kibana_system` is a service account. |
+
 | Prometheus | [http://localhost:9090](http://localhost:9090) | Local metrics targets, queries, and alert rules. |
+
 | Alertmanager | [http://localhost:9093](http://localhost:9093) | Local alert routing and notification status. |
+
 | Elasticsearch | [http://localhost:9200](http://localhost:9200) | Authenticated local administration/development endpoint. |
+
 | SeaweedFS S3 API | [http://127.0.0.1:8333](http://127.0.0.1:8333) | Local-only binding; do not expose publicly. |
 
 Use the Nginx HTTPS entrypoint for the application, not the loopback frontend port. Monitoring UIs currently use loopback HTTP and must not be exposed publicly without appropriate HTTPS and access controls. The FastAPI service and databases have no public application endpoint in the root stack.
@@ -326,13 +485,17 @@ Use the Nginx HTTPS entrypoint for the application, not the loopback frontend po
 To create an administrator:
 
 ```bash
+
 docker compose exec api python manage.py createsuperuser
+
 ```
 
 To optionally populate social demo data:
 
 ```bash
+
 docker compose exec api python manage.py seed_demo --label launch-demo --users 24
+
 ```
 
 This explicitly creates a labeled batch; the root migration command does not itself call `seed_demo`. Demo accounts have no usable password unless one is supplied when creating their batch. Prefer registering your own accounts for multi-user evaluation. See [backend/README.md](backend/README.md#demo-data) for ownership tracking and batch-specific cleanup.
@@ -340,21 +503,29 @@ This explicitly creates a labeled batch; the root migration command does not its
 ### Verify the deployment
 
 ```bash
+
 docker compose ps -a
+
 curl -k https://localhost/api/v1/health/ready/
+
 docker compose exec -T ai-api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready').status == 200"
+
 ```
 
 The `curl -k` example is only for the local self-signed certificate. For a direct internal check of the Django container:
 
 ```bash
+
 docker compose exec -T api python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/').status == 200"
+
 ```
 
 If a service fails, inspect its complete error output before changing configuration:
 
 ```bash
+
 docker compose logs --tail=100 <service-name>
+
 ```
 
 ## Database schema
@@ -365,25 +536,42 @@ The application has **two independent databases**. Cross-service user identities
 
 The following names are Django model names, not literal SQL table names. Unspecified model primary keys use Django's configured `BigAutoField` (`bigint`). Model definitions and migrations under `backend/apps/` are the schema source of truth.
 
-
 | Model | Key fields and types | Relations and constraints |
+
 | --- | --- | --- |
+
 | `users.User` | `id uuid PK`, `username varchar(150)`, `email varchar(254)`, hashed `password varchar(128)`, `display_name varchar(50)`, `bio text`, `avatar URL`, `avatar_key varchar(255)`, `is_private boolean`, timestamps | Extends `AbstractUser`; unique username. Email verification/uniqueness policy is handled through allauth. |
+
 | `media.Media` | `id varchar(32) PK`, `tmdb_id integer`, `media_type varchar(10)`, `title varchar(255)`, `genres jsonb`, `release_date date`, `vote_average float` | Unique `(tmdb_id, media_type)`; IDs such as `550_movie` distinguish movies from TV series. |
+
 | `social.Follow` / `Block` | User UUID foreign keys, timestamps; block `reason varchar(255)` | Directed user-to-user edges; unique pairs. Blocking has a database constraint preventing self-blocks. These are not mutual friend-request records. |
+
 | `watchlists.Watchlist` | `user_id uuid FK`, `name varchar(100)`, `description text`, `visibility varchar(20)`, `is_default boolean` | One default list per user; unique `(user, name)`; public/private/followers-only visibility. |
+
 | `watchlists.WatchlistItem` | `watchlist_id bigint FK`, `media_id varchar(32) FK`, `status varchar(20)`, timestamps | Many-to-many join between lists and media; unique `(watchlist, media)`; planned/watching/completed/dropped status. |
+
 | `preferences.MediaPreference` | User/media foreign keys, nullable `rate float` | One rating per user/title, validated from **1 to 5**. AI interaction ratings use a separate **0–10** scale. |
+
 | `reactions.Reaction` | User/media foreign keys, `kind varchar(10)` | One like/dislike reaction per user/title. |
+
 | `posts.Post` | User/media foreign keys, nullable `parent_id`/`root_id`, `path varchar(512)`, `depth smallint`, `title varchar(300)`, `body text`, `is_deleted boolean` | Materialized-path discussion threads; self-relations maintain parent/root structure; content deletion can retain thread structure. |
+
 | `reactions.PostVote` | User/post foreign keys, `value smallint` | Unique `(user, post)`; database check restricts values to `+1` or `-1`. |
+
 | `chat.Conversation` | `kind varchar(10)`, `name varchar(255)`, nullable creator UUID, timestamps | Direct or group conversation; creator deletion sets the reference to null. |
+
 | `chat.ConversationParticipant` | Conversation/user foreign keys, `joined_at timestamp`, nullable `last_read_at timestamp` | Unique `(conversation, user)`; enforces membership and supports unread counts. |
+
 | `chat.Message` | Conversation FK, nullable sender UUID, `body text`, creation/edit timestamps | Persistent conversation history; sender deletion sets the reference to null. |
+
 | `activity.Activity` | Nullable user FK, `session varchar(200)`, `event_type varchar(100)`, `timestamp`, `properties/context jsonb` | Event history for authenticated and anonymous activity. |
+
 | `notifications.Notification` | Recipient/nullable actor UUIDs, `event_type varchar(50)`, `object_id varchar(36)`, `read boolean`, timestamp | Generic target via Django ContentType; uniqueness constraints deduplicate member and system events. |
+
 | `ai_gateway.Interaction` | `user_id varchar(36)`, `tmdb_id bigint`, `action varchar(50)`, nullable rating, `delivered boolean`, attempts, UUID claim and lease timestamps | Durable AI-delivery outbox. User/media identifiers deliberately have no foreign keys here. |
+
 | `gdpr.ExportRequest` | `id uuid PK`, user FK, `status varchar(10)`, `storage_key varchar(500)`, `size_bytes bigint`, expiry/completion timestamps | Tracks pending/ready/failed personal-data archives and their expiration. |
+
 | `demo_data.SeedBatch` / `SeedRecord` | Unique `label varchar(32)`, configuration `jsonb`; batch FK, ContentType FK, `object_id varchar(150)` | Ownership ledger for optional demo batches; records track generated objects through generic relations. |
 
 Django/allauth/MFA/passkey/session tables and `django-celery-results` tables are managed by their package migrations. User-owned content generally cascades on deletion; nullable chat sender/creator references use `SET_NULL`. Generic notification targets are not database-enforced foreign keys to the target object.
@@ -393,13 +581,21 @@ Django/allauth/MFA/passkey/session tables and `django-celery-results` tables are
 The catalog and user-state schema is initialized by [`app/db/schema.py`](apps/ai/app/db/schema.py) from the SQL baselines in [`app/db/sql/`](apps/ai/app/db/sql/); HNSW and bulk-load operations remain in [`apps/ai/migrations/`](apps/ai/migrations/).
 
 | Table | Key fields and types | Relations / purpose |
+
 | --- | --- | --- |
+
 | `catalog_items` | Composite PK `(tmdb_id bigint, content_type varchar(10))`; title/overview `text`, popularity/rating `double precision`, `text_embedding vector(384)`, `poster_embedding vector(512)` | Catalog metadata and learned representations. Text and poster vectors have HNSW cosine-distance indexes in the seeded/indexed catalog. |
+
 | `catalog_item_genres` | Composite catalog key + `genre_id integer` | Composite FK to the catalog; cascades on title deletion. |
+
 | `catalog_item_people` | Composite catalog key, person ID/name, `role_type varchar(50)`, character name, credit order | Cast/director relations with a composite catalog FK. |
+
 | `catalog_item_keywords` | Composite catalog key, keyword ID/name | Keyword relations with a composite catalog FK. |
+
 | `interactions` | `id serial PK`, `user_id text`, title identity, `action varchar(50)`, nullable `rating_value double precision`, creation timestamp | Signals for personalization and analytics; user identity is logical, not a cross-database FK. |
+
 | `conversations` | `id serial PK`, `conversation_id text`, `user_id text`, `role varchar(20)`, `content text`, creation timestamp | AI conversation turns, scoped by both conversation ID and owner; distinct from member chat tables. |
+
 | `ingest_queue` | Composite title PK, `popularity real`, `status varchar(20)`, attempts/errors, lifecycle timestamps | Operational ingestion queue; tracks pending, in-progress, completed, skipped, and failed work. |
 
 ## Features list and ownership
@@ -407,30 +603,55 @@ The catalog and user-state schema is initialized by [`app/db/schema.py`](apps/ai
 Attribution combines repository history with the confirmed four-member team. Shared rows include both implementation and integration work; frontend identities are consolidated under moraouf.
 
 | Feature | Functionality | Contributors |
+
 | --- | --- | --- |
+
 | Account registration and login | Email/username and password authentication, validation, email verification, password change/reset, secure cookies, CSRF protection, and token refresh. | ybouryal, moraouf |
+
 | Social sign-in | Google and 42 OAuth callbacks, session-to-JWT exchange, and frontend error/redirect handling. | ybouryal, moraouf |
+
 | Account security | TOTP enrollment, login challenge, recovery codes, disabling/regenerating factors, and WebAuthn passkeys. | ybouryal, moraouf |
+
 | Movie and TV discovery | Search, media-type/genre filtering, paginated discovery, trending titles, and animated galleries. | ybouryal, moraouf |
+
 | Rich title pages | Synopsis, artwork, cast, credits, trailers, languages, recommendations, and regional watch providers. CineBox links to availability; it does not stream films. | ybouryal, moraouf |
+
 | Profiles and avatars | Public/self profile views, editable profile fields, privacy settings, validated avatar upload/replacement/deletion, and fallback avatars. | ybouryal, moraouf |
+
 | Following and blocking | Follow/unfollow, follower/following lists and counters, blocking, and protected-content checks. | ybouryal, moraouf |
+
 | Personal watchlists | Named lists, visibility, default list, add/remove/move titles, viewing status, search, and list statistics. | ybouryal, moraouf |
+
 | Ratings and reactions | Personal 1–5 ratings, title likes/dislikes, aggregated ratings, and preference signals. | ybouryal, moraouf |
+
 | Community discussions | Posts, nested replies, author edits/deletions, up/down votes, and Top/Latest/Trending ranking. | ybouryal, moraouf |
+
 | Member messaging and presence | Direct/group conversations, persistent history, unread counts, live message delivery, presence heartbeats, and reconnect/history recovery. | ybouryal, moraouf |
+
 | Notifications | Follow, post-like, reply, mention, and export-link notifications; unread counts and individual/read-all actions. | ybouryal, moraouf |
+
 | Recommendations | Semantic description, shared cast/director, poster similarity, and behavior-aware For You recommendations with cold-start fallbacks. | abounade |
+
 | Streaming AI assistant | Multi-turn catalog retrieval, LLM generation, linked sources, cancellation, and account-scoped browser history shared by widget and chat page. | abounade, ybouryal, moraouf |
+
 | Personal activity analytics | Genre affinity, rating distributions, movie/TV balance, viewing habits, critic profile, and engagement charts. | abounade, ybouryal, moraouf |
+
 | Catalog analytics | Backend catalog trends, filtered statistics, CSV/JSON catalog export, and operational telemetry APIs. | abounade, ybouryal |
+
 | Personal-data exports | Asynchronous archive requests, status, authenticated downloads, expiring links, revocation, and cleanup. | ybouryal, moraouf |
+
 | Catalog pipelines | TMDB ingestion queue, text/poster embeddings, JIT enrichment, full-seed download verification, and retrieval notebooks/benchmarks. | abounade |
+
 | Containerized environment and secure entrypoint | Health-aware Compose orchestration, HTTPS/WSS routing, service boundaries, and startup/bootstrap jobs. | moirhira, ybouryal, abounade, moraouf |
+
 | Object-storage integration | Public avatars/static assets, private exports, and Elasticsearch snapshot buckets with separate identities and bootstrap policies. | moirhira, ybouryal |
+
 | Monitoring and alerts | Application metrics, PostgreSQL/Redis exporters, provisioned Grafana dashboards, availability/error alerts, and Discord routing. | moirhira, ybouryal, abounade |
+
 | Centralized logging | Structured backend/AI logs, Logstash ingestion, Elasticsearch retention/snapshot policies, and provisioned Kibana dashboards. | moirhira, ybouryal, abounade |
+
 | Continuous Integration | GitHub Actions tests, health checks, dependency audits, Trivy image scans, sequential GHCR publishing, and runner cleanup. | moirhira, ybouryal |
+
 | Legal pages | Footer-accessible Privacy Policy and Terms of Service; outstanding operator details are listed under limitations. | moraouf |
 
 ## Modules and point calculation
@@ -440,21 +661,37 @@ Attribution combines repository history with the confirmed four-member team. Sha
 The following 14 modules are selected for evaluation. The combined frontend/backend framework Major is not also counted as two framework Minors. RAG and the LLM interface are selected separately: RAG demonstrates catalog retrieval and grounded answers; the LLM interface demonstrates user-driven generation, streaming, error handling, and rate limiting.
 
 | # | Subject category | Selected module | Size | Points | Contributors |
+
 | --- | --- | --- | --- | ---: | --- |
+
 | 1 | Web | Frontend and backend frameworks | Major | 2 | moraouf, ybouryal, abounade |
+
 | 2 | Web | Real-time features using WebSockets | Major | 2 | ybouryal, moraouf |
+
 | 3 | User Management | Standard user management and authentication | Major | 2 | ybouryal, moraouf |
+
 | 4 | Artificial Intelligence | Recommendation system using machine learning | Major | 2 | abounade |
+
 | 5 | Devops | ELK log management | Major | 2 | moirhira |
+
 | 6 | Devops | Prometheus and Grafana monitoring | Major | 2 | moirhira |
+
 | 7 | Artificial Intelligence | Retrieval-augmented generation (RAG) | Major | 2 | abounade |
+
 | 8 | Artificial Intelligence | LLM system interface | Major | 2 | abounade |
+
 | 9 | Web | ORM for database access | Minor | 1 | ybouryal |
+
 | 10 | Web | Notification system | Minor | 1 | ybouryal, moraouf |
+
 | 11 | Web | Advanced search with filters, sorting, and pagination | Minor | 1 | ybouryal, moraouf |
+
 | 12 | User Management | Remote authentication with OAuth 2.0 | Minor | 1 | ybouryal, moraouf |
+
 | 13 | User Management | Two-factor authentication (2FA) | Minor | 1 | ybouryal, moraouf |
+
 | 14 | User Management | User activity analytics and insights dashboard | Minor | 1 | abounade, ybouryal, moraouf |
+
 | **Total** | | **14 modules** | **8 Major + 6 Minor** | **22** | |
 
 “Pagination” refers to the subject's **advanced search** Minor, which also requires filtering and sorting; pagination alone is not a separate module. “Analytics” refers to the **user activity analytics** Minor, not the separate 2-point advanced analytics dashboard Major.
@@ -491,49 +728,86 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 14. **User activity analytics — 1 point.** Authenticated `/profile/analytics` charts combine genre affinity, ratings, format balance, temporal habits, critic divergence, and engagement metrics derived from the user's interaction history. The AI analytics service aggregates the user's view, like, rating and watchlist events; the Django gateway supplies the verified identity, and the frontend renders the results as a personal taste profile. This makes personalization understandable and inspectable by the member. **Demonstrate:** view a new account's empty state, create views, likes, ratings and watchlist events, wait for outbox delivery, refresh the dashboard, and explain how each metric is computed. Sources: `apps/ai/app/services/analytics.py`, `apps/ai/app/repositories/interaction.py`, `apps/ai/app/api/routes/analytics.py`, `front-end/components/profile/profile-analytics.tsx`.
 
-
 ## Individual contributions
 
 ### ybouryal — application backend
 
 - Built Django models, REST endpoints, serializers/services, authentication integrations, and API documentation.
+
 - Implemented community relationships, watchlists, preferences/reactions, threaded discussions/votes, member messaging, and notification workflows.
+
 - Integrated the AI gateway, internal JWT identity, activity/outbox delivery, and private personal-data export lifecycle.
+
 - Added backend regression tests, security-related checks, and implementation documentation.
 
 ### moraouf — frontend, user experience, and AI chat
 
+- Built the Next.js 16 / React 19 / TypeScript frontend foundation, App Router pages, shared layouts, responsive navigation, reusable UI components, and Tailwind CSS styling.
+- Implemented movie and TV discovery experiences, including search, filtering, pagination, trending galleries, rich title pages, trailers, cast information, and recommendation displays connected to the backend REST APIs.
+- Developed account-facing interfaces for registration, login, OAuth redirects, profile editing, avatars, privacy settings, password management, TOTP challenges, and passkey flows, integrating frontend form validation and backend error handling.
+- Built social and community interfaces for following and blocking, watchlists, ratings, reactions, threaded discussions, voting, and notifications, with loading, empty, and error states.
+- Implemented direct and group messaging interfaces using authenticated WebSocket connections, live message delivery, presence/heartbeat handling, reconnection, and conversation-history recovery.
+- Integrated the AI assistant into a dedicated chat workspace and shared interface, consuming streamed responses over SSE, rendering incremental answers and linked sources, and supporting conversation history, cancellation, and failure states. AI retrieval and model generation are implemented by the AI-service contributor.
+- Integrated the frontend with Django REST endpoints through the Next.js same-origin API proxy, including session-aware requests, CSRF handling, typed client services, and user-facing error feedback.
+- Developed personal analytics views, responsive charts, account data-export interactions, and supporting legal pages.
+- Added browser-focused tests and frontend quality tooling, including Playwright scenarios, linting, formatting, and TypeScript checks; collaborated with backend and AI owners to align API contracts and end-to-end user flows.
+
 ### abounade — AI service and catalog
 
 - Built the FastAPI AI service and its catalog, recommendation, RAG/chat and analytics APIs, including readiness checks, verified internal-JWT dependencies and data export/import.
+
 - Built the offline catalog pipeline: TMDB source ingestion and daily-export queue, JIT enrichment, MiniLM text embeddings, CLIP poster embeddings, pgvector/HNSW search, and seed generation/verification.
+
 - Implemented content-based and hybrid recommendations, cold-start fallbacks, RAG retrieval and query strategy, streaming generation and provider fallback.
+
 - Added AI observability and operations: ECS structured logs, Prometheus metrics, request telemetry, schema initialization, concurrency hardening and the offline Makefile/smoke-test workflow.
+
 - Added the AI test suite, evaluation notebooks and benchmark methodology; maintained the AI README and deployment configuration.
+
 - **Offline catalog collection:** built a reproducible TMDB daily-export queue and ingestion worker so the catalog can be rebuilt without live TMDB calls at request time; queue state and resumable runs keep partial failures recoverable.
+
 - **Compute and catalog-size constraints:** the first catalog was limited to roughly 6k titles by CPU embedding and ingestion time. Queue-based bulk ingestion, batched text/poster embedding and HNSW indexing raised the production catalog to roughly 32k titles while keeping search latency low.
+
 - **Titles missing from the catalog:** resolved this coverage gap with JIT enrichment instead of treating uncatalogued titles as unavailable; requests fetch and embed the missing seed on demand, while poster embedding is deferred to the background.
+
 - **Retrieval grounding:** addressed weak or empty retrieval with the similarity-floor ladder, media-type intent detection, citation caps and a grounded catalog fallback, so the assistant does not invent titles when the candidate pool is poor.
 
 ### DevOps engineer — moirhira
 
 - Designed the root Docker Compose topology for frontend, Django API, Celery
+
   worker/beat, AI service, PostgreSQL databases, and Redis services.
+
 - Built Nginx routing for HTTPS, frontend/API routing, WebSockets, and public
+
   object-storage paths.
+
 - Integrated SeaweedFS S3-compatible storage: bucket/identity initialization and
+
   a repeatable policy that exposes only public avatar/static prefixes while
+
   keeping GDPR exports private.
+
 - Built observability: Prometheus scrape configuration, PostgreSQL/Redis
+
   exporters, Grafana provisioning/dashboard, alert rules, Alertmanager, and
+
   Discord notifications.
+
 - Built centralized logging with Logstash, Elasticsearch, Kibana, retention
+
   policy, and SeaweedFS-backed Elasticsearch snapshots.
+
 - Built GitHub Actions workflows for tests, health checks, dependency audit,
+
   Trivy image scanning, sequential GHCR publishing, and runner-disk cleanup.
+
 - Diagnosed integration issues involving SeaweedFS IAM/policies, Elasticsearch
+
   snapshots, CI scan disk pressure, credentials, startup ordering, and frontend
+
   routing through Nginx.
+
 - Produced architecture diagrams and operational documentation.
 
 ## Resources
@@ -541,35 +815,53 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 ### Project documentation
 
 - [Backend documentation](backend/README.md) — API contracts, authentication, storage, outbox delivery, exports, and tests.
+
 - [AI service documentation](apps/ai/README.md) — recommendation/RAG internals, pipelines, configuration, and benchmark methodology.
+
 - [AI notebooks](apps/ai/notebooks/README.md) — catalog, embeddings, retrieval quality, and analytics experiments.
+
 - [Frontend documentation](front-end/README.md) and [browser test guide](front-end/docs/e2e-testing.md).
+
 - [Member messaging](front-end/components/messaging/README.md) and [AI chat](front-end/components/chat/README.md) — distinct protocols and history behavior.
+
 - [Backend security assessment](backend/docs/security/assessment.md) — documented evidence, regression checks, and remaining limits; not a certification of the complete deployment.
 
 ### Technical references
 
 - [Next.js](https://nextjs.org/docs), [React](https://react.dev/learn), [TypeScript](https://www.typescriptlang.org/docs/), and [Tailwind CSS](https://tailwindcss.com/docs).
-- [Django](https://docs.djangoproject.com/en/6.0/), [Django REST Framework](https://www.django-rest-framework.org/), [Django Channels](https://channels.readthedocs.io/), and [Celery](https://docs.celeryq.dev/).
-- [django-allauth](https://docs.allauth.org/en/latest/), [SimpleJWT](https://django-rest-framework-simplejwt.readthedocs.io/), and [MDN WebAuthn](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API).
-- [FastAPI](https://fastapi.tiangolo.com/), [SentenceTransformers](https://www.sbert.net/), and [CLIP](https://github.com/openai/CLIP).
-- [PostgreSQL](https://www.postgresql.org/docs/16/), [pgvector](https://github.com/pgvector/pgvector), [Redis](https://redis.io/docs/latest/), and [SeaweedFS](https://github.com/seaweedfs/seaweedfs/wiki).
-- [SeaweedFS S3 API](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API), [GitHub Actions](https://docs.github.com/actions), and [Trivy](https://trivy.dev/latest/docs/).
-- [Docker Compose](https://docs.docker.com/compose/), [Nginx](https://nginx.org/en/docs/), [Prometheus](https://prometheus.io/docs/introduction/overview/), [Grafana](https://grafana.com/docs/grafana/latest/), and [Elastic](https://www.elastic.co/docs).
-- [TMDB API](https://developer.themoviedb.org/docs/getting-started), [Gemini API](https://ai.google.dev/gemini-api/docs), and [Groq](https://console.groq.com/docs/overview).
-- [Playwright](https://playwright.dev/docs/intro), [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/), and [MDN WebSockets](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API).
 
+- [Django](https://docs.djangoproject.com/en/6.0/), [Django REST Framework](https://www.django-rest-framework.org/), [Django Channels](https://channels.readthedocs.io/), and [Celery](https://docs.celeryq.dev/).
+
+- [django-allauth](https://docs.allauth.org/en/latest/), [SimpleJWT](https://django-rest-framework-simplejwt.readthedocs.io/), and [MDN WebAuthn](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API).
+
+- [FastAPI](https://fastapi.tiangolo.com/), [SentenceTransformers](https://www.sbert.net/), and [CLIP](https://github.com/openai/CLIP).
+
+- [PostgreSQL](https://www.postgresql.org/docs/16/), [pgvector](https://github.com/pgvector/pgvector), [Redis](https://redis.io/docs/latest/), and [SeaweedFS](https://github.com/seaweedfs/seaweedfs/wiki).
+
+- [SeaweedFS S3 API](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API), [GitHub Actions](https://docs.github.com/actions), and [Trivy](https://trivy.dev/latest/docs/).
+
+- [Docker Compose](https://docs.docker.com/compose/), [Nginx](https://nginx.org/en/docs/), [Prometheus](https://prometheus.io/docs/introduction/overview/), [Grafana](https://grafana.com/docs/grafana/latest/), and [Elastic](https://www.elastic.co/docs).
+
+- [TMDB API](https://developer.themoviedb.org/docs/getting-started), [Gemini API](https://ai.google.dev/gemini-api/docs), and [Groq](https://console.groq.com/docs/overview).
+
+- [Playwright](https://playwright.dev/docs/intro), [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/), and [MDN WebSockets](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API).
 
 ### AI usage disclosure
 
 AI tools were used as assistants rather than authors.
 
 | Task area | How AI helped | Human validation |
+
 | --- | --- | --- |
+
 | Debugging and troubleshooting | Interpreted errors and suggested likely causes across application, container and CI failures | The owner reproduced the issue and verified the fix |
+
 | Code review | Reviewed changes for edge cases, consistency and security concerns | The owning developer triaged findings and accepted or rejected them |
+
 | Architecture and research | Compared approaches and explained trade-offs | The team made the final decisions |
+
 | Testing and QA | Suggested edge cases and regression scenarios | The team implemented and ran the tests |
+
 | Documentation | OpenWiki was used with AI assistance to structure and maintain project documentation | The team checked claims and commands against the repository and running services |
 
 ## License
