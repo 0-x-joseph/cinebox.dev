@@ -71,7 +71,7 @@ flowchart TD
 
 ## Team information
 
-The team has **four members**. All frontend contributions belong to **moraouf**, including work recorded under other Git identities. Leadership and organizational fields remain empty where the team has not supplied an assignment.
+The team has **four members**. All frontend contributions belong to **moraouf**, including work recorded under other Git identities. Leadership assignments are recorded below.
 
 | Member / 42 login | Role(s) | Responsibilities |
 | --- | --- | --- |
@@ -92,15 +92,19 @@ All four members participate as developers.
 
 ## Project management
 
-> ⚠️ **TEAM INPUT REQUIRED:** replace this section with the team’s real process.
+The team followed an Agile/Scrum process. `moirhira` acted as Project Manager/Scrum Master and facilitated planning, progress tracking and blocker resolution; `abounade` was Product Owner and `ybouryal` Technical Lead. All four members contributed as developers.
 
-Suggested final wording, only if accurate:
+### Work distribution
 
-- Work was divided by frontend, backend, AI, and DevOps ownership.
-- Work items were tracked with GitHub Issues and reviewed through pull requests.
-- The team held regular planning and integration meetings.
-- GitHub was used for source control and code review; Discord was used for daily
-  communication and operational alerts.
+Ownership was split by service: `ybouryal` owned the Django backend, `moraouf` the Next.js frontend, `abounade` the FastAPI AI service, and `moirhira` the DevOps and observability stack. Each member owned the features of their service. Cross-stack work was delivered through GitHub pull requests with the affected owner added as reviewer.
+
+### Tracking and review
+
+Tasks, meeting notes and decisions were maintained in Trello. GitHub was used for source control and pull-request review, with descriptive commit messages; CI/CD checks had to pass before merging to `main`. Large database and catalog artifacts were published through GitHub Releases.
+
+### Communication and coordination
+
+Discord was the team's communication server. Scrum meetings were held weekly to bi-weekly for planning and progress review; blockers were resolved during those meetings and decisions were recorded in Trello and the Discord management channel.
 
 ## Technical stack
 
@@ -465,15 +469,15 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 3. **Standard user management and authentication — 2 points.** Django/allauth manage account registration, sign-in, profile editing, and email verification. Users have profile pages, validated avatar uploads with fallback avatars, privacy controls, follow/unfollow relationships, and online presence. These features provide an account identity and social profile across the platform. **Demonstrate:** register two accounts, edit a profile, upload/remove an avatar, view another member's profile, follow/unfollow them, and observe online status in separate sessions. The social graph uses directed follows rather than mutual friend requests; see the limitations below. Sources: `backend/apps/users/`, `backend/apps/authentication/`, `backend/apps/social/`, `front-end/components/profile/`.
 
-4. **ML recommendation system — 2 points.** 
+4. **ML recommendation system — 2 points.** The recommender combines content signals with observed behaviour. Text documents are embedded with `all-MiniLM-L6-v2` (384-d), posters with `clip-ViT-B-32` (512-d), and cast/crew overlap and interaction history provide additional signals. For You uses weighted interactions (`view` +1, `watchlist` +2, `like`/high rating +3, `dislike`/low rating −3), content-profile similarity and item co-occurrence collaborative filtering, with cold-start popular/genre fallbacks, seen-item exclusion and a 0.45 similarity cutoff. Unknown titles are enriched JIT from TMDB; pgvector with HNSW indexes serves the catalog. Recommendations therefore become more personal as a member interacts. **Demonstrate:** show a returning user's For You shelf, then by-description, by-cast and by-covers; verify scores/reasons and the cold-start fallback for a new account. Sources: `apps/ai/app/repositories/catalog.py`, `apps/ai/app/services/recommender.py`, `apps/ai/app/services/embedder.py`, `apps/ai/app/services/jit_catalog.py`, `apps/ai/app/api/routes/recommendations.py`, `apps/ai/notebooks/`.
 
 5. **ELK log management — 2 points.** Application logs flow through shared volumes into Logstash, Elasticsearch, and provisioned Kibana views. Setup creates a 30-day index-retention policy and daily snapshots to SeaweedFS, with 90-day snapshot expiry. Elasticsearch/Kibana use credentials and loopback host bindings. Centralized request IDs and structured fields support troubleshooting across services. **Demonstrate:** generate an application request, find its backend/AI logs in Kibana, inspect the pipeline, retention policy, snapshot repository/policy, and access controls. Sources: `monitoring/elk/`, `backend/core/logging.py`, `apps/ai/app/core/logging.py`.
 
 6. **Prometheus/Grafana monitoring - 2 points.** Prometheus scrapes Django/FastAPI and PostgreSQL/Redis exporters every 15 seconds. Grafana provisions a service dashboard; alert rules cover availability and sustained server-error rates, and Alertmanager routes notifications to Discord. This gives operational visibility beyond application logs. **Demonstrate:** show live targets and dashboard metrics, explain a rule and alert routing, and verify Grafana requires login. Sources: `monitoring/prometheus/`, `monitoring/grafana/`, `monitoring/alertmanager/`.
 
-7. **Retrieval-augmented generation - 2 points.** 
+7. **Retrieval-augmented generation — 2 points.** The assistant retrieves from the 32k+ title catalog through pgvector, applies a similarity-floor ladder (`0.45 → 0.40 → 0.35 → unfiltered`), detects media-type intent, reformulates follow-up messages from conversation history, and passes a bounded candidate pool to the LLM. Answers stream over SSE with cited TMDB IDs and titles; citations are capped and verified, the prompt forbids exhaustive claims, and weak retrieval falls back honestly instead of inventing titles. Conversation turns are persisted and reused for follow-ups. **Demonstrate:** ask a natural-language question, ask a pronoun-heavy follow-up, show the cited sources, and show a weak query returning a grounded fallback. Sources: `apps/ai/app/api/routes/chat.py`, `apps/ai/app/services/llm.py`, `apps/ai/app/repositories/catalog.py`, `apps/ai/notebooks/07_chat_floor_and_citation_cap.ipynb`, `apps/ai/notebooks/08_retrieval_fidelity.ipynb`.
 
-8. **LLM system interface - 2 points.** 
+8. **LLM system interface — 2 points.** The AI service exposes a streaming LLM interface: Gemini is primary, Groq is an independent fallback, and responses stream token-by-token over SSE. The client handles retries with backoff, provider timeout and error paths, and Redis-backed per-user rate limiting; if all providers fail, the service returns a grounded catalog fallback. The same interface powers the standalone assistant and RAG generation. **Demonstrate:** stream a prompt, show a rate-limited request, and force a provider failure to show fallback and error handling. Sources: `apps/ai/app/services/llm.py`, `apps/ai/app/services/rate_limiter.py`, `apps/ai/app/api/routes/chat.py`, `front-end/components/chat/`.
 
 9. **ORM — 1 point.** Django models, migrations, relations, constraints, and transaction-aware services manage application persistence. This keeps schema evolution and multi-user invariants explicit. The AI service deliberately uses psycopg/SQL and does not need to be described as ORM-based. **Demonstrate:** trace a watchlist or discussion write from the service to its model and migration. Source: `backend/apps/`.
 
@@ -485,7 +489,7 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 13. **Two-factor authentication — 1 point.** Users enroll a TOTP authenticator, confirm activation, and receive recovery codes. Password login then requires a short-lived second-step challenge. Recovery-code handling and protected deactivation/regeneration complete the lifecycle. **Demonstrate:** enable TOTP, sign out/in, reject an invalid code, use a recovery code, and explain disabling/regenerating factors. Sources: `backend/apps/authentication/views/mfa.py`, `front-end/components/profile/account-security.tsx`.
 
-14. **User activity analytics — 1 point.** Authenticated `/profile/analytics` charts combine genre affinity, ratings, format balance, temporal habits, critic divergence, and engagement metrics derived from the user's interaction history. This makes personalization understandable to the user. **Demonstrate:** view a new account's empty state, create activity, wait for delivery, refresh the dashboard, and explain how values are computed. Sources: `apps/ai/app/services/analytics.py`, `front-end/components/profile/profile-analytics.tsx`.
+14. **User activity analytics — 1 point.** Authenticated `/profile/analytics` charts combine genre affinity, ratings, format balance, temporal habits, critic divergence, and engagement metrics derived from the user's interaction history. The AI analytics service aggregates the user's view, like, rating and watchlist events; the Django gateway supplies the verified identity, and the frontend renders the results as a personal taste profile. This makes personalization understandable and inspectable by the member. **Demonstrate:** view a new account's empty state, create views, likes, ratings and watchlist events, wait for outbox delivery, refresh the dashboard, and explain how each metric is computed. Sources: `apps/ai/app/services/analytics.py`, `apps/ai/app/repositories/interaction.py`, `apps/ai/app/api/routes/analytics.py`, `front-end/components/profile/profile-analytics.tsx`.
 
 
 ## Individual contributions
@@ -500,6 +504,16 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 ### moraouf — frontend, user experience, and AI chat
 
 ### abounade — AI service and catalog
+
+- Built the FastAPI AI service and its catalog, recommendation, RAG/chat and analytics APIs, including readiness checks, verified internal-JWT dependencies and data export/import.
+- Built the offline catalog pipeline: TMDB source ingestion and daily-export queue, JIT enrichment, MiniLM text embeddings, CLIP poster embeddings, pgvector/HNSW search, and seed generation/verification.
+- Implemented content-based and hybrid recommendations, cold-start fallbacks, RAG retrieval and query strategy, streaming generation and provider fallback.
+- Added AI observability and operations: ECS structured logs, Prometheus metrics, request telemetry, schema initialization, concurrency hardening and the offline Makefile/smoke-test workflow.
+- Added the AI test suite, evaluation notebooks and benchmark methodology; maintained the AI README and deployment configuration.
+- **Offline catalog collection:** built a reproducible TMDB daily-export queue and ingestion worker so the catalog can be rebuilt without live TMDB calls at request time; queue state and resumable runs keep partial failures recoverable.
+- **Compute and catalog-size constraints:** the first catalog was limited to roughly 6k titles by CPU embedding and ingestion time. Queue-based bulk ingestion, batched text/poster embedding and HNSW indexing raised the production catalog to roughly 32k titles while keeping search latency low.
+- **Titles missing from the catalog:** resolved this coverage gap with JIT enrichment instead of treating uncatalogued titles as unavailable; requests fetch and embed the missing seed on demand, while poster embedding is deferred to the background.
+- **Retrieval grounding:** addressed weak or empty retrieval with the similarity-floor ladder, media-type intent detection, citation caps and a grounded catalog fallback, so the assistant does not invent titles when the candidate pool is poor.
 
 ### DevOps engineer — moirhira
 
@@ -548,23 +562,16 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 ### AI usage disclosure
 
-AI assistance was used for documentation drafting, technology explanation,
-troubleshooting hypotheses, and improving configuration and operational
-guidance. Suggestions were reviewed, adapted, and validated by the team against
-the repository and running services before use.
+AI tools were used as assistants rather than authors.
 
-
-The full development-use inventory must be completed by the team; unknown tool names, affected files, and review details are left empty:
-
-| AI tool | Tasks supported | Affected files / components | Human review and validation |
-| --- | --- | --- | --- |
-| | | | |
-
-> ⚠️ **TEAM INPUT REQUIRED:** expand this disclosure with any other AI tools,
-> prompts, assets, code, research, or generated content used by frontend,
-> backend, and AI teams. State what was generated and what was reviewed or
-> written by team members.
+| Task area | How AI helped | Human validation |
+| --- | --- | --- |
+| Debugging and troubleshooting | Interpreted errors and suggested likely causes across application, container and CI failures | The owner reproduced the issue and verified the fix |
+| Code review | Reviewed changes for edge cases, consistency and security concerns | The owning developer triaged findings and accepted or rejected them |
+| Architecture and research | Compared approaches and explained trade-offs | The team made the final decisions |
+| Testing and QA | Suggested edge cases and regression scenarios | The team implemented and ran the tests |
+| Documentation | OpenWiki was used with AI assistance to structure and maintain project documentation | The team checked claims and commands against the repository and running services |
 
 ## License
 
-> ⚠️ **TEAM INPUT REQUIRED:** add the agreed license or academic-use terms.
+CineBox is released under the [MIT License](LICENSE).
