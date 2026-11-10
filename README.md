@@ -29,7 +29,6 @@ The project runs as one Docker Compose stack: a Next.js frontend, a Django appli
 - [Features list and ownership](#features-list-and-ownership)
 - [Modules and point calculation](#modules-and-point-calculation)
 - [Individual contributions](#individual-contributions)
-- [Security and operational notes](#security-and-operational-notes)
 - [Resources](#resources)
 - [License](#license)
 
