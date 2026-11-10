@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:dc9cdd036daf14beb3f70fdf22131ceabe3c856e4ec6eed39f772922a155b8c3",
+  "claims": [
+    {
+      "id": "claim_cd270faf3b114e8a91b0b030bc23c9ad",
+      "statement": "Demo seeding uses SeedBatch as the labeled batch and SeedRecord as a unique content-type/object ownership ledger; reused real records are never registered.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/models.py",
+          "version": "repo-file-v1:sha256:93f9d36c694690814087bc00c31e5291fc05f424417694bb292c5b8ddb7263bc"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_f94517647613419a99c95f3ecb547a23",
+      "statement": "seed_demo is idempotent per label: a completed or cleaned batch returns without changes, an incomplete batch raises CommandError, and a cleaned batch keeps a tombstone.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/seed_demo.py",
+          "version": "repo-file-v1:sha256:8b2ec52c5c1bc787adb3ded116f209885b13b22843fdf88dc8611acf2ef817f4"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_b38c32560de74ba4ae5b03cb79c2d0ee",
+      "statement": "The demo seed creates 2–1000 users with @demo.invalid addresses and unusable passwords by default, 16 catalogue titles, three watchlists per user, 3–7 follows, ten ratings/reactions, posts and replies, chats, notifications, and synthetic Activity rows.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/catalogue.py",
+          "version": "repo-file-v1:sha256:a60f5f670307105dafa25705e1a77de648ba30bcb0f8807be6e5f5fdfb5a803d"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/seed_demo.py",
+          "version": "repo-file-v1:sha256:8b2ec52c5c1bc787adb3ded116f209885b13b22843fdf88dc8611acf2ef817f4"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_f627b98c28c7442f89669e766cf06c5f",
+      "statement": "Demo fixtures intentionally bypass signals so they do not enter the AI outbox, send mail, or broadcast WebSocket events; derived paths, counters, and notifications are constructed manually.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_f7a1bb76cb5a4e05bf633c3137f56faf",
+      "statement": "cleanup_seed deletes follow edges, ledgers, notifications, messages, and users; retains media unless --prune-media; and supports --dry-run.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/cleanup_seed.py",
+          "version": "repo-file-v1:sha256:3fdd45fe03502471d7536f00e731cecfe6ac24fb43d95952fea681f056ca3400"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_95d65e00ec144f66b89f47846c56d68a",
+      "statement": "The AI standard seed (~6,284 titles) restores from apps/ai/data/seed into ./data/pgdata; the full seed (~32,671 titles) restores from seed-full into data/pgdata-full under the root full override.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/README.md",
+          "version": "repo-file-v1:sha256:6297a9c3acede8b0079e6ac56c34220e0945088f0604bf1c2ff1a48e6e42b8ea"
+        },
+        {
+          "resource": "repo://docker-compose.ai-full.yml",
+          "version": "repo-file-v1:sha256:927eab37c26da8e9678424f63eb3967bbb99382814b856562534fb65efbe6c5e"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_02d680d85f9c453884c076381eba11a7",
+      "statement": "PostgreSQL restores the AI seed only when its data directory is empty, and the seed includes 00_init_test_db.sql to create cinebox_ai_test with pgvector.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/data/seed/00_init_test_db.sql",
+          "version": "repo-file-v1:sha256:3333db337406a85d8f0172edcfc20ab024657aebd237144b2830a716d7946d9f"
+        },
+        {
+          "resource": "repo://apps/ai/docker-compose.yml",
+          "version": "repo-file-v1:sha256:7c90290a214a01b58ac71be5a1265e8ded8efec688b4def4be7c9ad090512204"
+        }
+      ]
+    },
+    {
+      "id": "claim_a65a1c8682454a89bc0d8a166a05f6e5",
+      "statement": "The full seed download uses the bneayoub/ft_transcendence release ai-seed-v2, verifies SHA-256, supports public, token, and gh CLI downloads, and atomically renames after verification.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/scripts/download_seed.py",
+          "version": "repo-file-v1:sha256:9a43c465d8ea638585365ead4fcf2cda63314c0d95fee24d3bf92061f06ef0a7"
+        }
+      ]
+    },
+    {
+      "id": "claim_e187111e55e747b9996160423c3f3d7d",
+      "statement": "The dump-seed targets exclude conversations and interactions table data, so catalog seeds do not contain user chat or interaction history.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1a0551a55f04b8cba51b3db33546b3b",
+      "statement": "Root Compose passes SEED_DEMO_* and DEMO_USER_PASSWORD but its migrate command only runs migrate and bootstrap_bucket_policy; the separate backend/docker-compose.yml conditionally runs seed_demo.",
+      "evidence": [
+        {
+          "resource": "repo://backend/docker-compose.yml",
+          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_746d927334d04e01ad3d139047be464b",
+      "statement": "make catalog-status hardcodes the cinesphere_ai database name, so it depends on POSTGRES_DB matching.",
+      "evidence": [
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

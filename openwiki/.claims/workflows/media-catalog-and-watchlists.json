@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cb439ed13b6ff9d324da6c6ac4fdcc1baec3ca062f934714e07175afd788f910",
+  "claims": [
+    {
+      "id": "claim_4d81dacc3ffe4995b79d16c43930af0e",
+      "statement": "Media detail creates a write-once Media row keyed by (tmdb_id, media_type), while search, discover, trending, and genres are TMDB pass-through results cached in Redis and not persisted.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_71186b905ef044cebf341cf1b1ff445e",
+      "statement": "Media detail caches enriched extras for 6 hours, and if TMDB enrichment fails it returns the stored Media row with extras_available=false; a missing row yields 404.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_2a064a5b43c24ed18572bbf4528d832e",
+      "statement": "Media search is cached 10 minutes, discover 6 hours, trending 1 hour, and genres 24 hours; search/discover counts are TMDB page counts rather than total result counts.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6f5b54be23f438b8dc634b645b66aa1",
+      "statement": "Viewing a detail with view=true records MOVIE_VIEW or TV_VIEW, and search endpoints record SEARCH_QUERY activities.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        }
+      ]
+    },
+    {
+      "id": "claim_6a50e0598f7f403b81ea31e40a31530a",
+      "statement": "Media ratings use a 1.0–5.0 scale enforced by model validators, service bounds, serializers, and the frontend client; the AI outbox doubles the value to 0–10.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/models.py",
+          "version": "repo-file-v1:sha256:d6c271c03c7d30756e9ab77a7ba15a8ed35fed15d5b0a8cc4b5905842af93fef"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        },
+        {
+          "resource": "repo://front-end/lib/media-ratings-api.ts",
+          "version": "repo-file-v1:sha256:24f5201dd1d4c83c7190d31d9255113bd8749b6a7b38b042fc8940c171ad146e"
+        }
+      ]
+    },
+    {
+      "id": "claim_fcfe679bd88d4a398bc78c86c78f3d0a",
+      "statement": "Rating writes use update_or_create, invalidate namespaced caches on commit, and cache media stats for 5 minutes, user summary for 5 minutes, and top-rated for 2 minutes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_38f5dc0769594d7ba9d196737f1c99dc",
+      "statement": "Watchlist visibility is public, private, or followers_only: guests see public, owners see all, authenticated followers see public plus followers_only when no block exists, and private is owner-only.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_5ddd96de1d7c484291b1eea726948873",
+      "statement": "A default watchlist is created on user creation, named My Watchlist (numbered if taken), private, and protected by a unique default-per-user constraint; it cannot be deleted.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/signals.py",
+          "version": "repo-file-v1:sha256:08d5172769194c1dd597642ecf016c4570b6d8e2d3c653dad41a599b21de6efe"
+        }
+      ]
+    },
+    {
+      "id": "claim_ccd297673bf245d2a45fa142d89ad2c0",
+      "statement": "Toggling a title without a watchlist id adds to the default list but removes the title from all of the user's lists when it already exists anywhere.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_ac3603c52be843adb835563a6375379a",
+      "statement": "Public watchlist discovery and watchlist stats are cached (5 min, 15 min, 60 s respectively) and invalidated after list/item mutations; item and stats reads are visible to any authenticated viewer who can see the list.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/signals.py",
+          "version": "repo-file-v1:sha256:08d5172769194c1dd597642ecf016c4570b6d8e2d3c653dad41a599b21de6efe"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/views.py",
+          "version": "repo-file-v1:sha256:776ec0305038d8b4ae272fa3f57caad043f09cf7d175b2e6e9e16e66d4f4fe53"
+        }
+      ]
+    },
+    {
+      "id": "claim_9e4d195764d44ce58a76a781c4804fa8",
+      "statement": "Profile-scoped public watchlists enforce private-profile/block access, but public discovery and the generic user list endpoints do not consult blocks.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_7c5d6af193814519b123d62d57837d95",
+      "statement": "The frontend exposes watchlist library/detail, media detail, discover, home, and for-you routes backed by media-api, media-ratings-api, watchlist-api, library-api, and community-api.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/media/%5BmediaType%5D/%5BtmdbId%5D/page.tsx",
+          "version": "repo-file-v1:sha256:0302f04bb09510a5e35d0e9e292acd5581dee90c9936243089669ef2cd732bd1"
+        },
+        {
+          "resource": "repo://front-end/app/watchlists/%5Bid%5D/page.tsx",
+          "version": "repo-file-v1:sha256:33409155a934fc96d24640328c50770616d851b0790b4a07e229ca61a66c952c"
+        },
+        {
+          "resource": "repo://front-end/app/watchlists/page.tsx",
+          "version": "repo-file-v1:sha256:783faa84aac7ef508bf9eb3dffe935b825ecac25226e0809a505085a04cdcde7"
+        },
+        {
+          "resource": "repo://front-end/lib/media-api.ts",
+          "version": "repo-file-v1:sha256:42bcf3d62c8ea9666475176ef71bc38c9c008d514b211c2b10cb8c74fb1ad64d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

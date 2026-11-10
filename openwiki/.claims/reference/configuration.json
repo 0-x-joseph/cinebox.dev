@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:f8d29e586e6037c43b44a1992b0c8e0d32e36a36e4402995768fb9f287306904",
+  "claims": [
+    {
+      "id": "claim_3de79edb173548119844faee05040b95",
+      "statement": "Root Compose requires SECRET_KEY, DB_NAME/DB_USER/DB_PASSWORD, TMDB_API_KEY, AI_SERVICE_SECRET, POSTGRES_USER/PASSWORD/DB, three S3 key pairs, Grafana credentials, and Elasticsearch/Kibana secrets, and mounts the Discord webhook from .secrets/discord_webhook_url.",
+      "evidence": [
+        {
+          "resource": "repo://.env.example",
+          "version": "repo-file-v1:sha256:f3f0cbc8c2b2c59b10289481766e54b8a99f42daea93fc5b95b9a76f04b97f37"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbcb899b94264d74b62d80d1be5a06d5",
+      "statement": "Django settings use django-environ and read backend/.env only when DJANGO_READ_DOT_ENV_FILE is true; existing container environment values take precedence.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_144c5d5f2763483bbd960dd3572767fe",
+      "statement": "AI settings use pydantic-settings with .env support, and the root Compose ai-api service passes only the x-ai-env variables, not CHAT_* or JIT_MODEL_LOAD_TIMEOUT_S/JIT_INFLIGHT_TTL_S.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/config.py",
+          "version": "repo-file-v1:sha256:a4915805053a3318debec805776644c892b4dd780d1319565f611344f938c265"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_b83c7ab0abbb4db0bf9cb2416e419ad8",
+      "statement": "The frontend has no NEXT_PUBLIC_* variables; BACKEND_ORIGIN is read at runtime by the /backend route handler, while next.config.ts computes /ws, /avatars, and /static rewrites when the config is evaluated.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/Dockerfile",
+          "version": "repo-file-v1:sha256:82f4ca11746049e5db41231d78fac5e8eabce37ae305e11081e3f3dbe32887b9"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        },
+        {
+          "resource": "repo://front-end/next.config.ts",
+          "version": "repo-file-v1:sha256:64bbfb94de69f4ff235f2600b5d67f2f6a65e4d5e8946be11212c4d6ec2da018"
+        }
+      ]
+    },
+    {
+      "id": "claim_fad3482587fe4c5c83808600a606051f",
+      "statement": "The AI database name is inconsistent across surfaces: root .env.example uses cinesphere_ai, AI settings default to cinebox_ai, and make catalog-status hardcodes cinesphere_ai.",
+      "evidence": [
+        {
+          "resource": "repo://.env.example",
+          "version": "repo-file-v1:sha256:f3f0cbc8c2b2c59b10289481766e54b8a99f42daea93fc5b95b9a76f04b97f37"
+        },
+        {
+          "resource": "repo://apps/ai/app/core/config.py",
+          "version": "repo-file-v1:sha256:a4915805053a3318debec805776644c892b4dd780d1319565f611344f938c265"
+        },
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad19186d5cb440aba9fc9f916311fed1",
+      "statement": "SEED_DEMO_* variables are passed by the root Compose environment anchor, but the root migrate command only runs migrate and bootstrap_bucket_policy; the separate backend/docker-compose.yml is what invokes seed_demo.",
+      "evidence": [
+        {
+          "resource": "repo://backend/docker-compose.yml",
+          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_17cf73e20e424c26b9699046b583619a",
+      "statement": "Passkey defaults differ: Compose defaults to localhost and https://localhost, while Django settings and backend/.env.example default to cinebox.dev and https://cinebox.dev.",
+      "evidence": [
+        {
+          "resource": "repo://backend/.env.example",
+          "version": "repo-file-v1:sha256:b0d6e3bd319ff8d0fb2149761d867748b5eadff02ac0044475750edb5903eeaf"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_105cb18a68214a85a0c4996ea0960f83",
+      "statement": "CSRF_TRUSTED_ORIGINS and JWT_AUTH_SECURE are not passed by root Compose, and CORS_ALLOWED_ORIGINS is hardcoded in settings rather than environment-configurable.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_bca8785d47b34d7991c17c27b61994f5",
+      "statement": "SEAWEEDFS_PUBLIC_URL is used to construct GDPR presigned URLs, so it must match the browser-facing object-storage origin.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exporter.py",
+          "version": "repo-file-v1:sha256:e2e78ba7ea796c4d3f6093cc596b1a4aef6e1aae7e9825e56f3004abc65a136b"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_58e2f964ba924804941a81e3e8e0efb1",
+      "statement": "The committed frontend environment example is front-end/.env.example; there is no front-end/.env.local.example.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/.env.example",
+          "version": "repo-file-v1:sha256:7ef63bcfd6e2625cf7d58d47fb6a0c00866834c2b1708789bf31b3d5f0eda17a"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

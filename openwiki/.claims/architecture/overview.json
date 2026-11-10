@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0711b706539f9c6aafd9a602830374dcef749a9c88fdbeb093d5dbec868bb2b1",
+  "claims": [
+    {
+      "id": "claim_4f45a1fb12bf44c18061a4cc9800e7e6",
+      "statement": "CineBox consists of three independently built application services (Next.js frontend, Django backend, FastAPI AI service) plus PostgreSQL, Redis, SeaweedFS, Prometheus/Grafana/Alertmanager, and ELK.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:eca6a23ebe63cdb86e7c0878c1d5b251ba63a468f84113d0632ef91c7da3bd22"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_17cdd1d118d94d43a99c0ff133cf99ec",
+      "statement": "Only nginx publishes public ports; the frontend proxies browser API calls to Django through its same-origin /backend route, and Django proxies AI requests to the internal FastAPI service.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_abe9d1c3946448e994187430765269c4",
+      "statement": "backend-db is the application system of record; ai-db is a separate pgvector database with its own catalog, interactions, conversations, and ingest queue and no foreign keys to backend-db.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        },
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        },
+        {
+          "resource": "repo://backend/apps/users/models.py",
+          "version": "repo-file-v1:sha256:cd0bb94b2d12e5a219e01ca3670c8d49866b6f7d1453bbe2bd56ca96592ad3ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_d305916cc9e643ea8faeff740d916f0e",
+      "statement": "Redis responsibilities are split into an LRU Django cache, a noeviction Channels layer with AOF, a noeviction Celery broker with AOF, and a separate AI rate-limit Redis.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_93b71f2e7224451a88b2f418ac2c818b",
+      "statement": "Celery beat schedules the AI outbox drain every 10 seconds, GDPR export purge every 300 seconds, and read-notification purge daily at 03:00.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/beat.py",
+          "version": "repo-file-v1:sha256:46028fc3f347dd0deafc2ed12a6400274d105cfb847819769b6434895940ee2f"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_23ed999ef5a74da8bed9802ae3f97c82",
+      "statement": "WebSocket traffic enters through nginx /ws/, passes AllowedHostsOriginValidator and JWT cookie authentication, and is fanned out through redis-channels by chat and presence consumers.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/middleware.py",
+          "version": "repo-file-v1:sha256:c3f03b29a7c5aa9478c16dca0f76e05ca3ddb115ed7a5d378453f1842d2f3005"
+        },
+        {
+          "resource": "repo://backend/core/asgi.py",
+          "version": "repo-file-v1:sha256:6eef7458730b923e511a3faf3b9ec31d5c42c223da7e58a1f05fbc3ecb29bec5"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_db3fd19b4bc448159fa4153ca03e116d",
+      "statement": "AI chat streams SSE from FastAPI through Django and the Next.js proxy; nginx disables buffering for /api/v1/ai/ so tokens arrive immediately.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_6710349755284277b1fc6c849dd457c6",
+      "statement": "SeaweedFS stores public avatars/static, private GDPR exports, and Elasticsearch snapshots with separate identities, and only the public prefixes receive anonymous read policy.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/management/commands/bootstrap_bucket_policy.py",
+          "version": "repo-file-v1:sha256:6abbc04b88165a3f9a44528bd9bf820c8aa01effb8f9f404256596e1c3610ca4"
+        },
+        {
+          "resource": "repo://monitoring/elk/seaweedfs/setup-object-storage.sh",
+          "version": "repo-file-v1:sha256:aa677ad22590fe747e40e9fa4d1ed3572ec74cb4730d36515b3ede91f0f3923b"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

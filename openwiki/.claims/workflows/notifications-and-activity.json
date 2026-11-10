@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c6def0f9f1d0557eeb377f02466d8f3e148b4a86d5d7695a91cf45f09cc3799e",
+  "claims": [
+    {
+      "id": "claim_dde13a428528485d9b9a76cc692d8bf6",
+      "statement": "Activity stores user, session, event_type, timestamp, properties JSON, and context JSON; log_with_req records IP, user agent, referrer, path, and session, while log records only user and empty context.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/models.py",
+          "version": "repo-file-v1:sha256:d595d78b2b276aadee415c001b6aeaeaaf88c4583e91d1c6d1fd9ef5ec462e98"
+        },
+        {
+          "resource": "repo://backend/apps/activity/services.py",
+          "version": "repo-file-v1:sha256:7e3c5def2d57005ebefa0a7009144c79489a6af175c720fb0d0e7b18d0d403b0"
+        }
+      ]
+    },
+    {
+      "id": "claim_18a0f5d2fc224d27b1cebbba58eb9580",
+      "statement": "EventType defines 34 choices, but LOGIN, LOGOUT, RESET_PASSWD, FORGOT_PASSWD, and PAGE_VIEW are not emitted by current application code.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/choices.py",
+          "version": "repo-file-v1:sha256:c9ae67a87dfa162fec90d837a5ea3935149ece52a360d6e5356d05299e7b72c2"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_be25ae6571024289b2ec936219daf2b8",
+      "statement": "Notifications are typed follow, like, reply, mention, or export_link_emailed and store a generic target limited to social, users, posts, and gdpr content types.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+        }
+      ]
+    },
+    {
+      "id": "claim_c13db36477c042bc904ecbb85bf28952",
+      "statement": "notify suppresses self-actions, inactive recipients, blocked pairs, deleted posts, and duplicate reply/mention combinations, and uses get_or_create for idempotency.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_864f07efc71744e6ac83fe96afde5306",
+      "statement": "Follow creation notifies the followed user; a new or transitioned upvote notifies the post author; replies notify the parent author; mentions notify up to 50 parsed usernames; downvotes do not notify.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        }
+      ]
+    },
+    {
+      "id": "claim_e37fbec2146840789be618b92feaab68",
+      "statement": "The inbox excludes actors the user blocked and actors who blocked the user, and unread count/mark-read operate on that same filtered queryset.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_a6210e870bf242388843f4a2370a521a",
+      "statement": "Notification subjects are hydrated for posts, users, and exports; deleted posts report is_deleted with null title/excerpt, and exports are available only when ready and unexpired and owned by the recipient.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/serializers.py",
+          "version": "repo-file-v1:sha256:7fb5d688539c1f016aa0045234382b3e094e686626bb2beb7c05583640000424"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c17f85626d9423890fe65f7185e7b07",
+      "statement": "Notifications are created synchronously in signals during the originating request; only the GDPR export-link notification is created by a Celery task.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/tasks.py",
+          "version": "repo-file-v1:sha256:b632aa6b29a8a4dc0688874447369a0cc5eee92c0cda71f6a7ebe71ec86b2e9e"
+        }
+      ]
+    },
+    {
+      "id": "claim_e990f27bce5744729226baa070586670",
+      "statement": "Read notifications older than 90 days are purged daily at 03:00 in up to 10 batches of 1000; unread notifications are retained and Activity has no retention or anonymization task.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/models.py",
+          "version": "repo-file-v1:sha256:d595d78b2b276aadee415c001b6aeaeaaf88c4583e91d1c6d1fd9ef5ec462e98"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/tasks.py",
+          "version": "repo-file-v1:sha256:b632aa6b29a8a4dc0688874447369a0cc5eee92c0cda71f6a7ebe71ec86b2e9e"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_46da6185071d4f9daa0ddd7177f93c8c",
+      "statement": "The Activity admin is read-only and searches properties__movie_id while current producers write media_id/tmdb_id, making that search ineffective for current rows.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/admin.py",
+          "version": "repo-file-v1:sha256:ed5b44ca9843f5eff3eda1910f0dc6fc0c58827503a424c8c7e459cf5804479a"
+        },
+        {
+          "resource": "repo://backend/apps/activity/services.py",
+          "version": "repo-file-v1:sha256:7e3c5def2d57005ebefa0a7009144c79489a6af175c720fb0d0e7b18d0d403b0"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        }
+      ]
+    },
+    {
+      "id": "claim_1c84d9014bff4427a70cd071eab0f818",
+      "statement": "Activity post_save is the bridge to the AI outbox only for movie/tv view, watchlist add/create/remove/delete, like/dislike, and media_rated; other activity types are dropped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/signals.py",
+          "version": "repo-file-v1:sha256:d2fa1f3446fd9bfe2959822798ba969690576718640999fbc8fff4862ccd4dc6"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

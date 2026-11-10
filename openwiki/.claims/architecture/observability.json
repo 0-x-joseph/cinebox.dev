@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:08067bf83ef1469259a3005817a40377ff699c26289b792c1080ec69015d4137",
+  "claims": [
+    {
+      "id": "claim_f0f67bad74d447f09a6defead17fa617",
+      "statement": "The Django API exposes public health, liveness, readiness, and detailed endpoints; readiness checks database, cache round-trip, and migration plan and returns 503 when a check is unhealthy.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/services.py",
+          "version": "repo-file-v1:sha256:eb425488830f5221a5ac9ab9bd717781307db3d931422601583b9b759ae88f08"
+        },
+        {
+          "resource": "repo://backend/apps/health/views.py",
+          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+        }
+      ]
+    },
+    {
+      "id": "claim_719c23b7dafa46f3b32df562f4d3c76d",
+      "statement": "AI readiness requires PostgreSQL, the pgvector extension, and a non-empty catalog_items table, while Redis unavailability yields a degraded 200 response.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/health.py",
+          "version": "repo-file-v1:sha256:244ffb14f27ad4ea4c622bda004672b3e0958a6351bc3719dcd218cb1dc9a006"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b6ab6cf6d914c5e8cb20024eedd00ef",
+      "statement": "The worker healthcheck pings the specific Celery worker container, and the root Compose file disables the beat healthcheck; the backend-local Compose uses core.beat to verify PID, scheduler heartbeat age, and broker connectivity.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/beat.py",
+          "version": "repo-file-v1:sha256:46028fc3f347dd0deafc2ed12a6400274d105cfb847819769b6434895940ee2f"
+        },
+        {
+          "resource": "repo://backend/docker-compose.yml",
+          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_39346bc5754d4b01b21cdea35ed17db7",
+      "statement": "Prometheus scrapes the backend, AI service, two PostgreSQL exporters, and three Redis exporters every 15 seconds.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/prometheus/prometheus.yml",
+          "version": "repo-file-v1:sha256:74e1a31d4f21c0a3f350e038b985a58e2c4e2a200ad00f0cc04ed2e4dd7c1e1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_91fc56d340ed4cad8437a2f9857d770c",
+      "statement": "The alert rules cover BackendDown, AIServiceDown, PostgreSQLDown, RedisDown, BackendHigh5xxRate (>5% for 5m), and AIHigh5xxRate (>5% for 5m), with critical or warning severity.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/prometheus/alerts.yml",
+          "version": "repo-file-v1:sha256:987b20a882b7d93ef0937b0cf1fd320fea2e60e0bcbe2bfd8b20b2023dd60705"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd0e0dd64c544c69b6bdb97951b3d9e1",
+      "statement": "Alertmanager routes grouped alerts to a Discord receiver whose webhook URL is read from a Docker secret file.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/alertmanager/alertmanager.yml",
+          "version": "repo-file-v1:sha256:be2cb48e091c4f9f5c6f64e52578c80d15c4cc6c031be14eaaf39e81314488b3"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca232a95d17b4bb4ac1cd55d35384e4c",
+      "statement": "Grafana is file-provisioned with a default Prometheus datasource and the CineBox Services Overview dashboard containing 17 panels for availability, traffic, errors, latency, process resources, PostgreSQL, and Redis.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/grafana/dashboards/services-overview.json",
+          "version": "repo-file-v1:sha256:81d9daf86032d3223baf77662b3d15fcb3a833e1f600c8600098f05bdf9ff9ca"
+        },
+        {
+          "resource": "repo://monitoring/grafana/provisioning/dashboards/dashboards.yml",
+          "version": "repo-file-v1:sha256:06d5316a3f99c723853a3c586cbd17e08a2c981cf65007fbd2cacb63e3edb5dc"
+        },
+        {
+          "resource": "repo://monitoring/grafana/provisioning/datasources/prometheus.yml",
+          "version": "repo-file-v1:sha256:f2eda248944fd4b99a3d4769614100a4ac77ebc117eb5e1f8e14037b3af11680"
+        }
+      ]
+    },
+    {
+      "id": "claim_1fc5fb25abab4423a68391c6e8f4d8b8",
+      "statement": "Logstash reads backend, AI, worker, and beat log volumes plus a TCP JSON input, parses worker/beat plain-text Celery logs, and writes daily cinebox-logstash-YYYY.MM.dd indices to Elasticsearch.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/elk/logstash/pipeline/logstash.conf",
+          "version": "repo-file-v1:sha256:fba5ae70a16edab4a329474126c3b8dc503dd2f1e10e0dcf3a18f33459bda2af"
+        }
+      ]
+    },
+    {
+      "id": "claim_1da605d956b74c80989cc26f8b991650",
+      "statement": "Elasticsearch setup creates a 30-day delete ILM policy and index template, registers a SeaweedFS S3 snapshot repository, and schedules a daily 02:00 snapshot policy retaining 90 days with min 7 and max 90 snapshots.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/elk/elasticsearch/elasticsearch.yml",
+          "version": "repo-file-v1:sha256:ea7ef10e5ad3a7f750a3217024585c6665c243207f5b3ed964e0fccf1bef364a"
+        },
+        {
+          "resource": "repo://monitoring/elk/setup/elasticsearch-setup.sh",
+          "version": "repo-file-v1:sha256:d1edd835b75fd94fe87575e09d02c06e8104efdcd653a90e9d4663032e6e5544"
+        }
+      ]
+    },
+    {
+      "id": "claim_198698c65f8a41e799dd3eeed1cad454",
+      "statement": "Backend and AI ECS logging redact credential-like query parameters and exclude health probes from normal access logging while still counting them in metrics.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/redaction.py",
+          "version": "repo-file-v1:sha256:97389e40f7afa7c6a67e0375617041adc3768496730c24466aa3d9ddbe36f170"
+        },
+        {
+          "resource": "repo://backend/apps/health/middlewares.py",
+          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
+        },
+        {
+          "resource": "repo://backend/core/logging.py",
+          "version": "repo-file-v1:sha256:ec87537b4cb3bcda29aa46cdbaa4387b3ee26e37bb6e4e03b6f4c53aa4637696"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

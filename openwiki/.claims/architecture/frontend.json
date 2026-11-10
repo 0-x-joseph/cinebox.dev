@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:74a0140d25c17b6604b393ec6f7d35afd14c3f0ca35a39e58d2cb128978c722b",
+  "claims": [
+    {
+      "id": "claim_7420eef415ab4c2ab635c3b62cac8bef",
+      "statement": "The frontend is a Next.js 16.4.1 App Router application on React 19 with TypeScript strict mode and output: standalone.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/next.config.ts",
+          "version": "repo-file-v1:sha256:64bbfb94de69f4ff235f2600b5d67f2f6a65e4d5e8946be11212c4d6ec2da018"
+        },
+        {
+          "resource": "repo://front-end/package.json",
+          "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
+        },
+        {
+          "resource": "repo://front-end/tsconfig.json",
+          "version": "repo-file-v1:sha256:be18523b23b78b6e1a876ddd107d330f0168bddf09d751b57e0b5edce69c66f3"
+        }
+      ]
+    },
+    {
+      "id": "claim_d92f47bbb09043059d1868dc64ff4840",
+      "statement": "All browser API traffic goes through the same-origin /backend/[...path] route handler, which forwards to BACKEND_ORIGIN and rewrites Django's trailing-slash API paths.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f59b828d1564dc68c71b7a0b294ee88",
+      "statement": "The /backend proxy rewrites Set-Cookie paths to /backend<path> so HttpOnly access/refresh/session cookies remain scoped to the frontend proxy, and it handles OAuth redirects manually.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_226265c37e664c34b5fed892c991ba5a",
+      "statement": "Authentication uses HttpOnly JWT cookies and JavaScript only reads the csrftoken cookie; cookieFetch adds X-CSRFToken for unsafe methods and retries once after a single-flight refresh.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/auth-api.ts",
+          "version": "repo-file-v1:sha256:44e3b8bbe4d35e53c50f6d864c06afde1dd0ed62d727ef8350aec8a624c6e8ba"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_05c38abc3d50439f919d97fb9f9d5c15",
+      "statement": "Session state is not a global React context: getSession() deduplicates users/me probes and components react to the auth-session-changed DOM event.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/navigation/app-navigation.tsx",
+          "version": "repo-file-v1:sha256:9091bcc09917a837992833f61a3680c1e69e275d5bae329e3f66893ef4aef087"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_eabad82212604d518053b99d7ceaa3a4",
+      "statement": "The media-image route handler proxies only allowlisted TMDB sizes and image extensions and caches successful images for seven days.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/media-image/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:336072efa35599b4fda429a5bd88027d6bb56dfc57412a28e97da3bf5d98fd69"
+        }
+      ]
+    },
+    {
+      "id": "claim_b55d776b86ef46c6909a36a2f9f52d7c",
+      "statement": "next.config.ts rewrites /ws/*, /avatars/*, and /static/* to the backend and restricts remote images to image.tmdb.org and cdn.slate.fr.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/next.config.ts",
+          "version": "repo-file-v1:sha256:64bbfb94de69f4ff235f2600b5d67f2f6a65e4d5e8946be11212c4d6ec2da018"
+        }
+      ]
+    },
+    {
+      "id": "claim_db511fbb5f6c4c23a5da3fbfde6ce76c",
+      "statement": "The app exposes landing, home, discover, for-you, media detail, profile, watchlist, analytics, AI chat, user messaging, login, password-reset, email-confirm, privacy, and terms routes.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/layout.tsx",
+          "version": "repo-file-v1:sha256:a6880b5578a7c13c6d884b6a37c65c3279b5e3a780f578582ae956e42cceb43e"
+        },
+        {
+          "resource": "repo://front-end/app/media/%5BmediaType%5D/%5BtmdbId%5D/page.tsx",
+          "version": "repo-file-v1:sha256:0302f04bb09510a5e35d0e9e292acd5581dee90c9936243089669ef2cd732bd1"
+        },
+        {
+          "resource": "repo://front-end/app/page.tsx",
+          "version": "repo-file-v1:sha256:c6e8536396cda922be5e3ffd41be0122bbc9835d89569e3fc40dabe5533c5907"
+        }
+      ]
+    },
+    {
+      "id": "claim_c6e453b4e7e34a52b692683cc2fc15e3",
+      "statement": "Tailwind CSS 4 is configured CSS-first in app/globals.css without a tailwind.config file, and shadcn components are vendored locally under components/ui.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/globals.css",
+          "version": "repo-file-v1:sha256:6ace68db882541853505dc3165a8fd3b70a321741ba421b3da0ad61f1a2e52d0"
+        },
+        {
+          "resource": "repo://front-end/components.json",
+          "version": "repo-file-v1:sha256:9928283696d86836422959a2c520df83a718d31ffbcab533a14ca8dca2c8d475"
+        },
+        {
+          "resource": "repo://front-end/components/ui/button.tsx",
+          "version": "repo-file-v1:sha256:1e898bbe51e0df079306bf79db8c121bfede5ffe51193e1e49670f73152ccfbc"
+        }
+      ]
+    },
+    {
+      "id": "claim_3fb76016067f447c8efaeadaccd6c47a",
+      "statement": "Frontend quality commands are npm run check (format:check, lint, typecheck), npm run test:unit (Node test runner), and Playwright mocked/live E2E projects configured in playwright.config.ts.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/docs/e2e-testing.md",
+          "version": "repo-file-v1:sha256:62c7ecda2b4554956679b00d07374a442b6882530815dbe047ccf8d531f0e335"
+        },
+        {
+          "resource": "repo://front-end/package.json",
+          "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
+        },
+        {
+          "resource": "repo://front-end/playwright.config.ts",
+          "version": "repo-file-v1:sha256:e7a8667e9fd662a03c4036ab0897a2d66c6c0ba9d153b743d162de7c26b845d5"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

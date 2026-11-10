@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7f66c3dc85832ec07bd8fa7f9cd33610d663b4bafd3c8d77a75569f6da32969e",
+  "claims": [
+    {
+      "id": "claim_2b313baa17fc4799bfdde762055356d8",
+      "statement": "User JWTs are stored in HttpOnly access-token and refresh-token cookies; access lasts 5 minutes in production (30 in DEBUG), refresh lasts 1 day, rotation is disabled, and password changes revoke tokens.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_77cb4e044f794a8da070e08812369930",
+      "statement": "Cookie-authenticated state-changing auth views enforce CSRF, and Django issues the csrftoken cookie for /api/ responses.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/cookies.py",
+          "version": "repo-file-v1:sha256:2fec07cf1157cd5b2cdd382bf6a7aabb7743b75f10ccfc41bfc4be26ff14a45a"
+        },
+        {
+          "resource": "repo://backend/apps/health/middlewares.py",
+          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_66b18cd7058e445580589487e60f185d",
+      "statement": "OAuth callbacks establish a Django session, and POST /auth/session/ exchanges that session for JWT cookies under SessionAuthentication and CSRF enforcement.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/session.py",
+          "version": "repo-file-v1:sha256:6901c9c94041b321acf7e312ee3e6a890abb85c2333892af28736f11e9241513"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/social.py",
+          "version": "repo-file-v1:sha256:2a9ca9192bd415bef6530181577ff022844b53cb6721014bead6a0f41c9cbce8"
+        }
+      ]
+    },
+    {
+      "id": "claim_a425b88169794e259f6974c82abad571",
+      "statement": "TOTP MFA uses 6 digits, a 30-second period, 10 recovery codes, and a 300-second ephemeral challenge token; passkeys are WebAuthn credentials scoped to PASSKEY_RP_ID.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/mfa.py",
+          "version": "repo-file-v1:sha256:9a5cfd5cf26d7b94aaf993d37387b23730134e05d101de746ff3a89804b81eaf"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_ebadaa1203ab4134a192f8221fdf3d7c",
+      "statement": "The internal AI token is an HS256 JWT signed with AI_SERVICE_SECRET containing user_id, iat, and exp with a 60-second lifetime, sent in X-Internal-Auth.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/auth.py",
+          "version": "repo-file-v1:sha256:509610aacb58fe90d70427434f7a80c736bc1a54292e8578d282365a5e26caa1"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/client.py",
+          "version": "repo-file-v1:sha256:0bcfa46eb33fdd11108d9c4e65dc4b9eb68b94a21e502a06e2ce388fc48fa211"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/token.py",
+          "version": "repo-file-v1:sha256:fbc505b9fefb97aa92c951e5004cbace81123f6deb4283b8cdc6a0bf4d8e2518"
+        }
+      ]
+    },
+    {
+      "id": "claim_a63780a3198042cc910a25ace425fa18",
+      "statement": "The AI proxy only forwards allowlisted paths, rejects traversal and unknown paths with 404, rejects wrong methods with 405, and validates body/query serializers.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_c86e2e936feb4a049a45dd2824cf7608",
+      "statement": "Private profiles are visible to any authenticated viewer at GET /users/<username>/, while profile-scoped watchlists and movie posts deny non-owners through enforce_profile_content_access.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/users/services.py",
+          "version": "repo-file-v1:sha256:ec590bb5f9513b21bdd542101e0de1707549a10440006ae33780f21aa0bf95df"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_aad9898a56154a7fa66ae035411ccbe1",
+      "statement": "Blocking deletes both follow directions, forbids future follows, suppresses notification creation and filters notifications, and blocks direct messaging in both directions.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_9a19f02f9b3542eea0279aa5210d812c",
+      "statement": "Public discovery watchlist feeds do not consult block relationships, while profile-scoped watchlist routes do.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_fdfb27cf0ef54a65908a6cf7f77a7e1e",
+      "statement": "Avatar uploads are limited to 5 MB and 4096x4096 pixels, accept only JPEG/PNG/WebP, are re-encoded, and are stored through the public avatars storage alias.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/avatar.py",
+          "version": "repo-file-v1:sha256:73e13b6e13f242f8d70333cc0e15456dc2c8a58d7402517b2f7e0d9f4bf3b3e9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c316c5fbedb34b5a86edd0d101da7b7a",
+      "statement": "GDPR exports are authenticated, owner-scoped, and stored under a private prefix served only by presigned URLs or the authenticated download view.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/views.py",
+          "version": "repo-file-v1:sha256:361d25bc516a89555e29417d2900c1071359185a397b6a595cd78d05aec9f526"
+        },
+        {
+          "resource": "repo://backend/core/storage.py",
+          "version": "repo-file-v1:sha256:2bf7b601d5d5f7e8839f3681cef313d026d52ba57f381e163ede81c3b51f6fe3"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

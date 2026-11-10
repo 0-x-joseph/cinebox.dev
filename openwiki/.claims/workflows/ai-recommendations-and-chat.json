@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4f6799fa40845191b62eec4962ebd46b98229acfd5bb0759310f7e2526e9fadb",
+  "claims": [
+    {
+      "id": "claim_51310443d6284a8a9cd01f00a4be66e0",
+      "statement": "The Django AI gateway allowlist includes chat, interactions, for-you, three public recommendation routes, five analytics routes, and a fallback constrained to those paths; traversal and unknown paths return 404 and wrong methods return 405.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/urls.py",
+          "version": "repo-file-v1:sha256:90f699995d6a7b762436ecc258c98fd29ae6570b6fe10f59421529dd499be174"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_591c5d76fb044f8b9a1adc3df111fe86",
+      "statement": "Django mints an HS256 internal JWT with user_id, iat, and a 60-second exp, signed with AI_SERVICE_SECRET and sent in X-Internal-Auth; the AI service verifies it and ignores body/query user ids.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/auth.py",
+          "version": "repo-file-v1:sha256:509610aacb58fe90d70427434f7a80c736bc1a54292e8578d282365a5e26caa1"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/client.py",
+          "version": "repo-file-v1:sha256:0bcfa46eb33fdd11108d9c4e65dc4b9eb68b94a21e502a06e2ce388fc48fa211"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/token.py",
+          "version": "repo-file-v1:sha256:fbc505b9fefb97aa92c951e5004cbace81123f6deb4283b8cdc6a0bf4d8e2518"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca7ffbdbd40343eb992deaa07181776f",
+      "statement": "The by-description/by-cast/by-covers recommendation endpoints are public, while chat, interactions, for-you, user analytics, and data export/import require the internal token.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/recommendations.py",
+          "version": "repo-file-v1:sha256:a4e1fc992a164d24f2ef1aad8dad2621c5c961fc934c53dd88f3a67df05d2837"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_66b21c6407d14a26aba9c9e4a0d7ad5f",
+      "statement": "For-you falls back to popular items at zero positive interactions, uses profile-embedding content-based recommendations below 3 interactions or when the platform is under 50 positive interactions/5 active users, and otherwise blends content with item co-occurrence up to a 0.7 behavior weight.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/interaction.py",
+          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/recommender.py",
+          "version": "repo-file-v1:sha256:688c6845979cf28f22d17e28f97c5a1c06c3b8554de8afa02b8011729e7d4b31"
+        }
+      ]
+    },
+    {
+      "id": "claim_85bd6e0dcb024464b0652b8a78d8d059",
+      "statement": "By-description uses a 0.45 similarity cutoff and genre/popularity backfill; by-cast weights directors 3 and cast 1; by-covers accepts 1–3 seeds and falls back to popularity when CLIP is cold.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/recommendations.py",
+          "version": "repo-file-v1:sha256:a4e1fc992a164d24f2ef1aad8dad2621c5c961fc934c53dd88f3a67df05d2837"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        }
+      ]
+    },
+    {
+      "id": "claim_bbea53484aef4f5ba17ba84bd6f1868f",
+      "statement": "Chat is rate-limited to 10 messages per user per 60 seconds and streams SSE events conversation_id, sources, and message; citations default to 5, widen to an explicit count, and are capped at CHAT_TOP_K=30.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6ca8d8581b2a4238a7592ec9d052cb5b",
+      "statement": "Django relays chat as a StreamingHttpResponse with text/event-stream, Cache-Control no-store, and X-Accel-Buffering no; nginx disables buffering, and the Next proxy preserves SSE headers.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_ed8e9b1631724a43aa48b324e589bdeb",
+      "statement": "Activity post_save enqueues interactions only for movie/tv view, watchlist add/create/remove/delete, like/dislike, and media_rated; media_rated doubles the 1–5 rating to 0–10, and other event types are dropped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/signals.py",
+          "version": "repo-file-v1:sha256:d2fa1f3446fd9bfe2959822798ba969690576718640999fbc8fff4862ccd4dc6"
+        }
+      ]
+    },
+    {
+      "id": "claim_1fd711b50bbd44e9a8a6611a8e9aed96",
+      "statement": "The outbox drain runs every 10 seconds, claims at most 500 eligible rows with a 120-second lease, groups by user, and gives up after 5 attempts; delivery marks rows delivered after the upstream import succeeds.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_929ad068fd84430c8922e17692140195",
+      "statement": "A delivery failure increments attempts and schedules available_at = now + 30 * 2**attempts; there is no dead-letter queue or admin surface, and forward_interaction is unused.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/client.py",
+          "version": "repo-file-v1:sha256:0bcfa46eb33fdd11108d9c4e65dc4b9eb68b94a21e502a06e2ce388fc48fa211"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        }
+      ]
+    },
+    {
+      "id": "claim_dc4871cb12194a738d8c00d722b1f43e",
+      "statement": "Without any LLM API keys the AI service emits a deterministic [MOCK] message plus sources; if all providers fail it emits top sources and a graceful catalog fallback message.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e4a58ad6a8594716b8aba6c307d00671",
+      "statement": "The frontend decodes SSE across chunks, handles conversation_id/sources/message/error, and stores chat history in localStorage rather than fetching server-side history.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+        },
+        {
+          "resource": "repo://front-end/lib/chat-api.ts",
+          "version": "repo-file-v1:sha256:98e6fe172c3ed522520cc6251838d7647f1dde755f8031cf129d35842266b60d"
+        },
+        {
+          "resource": "repo://front-end/lib/sse.ts",
+          "version": "repo-file-v1:sha256:7c220d015ad97289012d23ebc34c0cd5b04509ef2a01504ea23453b19dc31da4"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

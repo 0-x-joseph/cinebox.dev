@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:295f77bfbd0e66adf4cbb9a07c7f521b85d0f24b77efc4bec61096413031ea61",
+  "claims": [
+    {
+      "id": "claim_cb33033ef17e463aa1cf556ea0642fea",
+      "statement": "POST /gdpr/ locks the user row, deduplicates an existing unexpired pending export, creates a pending ExportRequest expiring after GDPR_EXPORT_TTL_HOURS (default 1), logs export_requested, and queues build_export after commit.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/models.py",
+          "version": "repo-file-v1:sha256:62a0e763c93c8a977608247786a1a7f11b670995a00e3d647e2ecb6c35562445"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b92d97b9f884bc7bb84ddf7675addc8",
+      "statement": "ExportRequest status is pending, ready, or failed; expiry is computed from expires_at rather than stored as a status.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/models.py",
+          "version": "repo-file-v1:sha256:62a0e763c93c8a977608247786a1a7f11b670995a00e3d647e2ecb6c35562445"
+        }
+      ]
+    },
+    {
+      "id": "claim_baf6df1a811442fcacffe7860cfdd1c0",
+      "statement": "The build task has 3 retries, 900-second hard and 840-second soft limits, uploads the archive before marking ready, and discards the object if the row expired or another worker won.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/tasks.py",
+          "version": "repo-file-v1:sha256:f9ab0cb9ec07b36fab3f48529b0a8bdbb908c5bf9387ce9b7a7b9684d582b49e"
+        }
+      ]
+    },
+    {
+      "id": "claim_46f1b9514b5c4c30aa6c50ad09a6ace0",
+      "statement": "The archive is gzip-compressed JSON with generated_at, schema_version 1, and data sections for profile, emails, connected accounts, MFA devices, activity, posts, own messages, notifications, connections, watchlists, preferences, and reactions.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/collector.py",
+          "version": "repo-file-v1:sha256:9f50bc5f53099557962ca11ebdcb8d0a532c019406ab1e743ac20ebd106cab59"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/exporter.py",
+          "version": "repo-file-v1:sha256:e2e78ba7ea796c4d3f6093cc596b1a4aef6e1aae7e9825e56f3004abc65a136b"
+        }
+      ]
+    },
+    {
+      "id": "claim_e81f3f182dce4d64aa2a097e7298e80d",
+      "statement": "The collector omits password hashes, raw OAuth tokens, TOTP secrets, Django sessions, AI interactions, and AI conversations; activity context still includes stored IP, user agent, referrer, path, and session key.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/services.py",
+          "version": "repo-file-v1:sha256:7e3c5def2d57005ebefa0a7009144c79489a6af175c720fb0d0e7b18d0d403b0"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/collector.py",
+          "version": "repo-file-v1:sha256:9f50bc5f53099557962ca11ebdcb8d0a532c019406ab1e743ac20ebd106cab59"
+        }
+      ]
+    },
+    {
+      "id": "claim_7cacecda7b164a21afc56d21a4cc5a4d",
+      "statement": "Exports are stored under the private gdpr-private-data prefix; the bucket policy grants anonymous reads only on avatars and static, and access is through the authenticated download or a presigned GET URL.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exporter.py",
+          "version": "repo-file-v1:sha256:e2e78ba7ea796c4d3f6093cc596b1a4aef6e1aae7e9825e56f3004abc65a136b"
+        },
+        {
+          "resource": "repo://backend/apps/users/management/commands/bootstrap_bucket_policy.py",
+          "version": "repo-file-v1:sha256:6abbc04b88165a3f9a44528bd9bf820c8aa01effb8f9f404256596e1c3610ca4"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_a05ced2c3ca94b1d99e850d2bbabb78c",
+      "statement": "Email links use a TTL of min(GDPR_PRESIGNED_URL_TTL, remaining export lifetime), are generated in the worker, and are never returned by the API.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        }
+      ]
+    },
+    {
+      "id": "claim_bb553389db174580bea19ebc028f96e6",
+      "statement": "Download/link return 202 while pending, 409 for failed or missing email, 410 for expired/missing files, 503 for storage or queue failures, and 404 for another user's export.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/exceptions.py",
+          "version": "repo-file-v1:sha256:58e00c7ebe7b0c54c4281d86ebde08f7418ec3c87ffe35b138eab0b641468b1e"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/views.py",
+          "version": "repo-file-v1:sha256:361d25bc516a89555e29417d2900c1071359185a397b6a595cd78d05aec9f526"
+        }
+      ]
+    },
+    {
+      "id": "claim_741ce453dddf43328e7b973e14e6615d",
+      "statement": "Expired exports are purged every 300 seconds in batches of 100, deleting the object before the row; storage failures skip the row for a later retry, and revoke deletes the object then the row immediately.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_e7d9f283cc024c6a955334f6493df50a",
+      "statement": "The frontend lists exports, polls pending ones every 5 seconds, downloads via an authenticated blob request, queues email links, and requires confirmation before revoking.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/profile/data-exports.tsx",
+          "version": "repo-file-v1:sha256:f5485cd54a31f21e19a351de4af457d05d160f4dcc7e6013a89e27d124b0971a"
+        },
+        {
+          "resource": "repo://front-end/lib/gdpr-api.ts",
+          "version": "repo-file-v1:sha256:6f947d12e4532e3f2a40987ff882d81b774f547505131e486927d2377e16e8ed"
+        }
+      ]
+    },
+    {
+      "id": "claim_c745595e227b4718977b38a2ee31c4bd",
+      "statement": "The AI service separately exports/imports up to 1000 interactions and 1000 conversation rows in JSON/CSV/XML, with import overriding user_id to the verified token subject.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/data_transfer.py",
+          "version": "repo-file-v1:sha256:2fd2f1bca43a374a992ffec069b152c90b3b11fd7e0246bbcf3dbb885721055d"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/data_transfer.py",
+          "version": "repo-file-v1:sha256:1c67738844e14cc8dcf958918a808b04540018c675d1675be5a81184005e3dcf"
+        }
+      ]
+    },
+    {
+      "id": "claim_f5ec7f9c807d44c58f2b9db0019cb5f4",
+      "statement": "The Django GDPR archive does not call or include the AI service's interaction/conversation data.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/data_transfer.py",
+          "version": "repo-file-v1:sha256:2fd2f1bca43a374a992ffec069b152c90b3b11fd7e0246bbcf3dbb885721055d"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/collector.py",
+          "version": "repo-file-v1:sha256:9f50bc5f53099557962ca11ebdcb8d0a532c019406ab1e743ac20ebd106cab59"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

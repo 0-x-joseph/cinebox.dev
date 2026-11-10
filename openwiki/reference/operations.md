@@ -1,182 +1,282 @@
 ---
-type: operations-guide
-title: Operations - Admin Surface, Data Lifecycle and Runtime Observability
-description: "What an operator can see and do today: the Django admin inventory, the Activity log's growth and stored PII, the write-once Media cache, the outbox's missing operator surface, Celery logging, database and deployment reality."
-tags: [operations, admin, data-lifecycle, retention, observability, deployment]
+type: reference
+title: Operations and Troubleshooting
+description: Day-2 runbook for starting, verifying, inspecting, and recovering the CineBox Compose stack, including Celery outbox, GDPR exports, seeds, logs, and destructive reset warnings.
+tags: [operations, runbook, troubleshooting, docker-compose, celery, backups]
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T22:11:38.356Z
+sources:
+  - id: openwiki-source-0928d1bb442512aeb429778e
+    resource: repo://apps/ai/app/api/health.py
+  - id: openwiki-source-374c6a250af3012fde5a920c
+    resource: repo://apps/ai/Makefile
+  - id: openwiki-source-97451c3bf53ad003853b355a
+    resource: repo://backend/apps/ai_gateway/services/interactions.py
+  - id: openwiki-source-f28c4dc7613b0dc36454d42e
+    resource: repo://backend/apps/demo_data/management/commands/cleanup_seed.py
+  - id: openwiki-source-79d9ff6e716595ad62e1ed0b
+    resource: repo://backend/apps/demo_data/management/commands/seed_demo.py
+  - id: openwiki-source-bc3fc35025ec93ceae59f5bb
+    resource: repo://backend/apps/gdpr/services/exports.py
+  - id: openwiki-source-87c8829ee0671ea56572dec9
+    resource: repo://backend/apps/gdpr/tasks.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
+  - id: openwiki-source-e40a75bb94424c151919592f
+    resource: repo://backend/apps/health/views.py
+  - id: openwiki-source-c208df2f15ff8e54b2abe72f
+    resource: repo://backend/core/beat.py
+  - id: openwiki-source-cd61ad921db961c66b16a3df
+    resource: repo://backend/core/settings.py
+  - id: openwiki-source-54c42b3fc23534d2132942d3
+    resource: repo://docker-compose.ai-full.yml
+  - id: openwiki-source-b79fbbd921df689b4bbdc82f
+    resource: repo://docker-compose.yml
+  - id: openwiki-source-2c3f3e04e6559b07f187ac33
+    resource: repo://makefile
+  - id: openwiki-source-649d010b832a1fd402507ad3
+    resource: repo://monitoring/elk/logstash/pipeline/logstash.conf
+  - id: openwiki-source-f3e4305791c8d8309bd9f0bc
+    resource: repo://monitoring/elk/setup/elasticsearch-setup.sh
+generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
 ---
 
-# Operations — Admin Surface, Data Lifecycle and Runtime Observability
+# Operations and Troubleshooting
 
-This page collects the concerns that are not owned by any single app: what an operator can inspect, what grows without
-bound, what cannot be recovered, and what the deployment surface actually is. It exists because several of those answers
-are "nothing" or "no", and a reader should not have to derive that from absence.
+This runbook assumes the root Compose stack and the root `makefile`. Commands are run from the repository root unless
+noted. `make reset-data` and any `docker compose down -v` are destructive: they delete named volumes and therefore the
+application database, AI catalog, object storage, Grafana state, and Elasticsearch data.
 
-## Django admin inventory
+## First-line commands
 
-`/admin/` is registered at `backend/core/urls.py` and requires a superuser
-(`manage.py createsuperuser`). Verified registration state:
-
-| Model | Registration | Detail |
+| Command | Touches | Use |
 |---|---|---|
-| `media.Media` | bare `admin.site.register(Media)` | No `list_display`, filters, or search; opening the changelist loads every cached title. |
-| `reviews.Review` | bare `admin.site.register(Review)` | Same; no way to search by author or media. |
-| `social.Follow` | `FollowAdmin` | `list_display = ["follower", "following", "created_at"]`, `list_filter = ["created_at"]`, `search_fields` on both usernames, `ordering = ["-created_at"]`. |
-| `activity.Activity` | `ActivityAdmin` | Read-only log view; see below. |
-| `users.User` | **not registered** | `backend/users/admin.py` is an empty stub, so the project's custom user model — the model every other app references — is not manageable in the admin at all. Verified: `/admin/users/user/` returns `404`. |
-| `notifications.Notification` | **not registered** | `backend/notifications/admin.py` is an empty stub, so notifications can only be inspected via the ORM. |
-| `ai_gateway.Interaction` | **not registered** | The app has no `admin.py` file, so the outbox is invisible to operators (see below). Verified: `/admin/ai_gateway/` returns `404`. |
+| `docker compose ps -a` | Read-only | Container state, health, exit codes |
+| `docker compose logs --tail=200 api` | Read-only | API errors, ECS access/failure logs |
+| `docker compose logs --tail=200 worker beat` | Read-only | Celery task failures and scheduler |
+| `docker compose logs --tail=200 ai-api` | Read-only | AI retrieval/LLM/JIT errors |
+| `docker compose logs --tail=200 nginx` | Read-only | 502/504 routing problems |
+| `make ps` | Read-only | Same as compose ps |
+| `make logs` | Read-only | Follow all logs |
+| `make migrate` | Mutates DB schema + bucket policy | Re-run the one-shot migrate/bootstrap job |
+| `make test` | Runs tests inside `api` and `ai-api` | Verify a deployment |
+| `make down` | Stops containers, preserves volumes | Normal stop |
+| `make restart` | Restarts containers | Reload code/env in an existing container (env changes need recreate) |
+| `make clean` | Down + orphan removal | Remove stale containers |
+| `make reset-data` | **Deletes all named volumes** | Full local reset; requires typing `DELETE` |
 
-`ActivityAdmin` is the only purpose-built admin, and it is deliberately immutable:
+Changing `.env` does not update a running container. Use `docker compose up -d --force-recreate <service>` (or
+`make up`) after editing configuration.
 
-- `readonly_fields = ["timestamp", "user_id", "event_type", "properties", "context"]`.
-- `has_add_permission` returns `False`; `has_delete_permission` returns `False`.
-- `list_filter = ["event_type", "timestamp"]`, and `short_props` truncates `properties` to 50 characters.
-
-**`search_fields` is broken, and using the admin search raises an error.** It is
-`search_fields = ["user_id", "properties__movie_id"]`:
-
-- `user_id` is the foreign key's column attribute, not a field name, and Django's admin appends `__icontains` to every
-  entry. Verified: loading `/admin/activity/activity/?q=550` as a superuser raises
-  `FieldError: Unsupported lookup 'icontains' for ForeignKey or join on the field not permitted.`, so the Activity admin's
-  search box produces an error page instead of results. The working form is `user__username` or `user__id`.
-- `properties__movie_id` is a valid JSON key lookup that simply matches nothing: every producer stores `tmdb_id`
-  (`media/views.py` passes `MediaSerializer.data`), `media_type`, `title`, or a serialized review. The working lookup is
-  `properties__tmdb_id`.
-
-The changelist itself (`/admin/activity/activity/`) loads normally (verified `200`); only the search path breaks.
-
-## Data lifecycle
-
-### The `Activity` log grows without bound and stores request PII
-
-`log_with_req` writes one row per logged request with a `context` JSON blob containing `ip`, `user_agent`, `referrer`, and
-`path`, plus the session key in `session`
-(`backend/activity/services.py`). It is called from four apps, and **every `media` route is public** (no
-`IsAuthenticated`), so anonymous traffic to `media/movies/<id>/`, `media/trending/`, and the media searches is logged with
-an IP address attached to no user row (`user` is nullable). The movie/TV detail routes log the *entire serialized media
-object* as `properties`, which also makes those rows the largest in the table.
-
-There is **no retention, pruning, anonymization, or aggregation job**: no management command exists anywhere in the
-project, and the two Celery tasks are the outbox drain and one batch delivery. The only indexes are
-`(user, -timestamp)`, `(event_type, -timestamp)`, and the single-field `timestamp`/`session` indexes, so the table grows
-monotonically in the same SQLite file the application reads and writes.
-
-If you need a retention policy, the natural home is a new management command or a periodic Celery task in the `activity`
-app, and it must decide what to do with the `user` FK (the row currently survives a user deletion only as a cascade
-delete — `on_delete=CASCADE` means deleting a user removes their history).
-
-### The `Media` cache is write-once
-
-`get_or_create_movie`/`get_or_create_tv` return the cached row and never refresh it; nothing calls the mapper again for an
-existing `(tmdb_id, media_type)`, no endpoint or command invalidates a row, and `Media.updated_at` is never read. A
-title's `overview`, `genres`, `vote_average`, and artwork are therefore frozen at the moment of the first request. TMDB
-metadata changes (and genre-list changes) will not appear until the row is deleted manually.
-
-Deleting a `Media` row cascades to its `Review` rows (`on_delete=CASCADE`), so there is **no safe way to refresh catalog
-data** through the admin or the ORM without destroying user reviews.
-
-### The outbox is not observable or repairable
-
-`ai_gateway.Interaction` rows in the terminal state (`delivered = False`, `attempts >= 5`) are excluded from
-`drain_outbox` forever, and there is no dead-letter queue, no alert, no metric, and no admin page — see the delivery table
-in [AI Interaction Delivery](../workflows/ai-interaction-delivery.md#delivery-guarantees).
-
-The only way to inspect them today is the ORM:
+## Health verification
 
 ```bash
-cd backend
-poetry run python manage.py shell -c "
-from ai_gateway.models import Interaction
-from django.db.models import Count
-print(Interaction.objects.filter(delivered=False).values('attempts').annotate(n=Count('id')).order_by('attempts'))
+# Container status and health
+docker compose ps
+
+# Django readiness (DB, cache, migrations)
+docker compose exec -T api \
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5).status == 200"
+
+# AI readiness (pgvector + non-empty catalog; Redis may be degraded)
+docker compose exec -T ai-api \
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready', timeout=5).status == 200"
+
+# Celery worker and beat
+docker compose exec -T worker celery -A core inspect ping
+docker compose exec -T worker celery -A core inspect stats
+docker compose exec -T beat python -m core.beat
+
+# Redis
+docker compose exec -T redis-cache redis-cli ping
+docker compose exec -T redis-celery redis-cli ping
+docker compose exec -T redis-channels redis-cli ping
+docker compose exec -T ai-redis redis-cli ping
+
+# Object storage gateway
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8333/
+```
+
+The root `beat` service disables its Compose healthcheck; `python -m core.beat` manually verifies the PID, the
+scheduler heartbeat (must be under 90 seconds old), and broker connectivity.
+
+## Symptom → diagnosis → fix
+
+| Symptom | Diagnose | Likely cause | Fix |
+|---|---|---|---|
+| `BackendDown` alert / API unhealthy | `docker compose ps api`, `docker compose logs api`, readiness payload | DB/cache unreachable, pending migration, bad settings, crash loop | Fix dependency or settings; `make migrate`; recreate `api` |
+| `AIServiceDown` alert / AI 503 | `docker compose logs ai-api`, `/health/ready` | `ai-db` unhealthy, pgvector missing, empty `catalog_items`, model image broken | Check `ai-db`; restore seed or run ingestion; rebuild `ai-api` |
+| `PostgreSQLDown` | `backend-postgres-exporter` logs, `pg_isready` | DB container down, credentials, disk full | Restart `backend-db`; check volume/disk; restore from dump |
+| `RedisDown` | exporter logs, `redis-cli ping`, `docker compose logs redis-*` | Redis container down, memory/OOM, eviction policy mistake | Restart the specific Redis; do not merge broker/channels into an LRU instance |
+| AI chat returns 502/504 | `docker compose logs api ai-api`, nginx logs | AI provider timeout, AI service down, SSE proxy buffering | Verify `AI_SERVICE_URL`, provider keys, and `/api/v1/ai/` nginx buffering |
+| AI chat returns 401 | Django user session, `AI_SERVICE_SECRET` match, internal token TTL | Missing/expired user token; secret mismatch | Re-login; ensure the same `AI_SERVICE_SECRET` in both services; recreate both containers |
+| `429` on chat or JIT recommendations | AI logs `rate_limit.*`, Redis | Per-user chat limit (10/min) or per-IP JIT limit (30/min, default) | Wait for `Retry-After`; raise limits only if capacity allows |
+| Avatar/static 403 or broken images | nginx logs, SeaweedFS bucket policy, `bootstrap_bucket_policy --dry-run` | Policy not applied, wrong S3 keys, `SEAWEEDFS_ASSET_HOST`/protocol mismatch | Re-run `make migrate`; verify bucket policy and public prefixes |
+| GDPR download 404/500 | `docker compose logs worker api`, `ExportRequest` row, S3 object | Build failed, object expired/purged, `SEAWEEDFS_PUBLIC_URL` wrong for presigning | Re-request export; inspect `ExportRequest.status/error`; correct public URL |
+| Outbox not delivering | `Interaction` counts, worker logs, `celery inspect active` | Worker down, broker full/noeviction, AI unreachable, attempts saturated | Restart worker; fix AI; reset eligible rows after AI recovery |
+| Notifications missing | `Notification` rows, signal logs, block rows | Self-action/block suppression, duplicate event constraint | Verify actor != recipient and no block; check `unique_notification_event` |
+| Beat tasks not running | `python -m core.beat`, beat logs, broker | Stale heartbeat, PID mismatch, broker unreachable | Restart `beat`; check `/app/run/celery` permissions; recreate container |
+| WebSocket closes 4401 | Browser cookies, `ALLOWED_HOSTS`, proxy path | Missing `access-token` cookie, origin rejected, wrong host, expired token | Sign in again; use the documented host consistently; check `AllowedHostsOriginValidator` |
+| Frontend pages 502 | Next logs, `BACKEND_ORIGIN` | API hostname unreachable from the frontend container | Set `FRONTEND_BACKEND_ORIGIN`/`BACKEND_ORIGIN` correctly and recreate `front-end` |
+| Login loop / CSRF 403 | Browser cookies, `CSRF_TRUSTED_ORIGINS`, `JWT_AUTH_SECURE` | Origin not trusted, Secure cookies over HTTP, cookie path collision | Use HTTPS or `JWT_AUTH_SECURE=false` for local HTTP; add the origin to CSRF settings |
+| Grafana/Prometheus empty | `docker compose ps prometheus grafana`, targets page | Exporter down, scrape target unavailable | Fix target; check `http://localhost:9090/targets` |
+| Kibana has no logs | `docker compose logs logstash`, index pattern | Logstash volume mount, Elasticsearch auth/disk watermark | Check `cinebox-logstash-*`, logstash pipeline errors, ES disk |
+
+## Celery and the AI outbox
+
+The delivery pipeline uses `apps/ai_gateway/services/interactions.py`:
+
+- `drain_outbox` (every 10 s) selects up to 500 eligible rows (`delivered=False`, `attempts<5`, `available_at<=now`,
+  claim lease expired or absent), groups them by `user_id`, sets a 120-second claim token, and dispatches one
+  `deliver_user_batch` per user.
+- Delivery claims the rows again, calls `AIClient.bulk_forward_interactions`, then marks rows delivered **after** the
+  HTTP call succeeds.
+- On failure, each row's `attempts` increments and `available_at` is set to `now + 30 * 2**attempts`; after 5 attempts the
+  row is permanently ineligible unless an operator resets it.
+- A successful upstream import followed by a crash before the `delivered` update can re-send the batch (at-least-once).
+
+Inspect:
+
+```bash
+docker compose exec -T api python manage.py shell -c "
+from apps.ai_gateway.models import Interaction
+from django.utils import timezone
+print('pending', Interaction.objects.filter(delivered=False).count())
+print('saturated', Interaction.objects.filter(delivered=False, attempts__gte=5).count())
+print(list(Interaction.objects.filter(delivered=False).values('user_id','attempts','available_at')[:10]))
 "
 ```
 
-Un-sticking a batch means either lowering `attempts` (they will be picked up on the next beat tick) or calling
-`deliver_user_batch.delay(user_id, row_ids)` directly. Neither is exposed anywhere.
+Manually drain (safe when the worker is healthy):
 
-## Celery logging
+```bash
+docker compose exec -T api python manage.py shell -c "
+from apps.ai_gateway.tasks import drain_outbox
+print(drain_outbox())
+"
+```
 
-`backend/core/settings.py` has a `LOGGING` block: the `trans` logger — used by the health views and middlewares —
-writes JSON to `backend/logs/app.log` (rotating, 10 MB × 5 backups) and to the console; the `django` logger writes to
-the file only. Levels follow `ENVIRONMENT`: `DEBUG` on dev, `INFO` on prod and stag.
+Requeue saturated rows only after the AI service is healthy:
 
-The delivery tasks are **not** covered by that block: `ai_gateway.tasks` uses a module logger with no explicit
-configuration, so it propagates to the root logger — inside a Celery worker that means the worker's console setup.
-In practice:
+```bash
+docker compose exec -T api python manage.py shell -c "
+from apps.ai_gateway.models import Interaction
+from django.utils import timezone
+rows = Interaction.objects.filter(delivered=False, attempts__gte=5)
+print(rows.update(attempts=0, available_at=timezone.now(), claim_token=None, claimed_until=None, processing=False))
+"
+```
 
-- `logger.warning("AI delivery failed for user %s: %s", user_id, exc)` on every failed delivery → worker console only.
-- `logger.info("Delivered %s interactions for user %s", …)` and `logger.info("Dispatched %s interactions across %s users", …)` → worker console only.
-- Health and middleware records (`trans`) → persisted to `backend/logs/app.log` **and** console.
+Do not reset a row whose `claimed_until` is still in the future and `processing=True`; that lease belongs to an active
+worker.
 
-The AI service is the only party that can tell you an import actually landed; from the platform side the `delivered` flag is the only
-record of success.
+## GDPR export lifecycle
 
-Because the drain is a beat task, the two operator-visible symptoms are: outbox rows accumulating with climbing
-`attempts` (delivery broken — check `AI_SERVICE_URL`, the shared secret, and whether the AI service is up), and beat not
-running at all (rows stay at `attempts = 0` forever).
+- Request: `POST /api/v1/gdpr/` creates a `pending` `ExportRequest` and queues `build_export`.
+- Build: up to 3 retries with exponential backoff (30 s, 60 s, 120 s), 840 s soft / 900 s hard limit. A final failure
+  marks the row `failed`.
+- Link email: `send_export_link_email` retries up to 3 times and marks the link failure.
+- Expiry: `purge_expired_exports` runs every 300 seconds, deletes up to 100 expired objects/rows per run, and is safe to
+  invoke manually.
+- Revoke: `DELETE /api/v1/gdpr/<uuid>/revoke/` deletes the object and row immediately.
 
-## Database and runtime reality
+Inspect:
 
-| Concern | Reality |
+```bash
+docker compose exec -T api python manage.py shell -c "
+from apps.gdpr.models import ExportRequest
+from django.utils import timezone
+print(list(ExportRequest.objects.values('id','user_id','status','expires_at','error')[:10]))
+print('expired', ExportRequest.objects.filter(expires_at__lte=timezone.now()).count())
+"
+```
+
+Run the purge manually:
+
+```bash
+docker compose exec -T worker celery -A core call apps.gdpr.tasks.purge_expired_exports
+```
+
+## Database operations
+
+```bash
+# Migration state
+docker compose exec -T api python manage.py showmigrations --plan
+docker compose exec -T api python manage.py migrate --noinput
+
+# Django shell
+docker compose exec -T api python manage.py shell
+
+# Backend SQL
+docker compose exec -T backend-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+
+# AI SQL
+docker compose exec -T ai-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+`make catalog-status` runs `SELECT count(*) FROM catalog_items` against the AI database, but its SQL hardcodes the
+database name `cinesphere_ai`; confirm the value of `POSTGRES_DB` first. If the root `.env` uses a different name, use
+the `psql` command above.
+
+Backups are not automated by Compose. For a local snapshot:
+
+```bash
+docker compose exec -T backend-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > backend-$(date +%F).sql.gz
+docker compose exec -T ai-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > ai-$(date +%F).sql.gz
+```
+
+The AI stack can also be rebuilt from its seed (`make up` small or `make up-full` full), but that discards runtime
+interactions/conversations. Elasticsearch snapshots are written to SeaweedFS; Grafana/Prometheus data are local volumes
+and need separate volume backup if dashboard history matters.
+
+## Seeds and catalog modes
+
+| Command | Effect |
 |---|---|
-| Configured database | **SQLite always.** `settings.py` sets `DATABASES = {}` and then assigns the SQLite block; the PostgreSQL block is commented out, and `DB_NAME`/`DB_USER`/`DB_PASSWD`/`DB_HOST`/`DB_PORT` are read by nobody. |
-| Drivers present anyway | `psycopg` and `psycopg-binary` are in `pyproject.toml` and installed, but unused. |
-| Dev database file | `backend/db.sqlite3` — present locally, git-ignored (`backend/.gitignore`), and the file the app writes to. SQLite serializes writers, so running the web server, a Celery worker, and beat against one file creates lock contention. |
-| Application server | `WSGI_APPLICATION = "core.wsgi.application"` is set; **`ASGI_APPLICATION` is not**, although `core/asgi.py` exists. The README recommends `uvicorn core.asgi:application`, which works because uvicorn imports the module directly; Django's own tooling does not know about it. |
-| Production server | `uvicorn` is pinned in `pyproject.toml`; **`gunicorn` is not present** although the README suggests `gunicorn -k uvicorn.workers.UvicornWorker`. |
-| Containers | **No `Dockerfile`, no compose file, no Procfile, no `.dockerignore`** anywhere in the repository, despite the README's "Docker Notes" section. |
-| Static files | `STATIC_URL = "static/"` is set but **`STATIC_ROOT` is not**, so `manage.py collectstatic` fails with `ImproperlyConfigured`. Admin CSS/JS therefore cannot be served by this configuration in a non-DEBUG deployment. |
-| CORS | **Nothing.** No `django-cors-headers`, no CORS middleware, no `CORS_*` settings — a browser frontend on a different origin cannot call this API without a proxy. |
-| CSRF / trusted origins | Default middleware only; no `CSRF_TRUSTED_ORIGINS`. JWT-bearing API calls are unaffected, but admin logins behind a proxy origin need it. |
-| Rate limiting | **None.** No DRF `DEFAULT_THROTTLE_CLASSES`/`RATES`. Registration, token issuance, and password-reset requests are unlimited. |
-| Health endpoint | Four unauthenticated routes under `/api/v1/health/` — `/` (static ok), `/detailed/` (DB check), `/live/` (process alive), `/ready/` (DB + migrations) — see [health](../apps/health.md). Use `ready/` for orchestrator probes. |
-| Locale / timezone | `LANGUAGE_CODE = "en-us"`, `TIME_ZONE = "UTC"`, `USE_TZ = True`; `User.language` and `User.timezone` are per-user fields that no code reads. |
-| Email | No email backend is configured, so the password-reset token is returned in the HTTP response instead of being sent (see [authentication lifecycle](../workflows/authentication-lifecycle.md#the-password-reset-token)). |
+| `make up` | Start the stack with the small (~6.3k title) AI seed; restores only into an empty `data/pgdata` |
+| `make up-full` | Download/check the full seed, then start with `docker-compose.ai-full.yml` and `data/pgdata-full` |
+| `make seed-download` | Download the full seed via `apps/ai/scripts/download_seed.py` (checksum verification) |
+| `make catalog-status` | Count AI catalog rows (see database-name caveat above) |
+| `docker compose exec -T api python manage.py seed_demo --label launch-demo --users 24` | Seed demo users/content in the backend DB |
+| `docker compose exec -T api python manage.py cleanup_seed --label launch-demo` | Remove a seed batch's owned records |
 
-### `DEBUG` has two meanings
+The AI database restores a seed only when its data directory is empty. Root `make up-full` uses `data/pgdata-full`;
+the standalone `apps/ai` `make up-full` uses `data/pgdata` and warns when it is non-empty. To switch modes from scratch,
+remove the relevant data directory (or use the documented reset) before starting. Do not remove a volume while
+containers are running.
 
-`DEBUG` (code default `False`; `.env.example` ships `FALSE`) controls Django's debug pages **and** the JWT access-token
-lifetime (30 minutes when true, 5 minutes when false). Flipping it for production therefore also shortens every client's
-session refresh cadence. `SECRET_KEY` and `ALLOWED_HOSTS` are both required with no defaults, so a missing `.env` fails at
-import with `ImproperlyConfigured` rather than serving traffic.
-
-### Request correlation is broken
-
-The envelope's `meta.request_id` is the only correlation identifier the API emits, and it never reflects the caller's
-`X-Request-Id` header: the renderer looks up `request.META["HTTP_X_Request_Id"]` while Django normalises headers to upper
-case (`HTTP_X_REQUEST_ID`). Verified: `GET /api/v1/media/genres/` with `X-Request-Id: req-abc` still returned a generated
-`uuid4`. Because nothing logs or stores `meta.request_id` either, correlating a client report with a server-side activity
-row is currently done by timestamp and path. See
-[API Response Conventions](../architecture/api-conventions.md#the-envelope).
-
-## Migrations
+## Disk, logs, and resets
 
 ```bash
-cd backend
-poetry run python manage.py migrate                    # local dev database
-poetry run python manage.py makemigrations --check --dry-run   # currently reports pending work for social
+docker system df
+docker image prune -f
+docker buildx prune -af
 ```
 
-The `social` model/migration state mismatch is described in
-[Testing Reference](../reference/testing.md#there-is-no-ci-gate). It is state-only drift; do not assume the check passes in
-CI, because no CI job runs it.
+Logs are in named volumes: `backend_logs` (`/app/logs/app.log`), `ai_logs` (`data/logs/ai.log`), `worker_logs`,
+`beat_logs`, and `logstash_data`. Kibana uses the `cinebox-logstash-*` index pattern with 30-day ILM deletion; daily
+snapshots retain up to 90 days in SeaweedFS. See [Observability and Logging](../architecture/observability.md).
 
-## Useful one-liners
+**Destructive reset:** `make reset-data` asks for `DELETE`, then runs `docker compose down -v --remove-orphans`. It
+deletes `pgdata`, `object_storage_data`, `elasticsearch_data`, Grafana/Prometheus data, Redis volumes, and all log
+volumes. There is no undo.
 
-```bash
-cd backend
-poetry run python manage.py check                      # system check, currently 0 issues
-poetry run python manage.py showmigrations             # applied migration state per app
-poetry run python manage.py shell                      # ORM shell for Activity/Interaction/Notification inspection
-poetry run celery -A core worker -l info               # delivery worker (needs Redis + celery installed)
-poetry run celery -A core beat -l info                 # the 10 s drain tick
-```
+## Log and dashboard quick reference
+
+| Resource | Location |
+|---|---|
+| API / AI / nginx logs | `docker compose logs -f <service>` |
+| Grafana | `http://localhost:3002` → `CineBox Services Overview` |
+| Prometheus targets/alerts | `http://localhost:9090/targets`, `/alerts` |
+| Alertmanager | `http://localhost:9093` |
+| Kibana | `http://localhost:5601` → `cinebox-logstash-*` |
+| Elasticsearch | `http://localhost:9200` (local only) |
+| SeaweedFS S3 | `http://127.0.0.1:8333` (local only) |
 
 ## Related pages
 
-- [Configuration and Runtime](../architecture/configuration-and-runtime.md) — settings, environment variables, and the dependency manifest drift.
-- [activity](../apps/activity.md) — the model, event catalog, and admin detail behind the growth concern.
-- [ai-gateway](../apps/ai-gateway.md) — the outbox and tasks behind the terminal-state concern.
-- [AI Interaction Delivery](../workflows/ai-interaction-delivery.md) — the guarantees these operational gaps come from.
-- [Testing Reference](../reference/testing.md) — what is and is not verified.
+- [Deployment and Infrastructure](../architecture/infrastructure.md) — service topology and CI.
+- [Observability and Logging](../architecture/observability.md) — metrics, alerts, and log pipeline.
+- [Configuration Reference](configuration.md) — variables changed during recovery.
+- [Quickstart](../quickstart.md) — first-run setup.

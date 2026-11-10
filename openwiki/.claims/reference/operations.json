@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:478906762653c26a5685fb1a8976bfef4483a934a24d66b6f7b5a3cc61e4666f",
+  "claims": [
+    {
+      "id": "claim_6f5f9adfdf0643e68d7eb76195e36f19",
+      "statement": "make reset-data requires typing DELETE and then runs docker compose down -v --remove-orphans, deleting all named volumes including databases, object storage, Grafana/Prometheus, Elasticsearch, Redis, and logs.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_af968c88a61e438fa06e3035632be56c",
+      "statement": "Django readiness requires database, cache round-trip, and migration checks; AI readiness requires pgvector and a non-empty catalog and only degrades for Redis.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/health.py",
+          "version": "repo-file-v1:sha256:244ffb14f27ad4ea4c622bda004672b3e0958a6351bc3719dcd218cb1dc9a006"
+        },
+        {
+          "resource": "repo://backend/apps/health/services.py",
+          "version": "repo-file-v1:sha256:eb425488830f5221a5ac9ab9bd717781307db3d931422601583b9b759ae88f08"
+        },
+        {
+          "resource": "repo://backend/apps/health/views.py",
+          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+        }
+      ]
+    },
+    {
+      "id": "claim_700b476708ca468d9deb3ba8ea885a19",
+      "statement": "The AI outbox drain selects up to 500 eligible rows, groups by user, sets a 120-second claim, and gives up after 5 attempts; delivery marks rows delivered only after the upstream import succeeds.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        }
+      ]
+    },
+    {
+      "id": "claim_506c6ca50e4c466790476e31667496da",
+      "statement": "GDPR export builds retry up to 3 times with backoff and a 900-second hard limit; expired exports are purged every 300 seconds in batches of 100, and revoke deletes the object and row immediately.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/tasks.py",
+          "version": "repo-file-v1:sha256:f9ab0cb9ec07b36fab3f48529b0a8bdbb908c5bf9387ce9b7a7b9684d582b49e"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_aa5ece44f1574d8eb7d71ecaf7586763",
+      "statement": "The root beat service disables its Compose healthcheck, while python -m core.beat checks the PID, a 90-second scheduler heartbeat, and broker connectivity.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/beat.py",
+          "version": "repo-file-v1:sha256:46028fc3f347dd0deafc2ed12a6400274d105cfb847819769b6434895940ee2f"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2b4531818fe4a99adfa8a30b3a6b766",
+      "statement": "make catalog-status hardcodes the cinesphere_ai database name, so it can fail when POSTGRES_DB uses a different value.",
+      "evidence": [
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_832f6ce4f81d4935b6808a817d69d9c0",
+      "statement": "The demo commands are seed_demo --label/--users/--password and cleanup_seed --label, with labels limited to 1-32 lowercase letters, numbers, underscores, or hyphens.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/cleanup_seed.py",
+          "version": "repo-file-v1:sha256:3fdd45fe03502471d7536f00e731cecfe6ac24fb43d95952fea681f056ca3400"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/seed_demo.py",
+          "version": "repo-file-v1:sha256:8b2ec52c5c1bc787adb3ded116f209885b13b22843fdf88dc8611acf2ef817f4"
+        }
+      ]
+    },
+    {
+      "id": "claim_2e3bf1f404f848f58948fb2731ba379a",
+      "statement": "Root make up-full uses data/pgdata-full via docker-compose.ai-full.yml, while the standalone apps/ai make up-full uses data/pgdata and warns when that directory is non-empty.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+        },
+        {
+          "resource": "repo://docker-compose.ai-full.yml",
+          "version": "repo-file-v1:sha256:927eab37c26da8e9678424f63eb3967bbb99382814b856562534fb65efbe6c5e"
+        },
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_a211a142bc7b4f4dafb0ed11c13ab931",
+      "statement": "The operations page documents log locations (backend/app.log, AI ai.log, worker/beat volumes) and the cinebox-logstash-* index with 30-day ILM and daily SeaweedFS snapshots.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/elk/logstash/pipeline/logstash.conf",
+          "version": "repo-file-v1:sha256:fba5ae70a16edab4a329474126c3b8dc503dd2f1e10e0dcf3a18f33459bda2af"
+        },
+        {
+          "resource": "repo://monitoring/elk/setup/elasticsearch-setup.sh",
+          "version": "repo-file-v1:sha256:d1edd835b75fd94fe87575e09d02c06e8104efdcd653a90e9d4663032e6e5544"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

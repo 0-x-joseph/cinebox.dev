@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5523ad36ff41c2d7a98d35f86e20b2a7ab6034a78d9ed66a3742937b1e934b99",
+  "claims": [
+    {
+      "id": "claim_2320139626ae4428add75bf89d64e47a",
+      "statement": "Django tests run with manage.py test, and test settings swap to SQLite, LocMemCache, InMemoryChannelLayer, and disabled logging when test appears in sys.argv.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        },
+        {
+          "resource": "repo://backend/manage.py",
+          "version": "repo-file-v1:sha256:ff74bf38476d5f576499175b511eb6d63ec8336de2e478b64a644b6260b6c386"
+        }
+      ]
+    },
+    {
+      "id": "claim_f7eb3b6d8dc54065a63e984daed226d2",
+      "statement": "The backend contains 32 test modules with test methods spread across app packages, plus core tests for renderer, cache, logging, and beat behavior.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/tests/test_auth_flows.py",
+          "version": "repo-file-v1:sha256:3cc69fba6f05623f2207257daea8efc5cac847d6518cd48a23f48a3f84c73a64"
+        },
+        {
+          "resource": "repo://backend/core/test_beat.py",
+          "version": "repo-file-v1:sha256:ae209a7335682b7fd2cf02a28b4fa494423a128719fb01210f0b715218574285"
+        },
+        {
+          "resource": "repo://backend/core/test_logging.py",
+          "version": "repo-file-v1:sha256:4ffeb83fffe5e303bf5a824f871e729e3f077884abeb8a71dc729c9f8325c535"
+        },
+        {
+          "resource": "repo://backend/core/tests.py",
+          "version": "repo-file-v1:sha256:181c6171717f0de9cd0b692f78142464f35278d83b0db10e6a88f99f90bc0336"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5be4f08d01e46688dff20a2531d74ad",
+      "statement": "The AI test suite has 38 modules, 49 test classes, and 289 test methods; make test bootstraps a database ending in _test before running unittest discover.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+        },
+        {
+          "resource": "repo://apps/ai/scripts/bootstrap_test_db.py",
+          "version": "repo-file-v1:sha256:5757905055e1549f6df630ed89b8e0202c69b0a8ade9a2f602fc3c8ed5fc1378"
+        }
+      ]
+    },
+    {
+      "id": "claim_ae8baea1cd554b02992c951e96cee473",
+      "statement": "AI destructive database tests require the target database name to end in _test, and host DB integration tests skip when PostgreSQL or TEST_DB_URL is unavailable.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/db.py",
+          "version": "repo-file-v1:sha256:badf287cc1a8f2edf60179b93582d3d5ac8e0a5c9c019141d488d725613bce09"
+        },
+        {
+          "resource": "repo://apps/ai/tests/test_catalog_repository.py",
+          "version": "repo-file-v1:sha256:8c1410c5b842d4ac2f966758c38a718380780c5ac715b6b1a3aef41bd0e96eac"
+        },
+        {
+          "resource": "repo://apps/ai/tests/test_schema_initialization.py",
+          "version": "repo-file-v1:sha256:6beaf9563e249af6bb40e39a1ffaa7e30ce762344ed1228bfac65dd38d700193"
+        }
+      ]
+    },
+    {
+      "id": "claim_690b1ac772da4ddf9fadf92e8c391662",
+      "statement": "Frontend npm run check runs Prettier check, ESLint with max-warnings=0, and strict TypeScript; test:unit runs 10 scripts/*.test.mjs files with the Node test runner.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/package.json",
+          "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
+        },
+        {
+          "resource": "repo://front-end/scripts/auth-session.test.mjs",
+          "version": "repo-file-v1:sha256:9e678e382b9cdf10e0c9e493c777dc93c2fb31d5736338ffcf327a03a4efbd0b"
+        }
+      ]
+    },
+    {
+      "id": "claim_d2625193bba443f59e8d192f62ae6070",
+      "statement": "Playwright config defines mocked and live desktop/mobile projects with one worker, and live tests skip without E2E_REAL_BACKEND and credentials.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/docs/e2e-testing.md",
+          "version": "repo-file-v1:sha256:62c7ecda2b4554956679b00d07374a442b6882530815dbe047ccf8d531f0e335"
+        },
+        {
+          "resource": "repo://front-end/playwright.config.ts",
+          "version": "repo-file-v1:sha256:e7a8667e9fd662a03c4036ab0897a2d66c6c0ba9d153b743d162de7c26b845d5"
+        }
+      ]
+    },
+    {
+      "id": "claim_2924cb401b844636bde73818051a75e0",
+      "statement": "ci.yml runs gitleaks, backend CI, AI Ruff, AI Bandit/pip-audit, frontend lint/build, a Compose health-and-test job, and Trivy-scanned GHCR publication on main.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_df03398114d442fb8349ffdd60a7a699",
+      "statement": "backend.ci.yml separates lint (Ruff check and format), security (Bandit and poetry audit), and tests (PostgreSQL service, migration check, coverage); security also runs nightly at 06:00.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/backend.ci.yml",
+          "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
+        }
+      ]
+    },
+    {
+      "id": "claim_4f6f78f2d16742eda2b1f41e6d7e0656",
+      "statement": "CI does not run the frontend format/typecheck, unit tests, or Playwright, and AI tests run only inside the Compose job rather than a standalone AI test job.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        },
+        {
+          "resource": "repo://front-end/package.json",
+          "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:e80696da2e4cb5194d7a2639fe1edf9c8987ea05a7b19396edf77a2213ea27dc",
+  "claims": [
+    {
+      "id": "claim_b5ac8b28dba345e394f3a93b316b002b",
+      "statement": "backend-db and ai-db are separate PostgreSQL databases with no cross-database foreign keys; user identity crosses as a UUID string and titles cross as (tmdb_id, content_type), with Django Media.id composed as <tmdb_id>_<media_type>.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/models.py",
+          "version": "repo-file-v1:sha256:6dc829f3089b96344b0b3d3b83f4a6fb8946046345ddfc3f1c3717236a092066"
+        },
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        }
+      ]
+    },
+    {
+      "id": "claim_46faad586ae44d2ca0f6bdb7dba4c11e",
+      "statement": "The User model uses a UUID primary key and stores avatar/avatar_key, bio, date of birth, display name, privacy flag, language, timezone, denormalized follower counts, and timestamps.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/models.py",
+          "version": "repo-file-v1:sha256:cd0bb94b2d12e5a219e01ca3670c8d49866b6f7d1453bbe2bd56ca96592ad3ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_36e95893ed4140e481b58efcd21e0868",
+      "statement": "Media uses the composed id <tmdb_id>_<media_type> and enforces uniqueness on (tmdb_id, media_type).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        }
+      ]
+    },
+    {
+      "id": "claim_1db39c246bb84049a77070a378d46fb7",
+      "statement": "Follow enforces unique (follower, following) and rejects self-follow; Block enforces unique (blocker, blocked) and a no-self-block check constraint.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/models.py",
+          "version": "repo-file-v1:sha256:52739ae1d395993cffc88afc24b2f8c28626a370e1ff3b52e94100dc6304a77c"
+        }
+      ]
+    },
+    {
+      "id": "claim_ea6e5bdb8bfd4ec198713e679d9c7fac",
+      "statement": "Post uses parent/root self-relations with path and depth, soft deletion, and six declared indexes covering root/path, root/depth, parent, author, media, and media/parent.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        }
+      ]
+    },
+    {
+      "id": "claim_9abbdcf8beb34d3fb44ed47fa23ae33c",
+      "statement": "MediaPreference enforces unique (user, media) and validates ratings between 1.0 and 5.0, while AI interaction rating_value accepts 0–10; the scales are not normalized.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/interactions.py",
+          "version": "repo-file-v1:sha256:6310c245a6416b16b968f5404ea9533629f49221558879e7d425a42dbfd687e0"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/models.py",
+          "version": "repo-file-v1:sha256:d6c271c03c7d30756e9ab77a7ba15a8ed35fed15d5b0a8cc4b5905842af93fef"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_8ad04947301b4b398715e90959dc3447",
+      "statement": "Watchlist enforces one default list per user and unique names per user, supports public/private/followers_only visibility, and WatchlistItem is unique per (watchlist, media).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc5edc4876bc4485a83857f6d4384ab3",
+      "statement": "ConversationParticipant is unique per (conversation, user); Message has indexes on (conversation, -created_at) and (conversation, -id); Conversation has no unique direct-pair constraint.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/models.py",
+          "version": "repo-file-v1:sha256:3ceae6f3f1b57b5e1d41eb2c637ed2bda9a6ad0f7a794e025e7d0e34b6014642"
+        }
+      ]
+    },
+    {
+      "id": "claim_abb5effd4ea94158b72f5a3d4adbfe71",
+      "statement": "The Django Interaction outbox stores string user_id, tmdb_id, content_type, action, rating, delivery/lease state, and an index on (delivered, timestamp).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/models.py",
+          "version": "repo-file-v1:sha256:6dc829f3089b96344b0b3d3b83f4a6fb8946046345ddfc3f1c3717236a092066"
+        }
+      ]
+    },
+    {
+      "id": "claim_8e8aa498290f46eabac48f1b25847641",
+      "statement": "The AI catalog schema uses composite primary keys and cascading child tables for genres, people, and keywords, plus interactions, conversations, and ingest_queue.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        },
+        {
+          "resource": "repo://apps/ai/app/db/sql/001_ingest_queue_baseline.sql",
+          "version": "repo-file-v1:sha256:a72f16c8042e5fc65d663e9e85f3ad009f46b80f3bde8d67fcf4dc8a3496d822"
+        }
+      ]
+    },
+    {
+      "id": "claim_190dccf0420f408da4479a8df9c9b9fd",
+      "statement": "HNSW indexes use cosine operator classes with m=16 and ef_construction=128 after the bulk rebuild, while the initial migration uses ef_construction=64.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/migrations/001_hnsw_indexes.sql",
+          "version": "repo-file-v1:sha256:62158931f1148e1a96fcadbc5b604cfbb801d39239bc498fe61740b62ae0c198"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/004_rebuild_hnsw_after_bulk.sql",
+          "version": "repo-file-v1:sha256:13eef474114d6106212b1d23dd6a2720fc266fdd9f0221b2f1fbe2470cee5d08"
+        }
+      ]
+    },
+    {
+      "id": "claim_2108310010494a149ef946819a2b0bee",
+      "statement": "The demo seed ledger uses SeedBatch plus SeedRecord with a unique (content_type, object_id) constraint so a real object cannot be claimed twice.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/models.py",
+          "version": "repo-file-v1:sha256:93f9d36c694690814087bc00c31e5291fc05f424417694bb292c5b8ddb7263bc"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

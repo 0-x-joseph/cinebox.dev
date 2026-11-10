@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0fdbeb27d41f82d40ddb66b3143518d8384b899f326f7619d0c665ee6054f2fd",
+  "claims": [
+    {
+      "id": "claim_501b01d4a2ff4ab7b346641f91effa61",
+      "statement": "PATCH /users/me/ accepts only username, display_name, bio, is_private, language, and timezone, locks the row, and returns a message rather than the profile.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+        },
+        {
+          "resource": "repo://backend/apps/users/services.py",
+          "version": "repo-file-v1:sha256:ec590bb5f9513b21bdd542101e0de1707549a10440006ae33780f21aa0bf95df"
+        },
+        {
+          "resource": "repo://backend/apps/users/views.py",
+          "version": "repo-file-v1:sha256:74de542624e8b81d246156348860ba97cc2b6f5932baf5c7b4365d2c2d263689"
+        }
+      ]
+    },
+    {
+      "id": "claim_ffdd4001c55c49fcaa2fc890869f0afb",
+      "statement": "Private profiles are visible to any authenticated viewer through GET /users/<username>/, while guests receive 401.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/services.py",
+          "version": "repo-file-v1:sha256:ec590bb5f9513b21bdd542101e0de1707549a10440006ae33780f21aa0bf95df"
+        }
+      ]
+    },
+    {
+      "id": "claim_ee999f5de7d64fa3bfa54f0e6e6fc598",
+      "statement": "enforce_profile_content_access denies all non-owners for private profiles and denies both directions of a block, and is used by profile-scoped watchlists and movie posts.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/users/services.py",
+          "version": "repo-file-v1:sha256:ec590bb5f9513b21bdd542101e0de1707549a10440006ae33780f21aa0bf95df"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_8fa7d2afe7214a67b4ffd351c5d5a89c",
+      "statement": "Follower and following list endpoints require authentication but do not apply private-profile or block checks, and toggle-follow checks blocks but not is_private.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        },
+        {
+          "resource": "repo://backend/apps/social/views/follow.py",
+          "version": "repo-file-v1:sha256:9cba14f790094545208dd4f9e162ea54a1ba5ffbf03af57928615bc70314bbe8"
+        }
+      ]
+    },
+    {
+      "id": "claim_4faf70a1e3f04c1abad18232766c905a",
+      "statement": "Avatar uploads are limited to 5 MB and 4096x4096 pixels, accept JPEG/PNG/WebP, re-encode the image, store under avatars/<user-id-prefix>/<uuid>, and delete the previous object after commit.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/avatar.py",
+          "version": "repo-file-v1:sha256:73e13b6e13f242f8d70333cc0e15456dc2c8a58d7402517b2f7e0d9f4bf3b3e9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6d2b30deb51b4719888a501af2ccaaee",
+      "statement": "Avatar URLs resolve through the public avatars S3 storage alias, and deleting the uploaded avatar falls back to the legacy OAuth avatar URL when present.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/avatar.py",
+          "version": "repo-file-v1:sha256:73e13b6e13f242f8d70333cc0e15456dc2c8a58d7402517b2f7e0d9f4bf3b3e9"
+        },
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_f832de40553d4c8daf1f0f27c29a7124",
+      "statement": "Follow uses unique (follower, following), rejects self-follow in clean(), and signal receivers maintain follower/following counters with F expressions.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/models.py",
+          "version": "repo-file-v1:sha256:52739ae1d395993cffc88afc24b2f8c28626a370e1ff3b52e94100dc6304a77c"
+        },
+        {
+          "resource": "repo://backend/apps/social/signals.py",
+          "version": "repo-file-v1:sha256:5feefde856a47389a9f294a5f17e5347c4fd04b8af7b9209213f72f50c17a87a"
+        }
+      ]
+    },
+    {
+      "id": "claim_5caabec8daca40c1997445d649f52274",
+      "statement": "Follow and unfollow write Activity records and a new follow creates a follow notification, subject to self/block suppression.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        }
+      ]
+    },
+    {
+      "id": "claim_03bf14a87cbd47c68d59d36d315ec09c",
+      "statement": "Blocking deletes all follows in both directions, invalidates caches, suppresses notifications, denies follow attempts, and blocks direct chat messaging.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_eaefd4d31c8f4d55aa00486b6808b3ab",
+      "statement": "The blocked-users list exposes the blocker's private reason, while the blockers list intentionally omits it.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/serializers.py",
+          "version": "repo-file-v1:sha256:da05b3eecb742c685bbc9e42cc99371f81ee7cac6315b40b290d9b31332a4b10"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

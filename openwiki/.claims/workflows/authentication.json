@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b3f1dee62451f5cc6dfcda956751e06383fced196f0190b3faad19bbd8305895",
+  "claims": [
+    {
+      "id": "claim_e74ac00dbb7e4dabae4aad2466a58e32",
+      "statement": "Authentication uses HttpOnly access-token and refresh-token cookies with CSRF for unsafe methods; access lasts 5 minutes (30 in DEBUG), refresh lasts 1 day, and token bodies are stripped from login responses.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/jwt.py",
+          "version": "repo-file-v1:sha256:0c842281b5dd0ed282f9e6505fc3fb818c4d13d523c9625968baa438318cf68f"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_bb25895044d3480baa9887a9ef40313b",
+      "statement": "Registration validates username, email, password, and confirmation, sends a verification email, and the SPA verifies by posting the decoded key to /auth/register/verify-email/.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/urls.py",
+          "version": "repo-file-v1:sha256:17b3fb545683a954cca3fe6f452da17b09b11e1c019c85e3831d5f49130a09a4"
+        },
+        {
+          "resource": "repo://front-end/app/email/confirm/%5Bkey%5D/page.tsx",
+          "version": "repo-file-v1:sha256:74f067b01437b6cfff057a41f87bd65a938bf65899ae65107c13f047b02c63cf"
+        },
+        {
+          "resource": "repo://front-end/docs/authentication.md",
+          "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
+        }
+      ]
+    },
+    {
+      "id": "claim_522bf918251546349eaedd92ca801432",
+      "statement": "Password login returns either a user with JWT cookies or an MFA challenge with an ephemeral token; MFA verification posts the token and code to /auth/mfa/verify/.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/cookies.py",
+          "version": "repo-file-v1:sha256:2fec07cf1157cd5b2cdd382bf6a7aabb7743b75f10ccfc41bfc4be26ff14a45a"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/mfa.py",
+          "version": "repo-file-v1:sha256:9a5cfd5cf26d7b94aaf993d37387b23730134e05d101de746ff3a89804b81eaf"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-api.ts",
+          "version": "repo-file-v1:sha256:44e3b8bbe4d35e53c50f6d864c06afde1dd0ed62d727ef8350aec8a624c6e8ba"
+        }
+      ]
+    },
+    {
+      "id": "claim_76cfbf7276454147ae372da5ecc7edc5",
+      "statement": "cookieFetch performs a single in-flight refresh on 401, retries once, and treats 400/401 refresh as session expiry; the refresh serializer validates the user and omits tokens from the response body.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/jwt.py",
+          "version": "repo-file-v1:sha256:0c842281b5dd0ed282f9e6505fc3fb818c4d13d523c9625968baa438318cf68f"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/refresh.py",
+          "version": "repo-file-v1:sha256:9f74dec3e462015b11e2d3f0ec87b0f4100140997e270e67f1a63ec57c10a480"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca53129da2df43369298f1deb85edab0",
+      "statement": "Logout is a server call that clears/blacklists the refresh token and cookies; the frontend only broadcasts session change after success.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/urls.py",
+          "version": "repo-file-v1:sha256:17b3fb545683a954cca3fe6f452da17b09b11e1c019c85e3831d5f49130a09a4"
+        },
+        {
+          "resource": "repo://front-end/docs/authentication.md",
+          "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-api.ts",
+          "version": "repo-file-v1:sha256:44e3b8bbe4d35e53c50f6d864c06afde1dd0ed62d727ef8350aec8a624c6e8ba"
+        }
+      ]
+    },
+    {
+      "id": "claim_97d9b060d9944586b7a0df81e8f8a3e4",
+      "statement": "Password reset uses a frontend URL generator and posts uid/token plus new passwords to /auth/password/reset/confirm/; the SPA handles the reset link and shows a neutral request message.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/email.py",
+          "version": "repo-file-v1:sha256:10e1053b95fa22d2c6a6c1afd2a97cbd9a3cc21c0d1917d1e5cb56b7590294ee"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/services/email_links.py",
+          "version": "repo-file-v1:sha256:d9048cc15a0651146267d5606db6ee5c4171289fb79e92b3bd5d1110179b399b"
+        },
+        {
+          "resource": "repo://front-end/docs/authentication.md",
+          "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
+        }
+      ]
+    },
+    {
+      "id": "claim_dce9ad616f034f749753dd7adb1fc177",
+      "statement": "TOTP enrollment returns a secret, otpauth URL, QR data URI, and signed activation token; confirmation verifies the token signature, user id, and code, and MFA challenges expire after 300 seconds.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/mfa.py",
+          "version": "repo-file-v1:sha256:be95e4c81274c27019311812eb0a05a84dbc953b336db1d5ed7424bc00433b36"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/mfa.py",
+          "version": "repo-file-v1:sha256:9a5cfd5cf26d7b94aaf993d37387b23730134e05d101de746ff3a89804b81eaf"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_0a844d24ccbc482ab23a1fd01e50fc9d",
+      "statement": "Passkey enrollment and login use WebAuthn begin/complete endpoints and the same JWT cookie issuance; the relying party id/origins must match the browser origin.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/urls.py",
+          "version": "repo-file-v1:sha256:17b3fb545683a954cca3fe6f452da17b09b11e1c019c85e3831d5f49130a09a4"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        },
+        {
+          "resource": "repo://front-end/docs/authentication.md",
+          "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
+        }
+      ]
+    },
+    {
+      "id": "claim_6bb71080703f4358afbfad2ce8b0c1b9",
+      "statement": "Google/42 OAuth starts through the Next proxy, uses allauth state, establishes a Django session, and requires POST /auth/session/ with CSRF to exchange that session for JWT cookies.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/session.py",
+          "version": "repo-file-v1:sha256:6901c9c94041b321acf7e312ee3e6a890abb85c2333892af28736f11e9241513"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/social.py",
+          "version": "repo-file-v1:sha256:2a9ca9192bd415bef6530181577ff022844b53cb6721014bead6a0f41c9cbce8"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_bea93fb284ad41db8bfb9fe85bad0555",
+      "statement": "The proxy redirects completed OAuth callbacks to /login?social=callback, incomplete signups to ?social=incomplete, and provider failures to ?social=error, and expires legacy sessionid cookies on fresh login.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_2ae3ce6899de4f62b212e6af60a04ec1",
+      "statement": "The social-session exchange does not issue a TOTP challenge; TOTP only protects password login.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/views/session.py",
+          "version": "repo-file-v1:sha256:6901c9c94041b321acf7e312ee3e6a890abb85c2333892af28736f11e9241513"
+        },
+        {
+          "resource": "repo://front-end/docs/authentication.md",
+          "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}
