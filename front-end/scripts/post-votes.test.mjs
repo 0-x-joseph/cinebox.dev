@@ -8,10 +8,14 @@ const moduleUrl = (source) =>
   `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString("base64")}`;
 const session = moduleUrl(readFileSync(new URL("../lib/auth-session.ts", import.meta.url), "utf8"));
 const users = moduleUrl(
-  readFileSync(new URL("../lib/users-api.ts", import.meta.url), "utf8").replace(
-    '"@/lib/auth-session"',
-    JSON.stringify(session),
-  ),
+  readFileSync(new URL("../lib/users-api.ts", import.meta.url), "utf8")
+    .replace(
+      '"./watchlist-events"',
+      JSON.stringify(
+        moduleUrl(readFileSync(new URL("../lib/watchlist-events.ts", import.meta.url), "utf8")),
+      ),
+    )
+    .replace('"@/lib/auth-session"', JSON.stringify(session)),
 );
 const source = readFileSync(new URL("../lib/posts-api.ts", import.meta.url), "utf8").replace(
   '"./users-api"',

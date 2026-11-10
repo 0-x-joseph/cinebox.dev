@@ -9,6 +9,8 @@ import { Dialog } from "./dialog";
 import { ListForm } from "./list-form";
 import { useLibrary } from "./library-provider";
 import type { MediaId } from "@/lib/media-api";
+import { StatusSelect } from "./status-select";
+import type { WatchStatus } from "@/lib/watchlist-api";
 import styles from "./watchlist.module.css";
 
 export function SaveDialog({
@@ -21,6 +23,7 @@ export function SaveDialog({
   onClose: () => void;
 }) {
   const library = useLibrary();
+  const [status, setStatus] = useState<WatchStatus>("plan_to_watch");
   const [lists, setLists] = useState<Watchlist[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -65,7 +68,7 @@ export function SaveDialog({
       await library.run(`save:${mediaId}`, () =>
         selected.has(list.id)
           ? watchlistApi.removeItem(list.id, mediaId)
-          : watchlistApi.add(list.id, mediaId),
+          : watchlistApi.add(list.id, mediaId, status),
       );
       const fresh = await watchlistApi.detail(list.id);
       setSelected((previous) => {
@@ -90,7 +93,7 @@ export function SaveDialog({
           setLoading(true);
           setError("");
           try {
-            await watchlistApi.add(list.id, mediaId);
+            await watchlistApi.add(list.id, mediaId, status);
             await library.refresh();
           } catch {
             setError("Your list was created, but the title wasn’t added. Try adding it below.");
@@ -102,6 +105,7 @@ export function SaveDialog({
   return (
     <Dialog title="Save to a watchlist" onClose={onClose} busy={busy}>
       <p className={styles.muted}>{title}</p>
+      <StatusSelect value={status} onChange={setStatus} disabled={busy || loading} />
       {loading ? (
         <p role="status" className={styles.empty}>
           Loading your lists…

@@ -6,7 +6,11 @@ const compile = (source) =>
   `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString("base64")}`;
 const read = (file) => readFileSync(new URL(`../lib/${file}.ts`, import.meta.url), "utf8");
 const session = compile(read("auth-session"));
-const users = compile(read("users-api").replace('"@/lib/auth-session"', JSON.stringify(session))),
+const users = compile(
+    read("users-api")
+      .replace('"./watchlist-events"', JSON.stringify(compile(read("watchlist-events"))))
+      .replace('"@/lib/auth-session"', JSON.stringify(session)),
+  ),
   sse = compile(read("sse"));
 const { chatApi, decodeHistory, chatSources } = await import(
   compile(

@@ -42,7 +42,8 @@ function load(file) {
           "Obsolete endpoint requested",
         );
         let data;
-        if (/\/media\/(movies|tv)\/42$/.test(url))
+        if (url.endsWith("/users/me/")) data = { id: 1, username: "test-viewer" };
+        else if (/\/media\/(movies|tv)\/42\/?$/.test(url))
           data = {
             id: url.includes("/tv/") ? "42_tv" : "42_movie",
             tmdb_id: 42,

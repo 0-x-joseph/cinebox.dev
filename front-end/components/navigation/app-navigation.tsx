@@ -48,7 +48,7 @@ function ForYouIcon({
 }
 
 const requiresLogin = (path: string) =>
-  ["/foryou", "/home", "/profile", "/watchlists", "/chat", "/chat-user"].some(
+  ["/foryou", "/home", "/profile", "/chat", "/chat-user"].some(
     (route) => path === route || path.startsWith(`${route}/`),
   );
 

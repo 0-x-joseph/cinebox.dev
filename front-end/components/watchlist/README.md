@@ -48,3 +48,77 @@ lists and preferences, so never run it with a personal account. Remove the fixtu
 and their credentials after testing. Do not commit the fixture JSON.
 
 Frontend contract check: `node scripts/library-api.smoke.mjs` (no backend writes).
+
+## Completion checklist
+
+- Guests can open `/watchlists`, shared public list links, and public user lists.
+  Guests start on Community; signed-in members start on My watchlists. Creation
+  requires sign-in, and management actions appear only for owners. The backend
+  still decides access to private, followers-only and blocked-user collections.
+- Movie and series detail pages show **Watchlisted** using
+  `GET watchlist/by-media/{backend_media_id}/?page=N`. Cards show owner, title count,
+  artwork and a collection link. Pagination follows the API's `next` response;
+  loading, empty and persistent retry states are included.
+- Community accepts limits of 20, 50 or 100. Trending additionally offers 7 or
+  30 days. Filters reset the displayed results and preserve server ordering.
+  Discovery search explicitly filters only loaded collections.
+- Both the save chooser and Add titles allow a status for new entries, defaulting
+  to `plan_to_watch`. The chosen status is also used when creating a list from the
+  save chooser. Removing an entry still affects only the selected list.
+- The optional global quick toggle is not exposed. Its API helper now accepts
+  `watchlist_id` and `status` and returns `{ in_watchlist, item_id? }`, matching the
+  backend. It must not be mistaken for a per-list removal: toggling off removes
+  the title from all lists owned by the current user.
+- Item paging/search/status filters reuse the already-loaded list metadata and
+  totals. Artwork reuses loaded details, deduplicates concurrent card requests,
+  and keeps at most 100 in-memory previews for 60 seconds. No private preview is
+  persisted to local storage. Mutations (including uncertain failures), session
+  changes, social access changes, storage events and window focus refresh views
+  and invalidate artwork. Access denied responses clear loaded detail content.
+
+### Remaining backend work
+
+The public discovery view does not expose the service's `exclude_user` option;
+there is no global discovery search or discovery pagination. The frontend does
+not simulate these with incomplete filtering. The current by-media service also
+caps its candidate collection set at 20 before pagination, so the page controls
+cannot expose collections the backend omits.
+
+### Blocked-user enforcement: backend action required
+
+Verified in the running API container: `apps/watchlists/managers.py`,
+`WatchlistQuerySet.visible_to()`, applies `~Exists(blocks)` only inside the
+`followers_only` branch. The separate public branch still allows a blocked
+signed-in viewer. Collection detail and by-media reads use this queryset.
+
+To satisfy the blocked-user acceptance check, apply the block exclusion to the
+entire non-owner visibility expression, for example:
+
+```python
+Q(user=viewer) | (
+    (Q(visibility="public") | (Q(visibility="followers_only") & Q(Exists(follows))))
+    & ~Q(Exists(blocks))
+)
+```
+
+Public/trending discovery also needs viewer-aware filtering if blocked owners
+must be excluded there. Do not implement a frontend-only block filter as a
+substitute for enforcing access on the server. Browser permission tests below
+verify that a backend denial is honored, not that the current backend produces
+that denial for every role.
+
+### Automated checks
+
+`npm run test:unit` covers API parameters, status defaults, invalidation on failed
+mutations and artwork reuse. `tests/e2e/mocked/watchlist-completion.spec.ts` covers
+Community controls, guest/owner/follower/stranger/blocked response handling,
+by-media pagination/retry, metadata request counts, selected status, and moves
+across reloads. `application.spec.ts` covers creation, addition, removal and deletion.
+These browser checks use mocked API responses; they do not establish the correctness
+of backend permission enforcement with real accounts.
+
+Read-only checks through the local frontend proxy returned HTTP 200 for public
+discovery (`limit=20`), trending (`days=30&limit=50`), and
+`by-media/550_movie/?page=1`, including its pagination envelope. Production build,
+TypeScript, targeted ESLint, unit tests and 28 desktop/mobile watchlist browser
+checks passed. No real-account mutation test was run.

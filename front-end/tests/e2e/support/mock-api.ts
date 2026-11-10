@@ -165,6 +165,9 @@ export const test = base.extend<{ api: MockState }>({
           }
           return send(lists);
         }
+        if (path === "watchlist/public" || path === "watchlist/trending") return send([collection]);
+        if (path.startsWith("watchlist/by-media/"))
+          return send({ results: [collection], count: 1, next: null });
         if (path === "watchlist/mine") return send(lists);
         const listMatch = /^watchlist\/(100)(?:\/(items|stats|items\/add|items\/550_movie))?$/.exec(
           path,
@@ -180,7 +183,7 @@ export const test = base.extend<{ api: MockState }>({
               media_poster: null,
               media_tmdb_id: movie.tmdb_id,
               media_type: "movie",
-              status: "plan_to_watch",
+              status: request.postDataJSON().status || "plan_to_watch",
             });
             return send(list.items[0], 201);
           }

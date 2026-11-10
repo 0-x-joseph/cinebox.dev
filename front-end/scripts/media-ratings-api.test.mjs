@@ -10,7 +10,12 @@ const moduleUrl = (text) =>
 test("personal rating reads accept no content but reject invalid ratings and real failures", async () => {
   const session = moduleUrl(source("../lib/auth-session.ts"));
   const users = moduleUrl(
-    source("../lib/users-api.ts").replace('"@/lib/auth-session"', JSON.stringify(session)),
+    source("../lib/users-api.ts")
+      .replace(
+        '"./watchlist-events"',
+        JSON.stringify(moduleUrl(source("../lib/watchlist-events.ts"))),
+      )
+      .replace('"@/lib/auth-session"', JSON.stringify(session)),
   );
   const { mediaRatingsApi } = await import(
     moduleUrl(source("../lib/media-ratings-api.ts").replace('"./users-api"', JSON.stringify(users)))
