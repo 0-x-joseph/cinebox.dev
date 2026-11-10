@@ -20,6 +20,15 @@ import {
   type LoginResult,
 } from "@/lib/auth-api";
 import { getSession, sessionChanged } from "@/lib/auth-session";
+import {
+  emailFormSchema,
+  passkeyLoginFormSchema,
+  loginFormSchema,
+  mfaFormSchema,
+  registrationFormSchema,
+  resetPasswordFormSchema,
+  zodFieldErrors,
+} from "@/lib/form-validation";
 import { movieWallItems } from "@/lib/movie-wall-data";
 
 import styles from "@/app/login/login.module.css";
@@ -186,11 +195,8 @@ export function AuthExperience({
 
   const signInWithPasskey = async () => {
     if (submitting.current) return;
-    if (!username.trim()) {
-      setFieldErrors({ username: "Enter your username to use a passkey." });
-      document.getElementById("username")?.focus();
-      return;
-    }
+    const validation = passkeyLoginFormSchema.safeParse({ username });
+    if (!validation.success) return;
     if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
       setError("Passkeys are not supported in this browser. Please sign in with your password.");
       return;
@@ -199,7 +205,7 @@ export function AuthExperience({
     setLoading(true);
     setError("");
     try {
-      const options = await authApi.beginPasskey(username.trim());
+      const options = await authApi.beginPasskey(validation.data.username);
       const credential = (await navigator.credentials.get({
         publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
       })) as PublicKeyCredential | null;
@@ -246,20 +252,33 @@ export function AuthExperience({
     if (submitting.current) return;
     setAttempt((current) => current + 1);
     const invalid: Record<string, string> = {};
-    if ((mode === "login" || mode === "register") && !username.trim())
-      invalid.username = "Enter your username.";
-    if (mode === "register" || mode === "forgot" || mode === "resend") {
-      const emailInput = document.getElementById("email") as HTMLInputElement | null;
-      if (!email.trim() || emailInput?.validity.typeMismatch)
-        invalid.email = "Enter a valid email address.";
+    const values = { username, email, password, confirmPassword, code: mfaCode };
+    if (mode === "login") {
+      const validation = loginFormSchema.safeParse({ username, password });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+      else Object.assign(values, validation.data);
+    } else if (mode === "register") {
+      const validation = registrationFormSchema.safeParse({
+        username,
+        email,
+        password,
+        confirmPassword,
+      });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+      else Object.assign(values, validation.data);
+    } else if (mode === "forgot" || mode === "resend" || mode === "pending") {
+      const validation = emailFormSchema.safeParse({ email });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+      else Object.assign(values, validation.data);
+    } else if (mode === "reset") {
+      const validation = resetPasswordFormSchema.safeParse({ password, confirmPassword });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+      else Object.assign(values, validation.data);
+    } else if (mode === "mfa") {
+      const validation = mfaFormSchema.safeParse({ code: mfaCode });
+      if (!validation.success) Object.assign(invalid, zodFieldErrors(validation.error));
+      else Object.assign(values, validation.data);
     }
-    if ((mode === "login" || mode === "register" || mode === "reset") && !password)
-      invalid.password = "Enter your password.";
-    if (
-      (mode === "register" || mode === "reset") &&
-      (!confirmPassword || password !== confirmPassword)
-    )
-      invalid.confirmPassword = "Your passwords need to match.";
     if (mode === "reset" && (!uid || !token)) {
       setError("This reset link is incomplete. Request a new password reset email.");
       return;
@@ -268,8 +287,10 @@ export function AuthExperience({
       setError("This verification link is incomplete. Request a new verification email.");
       return;
     }
-    if (mode === "mfa" && !mfaCode.trim())
-      invalid.mfaCode = "Enter your authenticator or recovery code.";
+    if (mode === "mfa" && invalid.code) {
+      invalid.mfaCode = invalid.code;
+      delete invalid.code;
+    }
     setFieldErrors(invalid);
     setError("");
     setMessage("");
@@ -285,8 +306,8 @@ export function AuthExperience({
       if (mode === "login" || mode === "mfa") {
         const result =
           mode === "mfa"
-            ? await authApi.verifyMfa(mfaToken, mfaCode.trim())
-            : await authApi.login(username.trim(), password);
+            ? await authApi.verifyMfa(mfaToken, values.code)
+            : await authApi.login(values.username, values.password);
         if (result.mfa_required && result.ephemeral_token) {
           setMfaToken(result.ephemeral_token);
           setMfaCode("");
@@ -300,15 +321,20 @@ export function AuthExperience({
         setSuccess(true);
         setMessage("Signed in successfully.");
       } else if (mode === "register") {
-        await authApi.register(username.trim(), email.trim(), password, confirmPassword);
+        await authApi.register(
+          values.username,
+          values.email,
+          values.password,
+          values.confirmPassword,
+        );
         changeMode("pending");
       } else if (mode === "forgot") {
-        await authApi.forgotPassword(email.trim());
+        await authApi.forgotPassword(values.email);
         setMessage(
           "If an account exists for that email, you will receive a password reset link. Check your inbox and spam folder.",
         );
       } else if (mode === "resend" || mode === "pending") {
-        await authApi.resendEmail(email.trim());
+        await authApi.resendEmail(values.email);
         changeMode("pending");
         setMessage(
           "If this address needs verification, a new verification email has been sent. Check your inbox and spam folder.",
@@ -318,7 +344,7 @@ export function AuthExperience({
         changeMode("login");
         setMessage("Email verified. You can sign in now.");
       } else {
-        await authApi.resetPassword(uid, token, password, confirmPassword);
+        await authApi.resetPassword(uid, token, values.password, values.confirmPassword);
         changeMode("login");
         setMessage("Password updated. You can sign in now.");
       }

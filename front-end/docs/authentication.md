@@ -105,7 +105,11 @@ expired JWT: the frontend does not solve a 403 by repeatedly refreshing tokens.
 ## 5. Registration and email verification
 
 1. The user selects **Create an account** on `/login`.
-2. The frontend checks required fields, email format, and matching passwords.
+2. The frontend validates the payload with the Zod schemas in
+   [`lib/form-validation.ts`](../lib/form-validation.ts): username (up to 150
+   characters), email (up to 320 characters), a password of at least 8 characters, and
+   matching passwords. The backend remains authoritative for account
+   uniqueness and Django password validators.
 3. It sends `POST /auth/register/` with:
 
    ```json
@@ -467,3 +471,17 @@ and simulates a provider-error callback. It does not authorize a Google/42 accou
 For end-to-end acceptance, also test actual inbox delivery, a fresh Google/42
 sign-in, and passkey use on a real device. Those depend on external accounts and
 configuration that mocked tests cannot validate.
+
+### Frontend validation contract
+
+The schemas in `lib/form-validation.ts` follow the running Django/DRF serializers.
+Registration and login do not impose a 128-character password limit; password
+change and reset do. DRF trims password whitespace, so forms submit the parsed
+values. Django remains authoritative for common passwords, similarity, uniqueness,
+and credential verification. MFA login accepts codes up to nine characters;
+authenticator setup/removal uses six-digit TOTP codes.
+
+Profile PATCH requests contain only changed, parsed fields. Email is read-only
+in `UserUpdateSerializer`. Display names allow 50 characters, timezones 50, and
+languages 10. A submitted bio must be nonempty and has no model length limit;
+an untouched empty bio does not block other changes.

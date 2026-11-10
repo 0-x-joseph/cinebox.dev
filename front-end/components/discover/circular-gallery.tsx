@@ -223,10 +223,12 @@ class Title {
     });
     this.mesh = new Mesh(this.gl, { geometry, program });
     const aspect = width / height;
-    const textHeightScaled = this.plane.scale.y * 0.15;
-    const textWidthScaled = textHeightScaled * aspect;
+    // The title inherits the poster's transform, so its local width must stay
+    // within the unit plane even when the title is long or the gallery resizes.
+    const textWidthScaled = Math.min(0.15 * aspect, 0.95);
+    const textHeightScaled = textWidthScaled / aspect;
     this.mesh.scale.set(textWidthScaled, textHeightScaled, 1);
-    this.mesh.position.y = -this.plane.scale.y * 0.5 - textHeightScaled * 0.5 - 0.05;
+    this.mesh.position.y = -0.5 - textHeightScaled * 0.5 - 0.05;
     this.mesh.setParent(this.plane);
   }
 }

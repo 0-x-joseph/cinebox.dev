@@ -8,10 +8,13 @@ import { mediaApi, type MediaItem } from "@/lib/media-api";
 import { resolveMediaId, watchlistApi } from "@/lib/watchlist-api";
 import { Dialog } from "./dialog";
 import { mediaKey, useLibrary } from "./library-provider";
+import { StatusSelect } from "./status-select";
+import type { WatchStatus } from "@/lib/watchlist-api";
 import styles from "./watchlist.module.css";
 
 export function AddTitles({ listId, onClose }: { listId: number; onClose: () => void }) {
   const library = useLibrary();
+  const [status, setStatus] = useState<WatchStatus>("plan_to_watch");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -76,7 +79,7 @@ export function AddTitles({ listId, onClose }: { listId: number; onClose: () => 
     setError("");
     try {
       const id = await resolveMediaId(media);
-      await watchlistApi.add(listId, id);
+      await watchlistApi.add(listId, id, status);
       await library.refresh();
       setAdded((previous) => new Set([...previous, mediaKey(media)]));
     } catch {
@@ -88,6 +91,7 @@ export function AddTitles({ listId, onClose }: { listId: number; onClose: () => 
   }
   return (
     <Dialog title="Find your next great watch" onClose={onClose} busy={busy}>
+      <StatusSelect value={status} onChange={setStatus} disabled={busy} />
       <form className={styles.search} onSubmit={submit}>
         <Search size={16} />
         <input

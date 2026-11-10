@@ -3,14 +3,16 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Film, Layers } from "lucide-react";
-import { watchlistApi, type Watchlist } from "@/lib/watchlist-api";
+import { watchlistArtwork, type Watchlist } from "@/lib/watchlist-api";
 import { tmdbImage } from "@/lib/media-api";
+import { useWatchlistRevision } from "./use-watchlist-revision";
 import styles from "./watchlist.module.css";
 
 type Poster = { src: string; title: string };
 
 /** Load previews only as their collection approaches the viewport. */
 export function WatchlistArtwork({ list }: { list: Watchlist }) {
+  const revision = useWatchlistRevision();
   const root = useRef<HTMLDivElement>(null);
   const [posters, setPosters] = useState<Poster[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -20,11 +22,12 @@ export function WatchlistArtwork({ list }: { list: Watchlist }) {
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        void watchlistApi
-          .detail(list.id)
-          .then((detail) => {
+        setPosters([]);
+        setStatus("loading");
+        void watchlistArtwork(list.id)
+          .then((items) => {
             if (cancelled) return;
-            const images = detail.items.flatMap((item) => {
+            const images = items.flatMap((item) => {
               const src = tmdbImage(item.media_poster, "w500");
               return src ? [{ src, title: item.media_title }] : [];
             });
@@ -42,7 +45,7 @@ export function WatchlistArtwork({ list }: { list: Watchlist }) {
       cancelled = true;
       observer.disconnect();
     };
-  }, [list.id]);
+  }, [list.id, revision]);
   return (
     <div ref={root} className={styles.collectionArtwork} aria-busy={status === "loading"}>
       {posters.length ? (

@@ -1,3 +1,4 @@
+import { watchlistsChanged } from "./watchlist-events";
 import { cookieFetch, getSession } from "@/lib/auth-session";
 
 export interface PublicProfile {
@@ -48,6 +49,9 @@ export async function authenticatedRequest<T>(
       Accept: "application/json",
       ...(options.json ? { "Content-Type": "application/json" } : {}),
     },
+  }).finally(() => {
+    if (path.startsWith("social/") && options.method && options.method !== "GET")
+      watchlistsChanged();
   });
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => null);

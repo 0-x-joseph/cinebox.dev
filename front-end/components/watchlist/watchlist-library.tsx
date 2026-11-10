@@ -3,15 +3,14 @@
 import { collectionText, collectionCreator } from "@/lib/collection-text";
 import { WatchlistArtwork } from "./watchlist-artwork";
 
-import { FeedbackAlert } from "@/components/ui/feedback-alert";
-
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Bookmark, Globe2, LockKeyhole, Plus, Search, Users } from "lucide-react";
+import { watchlistRefreshEvents } from "@/lib/watchlist-events";
 import { usersApi, ProfileError } from "@/lib/users-api";
 import { watchlistApi, visibilityLabels, type Watchlist } from "@/lib/watchlist-api";
 import { Dialog } from "./dialog";
-import { useLibrary } from "./library-provider";
+import { useWatchlistRevision } from "./use-watchlist-revision";
 import { ListForm } from "./list-form";
 import styles from "./watchlist.module.css";
 
@@ -30,7 +29,33 @@ export function WatchlistLibrary({ username }: { username?: string }) {
   const [lists, setLists] = useState<Watchlist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const library = useLibrary();
+  const revision = useWatchlistRevision();
+  const [viewer, setViewer] = useState<string | null>();
+  const initialized = useRef(false);
+  const [days, setDays] = useState(7);
+  const [limit, setLimit] = useState(20);
+  useEffect(() => {
+    let active = true;
+    usersApi
+      .me()
+      .then((me) => {
+        if (!active) return;
+        setViewer(me?.username ?? null);
+        if (!initialized.current || !me) {
+          setTab(me ? "mine" : "public");
+          initialized.current = true;
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setViewer(null);
+          setTab("public");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision]);
   const [page, setPage] = useState(1);
   const [next, setNext] = useState(false);
   const [query, setQuery] = useState("");
@@ -38,18 +63,29 @@ export function WatchlistLibrary({ username }: { username?: string }) {
   const [attempt, setAttempt] = useState(0);
   const [create, setCreate] = useState(false);
   useEffect(() => {
+    const resetPages = () => {
+      setPage(1);
+      setLists([]);
+      setLoading(true);
+    };
+    for (const event of watchlistRefreshEvents) window.addEventListener(event, resetPages);
+    return () => {
+      for (const event of watchlistRefreshEvents) window.removeEventListener(event, resetPages);
+    };
+  }, []);
+  useEffect(() => {
+    if (!username && viewer === undefined) return;
     let cancelled = false;
     async function load() {
       try {
         let owner = username;
         if (!username && tab === "mine") {
-          const user = await usersApi.me();
-          if (!user) throw new ProfileError(401, "Sign in to see your watchlists.");
-          owner = user.username;
+          if (!viewer) return;
+          owner = viewer;
         }
         const data = owner
           ? await watchlistApi.user(owner, page, search)
-          : await watchlistApi.browse(tab === "trending" ? "trending" : "public");
+          : await watchlistApi.browse(tab === "trending" ? "trending" : "public", { days, limit });
         if (!cancelled) {
           setLists((previous) => (page === 1 ? data.results : [...previous, ...data.results]));
           setNext(!!data.next);
@@ -61,11 +97,16 @@ export function WatchlistLibrary({ username }: { username?: string }) {
         if (!cancelled) setLoading(false);
       }
     }
-    void load();
+    const frame = requestAnimationFrame(() => {
+      setLoading(true);
+      setError(null);
+      void load();
+    });
     return () => {
+      cancelAnimationFrame(frame);
       cancelled = true;
     };
-  }, [username, tab, page, search, attempt]);
+  }, [username, viewer, tab, page, search, attempt, days, limit, revision]);
   function reset() {
     setLoading(true);
     setError(null);
@@ -75,9 +116,10 @@ export function WatchlistLibrary({ username }: { username?: string }) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    reset();
-    setSearch(query.trim());
-    setAttempt((n) => n + 1);
+    if (username || tab === "mine") {
+      reset();
+      setSearch(query.trim());
+    }
   }
   const visible =
     !username && tab !== "mine" && query.trim()
@@ -103,24 +145,34 @@ export function WatchlistLibrary({ username }: { username?: string }) {
             </p>
           </div>
           {!username && (
-            <button className={styles.primary} onClick={() => setCreate(true)}>
+            <button
+              className={styles.primary}
+              disabled={viewer === undefined}
+              onClick={() => setCreate(true)}
+            >
               <Plus size={17} /> New watchlist
             </button>
           )}
         </section>
         {!username && (
           <div className={styles.tabs} aria-label="Watchlist collection">
-            <button
-              aria-pressed={tab === "mine"}
-              onClick={() => {
-                reset();
-                setSearch("");
-                setQuery("");
-                setTab("mine");
-              }}
-            >
-              My watchlists
-            </button>
+            {viewer ? (
+              <button
+                aria-pressed={tab === "mine"}
+                onClick={() => {
+                  reset();
+                  setSearch("");
+                  setQuery("");
+                  setTab("mine");
+                }}
+              >
+                My watchlists
+              </button>
+            ) : (
+              <Link className={styles.secondary} href="/login?next=%2Fwatchlists">
+                Sign in for your watchlists
+              </Link>
+            )}
             <button
               aria-pressed={tab === "public"}
               onClick={() => {
@@ -141,7 +193,7 @@ export function WatchlistLibrary({ username }: { username?: string }) {
                 setTab("trending");
               }}
             >
-              Trending this week
+              Trending
             </button>
           </div>
         )}
@@ -152,7 +204,9 @@ export function WatchlistLibrary({ username }: { username?: string }) {
               aria-label="Search watchlists"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Find a collection…"
+              placeholder={
+                username || tab === "mine" ? "Find a collection…" : "Filter loaded collections…"
+              }
             />
             <button aria-label="Search lists">
               <ArrowRight size={18} />
@@ -161,11 +215,50 @@ export function WatchlistLibrary({ username }: { username?: string }) {
           <span className={styles.muted}>
             {username || tab === "mine"
               ? "Made personal. Shared on your terms."
-              : "Collections from the CineBox community"}
+              : "Search filters only the loaded collections, not all Community lists."}
           </span>
         </div>
+        {!username && tab !== "mine" && (
+          <div className={styles.toolbar}>
+            {tab === "trending" && (
+              <label>
+                Trending window{" "}
+                <select
+                  className={styles.select}
+                  aria-label="Trending window"
+                  value={days}
+                  onChange={(event) => {
+                    reset();
+                    setDays(Number(event.target.value));
+                  }}
+                >
+                  <option value={7}>Last 7 days</option>
+                  <option value={30}>Last 30 days</option>
+                </select>
+              </label>
+            )}
+            <label>
+              Result limit{" "}
+              <select
+                className={styles.select}
+                aria-label="Result limit"
+                value={limit}
+                onChange={(event) => {
+                  reset();
+                  setLimit(Number(event.target.value));
+                }}
+              >
+                {[20, 50, 100].map((value) => (
+                  <option key={value} value={value}>
+                    {value} collections
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         {error && (
-          <FeedbackAlert tone="error">
+          <div role="alert" className={styles.error}>
             {error.message}{" "}
             {error instanceof ProfileError && error.status === 401 ? (
               <Link href="/login?next=%2Fwatchlists">Sign in to continue</Link>
@@ -180,30 +273,32 @@ export function WatchlistLibrary({ username }: { username?: string }) {
                 Try again
               </button>
             )}
-          </FeedbackAlert>
+          </div>
         )}
         <div className={styles.grid}>
-          {visible.map((list) => (
-            <Link className={styles.listCard} key={list.id} href={`/watchlists/${list.id}`}>
-              <WatchlistArtwork list={list} />
-              <div className={styles.listBody}>
-                <div className={styles.badges}>
-                  <VisibilityBadge list={list} />
-                  {list.is_default && (
-                    <span className={styles.default}>
-                      <Bookmark size={12} /> Default
-                    </span>
-                  )}
+          {!error &&
+            !loading &&
+            visible.map((list) => (
+              <Link className={styles.listCard} key={list.id} href={`/watchlists/${list.id}`}>
+                <WatchlistArtwork list={list} />
+                <div className={styles.listBody}>
+                  <div className={styles.badges}>
+                    <VisibilityBadge list={list} />
+                    {list.is_default && (
+                      <span className={styles.default}>
+                        <Bookmark size={12} /> Default
+                      </span>
+                    )}
+                  </div>
+                  <h2>{collectionText(list.name)}</h2>
+                  <p>{collectionText(list.description) || "No description provided."}</p>
+                  <div className={styles.listMeta}>
+                    <span>{collectionCreator(list.owner_username)}</span>
+                    <span>Open collection ↗</span>
+                  </div>
                 </div>
-                <h2>{collectionText(list.name)}</h2>
-                <p>{collectionText(list.description) || "No description provided."}</p>
-                <div className={styles.listMeta}>
-                  <span>{collectionCreator(list.owner_username)}</span>
-                  <span>Open collection ↗</span>
-                </div>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            ))}
         </div>
         {loading && (
           <p role="status" className={styles.empty}>
@@ -243,7 +338,7 @@ export function WatchlistLibrary({ username }: { username?: string }) {
         )}
       </div>
       {create &&
-        (library.state === "guest" ? (
+        (!viewer ? (
           <Dialog title="Start your own collection" onClose={() => setCreate(false)}>
             <p className={styles.muted}>Sign in to create and manage your watchlists.</p>
             <Link className={styles.primary} href="/login?next=%2Fwatchlists">

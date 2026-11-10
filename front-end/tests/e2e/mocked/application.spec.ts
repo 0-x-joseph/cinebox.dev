@@ -18,7 +18,7 @@ test("homepage and public navigation, including the mobile search", async ({ pag
     .toBe(true);
 });
 
-for (const path of ["/profile", "/watchlists", "/chat-user", "/home"]) {
+for (const path of ["/profile", "/chat-user", "/home"]) {
   test(`guest is sent to login from ${path}`, async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(path)}$`));
@@ -105,9 +105,11 @@ test("public profile and public collections use public listing endpoints", async
   ).toHaveAttribute("href", "/watchlists/71");
 });
 
-test("documents current guest restriction on a public watchlist detail", async ({ page }) => {
+test("guests can open shared public watchlist links", async ({ page }) => {
   await page.goto("/watchlists/71");
-  await expect(page).toHaveURL(/\/login\?next=%2Fwatchlists%2F71$/);
+  await expect(page).toHaveURL(/\/watchlists\/71$/);
+  await expect(page.getByRole("heading", { name: collection.name, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit list", exact: true })).toHaveCount(0);
 });
 
 test("create a watchlist, add and remove a movie, and reload each change", async ({
@@ -132,6 +134,7 @@ test("create a watchlist, add and remove a movie, and reload each change", async
   const dialog = page.getByRole("dialog", { name: "Find your next great watch" });
   await dialog.getByLabel("Search movies and series").fill("Fight Club");
   await dialog.getByRole("button", { name: "Find titles" }).click();
+  await dialog.getByLabel("Status for new titles").selectOption("watching");
   await dialog.getByRole("button", { name: "Add Fight Club", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Added Fight Club", exact: true }),
@@ -142,6 +145,7 @@ test("create a watchlist, add and remove a movie, and reload each change", async
     .getByRole("article")
     .filter({ has: page.getByRole("heading", { name: "Fight Club", exact: true }) });
   await expect(item).toBeVisible();
+  await expect(item.getByLabel("Watch status for Fight Club")).toHaveValue("watching");
   await item.getByRole("button", { name: "Remove", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Remove this title?" })

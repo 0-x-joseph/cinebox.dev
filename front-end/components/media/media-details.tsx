@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 
 import { CommunityRating } from "./community-ratings";
 import { PersonalRating } from "./personal-rating";
+import { MediaCollections } from "@/components/watchlist/media-collections";
 import { MediaActions } from "@/components/watchlist/media-actions";
 import { MediaExtras, WatchAvailability } from "./media-extras";
 import { MediaDiscussion } from "./media-discussion";
@@ -266,6 +267,7 @@ export function MediaDetails({ mediaType, tmdbId }: { mediaType: MediaType; tmdb
                 </Link>
               </div>
             </div>
+            <MediaCollections key={`collections:${mediaType}:${tmdbId}`} media={detail} />
             <MediaDiscussion key={`discussion:${mediaType}:${tmdbId}`} media={detail} />
           </article>
         </>

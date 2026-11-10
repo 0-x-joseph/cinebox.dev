@@ -26,10 +26,6 @@ export function LegalPage({
         <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">{title}</h1>
         <p className="mt-4 text-sm text-white/55">Draft updated October 30, 2026</p>
         <p className="mt-6 text-base leading-8 text-white/75">{introduction}</p>
-        <aside className="mt-8 rounded-xl border border-white/15 bg-white/5 p-5 text-sm leading-7 text-white/65">
-          Draft for review. Operator and contact details, provider arrangements, and data retention
-          information must be confirmed before this document is finalized.
-        </aside>
         <div className="mt-10 space-y-9">
           {sections.map((section, index) => (
             <section key={section.title} aria-labelledby={`section-${index + 1}`}>

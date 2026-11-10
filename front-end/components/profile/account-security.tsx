@@ -1,5 +1,6 @@
 "use client";
 
+import { authenticatorFormSchema, passkeyNameFormSchema } from "@/lib/form-validation";
 import { ChangePassword } from "./change-password";
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
@@ -98,13 +99,20 @@ export function AccountSecurity() {
     }
   }
 
+  function validatedCode() {
+    const result = authenticatorFormSchema.safeParse({ code });
+    if (!result.success) throw new Error(result.error.issues[0].message);
+    return result.data.code;
+  }
+
   async function addPasskey() {
+    const passkey = passkeyNameFormSchema.parse({ name });
     if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON)
       throw new Error("Passkeys are not supported in this browser.");
     const options = await securityRequest<PublicKeyCredentialCreationOptionsJSON>(
       "passkeys/register/begin/",
       "POST",
-      { name: name.trim() || "My passkey" },
+      { name: passkey.name },
     );
     const credential = (await navigator.credentials.create({
       publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
@@ -112,7 +120,7 @@ export function AccountSecurity() {
     if (!credential) throw new Error("Passkey setup was cancelled.");
     await securityRequest("passkeys/register/complete/", "POST", {
       credential: credential.toJSON(),
-      name: name.trim() || "My passkey",
+      name: passkey.name,
     });
     await reload();
     setName("");
@@ -195,7 +203,7 @@ export function AccountSecurity() {
                   const result = await securityRequest<{ recovery_codes: string[] }>(
                     "mfa/totp/activate/",
                     "POST",
-                    { activation_token: setup.activation_token, code: code.trim() },
+                    { activation_token: setup.activation_token, code: validatedCode() },
                   );
                   setCodes(result.recovery_codes);
                   setSetup(null);
@@ -225,7 +233,7 @@ export function AccountSecurity() {
               disabled={!code.trim()}
               onClick={() =>
                 void run(async () => {
-                  await securityRequest("mfa/totp/deactivate/", "POST", { code: code.trim() });
+                  await securityRequest("mfa/totp/deactivate/", "POST", { code: validatedCode() });
                   setEnabled(false);
                   setCode("");
                   setCodes([]);

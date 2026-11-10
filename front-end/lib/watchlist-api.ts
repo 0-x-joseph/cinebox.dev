@@ -1,3 +1,4 @@
+import { watchlistsChanged, watchlistRefreshEvents } from "./watchlist-events";
 import { authenticatedRequest, ProfileError } from "./users-api";
 import { mediaApi, type MediaItem, type MediaId } from "./media-api";
 
@@ -88,6 +89,8 @@ export async function watchRequest<T>(path: string, options?: Options): Promise<
       throw new ProfileError(error.status, message);
     }
     throw error;
+  } finally {
+    if (options?.method && options.method !== "GET") watchlistsChanged();
   }
 }
 function query(values: Record<string, string | number | undefined>) {
@@ -134,8 +137,19 @@ export const watchlistApi = {
       ),
     ),
   mine: async (page = 1) => pageOf(await watchRequest<Page<Watchlist>>(`mine?page=${page}`)),
-  browse: async (kind: "public" | "trending") =>
-    pageOf(await watchRequest<Watchlist[]>(kind, { optionalAuth: true })),
+  browse: async (kind: "public" | "trending", options: { days?: number; limit?: number } = {}) =>
+    pageOf(
+      await watchRequest<Watchlist[]>(
+        `${kind}?${query({ limit: options.limit, days: kind === "trending" ? options.days : undefined })}`,
+        { optionalAuth: true },
+      ),
+    ),
+  byMedia: async (mediaId: MediaId, page = 1) =>
+    pageOf(
+      await watchRequest<Page<Watchlist>>(`by-media/${encodeURIComponent(mediaId)}/?page=${page}`, {
+        optionalAuth: true,
+      }),
+    ),
   user: async (username: string, page = 1, q = "") =>
     pageOf(
       await watchRequest<Page<Watchlist>>(
@@ -144,10 +158,13 @@ export const watchlistApi = {
       ),
     ),
   detail: async (id: number) => {
+    const generation = artworkGeneration;
     const detail = await watchRequest<Watchlist & { items: WatchItemPayload[] }>(String(id), {
       optionalAuth: true,
     });
-    return { ...detail, items: detail.items.map(normalizeWatchItem) };
+    const normalized = { ...detail, items: detail.items.map(normalizeWatchItem) };
+    if (generation === artworkGeneration) rememberArtwork(normalized);
+    return normalized;
   },
   items: async (id: number, page = 1, q = "", status = "") => {
     const result = pageOf(
@@ -171,10 +188,13 @@ export const watchlistApi = {
   remove: (id: number) => watchRequest<void>(String(id), { method: "DELETE" }),
   setDefault: (id: number) => watchRequest<Watchlist>(`${id}/set-default`, { method: "POST" }),
   saved: (id: MediaId) => watchRequest<SavedState>(`toggle/${encodeURIComponent(id)}`),
-  toggle: (id: MediaId) =>
-    watchRequest<SavedState>(`toggle/${encodeURIComponent(id)}`, { method: "POST" }),
-  add: (list: number, media: MediaId) =>
-    watchRequest(`${list}/items/add`, { method: "POST", json: { media_id: media } }),
+  toggle: (id: MediaId, options: { watchlist_id?: number; status?: WatchStatus } = {}) =>
+    watchRequest<{ in_watchlist: boolean; item_id?: number }>(`toggle/${encodeURIComponent(id)}`, {
+      method: "POST",
+      json: options,
+    }),
+  add: (list: number, media: MediaId, status: WatchStatus = "plan_to_watch") =>
+    watchRequest(`${list}/items/add`, { method: "POST", json: { media_id: media, status } }),
   removeItem: (list: number, media: MediaId) =>
     watchRequest(`${list}/items/${encodeURIComponent(media)}`, { method: "DELETE" }),
   status: (list: number, media: MediaId, status: WatchStatus) =>
@@ -188,3 +208,46 @@ export const watchlistApi = {
       json: { from_watchlist_id: from, to_watchlist_id: to },
     }),
 };
+
+// Artwork reuses already-loaded detail data; concurrent cards share one request.
+// Bound the cache and clear it on mutations/session/access changes and window focus.
+type Artwork = Pick<WatchItem, "media_poster" | "media_title">[];
+const artwork = new Map<number, { expires: number; items: Artwork }>();
+const pendingArtwork = new Map<number, Promise<Artwork>>();
+let artworkGeneration = 0;
+if (typeof window !== "undefined") {
+  for (const event of watchlistRefreshEvents)
+    window.addEventListener(event, () => {
+      artworkGeneration++;
+      artwork.clear();
+      pendingArtwork.clear();
+    });
+}
+function rememberArtwork(detail: Watchlist & { items: WatchItem[] }) {
+  if (artwork.size >= 100) artwork.delete(artwork.keys().next().value!);
+  artwork.set(detail.id, {
+    expires: Date.now() + 60_000,
+    items: detail.items.filter((item) => item.media_poster).slice(0, 3),
+  });
+}
+export function watchlistArtwork(id: number): Promise<Artwork> {
+  const cached = artwork.get(id);
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.items);
+  const pending = pendingArtwork.get(id);
+  if (pending) return pending;
+  const generation = artworkGeneration;
+  const request = watchlistApi
+    .detail(id)
+    .then((detail) => {
+      if (generation !== artworkGeneration) {
+        artwork.delete(id);
+        return [];
+      }
+      return detail.items.filter((item) => item.media_poster).slice(0, 3);
+    })
+    .finally(() => {
+      if (pendingArtwork.get(id) === request) pendingArtwork.delete(id);
+    });
+  pendingArtwork.set(id, request);
+  return request;
+}

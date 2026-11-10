@@ -21,7 +21,7 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { ProfileError, usersApi } from "@/lib/users-api";
+import { ProfileError } from "@/lib/users-api";
 import { tmdbImage } from "@/lib/media-api";
 import {
   allMyLists,
@@ -37,6 +37,7 @@ import { AddTitles } from "./add-titles";
 import { ListForm } from "./list-form";
 import { Dialog } from "./dialog";
 import { useLibrary } from "./library-provider";
+import { useWatchlistRevision } from "./use-watchlist-revision";
 import styles from "./watchlist.module.css";
 
 export function WatchlistDetail({ id }: { id: number }) {
@@ -71,16 +72,27 @@ export function WatchlistDetail({ id }: { id: number }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
-  const savedSignature = library.data?.saved.map((entry) => entry.media_id).join(",");
+  const revision = useWatchlistRevision();
+  const metadata = useRef<{
+    key: string;
+    detail: Awaited<ReturnType<typeof watchlistApi.detail>>;
+    me: Awaited<ReturnType<typeof getSession>>;
+  } | null>(null);
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const loggedIn = Boolean(await getSession());
-        const [detail, me] = await Promise.all([
-          watchlistApi.detail(id),
-          loggedIn ? usersApi.me() : Promise.resolve(null),
-        ]);
+        const key = `${id}:${attempt}:${revision}`;
+        let cached = metadata.current;
+        if (!cached || cached.key !== key) {
+          setList(null);
+          setItems([]);
+          const [detail, me] = await Promise.all([watchlistApi.detail(id), getSession()]);
+          if (cancelled) return;
+          cached = { key, detail, me };
+          metadata.current = cached;
+        }
+        const { detail, me } = cached;
         const [result, totals] = await Promise.all([
           me
             ? watchlistApi.items(id, page, search, status)
@@ -92,18 +104,16 @@ export function WatchlistDetail({ id }: { id: number }) {
                 ),
                 next: null,
               }),
-          me
-            ? watchlistApi.stats(id)
-            : Promise.resolve(
-                detail.items.reduce<WatchStats>(
-                  (sum, item) => ({
-                    ...sum,
-                    total: sum.total + 1,
-                    [item.status]: sum[item.status] + 1,
-                  }),
-                  { total: 0, plan_to_watch: 0, watching: 0, completed: 0, dropped: 0 },
-                ),
-              ),
+          Promise.resolve(
+            detail.items.reduce<WatchStats>(
+              (sum, item) => ({
+                ...sum,
+                total: sum.total + 1,
+                [item.status]: sum[item.status] + 1,
+              }),
+              { total: 0, plan_to_watch: 0, watching: 0, completed: 0, dropped: 0 },
+            ),
+          ),
         ]);
         if (cancelled) return;
         setList(detail);
@@ -122,11 +132,17 @@ export function WatchlistDetail({ id }: { id: number }) {
         if (!cancelled) setLoading(false);
       }
     }
-    void load();
+    const frame = requestAnimationFrame(() => {
+      setLoading(true);
+      setError(null);
+      setOwner(false);
+      void load();
+    });
     return () => {
+      cancelAnimationFrame(frame);
       cancelled = true;
     };
-  }, [id, page, search, status, attempt, savedSignature]);
+  }, [id, page, search, status, attempt, revision]);
 
   function reload(resetPage = true) {
     setError(null);
@@ -144,7 +160,7 @@ export function WatchlistDetail({ id }: { id: number }) {
       await library.refresh();
       setNotice(message);
       after?.();
-      reload();
+      setPage(1);
     } catch (caught) {
       setNotice(
         caught instanceof Error
@@ -161,7 +177,7 @@ export function WatchlistDetail({ id }: { id: number }) {
     event.preventDefault();
     setSearch(query.trim());
     setStatus("");
-    reload();
+    setPage(1);
   }
   async function openMove(item: WatchItem) {
     setMove(item);
@@ -183,7 +199,7 @@ export function WatchlistDetail({ id }: { id: number }) {
           <ArrowLeft size={15} /> All watchlists
         </Link>
         {error && (
-          <FeedbackAlert tone="error" className="mx-auto my-8 max-w-xl">
+          <div role="alert" className={styles.error}>
             <h1>
               {error instanceof ProfileError && error.status === 403
                 ? "This collection is for a smaller circle."
@@ -196,7 +212,7 @@ export function WatchlistDetail({ id }: { id: number }) {
             <Link href={`/login?next=${encodeURIComponent(`/watchlists/${id}`)}`}>
               Sign in with another account
             </Link>
-          </FeedbackAlert>
+          </div>
         )}
         {list && !error && (
           <>
@@ -291,7 +307,7 @@ export function WatchlistDetail({ id }: { id: number }) {
                     setStatus(status === key ? "" : key);
                     setSearch("");
                     setQuery("");
-                    reload();
+                    setPage(1);
                   }}
                 >
                   <strong>{stats?.[key] ?? "—"}</strong>
@@ -318,7 +334,7 @@ export function WatchlistDetail({ id }: { id: number }) {
                   setStatus("");
                   setSearch("");
                   setQuery("");
-                  reload();
+                  setPage(1);
                 }}
               >
                 All titles
