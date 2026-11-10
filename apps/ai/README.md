@@ -83,6 +83,8 @@ The `Makefile` wraps common Docker and development commands:
 | `make seed-download` | Fetch full catalog seed asset from GitHub Releases into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
+> The offline ingestion, embedding and HNSW targets are grouped separately at the bottom of the `Makefile` and documented in [§9 Queue-Based Ingestion](#9-queue-based-ingestion--vector-pipelines). Run `make help` for the grouped list.
+
 ---
 
 ## 4. Architecture & Service Topology
@@ -794,6 +796,68 @@ CineBox features high-throughput ingestion and embedding pipelines designed to s
 | **Poster Embedding Pipeline**| `python scripts/run_poster_embeddings.py` | Concurrently downloads `w342` posters and generates 512-dimensional normalized visual vectors via `CLIP ViT-B-32`. |
 | **HNSW Index Rebuild** | `migrations/004_rebuild_hnsw_after_bulk.sql` | Recreates HNSW indexes post-bulk load with `m = 16, ef_construction = 128` and parallel maintenance memory. |
 
+### Offline Pipeline Targets
+
+The offline catalog-build commands live at the bottom of the `Makefile` under **Offline catalog build**; they are separate from the online `up`/`dev` targets.
+
+| Target | Underlying command | Purpose |
+| :--- | :--- | :--- |
+| `make db-up` | `docker compose up -d ai-db redis` | Start only the database and Redis and wait for health |
+| `make db-down` | `docker compose stop ai-db redis` | Stop only the database and Redis |
+| `make db-init` | `scripts/init_db.py` | Create catalog and `ingest_queue` schemas |
+| `make db-shell` | `psql` in `ai-db` | Inspect the AI database |
+| `make queue-build` | `scripts/build_id_queue.py` | Build `ingest_queue` from TMDB daily exports |
+| `make queue-status` | `psql` count by status | Show pending/in-progress/done/failed queue counts |
+| `make ingest` | `scripts/run_ingest.py --queue` | Drain the queue through the TMDB ingestion worker |
+| `make embed-text` | `scripts/run_embeddings.py` | Generate 384-d text embeddings |
+| `make embed-posters` | `scripts/run_poster_embeddings.py` | Download posters and generate 512-d CLIP embeddings |
+| `make embed-all` | text + poster targets | Run both embedding pipelines in order |
+| `make hnsw-drop` | `migrations/003_drop_hnsw_for_bulk_load.sql` | Drop HNSW indexes before bulk ingestion |
+| `make hnsw-rebuild` | `migrations/004_rebuild_hnsw_after_bulk.sql` | Rebuild HNSW indexes after embedding |
+| `make catalog-stats` | `psql` catalog queries | Show item counts, vector coverage and HNSW indexes |
+| `make pipeline-status` | queue + catalog queries | Show queue and embedding status together |
+| `make crawl` | `scripts/run_ingest.py --persist` | Legacy non-queue source crawl |
+| `make offline-build` | ordered sequence below | Full offline rebuild; requires `CONFIRM=1` |
+| `make offline-smoke-test` | small end-to-end sequence | 10-title pipeline in a separate database |
+| `make freeze-seed` | stats + `dump-seed` | Export the small seed after a build |
+| `make freeze-full` | stats + `dump-seed-full` | Export the full seed after a build |
+
+Recommended full rebuild:
+
+```bash
+make offline-build CONFIRM=1 QUEUE_MOVIES=16000 QUEUE_TV=12000
+```
+
+It runs `db-up -> db-init -> hnsw-drop -> queue-build -> ingest -> embed-all -> hnsw-rebuild -> catalog-stats`.
+
+### Offline Smoke Test
+
+For a reproducible demonstration without touching the main catalog:
+
+```bash
+make offline-smoke-test
+```
+
+The target starts the database, **drops and recreates only `cinebox_ai_test_pipeline`**, then runs queue build (10 movies / 5 TV), ingestion (10 items), text and poster embeddings (10 each), HNSW rebuild, and final status. The main `cinebox_ai` catalog is untouched.
+
+The smoke database is kept after the run for inspection:
+
+```bash
+make pipeline-status DB_NAME=cinebox_ai_test_pipeline
+```
+
+The next smoke run resets it again. The first queue build downloads the TMDB daily export files, so allow a little time on a cold run. Override the sample size with `SMOKE_QUEUE_MOVIES`, `SMOKE_QUEUE_TV`, `SMOKE_INGEST_LIMIT`, `SMOKE_EMBED_LIMIT`, `SMOKE_POSTER_LIMIT`, or the database name with `SMOKE_DB`.
+
+Useful partial runs:
+
+```bash
+make queue-build QUEUE_DATE=10_01_2026 QUEUE_DRY_RUN=1
+make ingest INGEST_LIMIT=500
+make embed-text EMBED_LIMIT=1000
+make embed-posters POSTER_LIMIT=500 POSTER_CONCURRENCY=8
+make pipeline-status
+```
+
 ---
 
 ## 10. HNSW Vector Search Architecture & Benchmarks (32.6K Catalog)
@@ -845,9 +909,9 @@ The full test suite contains **178 tests** across unit and integration layers:
 
 ## 12. Production Structured Logging & Observability
 
-CineBox AI implements production-grade structured JSON logging with dual-stream output:
-1. **Console Stream (`stdout`)**: Human-readable formatted logs with timestamps, levels, and logger namespaces for real-time container log monitoring (`docker compose logs -f ai-api` / `make logs`).
-2. **Rotating File Handler (`data/logs/ai.log`)**: Machine-parseable JSON lines formatted via `python-json-logger`, designed for log shippers (Fluentbit, Logstash, Datadog) with automatic log rotation (10 MB max file size, 5 backup archives).
+CineBox AI emits production-grade ECS JSON on both streams, using the same `ecs-logging` serializer as the backend service:
+1. **Console Stream (`stdout`)**: One ECS JSON document per record, for container log collection and live inspection (`docker compose logs -f ai-api` / `make logs`).
+2. **Rotating File Handler (`data/logs/ai.log`)**: The same ECS JSON, designed for log shippers (Fluentbit, Logstash, Datadog) with automatic log rotation (10 MB max file size, 5 backup archives).
 
 ### Configuration
 
@@ -857,26 +921,29 @@ Structured logging is initialized on FastAPI application startup via `setup_logg
 | :--- | :--- | :--- |
 | `LOG_LEVEL` | `INFO` | Global log severity threshold (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 | `AI_LOG_FILE` | `data/logs/ai.log` | Destination path for the rotating JSON log file. |
+| `ENVIRONMENT` | `development` | Value of `service.environment` on every record. |
 
 ### Telemetry Middleware & Probe Suppression
 
 Every incoming request is processed by `TelemetryMiddleware`, capturing high-resolution timing, response status, verified user attribution, and correlation request IDs.
 
 - **Probe Noise Suppression**: High-frequency container health probes (`/health/live`, `/ai/health`, `/health`) are automatically suppressed from disk and console logs to prevent log volume bloat and disk thrashing, while remaining accurately recorded in internal in-memory telemetry metrics.
-- **Severity by outcome**: HTTP 5xx is logged at `ERROR` (`AI Request Failed`), HTTP 4xx at `WARNING` (`AI Request Rejected`), a slow 2xx at `WARNING` (`Slow AI Request`), and a normal 2xx at `INFO` (`AI Request Completed`). The slow threshold is `1000.0 ms`.
+- **Severity by outcome**: HTTP 5xx is logged at `ERROR` (`AI Request Failed`), HTTP 4xx at `WARNING` (`AI Request Rejected`), and a successful request at `INFO` (`AI Request Completed`). Requests slower than `1 s` additionally emit a separate `Slow AI Request` warning with `event.duration` and `http.response.status_code`, leaving one access event per request.
 - **Credential redaction**: query-string values for `token`, `api_key`, `password`, `secret`, `code`, `state`, … are replaced with `REDACTED` before any URL is logged (`app/core/redaction.py`, same parameter list as the backend).
 
 ### ECS Field Contract
 
-Field names match `project_backend`'s Elastic Common Schema, so one Kibana query spans both services.
+The document uses the backend's Elastic Common Schema, so one Kibana query spans both services. ECS groups are nested objects (`log`, `service`, `event`, `http`, `url`, `user`, `client`, `user_agent`, `network`, `process`, `host`); `ecs.version` remains a top-level dotted key, matching the backend serializer.
 
 | Field | Source | Notes |
 | :--- | :--- | :--- |
-| `@timestamp` | formatter | ISO-8601, millisecond precision, UTC `Z` |
-| `log.level`, `log.logger` | formatter | e.g. `INFO`, `cinebox.telemetry` |
-| `service.name`, `service.environment`, `host.name` | formatter | `ai`, deployment environment, container hostname |
+| `@timestamp` | formatter | ISO-8601, millisecond precision, UTC `Z`; first key in the document |
+| `ecs.version` | formatter | `1.6.0` |
+| `log.level`, `log.logger`, `log.origin` | formatter | lowercase level (e.g. `info`), logger namespace, source file/line |
+| `service.name`, `service.environment` | formatter | `ai`, deployment environment |
+| `host.name`, `process.pid`, `process.name`, `process.thread.*` | formatter | container hostname and process metadata |
 | `event.dataset` | formatter | `ai.application` |
-| `http.request.id` | middleware | from `X-Request-ID`, else a generated UUID |
+| `http.request.id` | middleware | from `X-Request-ID`, else a generated UUID; request-scoped only |
 | `http.request.method`, `url.path` | middleware | propagated to **every** record of the request |
 | `client.ip`, `user_agent.original` | middleware | first `X-Forwarded-For` hop, else peer address |
 | `user.id` | middleware | **verified** internal JWT only — never a query parameter or body value |
@@ -885,7 +952,8 @@ Field names match `project_backend`'s Elastic Common Schema, so one Kibana query
 | `event.kind`, `event.category`, `event.type`, `event.outcome` | middleware | `event`, `["web"]`, `["access"]`, `success` \| `failure` |
 | `url.original`, `url.query`, `url.scheme` | middleware | query string is credential-redacted |
 | `http.version`, `network.protocol` | middleware | e.g. `1.1`, `http` |
-| `http.response.body.bytes` | middleware | omitted (`null`) for streaming responses such as chat SSE |
+| `http.response.body.bytes` | middleware | omitted for streaming responses such as chat SSE |
+| `error.type`, `error.message`, `error.stack_trace` | middleware | present when a request raises |
 
 **Request context propagation:** route, client and identity fields are bound to a `ContextVar` for the duration of a request, so a line emitted from a service, repository or third-party library carries the same `http.request.id`, `url.path` and `client.ip` as the access event — not just the middleware's own line.
 
@@ -894,37 +962,54 @@ Field names match `project_backend`'s Elastic Common Schema, so one Kibana query
 ```json
 {
   "@timestamp": "2026-10-16T01:39:51.297Z",
-  "log.level": "INFO",
-  "log.logger": "cinebox.telemetry",
+  "ecs.version": "1.6.0",
+  "log": {
+    "level": "info",
+    "logger": "cinebox.telemetry",
+    "origin": { "file": { "line": 248, "name": "telemetry.py" } }
+  },
   "message": "AI Request Completed",
-  "service.name": "ai",
-  "service.environment": "development",
-  "host.name": "ai-api",
-  "event.dataset": "ai.application",
-  "event.kind": "event",
-  "event.category": ["web"],
-  "event.type": ["access"],
-  "event.outcome": "success",
-  "event.duration": 63180000,
-  "http.request.id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
-  "http.request.method": "GET",
-  "url.path": "/ai/recommend/for-you",
-  "url.original": "http://ai-api:8000/ai/recommend/for-you?user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
-  "url.query": "user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
-  "url.scheme": "http",
-  "http.version": "1.1",
-  "network.protocol": "http",
-  "http.response.status_code": 200,
-  "http.response.body.bytes": 1234,
-  "client.ip": "172.18.0.1",
-  "user_agent.original": "Mozilla/5.0 ...",
-  "user.id": "4d7788a0-c635-4864-9515-458ac7b2a7ff"
+  "service": { "name": "ai", "environment": "development" },
+  "host": { "name": "ai-api" },
+  "process": {
+    "pid": 1,
+    "name": "MainProcess",
+    "thread": { "id": 123456, "name": "MainThread" }
+  },
+  "event": {
+    "dataset": "ai.application",
+    "kind": "event",
+    "category": ["web"],
+    "type": ["access"],
+    "outcome": "success",
+    "duration": 63180000
+  },
+  "http": {
+    "request": {
+      "id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
+      "method": "GET"
+    },
+    "response": { "status_code": 200, "body": { "bytes": 1234 } },
+    "version": "1.1"
+  },
+  "url": {
+    "path": "/ai/recommend/for-you",
+    "original": "http://ai-api:8000/ai/recommend/for-you?user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+    "query": "user_id=4d7788a0-c635-4864-9515-458ac7b2a7ff",
+    "scheme": "http"
+  },
+  "network": { "protocol": "http" },
+  "client": { "ip": "172.18.0.1" },
+  "user_agent": { "original": "Mozilla/5.0 ..." },
+  "user": { "id": "4d7788a0-c635-4864-9515-458ac7b2a7ff" }
 }
 ```
 
+The serializer writes one compact, key-sorted line per record; the document above is expanded for readability.
+
 ### Querying the logs
 
-Logstash already ingests `data/logs/ai.log` (`codec => json`) into the shared `cinebox-logstash-*` index, so these work in Kibana Discover as-is:
+Logstash already ingests `data/logs/ai.log` (`codec => json`) into the shared `cinebox-logstash-*` index. Nested ECS groups are addressed with dotted paths, so these work in Kibana Discover as-is:
 
 ```text
 service.name: "ai" and event.dataset: "ai.application"     # everything from this service

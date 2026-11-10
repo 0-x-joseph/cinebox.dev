@@ -1,9 +1,13 @@
+"""Resumable ingestion queue backed by PostgreSQL."""
+
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 import psycopg
+
+from app.db.schema import initialize_ingest_queue_schema
 
 logger = logging.getLogger("cinebox.ingest_queue")
 
@@ -15,30 +19,19 @@ class IngestQueueRepository:
         self._connection = connection
         self._table = table_name
 
+    # -----------------------------------------------------------------------
+    # Schema
+    # -----------------------------------------------------------------------
+
     def init_schema(self) -> None:
         """Initializes the ingest_queue table and indexes if they do not exist."""
-        sql = f"""
-            CREATE TABLE IF NOT EXISTS {self._table} (
-                tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL CHECK (content_type IN ('movie', 'tv')),
-                popularity REAL NOT NULL DEFAULT 0.0,
-                status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'done', 'skipped', 'failed')),
-                attempts INTEGER NOT NULL DEFAULT 0,
-                last_error TEXT,
-                skip_reason TEXT,
-                enqueued_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                claimed_at TIMESTAMP WITH TIME ZONE,
-                processed_at TIMESTAMP WITH TIME ZONE,
-                PRIMARY KEY (tmdb_id, content_type)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_{self._table}_status_pop
-                ON {self._table} (status, popularity DESC);
-        """
-        with self._connection.cursor() as cur:
-            cur.execute(sql)
+        initialize_ingest_queue_schema(self._connection, self._table)
         if hasattr(self._connection, "commit") and not getattr(self._connection, "autocommit", False):
             self._connection.commit()
+
+    # -----------------------------------------------------------------------
+    # Queue operations
+    # -----------------------------------------------------------------------
 
     def enqueue_candidates(self, candidates: list[dict[str, Any]], batch_size: int = 2000) -> int:
         """
@@ -108,6 +101,10 @@ class IngestQueueRepository:
             # Tuple fallback if connection doesn't use dict_row
             desc = [d[0] for d in cur.description] if cur.description else []
             return [dict(zip(desc, r)) for r in rows]
+
+    # -----------------------------------------------------------------------
+    # Status updates
+    # -----------------------------------------------------------------------
 
     def mark_done(self, tmdb_id: int, content_type: str) -> None:
         """Marks a candidate item as successfully ingested."""

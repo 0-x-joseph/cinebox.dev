@@ -1,3 +1,5 @@
+"""Analytics API routes."""
+
 from __future__ import annotations
 
 from collections.abc import Generator
@@ -19,6 +21,7 @@ router = APIRouter(prefix="/ai/analytics", tags=["analytics"])
 def get_analytics_service(
     settings: Settings = Depends(get_settings),
 ) -> Generator[AnalyticsService, None, None]:
+    """Yield an analytics service bound to a request-scoped database connection."""
     connection: psycopg.Connection | None = None
     try:
         connection = get_postgres_connection(settings)

@@ -1,3 +1,5 @@
+"""Chat and RAG streaming routes."""
+
 import json
 import logging
 import re
@@ -81,9 +83,14 @@ def partition_by_intent(candidates: list[dict], intent: str, limit: int) -> list
     return (wanted + other)[:limit]
 
 
+# -----------------------------------------------------------------------
+# Dependencies
+# -----------------------------------------------------------------------
+
 def get_conversation_repository(
     repository: CatalogRepository = Depends(get_repository),
 ) -> Generator[ConversationRepository, None, None]:
+    """Yield a conversation repository sharing the request database connection."""
     if isinstance(repository, CatalogRepository) and hasattr(repository, "_connection"):
         yield ConversationRepository(repository._connection)
         return
@@ -113,6 +120,7 @@ class ChatRequest(BaseModel):
     @field_validator("conversation_id")
     @classmethod
     def validate_conversation_id(cls, v: str | None) -> str | None:
+        """Normalize an optional conversation ID and reject malformed UUIDs."""
         if v is not None:
             v_clean = v.strip()
             if not v_clean:
@@ -124,6 +132,10 @@ class ChatRequest(BaseModel):
             return v_clean
         return None
 
+# -----------------------------------------------------------------------
+# Chat endpoint
+# -----------------------------------------------------------------------
+
 @router.post("")
 async def chat(
     req: ChatRequest,
@@ -131,6 +143,7 @@ async def chat(
     repository: CatalogRepository = Depends(get_repository),
     conv_repo: ConversationRepository = Depends(get_conversation_repository)
 ):
+    """Stream a grounded RAG answer and persist both conversation turns."""
     # 1. Rate Limiting
     limit_result = rate_limiter.check_rate_limit(user_id, max_requests=10, window_seconds=60)
     allowed = bool(limit_result[0]) if isinstance(limit_result, (tuple, list)) else bool(limit_result)
@@ -193,6 +206,7 @@ async def chat(
     }
 
     async def retrieve(content_type: str | None) -> list[dict]:
+        """Retrieve candidates while relaxing the similarity floor until the pool is large enough."""
         for position, floor in enumerate(retrieval_floor_ladder(settings.chat_min_similarity)):
             rows = await run_in_threadpool(
                 repository.search_by_text,
@@ -244,6 +258,7 @@ async def chat(
 
     # 4. Stream response using SSE with dynamic citation prefix parsing
     async def stream_wrapper():
+        """Stream the LLM events and persist the completed assistant response."""
         # First, yield the conversation_id so the frontend can track it
         yield {"event": "conversation_id", "data": json.dumps({"conversation_id": conversation_id})}
 

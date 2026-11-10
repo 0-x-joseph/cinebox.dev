@@ -1,3 +1,5 @@
+"""Hybrid content and collaborative recommendation service."""
+
 from __future__ import annotations
 
 from typing import Any

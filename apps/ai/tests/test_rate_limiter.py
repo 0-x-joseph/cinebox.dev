@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import Settings
 from app.services.rate_limiter import RateLimiter
@@ -97,6 +98,36 @@ class TestRateLimiter(unittest.TestCase):
         allowed, retry_after = res
         self.assertFalse(allowed)
         self.assertEqual(retry_after, res.retry_after)
+
+    def test_rate_limit_repairs_key_that_has_no_ttl(self):
+        self._require_redis()
+        key = "rate_limit:chat:orphan"
+        self.rate_limiter.redis.set(key, 5)
+
+        result = self.rate_limiter.check_rate_limit(
+            "orphan", max_requests=5, window_seconds=60
+        )
+
+        self.assertFalse(result)
+        self.assertGreater(self.rate_limiter.redis.ttl(key), 0)
+
+    def test_concurrent_checks_increment_exactly_once_each(self):
+        self._require_redis()
+        key = "rate_limit:chat:concurrent"
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            results = list(
+                executor.map(
+                    lambda _: self.rate_limiter.check_rate_limit(
+                        "concurrent", max_requests=100, window_seconds=60
+                    ),
+                    range(20),
+                )
+            )
+
+        self.assertTrue(all(results))
+        self.assertEqual(int(self.rate_limiter.redis.get(key)), 20)
+        self.assertGreater(self.rate_limiter.redis.ttl(key), 0)
 
 
 if __name__ == "__main__":

@@ -243,7 +243,10 @@ class JitCatalogServiceTests(unittest.TestCase):
         self.mock_settings.jit_inflight_ttl_s = 300.0
         JitCatalogService._inflight_posters.clear()
         key = (550, "movie")
-        JitCatalogService._inflight_posters[key] = time.monotonic() - 10_000
+        JitCatalogService._inflight_posters[key] = (
+            "stale-token",
+            time.monotonic() - 10_000,
+        )
 
         background_tasks = BackgroundTasks()
         scheduled = self.service.schedule_poster_embedding_job(
@@ -273,6 +276,17 @@ class JitCatalogServiceTests(unittest.TestCase):
         self.assertFalse(second, "a fresh job must still deduplicate")
         self.assertEqual(len(background_tasks.tasks), 1)
         JitCatalogService._inflight_posters.clear()
+
+    def test_finishing_stale_job_does_not_remove_newer_marker(self) -> None:
+        key = (552, "movie")
+        JitCatalogService._inflight_posters.clear()
+        JitCatalogService._inflight_posters[key] = ("new-token", time.monotonic())
+
+        JitCatalogService._release_inflight(key, "old-token")
+        self.assertIn(key, JitCatalogService._inflight_posters)
+
+        JitCatalogService._release_inflight(key, "new-token")
+        self.assertNotIn(key, JitCatalogService._inflight_posters)
 
     def test_vision_model_load_is_bounded(self) -> None:
         """A stalled model load must return instead of hanging the worker."""

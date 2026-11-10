@@ -1,3 +1,5 @@
+"""Catalog persistence, embeddings, JIT ingestion and recommendation queries."""
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -5,6 +7,7 @@ from typing import Any
 
 import psycopg
 
+from app.db.schema import initialize_catalog_schema
 from app.pipelines.ingest_catalog import (
     NormalizedCatalogItem,
     NormalizedKeyword,
@@ -12,6 +15,9 @@ from app.pipelines.ingest_catalog import (
 )
 from app.services.embedder import GENRE_MAP
 
+# -----------------------------------------------------------------------
+# Seed and reason helpers
+# -----------------------------------------------------------------------
 
 def build_profile_seed_map(
     user_interacted_items: list[dict],
@@ -125,132 +131,33 @@ class CatalogRepository:
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
 
+    # -----------------------------------------------------------------------
+    # Schema
+    # -----------------------------------------------------------------------
+
     def init_schema(self) -> None:
-        self._connection.execute(
-            """
-            CREATE EXTENSION IF NOT EXISTS vector;
-
-            CREATE TABLE IF NOT EXISTS catalog_items (
-                tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL,
-                title TEXT NOT NULL,
-                original_title TEXT NOT NULL,
-                overview TEXT NOT NULL,
-                original_language VARCHAR(10),
-                release_date TEXT,
-                vote_average DOUBLE PRECISION,
-                vote_count INTEGER,
-                popularity DOUBLE PRECISION,
-                adult INTEGER NOT NULL,
-                poster_path TEXT,
-                backdrop_path TEXT,
-                text_document TEXT,
-                text_embedding vector(384),
-                poster_embedding vector(512),
-                embedding_version INTEGER,
-                poster_embedding_version INTEGER,
-                poster_embedding_error TEXT,
-                poster_embedding_attempted_at TIMESTAMP,
-                PRIMARY KEY (tmdb_id, content_type)
-            );
-
-            CREATE TABLE IF NOT EXISTS catalog_item_genres (
-                catalog_tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL,
-                genre_id INTEGER NOT NULL,
-                PRIMARY KEY (catalog_tmdb_id, content_type, genre_id),
-                FOREIGN KEY (catalog_tmdb_id, content_type)
-                    REFERENCES catalog_items (tmdb_id, content_type)
-                    ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS catalog_item_people (
-                catalog_tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL,
-                person_tmdb_id BIGINT NOT NULL,
-                person_name TEXT NOT NULL,
-                role_type VARCHAR(50) NOT NULL,
-                character_name TEXT NOT NULL DEFAULT '',
-                credit_order INTEGER,
-                PRIMARY KEY (catalog_tmdb_id, content_type, person_tmdb_id, role_type, character_name),
-                FOREIGN KEY (catalog_tmdb_id, content_type)
-                    REFERENCES catalog_items (tmdb_id, content_type)
-                    ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS catalog_item_keywords (
-                catalog_tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL,
-                keyword_tmdb_id BIGINT NOT NULL,
-                keyword_name TEXT NOT NULL,
-                PRIMARY KEY (catalog_tmdb_id, content_type, keyword_tmdb_id),
-                FOREIGN KEY (catalog_tmdb_id, content_type)
-                    REFERENCES catalog_items (tmdb_id, content_type)
-                    ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS interactions (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                tmdb_id BIGINT NOT NULL,
-                content_type VARCHAR(10) NOT NULL DEFAULT 'movie',
-                action VARCHAR(50) NOT NULL,
-                rating_value DOUBLE PRECISION,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-            ALTER TABLE interactions DROP COLUMN IF EXISTS media_type;
-            ALTER TABLE interactions ADD COLUMN IF NOT EXISTS content_type VARCHAR(10) NOT NULL DEFAULT 'movie';
-            ALTER TABLE interactions ADD COLUMN IF NOT EXISTS rating_value DOUBLE PRECISION;
-            CREATE INDEX IF NOT EXISTS idx_interactions_user ON interactions(user_id);
-            CREATE INDEX IF NOT EXISTS idx_interactions_item ON interactions(tmdb_id, content_type);
-
-            CREATE TABLE IF NOT EXISTS conversations (
-                id SERIAL PRIMARY KEY,
-                conversation_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                role VARCHAR(20) NOT NULL,
-                content TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE INDEX IF NOT EXISTS idx_conversations_conversation_id ON conversations(conversation_id);
-            CREATE INDEX IF NOT EXISTS idx_conversations_owner
-                ON conversations(conversation_id, user_id);
-
-            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_version INTEGER;
-            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_error TEXT;
-            ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS poster_embedding_attempted_at TIMESTAMP;
-
-            UPDATE catalog_items
-            SET poster_embedding = NULL,
-                poster_embedding_version = NULL
-            WHERE poster_embedding IS NOT NULL
-              AND poster_embedding_version IS NULL
-              AND tmdb_id IN (
-                  SELECT tmdb_id
-                  FROM catalog_items
-                  GROUP BY tmdb_id
-                  HAVING COUNT(DISTINCT content_type) > 1
-              );
-
-            UPDATE catalog_items
-            SET poster_embedding_version = 1
-            WHERE poster_embedding IS NOT NULL
-              AND poster_embedding_version IS NULL;
-            """
-        )
+        """Create or reconcile the catalog and user-state schema."""
+        initialize_catalog_schema(self._connection)
         self._connection.commit()
 
+    # -----------------------------------------------------------------------
+    # Item writes
+    # -----------------------------------------------------------------------
+
     def upsert_items(self, items: list[NormalizedCatalogItem]) -> int:
+        """Upsert catalog items and their child rows."""
         for item in items:
             self._upsert_item(item)
         self._connection.commit()
         return len(items)
 
     def count_items(self) -> int:
+        """Return the number of catalog rows."""
         row = self._connection.execute("SELECT COUNT(*) AS count FROM catalog_items").fetchone()
         return int(row["count"])
 
     def _upsert_item(self, item: NormalizedCatalogItem) -> None:
+        """Replace one item and its genres, people and keywords."""
         self._connection.execute(
             """
             INSERT INTO catalog_items (
@@ -365,6 +272,10 @@ class CatalogRepository:
                 for keyword in item.keywords
             ],
         )
+
+    # -----------------------------------------------------------------------
+    # Embedding state
+    # -----------------------------------------------------------------------
 
     def get_items_missing_embeddings(self, version: int, limit: int = 100) -> list[NormalizedCatalogItem]:
         """Fetch items that either have no embedding or an outdated embedding version."""
@@ -609,6 +520,10 @@ class CatalogRepository:
         with self._connection.cursor() as cur:
             cur.executemany(sql, [(err[:1000], tid, ctype) for err, tid, ctype in failures])
         self._connection.commit()
+
+    # -----------------------------------------------------------------------
+    # Recommendations
+    # -----------------------------------------------------------------------
 
     def recommend_by_description(
         self,
@@ -1015,6 +930,10 @@ class CatalogRepository:
             for row in cursor.fetchall()
         ]
 
+    # -----------------------------------------------------------------------
+    # JIT ingestion
+    # -----------------------------------------------------------------------
+
     def ingest_jit_item(
         self,
         tmdb_id: int,
@@ -1253,6 +1172,10 @@ class CatalogRepository:
 
         self._connection.commit()
 
+    # -----------------------------------------------------------------------
+    # Profile and text recommendations
+    # -----------------------------------------------------------------------
+
     def recommend_by_profile_embedding(
         self,
         user_interacted_items: list[dict],
@@ -1412,6 +1335,10 @@ class CatalogRepository:
         ]
         results.sort(key=lambda r: r["score"], reverse=True)
         return results
+
+    # -----------------------------------------------------------------------
+    # Analytics
+    # -----------------------------------------------------------------------
 
     def get_catalog_analytics(
         self,

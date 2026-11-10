@@ -1,3 +1,5 @@
+"""Redis-backed fixed-window rate limiting."""
+
 from __future__ import annotations
 
 import logging
@@ -9,6 +11,22 @@ from app.core.telemetry import TelemetryCollector
 
 logger = logging.getLogger("cinebox.rate_limiter")
 
+# INCR and EXPIRE must be one operation: a failure between them would leave a
+# rate-limit key with no TTL and block the subject forever.
+_RATE_LIMIT_SCRIPT = """
+local current = redis.call('INCR', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+    ttl = tonumber(ARGV[1])
+end
+return {current, ttl}
+"""
+
+
+# -----------------------------------------------------------------------
+# Result
+# -----------------------------------------------------------------------
 
 class RateLimitResult(tuple):
     """Tuple of (allowed: bool, retry_after: int) evaluating to bool(allowed) in boolean contexts."""
@@ -18,15 +36,21 @@ class RateLimitResult(tuple):
 
     @property
     def allowed(self) -> bool:
+        """Whether the request is within the current window."""
         return self[0]
 
     @property
     def retry_after(self) -> int:
+        """Seconds remaining in the current window."""
         return self[1]
 
     def __bool__(self) -> bool:
         return bool(self[0])
 
+
+# -----------------------------------------------------------------------
+# Limiter
+# -----------------------------------------------------------------------
 
 class RateLimiter:
     def __init__(self, settings: Settings):
@@ -48,6 +72,18 @@ class RateLimiter:
             )
             return False
 
+    def _consume(
+        self, key: str, max_requests: int, window_seconds: int
+    ) -> RateLimitResult:
+        """Atomically increment the window and return its state."""
+        current, ttl = self.redis.eval(
+            _RATE_LIMIT_SCRIPT, 1, key, int(window_seconds)
+        )
+        current = int(current)
+        ttl = int(ttl)
+        retry_after = ttl if ttl > 0 else int(window_seconds)
+        return RateLimitResult(current <= max_requests, retry_after)
+
     def check_rate_limit(
         self, user_id: str, max_requests: int = 10, window_seconds: int = 60
     ) -> RateLimitResult:
@@ -59,12 +95,7 @@ class RateLimiter:
         """
         key = f"rate_limit:chat:{user_id}"
         try:
-            current = self.redis.incr(key)
-            if current == 1:
-                self.redis.expire(key, window_seconds)
-            ttl = self.redis.ttl(key)
-            retry_after = max(int(ttl), 0) if ttl is not None and ttl > 0 else window_seconds
-            return RateLimitResult(current <= max_requests, retry_after)
+            return self._consume(key, max_requests, window_seconds)
         except Exception as e:
             logger.warning(
                 f"Redis unavailable during rate limit check for user '{user_id}': {e}. Failing open.",
@@ -87,12 +118,7 @@ class RateLimiter:
         """
         key = f"rate_limit:jit:{client_ip}"
         try:
-            current = self.redis.incr(key)
-            if current == 1:
-                self.redis.expire(key, window_seconds)
-            ttl = self.redis.ttl(key)
-            retry_after = max(int(ttl), 0) if ttl is not None and ttl > 0 else window_seconds
-            return RateLimitResult(current <= max_requests, retry_after)
+            return self._consume(key, max_requests, window_seconds)
         except Exception as e:
             logger.warning(
                 f"Redis unavailable during JIT rate limit check for IP '{client_ip}': {e}. Failing open.",

@@ -1,24 +1,23 @@
+"""Structured ECS logging and request-scoped log context."""
+
 from __future__ import annotations
 
 import contextvars
+import json
 import logging
 import os
 import socket
-import uuid
-from datetime import datetime, timezone
+import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 
-from pythonjsonlogger import jsonlogger
+import ecs_logging
 
 from app.core.redaction import redact_text
 
-current_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
-    "current_request_id", default=None
-)
-
 # Request-scoped ECS context. `TelemetryMiddleware` binds it when a request starts and
-# `ECSJsonFormatter` merges it into every record, so lines emitted from services,
+# `RequestContextFilter` merges it into every record, so lines emitted from services,
 # repositories or third-party libraries carry the same correlation fields as the access
 # event instead of only the middleware's own line.
 current_request_context: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
@@ -27,85 +26,91 @@ current_request_context: contextvars.ContextVar[dict[str, str] | None] = context
 
 
 def bind_request_context(fields: dict[str, str | None]) -> contextvars.Token:
-    """Bind request-scoped ECS fields for the current context; empty values are dropped."""
-    return current_request_context.set({key: value for key, value in fields.items() if value})
+    """Bind request-scoped ECS fields for the current context; None values are dropped."""
+    return current_request_context.set(
+        {key: value for key, value in fields.items() if value is not None}
+    )
 
 
 def reset_request_context(token: contextvars.Token) -> None:
+    """Clear request-scoped ECS context after a request."""
     current_request_context.reset(token)
 
 
-class ECSJsonFormatter(jsonlogger.JsonFormatter):
-    """
-    Formats log records to comply with the Elastic Common Schema (ECS) JSON specification:
-    {
-      "@timestamp": "2026-10-16T01:39:51.297Z",
-      "log.level": "INFO",
-      "log.logger": "cinebox.telemetry",
-      "message": "AI Request Completed",
-      "service.name": "ai",
-      "service.environment": "development",
-      "host.name": "ai-api",
-      "event.dataset": "ai.application",
-      "http.request.id": "d5ce99cc-e915-4301-8060-1a23b9b1fbba",
-      "http.request.method": "GET",
-      "url.path": "/ai/recommend/for-you",
-      "user.id": "4d7788a0-c635-4864-9515-458ac7b2a7f",
-      "event.outcome": "success"
-    }
+class ECSFormatter(ecs_logging.StdlibFormatter):
+    """Serialize records as the nested ECS document the backend emits.
+
+    ``StdlibFormatter.format`` flattens ECS groups into dotted keys. Building the
+    document with ``format_to_ecs`` keeps ``log``, ``service``, ``http``, ``url`` and
+    the other groups nested, so both services index and parse the same raw shape.
     """
 
-    def add_fields(self, log_record: dict, record: logging.LogRecord, message_dict: dict) -> None:
-        super().add_fields(log_record, record, message_dict)
-
+    def format_to_ecs(self, record: logging.LogRecord) -> dict[str, Any]:
+        """Build the ECS document and redact free-text messages."""
+        document = super().format_to_ecs(record)
         # Library loggers can embed request URLs in free-text messages. Sanitize
-        # them here so credentials never reach the log file, whatever emitted them.
-        if isinstance(log_record.get("message"), str):
-            log_record["message"] = redact_text(log_record["message"])
+        # them here so credentials never reach a log line, whatever emitted them.
+        if isinstance(document.get("message"), str):
+            document["message"] = redact_text(document["message"])
+        return document
 
-        # 1. @timestamp: ISO 8601 with 3-digit millisecond precision and UTC Z suffix
-        dt = datetime.fromtimestamp(record.created, tz=timezone.utc)
-        log_record["@timestamp"] = dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-        log_record.pop("asctime", None)
-
-        # 2. log.level: normalized log level
-        log_record["log.level"] = record.levelname
-        log_record.pop("levelname", None)
-
-        # 3. service.name: microservice identifier
-        log_record["service.name"] = os.getenv("SERVICE_NAME", "ai")
-
-        # 4. log.logger: logger namespace
-        log_record["log.logger"] = record.name
-        log_record.pop("name", None)
-
-        # 5. http.request.id: correlation ID from record / extra / contextvar / fallback UUID
-        raw_req_id = (
-            log_record.pop("http.request.id", None)
-            or log_record.pop("request_id", None)
-            or log_record.pop("request.id", None)
-            or getattr(record, "request_id", None)
-            or current_request_id.get()
+    def format(self, record: logging.LogRecord) -> str:
+        """Serialize the ECS document as compact, key-sorted JSON."""
+        document = self.format_to_ecs(record)
+        timestamp = document.pop("@timestamp", None)
+        ordered: dict[str, Any] = {}
+        if timestamp is not None:
+            ordered["@timestamp"] = timestamp
+        ordered.update(document)
+        return json.dumps(
+            ordered,
+            sort_keys=True,
+            separators=(",", ":"),
+            default=repr,
+            ensure_ascii=self.ensure_ascii,
         )
-        log_record.pop("request_id", None)
-        log_record.pop("request.id", None)
-        if not raw_req_id:
-            raw_req_id = str(uuid.uuid4())
-        log_record["http.request.id"] = str(raw_req_id)
 
-        # 6. service.environment / host.name: deployment context for cross-service queries
-        log_record["service.environment"] = os.getenv("ENVIRONMENT", "development")
-        log_record["host.name"] = socket.gethostname()
 
-        # 7. event.dataset: ECS dataset classifier
-        log_record["event.dataset"] = "ai.application"
+class RequestContextFilter(logging.Filter):
+    """Copy request-scoped ECS fields onto every record emitted during a request."""
 
-        # 8. Request-scoped context: route, client and user-agent for every record
-        #    emitted while a request is in flight. Explicit `extra=` values win.
-        request_context = current_request_context.get()
-        if request_context:
-            for key, value in request_context.items():
-                log_record.setdefault(key, value)
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Copy request context fields onto the current log record."""
+        context = current_request_context.get()
+        if context:
+            for key, value in context.items():
+                record.__dict__.setdefault(key, value)
+
+        status_code = getattr(record, "status_code", None)
+        if status_code is not None:
+            record.__dict__.setdefault("http.response.status_code", status_code)
+        return True
+
+
+def _build_formatter() -> ECSFormatter:
+    """Build the ECS formatter with the same metadata the backend configures."""
+    return ECSFormatter(
+        extra={
+            "service.name": "ai",
+            "service.environment": os.getenv("ENVIRONMENT", "development"),
+            "event.dataset": "ai.application",
+            "host.name": socket.gethostname(),
+        },
+        exclude_fields=[
+            "request",
+            "response",
+            "status_code",
+            "server_time",
+            "log.original",
+        ],
+    )
+
+
+def _remove_handlers(root_logger: logging.Logger) -> None:
+    """Close and detach every handler from the root logger."""
+    for handler in list(root_logger.handlers):
+        handler.close()
+        root_logger.removeHandler(handler)
 
 
 def setup_logging(
@@ -114,9 +119,9 @@ def setup_logging(
     force: bool = False,
 ) -> None:
     """
-    Configures structured JSON logging with dual output:
-    1. Rotating file handler writing structured JSON lines to disk (e.g. data/logs/ai.log).
-    2. Console stream handler outputting readable logs to stdout.
+    Configures structured ECS JSON logging on two streams:
+    1. Console handler on stdout, for container log monitoring.
+    2. Rotating file handler on disk (e.g. data/logs/ai.log), for log shipping.
     """
     env_level = os.getenv("LOG_LEVEL", "INFO").upper()
     level = getattr(logging, (log_level or env_level).upper(), logging.INFO)
@@ -125,25 +130,23 @@ def setup_logging(
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
 
-    # 1. Configure console stream handler first to guarantee log output
-    if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
-        console_handler = logging.StreamHandler()
+    if force:
+        _remove_handlers(root_logger)
+
+    # 1. Console handler: the backend writes ECS JSON to stdout as well.
+    if not any(
+        isinstance(handler, logging.StreamHandler)
+        and not isinstance(handler, RotatingFileHandler)
+        for handler in root_logger.handlers
+    ):
+        console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(level)
-        console_formatter = logging.Formatter(
-            "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        )
-        console_handler.setFormatter(console_formatter)
+        console_handler.setFormatter(_build_formatter())
+        console_handler.addFilter(RequestContextFilter())
         root_logger.addHandler(console_handler)
 
-    if force:
-        for h in list(root_logger.handlers):
-            if isinstance(h, RotatingFileHandler):
-                h.close()
-                root_logger.removeHandler(h)
-
-    # 2. Configure rotating JSON file handler
-    if not any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
+    # 2. Rotating JSON file handler
+    if not any(isinstance(handler, RotatingFileHandler) for handler in root_logger.handlers):
         try:
             log_dir = Path(file_path).parent
             log_dir.mkdir(parents=True, exist_ok=True)
@@ -154,15 +157,14 @@ def setup_logging(
                 encoding="utf-8",
             )
             file_handler.setLevel(level)
-            file_handler.setFormatter(ECSJsonFormatter())
+            file_handler.setFormatter(_build_formatter())
+            file_handler.addFilter(RequestContextFilter())
             root_logger.addHandler(file_handler)
         except Exception as exc:
             root_logger.warning(
                 f"Failed to initialize rotating JSON file handler at {file_path}: {exc}. "
                 "Continuing with console logging only."
             )
-
-
 
     # Configure cinebox namespace
     cinebox_logger = logging.getLogger("cinebox")

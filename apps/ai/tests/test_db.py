@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import threading
+import time
 import unittest
-from unittest.mock import MagicMock
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import MagicMock, patch
 
 import psycopg
 
@@ -49,6 +52,40 @@ class DatabaseTests(unittest.TestCase):
         apply_connection_settings(mock_conn, settings)
 
         mock_cursor.execute.assert_any_call("SET hnsw.ef_search = 100;")
+
+    def test_connection_pool_is_initialized_once_under_concurrency(self) -> None:
+        import app.core.db as db_module
+
+        created: list[object] = []
+
+        class FakePool:
+            closed = False
+
+            def __init__(self, *args, **kwargs) -> None:
+                created.append(self)
+                time.sleep(0.1)
+
+            def close(self) -> None:
+                self.closed = True
+
+        old_pool = db_module._POOL
+        db_module._POOL = None
+        barrier = threading.Barrier(8)
+        try:
+            with (
+                patch.object(db_module, "ConnectionPool", FakePool),
+                ThreadPoolExecutor(max_workers=8) as executor,
+            ):
+                def get_pool(_: int):
+                    barrier.wait()
+                    return db_module.get_connection_pool(Settings())
+
+                pools = list(executor.map(get_pool, range(8)))
+        finally:
+            db_module._POOL = old_pool
+
+        self.assertEqual(len(created), 1)
+        self.assertTrue(all(pool is pools[0] for pool in pools))
 
     def test_live_postgres_connection_applies_settings(self) -> None:
         settings = Settings()

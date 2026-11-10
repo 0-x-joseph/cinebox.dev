@@ -1,3 +1,5 @@
+"""User data export and import in JSON, CSV and XML."""
+
 from __future__ import annotations
 
 import csv
@@ -28,6 +30,10 @@ class DataTransferService:
     ) -> None:
         self.interaction_repo = interaction_repo
         self.conversation_repo = conversation_repo
+
+    # -----------------------------------------------------------------------
+    # Export
+    # -----------------------------------------------------------------------
 
     def export_data(
         self,
@@ -71,6 +77,7 @@ class DataTransferService:
     def _export_json(
         self, user_id: str, interactions: list[dict], conversations: list[dict], data_type: str
     ) -> str:
+        """Serialize exported records as JSON."""
         payload: dict[str, Any] = {
             "user_id": user_id,
             "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -84,6 +91,7 @@ class DataTransferService:
     def _export_csv(
         self, user_id: str, interactions: list[dict], conversations: list[dict], data_type: str
     ) -> str:
+        """Serialize exported records as the canonical CSV table."""
         output = io.StringIO()
         if data_type == "interactions":
             writer = csv.DictWriter(
@@ -161,6 +169,7 @@ class DataTransferService:
     def _export_xml(
         self, user_id: str, interactions: list[dict], conversations: list[dict], data_type: str
     ) -> str:
+        """Serialize exported records as XML."""
         root = ET.Element("user_data", {"user_id": user_id, "exported_at": datetime.now(timezone.utc).isoformat()})
         if data_type in ("all", "interactions"):
             interactions_elem = ET.SubElement(root, "interactions")
@@ -184,6 +193,10 @@ class DataTransferService:
                 ET.SubElement(elem, "created_at").text = str(item["created_at"] or "")
 
         return ET.tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
+
+    # -----------------------------------------------------------------------
+    # Import
+    # -----------------------------------------------------------------------
 
     def import_data(
         self,
@@ -230,7 +243,12 @@ class DataTransferService:
             "imported_conversations": imported_conversations,
         }
 
+    # -----------------------------------------------------------------------
+    # Parsers
+    # -----------------------------------------------------------------------
+
     def _parse_json_import(self, text_content: str) -> tuple[list[dict], list[dict]]:
+        """Parse and validate JSON import records."""
         try:
             data = json.loads(text_content)
         except Exception as e:
@@ -273,6 +291,7 @@ class DataTransferService:
         return interactions, conversations
 
     def _parse_csv_import(self, text_content: str) -> tuple[list[dict], list[dict]]:
+        """Parse and validate CSV import rows."""
         try:
             reader = csv.DictReader(io.StringIO(text_content.strip()))
         except Exception as e:
@@ -310,6 +329,7 @@ class DataTransferService:
         return interactions, conversations
 
     def _parse_xml_import(self, text_content: str) -> tuple[list[dict], list[dict]]:
+        """Parse and validate XML import records."""
         try:
             root = ET.fromstring(text_content)  # nosec B314
         except Exception as e:
@@ -363,7 +383,12 @@ class DataTransferService:
 
         return interactions, conversations
 
+    # -----------------------------------------------------------------------
+    # Validation
+    # -----------------------------------------------------------------------
+
     def _validate_interaction_item(self, item: dict, user_id: Any, idx: int) -> None:
+        """Validate one imported interaction row."""
         if not user_id:
             raise DataTransferValidationError(f"Interaction at index {idx} is missing required 'user_id'")
         if "tmdb_id" not in item or item["tmdb_id"] is None:
@@ -412,6 +437,7 @@ class DataTransferService:
                 )
 
     def _validate_conversation_item(self, item: dict, user_id: Any, idx: int) -> None:
+        """Validate one imported conversation row."""
         if not user_id:
             raise DataTransferValidationError(f"Conversation message at index {idx} is missing required 'user_id'")
         conv_id = str(item.get("conversation_id", "")).strip()

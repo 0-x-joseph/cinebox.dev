@@ -1,3 +1,5 @@
+"""TMDB HTTP client with retry and rate-limit handling."""
+
 from __future__ import annotations
 
 import asyncio
@@ -10,6 +12,9 @@ import httpx
 
 from app.core.config import Settings
 
+# -----------------------------------------------------------------------
+# Exceptions
+# -----------------------------------------------------------------------
 
 class TMDBClientError(Exception):
     """Raised when the TMDB client cannot complete a request."""
@@ -26,6 +31,10 @@ class TMDBRateLimitError(TMDBClientError):
         super().__init__(message)
         self.retry_after = retry_after
 
+
+# -----------------------------------------------------------------------
+# Client
+# -----------------------------------------------------------------------
 
 class TMDBClient:
     def __init__(
@@ -48,6 +57,7 @@ class TMDBClient:
             self._sync_client = None
 
     def _get_sync_client(self) -> httpx.Client:
+        """Return the persistent synchronous HTTP client, creating it on first use."""
         if self._sync_client is None or self._sync_client.is_closed:
             self._sync_client = httpx.Client(
                 base_url=self._settings.tmdb_base_url,
@@ -109,6 +119,7 @@ class TMDBClient:
         *,
         params: Mapping[str, str | int | float | None] | None = None,
     ) -> dict[str, Any]:
+        """Fetch a TMDB JSON object asynchronously with retries."""
         if not self._settings.tmdb_api_key:
             raise TMDBClientError("TMDB_API_KEY is not configured")
 
@@ -153,6 +164,7 @@ class TMDBClient:
         self,
         params: Mapping[str, str | int | float | None] | None,
     ) -> dict[str, str | int | float]:
+        """Merge the API key and non-null query parameters."""
         request_params: dict[str, str | int | float] = {
             "api_key": self._settings.tmdb_api_key,
         }
@@ -166,6 +178,10 @@ class TMDBClient:
 
         return request_params
 
+
+# -----------------------------------------------------------------------
+# Singleton
+# -----------------------------------------------------------------------
 
 @lru_cache(maxsize=1)
 def get_tmdb_client() -> TMDBClient:

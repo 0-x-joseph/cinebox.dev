@@ -1,3 +1,5 @@
+"""Catalog, operational and user taste analytics."""
+
 from __future__ import annotations
 
 import csv
@@ -29,6 +31,10 @@ class AnalyticsService:
         self.settings = settings
         self.rate_limiter = RateLimiter(settings)
         self.telemetry = TelemetryCollector.get_instance()
+
+    # -----------------------------------------------------------------------
+    # Catalog analytics
+    # -----------------------------------------------------------------------
 
     def get_catalog_analytics(
         self,
@@ -111,6 +117,10 @@ class AnalyticsService:
 
         return output.getvalue(), "text/csv"
 
+    # -----------------------------------------------------------------------
+    # Operational analytics
+    # -----------------------------------------------------------------------
+
     def get_operational_analytics(self) -> dict[str, Any]:
         """
         Fetch real-time operational telemetry and interaction activity.
@@ -178,6 +188,10 @@ class AnalyticsService:
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
 
+    # -----------------------------------------------------------------------
+    # User profile analytics
+    # -----------------------------------------------------------------------
+
     def get_user_profile_analytics(self, user_id: str) -> dict[str, Any]:
         """
         Synthesize personal taste profile metrics for a specific user:
@@ -223,6 +237,10 @@ class AnalyticsService:
             "decade_breakdown": decades,
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
+
+    # -----------------------------------------------------------------------
+    # Helpers
+    # -----------------------------------------------------------------------
 
     @staticmethod
     def _compute_engagement_metrics(activity: dict[str, Any]) -> dict[str, Any]:

@@ -1,3 +1,5 @@
+"""Generate poster embeddings for catalog items."""
+
 from __future__ import annotations
 
 import argparse
@@ -27,7 +29,12 @@ logging.basicConfig(
 logger = logging.getLogger("cinebox.poster-embed")
 
 
+# -----------------------------------------------------------------------
+# CLI
+# -----------------------------------------------------------------------
+
 def parse_args() -> argparse.Namespace:
+    """Parse command-line poster-embedding options."""
     parser = argparse.ArgumentParser(
         description="Generate visual embeddings for catalog posters using CLIP."
     )
@@ -68,7 +75,12 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> None:
+    """Generate poster embeddings for eligible catalog items."""
     args = parse_args()
     settings = get_settings()
 
@@ -81,6 +93,7 @@ def main() -> None:
     stop_requested = False
 
     def handle_signal(sig, frame):
+        """Request a graceful stop after the active batch."""
         nonlocal stop_requested
         if not stop_requested:
             logger.warning("Interruption received (SIGINT). Finishing active batch...")

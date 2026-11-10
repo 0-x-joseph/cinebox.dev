@@ -67,3 +67,4 @@ data/
 .secrets/*
 .secrets
 .vscode/
+docs/
