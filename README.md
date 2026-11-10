@@ -285,6 +285,7 @@ docker compose exec ai-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
 | `make up` | Build and start the standard stack. |
 | `make up-full` | Download/check the full AI seed and start full-catalog mode. |
 | `make seed-download` | Download or verify the cached full catalog seed. |
+| `make catalog-status` | Show the current AI catalog row count. |
 | `make ps` | Show running container status. |
 | `make logs` | Follow all container logs. |
 | `make build` | Rebuild images. |
@@ -296,6 +297,8 @@ docker compose exec ai-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
 | `make reset-data` | Destructive, confirmation-protected removal of Compose-managed volumes. |
 
 After editing `.env`, recreate affected services with `docker compose up -d`, adding `--build` when code or image dependencies changed. AI databases live in bind-mounted `data/pgdata*` directories and are **not** removed by the volume-reset target. Do not delete these directories to troubleshoot without backing up data first.
+
+Offline AI catalog-build targets (`db-init`, `queue-build`, `ingest`, `embed-text`, `embed-posters`, `hnsw-drop`, `hnsw-rebuild`, `offline-smoke-test`) live in [`apps/ai/Makefile`](apps/ai/Makefile) and are documented in [`apps/ai/README.md`](apps/ai/README.md#9-queue-based-ingestion--vector-pipelines).
 
 ### Service access
 
@@ -383,7 +386,7 @@ Django/allauth/MFA/passkey/session tables and `django-celery-results` tables are
 
 ### AI database
 
-The SQL schema is initialized by [`CatalogRepository.init_schema()`](apps/ai/app/repositories/catalog.py); additional queue/index changes are in [`apps/ai/migrations/`](apps/ai/migrations/).
+The catalog and user-state schema is initialized by [`app/db/schema.py`](apps/ai/app/db/schema.py) from the SQL baselines in [`app/db/sql/`](apps/ai/app/db/sql/); HNSW and bulk-load operations remain in [`apps/ai/migrations/`](apps/ai/migrations/).
 
 | Table | Key fields and types | Relations / purpose |
 | --- | --- | --- |
