@@ -1,3 +1,5 @@
+"""FastAPI application wiring and lifecycle."""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -27,8 +29,13 @@ settings = get_settings()
 rate_limiter = RateLimiter(settings)
 
 
+# -----------------------------------------------------------------------
+# Lifecycle
+# -----------------------------------------------------------------------
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Initialize the schema, optional model warmup and shutdown cleanup."""
     max_retries = 5
     for attempt in range(1, max_retries + 1):
         try:
@@ -63,8 +70,13 @@ async def lifespan(app: FastAPI):
     close_connection_pool()
 
 
+# -----------------------------------------------------------------------
+# Middleware
+# -----------------------------------------------------------------------
+
 class JitRateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Apply the JIT rate limit to recommendation POST routes."""
         if request.method == "POST" and request.url.path in (
             "/ai/recommend/by-cast",
             "/ai/recommend/by-covers",
@@ -94,13 +106,19 @@ app.add_middleware(TelemetryMiddleware)
 app.add_middleware(JitRateLimitMiddleware)
 
 
+# -----------------------------------------------------------------------
+# Service endpoints
+# -----------------------------------------------------------------------
+
 @app.get("/metrics", include_in_schema=False)
 def metrics() -> Response:
+    """Expose Prometheus metrics."""
     return metrics_response()
 
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Log unhandled exceptions and return a generic 500 response."""
     logger.exception(f"Unhandled server error on {request.method} {request.url.path}: {str(exc)}")
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -118,6 +136,7 @@ app.include_router(analytics_router)
 
 @app.get("/")
 def read_root() -> dict[str, str]:
+    """Return basic service identity and status."""
     return {
         "service": "ai",
         "status": "ok",

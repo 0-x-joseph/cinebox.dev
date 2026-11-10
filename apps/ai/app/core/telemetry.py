@@ -1,3 +1,5 @@
+"""Request telemetry, access logging and metrics collection."""
+
 from __future__ import annotations
 
 import collections
@@ -25,6 +27,10 @@ HEALTH_CHECK_PATHS = {"/health/live", "/health/ready", "/ai/health", "/health"}
 SLOW_REQUEST_THRESHOLD_NS = 1_000_000_000
 
 
+# -----------------------------------------------------------------------
+# HTTP helpers
+# -----------------------------------------------------------------------
+
 def client_ip(request: Request) -> str | None:
     """Best-effort client address. The reverse proxy must overwrite forwarded headers."""
     forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
@@ -39,6 +45,10 @@ def client_ip(request: Request) -> str | None:
     return None
 
 
+# -----------------------------------------------------------------------
+# Models
+# -----------------------------------------------------------------------
+
 @dataclass
 class TelemetryEvent:
     request_id: str
@@ -51,6 +61,10 @@ class TelemetryEvent:
     error: str | None = None
 
 
+# -----------------------------------------------------------------------
+# Collector
+# -----------------------------------------------------------------------
+
 class TelemetryCollector:
     _instance: TelemetryCollector | None = None
 
@@ -61,11 +75,13 @@ class TelemetryCollector:
 
     @classmethod
     def get_instance(cls) -> TelemetryCollector:
+        """Return the process-wide telemetry collector."""
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance
 
     def record(self, event: TelemetryEvent) -> None:
+        """Append one request event to the bounded history."""
         self._events.append(event)
 
     def record_rate_limit_bypass(self) -> None:
@@ -74,12 +90,15 @@ class TelemetryCollector:
 
     @property
     def rate_limit_bypassed_count(self) -> int:
+        """Number of requests processed while rate limiting was bypassed."""
         return self._rate_limit_bypassed_count
 
     def get_recent_events(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Return recent request events as dictionaries."""
         return [asdict(e) for e in list(self._events)[-limit:]]
 
     def get_summary(self) -> dict[str, Any]:
+        """Return aggregate request counts, latency and error rate."""
         events = list(self._events)
         if not events:
             return {
@@ -115,6 +134,7 @@ class TelemetryCollector:
         }
 
     def clear(self) -> None:
+        """Reset collected events and bypass counters."""
         self._events.clear()
         self._rate_limit_bypassed_count = 0
 
@@ -148,8 +168,13 @@ def original_url(request: Request) -> str:
     return f"{base}?{query}" if query else base
 
 
+# -----------------------------------------------------------------------
+# Middleware
+# -----------------------------------------------------------------------
+
 class TelemetryMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Time a request, bind log context and emit its access event."""
         if request.url.path == "/metrics":
             return await call_next(request)
 

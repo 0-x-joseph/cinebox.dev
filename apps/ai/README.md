@@ -83,6 +83,8 @@ The `Makefile` wraps common Docker and development commands:
 | `make seed-download` | Fetch full catalog seed asset from GitHub Releases into `data/seed-full/` |
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
+> The offline ingestion, embedding and HNSW targets are grouped separately at the bottom of the `Makefile` and documented in [§9 Queue-Based Ingestion](#9-queue-based-ingestion--vector-pipelines). Run `make help` for the grouped list.
+
 ---
 
 ## 4. Architecture & Service Topology
@@ -793,6 +795,68 @@ CineBox features high-throughput ingestion and embedding pipelines designed to s
 | **Text Embedding Pipeline**| `python scripts/run_embeddings.py` | Generates normalized 384-dimensional semantic vectors (`all-MiniLM-L6-v2`) in batches with bulk relation pre-loading and throughput metrics. |
 | **Poster Embedding Pipeline**| `python scripts/run_poster_embeddings.py` | Concurrently downloads `w342` posters and generates 512-dimensional normalized visual vectors via `CLIP ViT-B-32`. |
 | **HNSW Index Rebuild** | `migrations/004_rebuild_hnsw_after_bulk.sql` | Recreates HNSW indexes post-bulk load with `m = 16, ef_construction = 128` and parallel maintenance memory. |
+
+### Offline Pipeline Targets
+
+The offline catalog-build commands live at the bottom of the `Makefile` under **Offline catalog build**; they are separate from the online `up`/`dev` targets.
+
+| Target | Underlying command | Purpose |
+| :--- | :--- | :--- |
+| `make db-up` | `docker compose up -d ai-db redis` | Start only the database and Redis and wait for health |
+| `make db-down` | `docker compose stop ai-db redis` | Stop only the database and Redis |
+| `make db-init` | `scripts/init_db.py` | Create catalog and `ingest_queue` schemas |
+| `make db-shell` | `psql` in `ai-db` | Inspect the AI database |
+| `make queue-build` | `scripts/build_id_queue.py` | Build `ingest_queue` from TMDB daily exports |
+| `make queue-status` | `psql` count by status | Show pending/in-progress/done/failed queue counts |
+| `make ingest` | `scripts/run_ingest.py --queue` | Drain the queue through the TMDB ingestion worker |
+| `make embed-text` | `scripts/run_embeddings.py` | Generate 384-d text embeddings |
+| `make embed-posters` | `scripts/run_poster_embeddings.py` | Download posters and generate 512-d CLIP embeddings |
+| `make embed-all` | text + poster targets | Run both embedding pipelines in order |
+| `make hnsw-drop` | `migrations/003_drop_hnsw_for_bulk_load.sql` | Drop HNSW indexes before bulk ingestion |
+| `make hnsw-rebuild` | `migrations/004_rebuild_hnsw_after_bulk.sql` | Rebuild HNSW indexes after embedding |
+| `make catalog-stats` | `psql` catalog queries | Show item counts, vector coverage and HNSW indexes |
+| `make pipeline-status` | queue + catalog queries | Show queue and embedding status together |
+| `make crawl` | `scripts/run_ingest.py --persist` | Legacy non-queue source crawl |
+| `make offline-build` | ordered sequence below | Full offline rebuild; requires `CONFIRM=1` |
+| `make offline-smoke-test` | small end-to-end sequence | 10-title pipeline in a separate database |
+| `make freeze-seed` | stats + `dump-seed` | Export the small seed after a build |
+| `make freeze-full` | stats + `dump-seed-full` | Export the full seed after a build |
+
+Recommended full rebuild:
+
+```bash
+make offline-build CONFIRM=1 QUEUE_MOVIES=16000 QUEUE_TV=12000
+```
+
+It runs `db-up -> db-init -> hnsw-drop -> queue-build -> ingest -> embed-all -> hnsw-rebuild -> catalog-stats`.
+
+### Offline Smoke Test
+
+For a reproducible demonstration without touching the main catalog:
+
+```bash
+make offline-smoke-test
+```
+
+The target starts the database, **drops and recreates only `cinebox_ai_test_pipeline`**, then runs queue build (10 movies / 5 TV), ingestion (10 items), text and poster embeddings (10 each), HNSW rebuild, and final status. The main `cinebox_ai` catalog is untouched.
+
+The smoke database is kept after the run for inspection:
+
+```bash
+make pipeline-status DB_NAME=cinebox_ai_test_pipeline
+```
+
+The next smoke run resets it again. The first queue build downloads the TMDB daily export files, so allow a little time on a cold run. Override the sample size with `SMOKE_QUEUE_MOVIES`, `SMOKE_QUEUE_TV`, `SMOKE_INGEST_LIMIT`, `SMOKE_EMBED_LIMIT`, `SMOKE_POSTER_LIMIT`, or the database name with `SMOKE_DB`.
+
+Useful partial runs:
+
+```bash
+make queue-build QUEUE_DATE=10_01_2026 QUEUE_DRY_RUN=1
+make ingest INGEST_LIMIT=500
+make embed-text EMBED_LIMIT=1000
+make embed-posters POSTER_LIMIT=500 POSTER_CONCURRENCY=8
+make pipeline-status
+```
 
 ---
 

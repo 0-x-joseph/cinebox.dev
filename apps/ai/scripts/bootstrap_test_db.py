@@ -28,7 +28,12 @@ from app.repositories.catalog import CatalogRepository
 DEFAULT_TEST_DB_URL = "postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test"
 
 
+# -----------------------------------------------------------------------
+# Bootstrap
+# -----------------------------------------------------------------------
+
 def bootstrap_test_database(test_db_url: str) -> None:
+    """Create the dedicated test database and initialize its schema."""
     # 1. Enforce safety guard
     validate_test_database(test_db_url)
 
@@ -104,7 +109,12 @@ def bootstrap_test_database(test_db_url: str) -> None:
     print(f"Successfully bootstrapped test database '{target_dbname}'.")
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> None:
+    """Run the test-database bootstrap CLI."""
     parser = argparse.ArgumentParser(
         description="Bootstrap test database and schemas for CineBox AI."
     )

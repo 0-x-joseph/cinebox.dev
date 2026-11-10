@@ -1,3 +1,5 @@
+"""Interaction recording routes."""
+
 from __future__ import annotations
 
 from collections.abc import Generator
@@ -16,6 +18,7 @@ router = APIRouter(prefix="/ai/interactions", tags=["interactions"])
 
 
 def get_interaction_repository() -> Generator[InteractionRepository, None, None]:
+    """Yield an interaction repository bound to the request connection."""
     connection: psycopg.Connection | None = None
     settings = get_settings()
     try:
@@ -64,6 +67,7 @@ class InteractionCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_rating_value(self) -> "InteractionCreateRequest":
+        """Require a rating for rate actions and reject it for other actions."""
         if self.action == "rate" and self.rating_value is None:
             raise ValueError("rating_value is required when action is 'rate'")
         if self.action != "rate" and self.rating_value is not None:
@@ -82,6 +86,7 @@ def record_interaction(
     user_id: str = Depends(get_current_user_id),
     repo: InteractionRepository = Depends(get_interaction_repository),
 ) -> InteractionCreateResponse:
+    """Record one interaction for the verified user."""
     try:
         interaction_id = repo.record_interaction(
             user_id=user_id,

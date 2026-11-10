@@ -1,6 +1,9 @@
+"""PostgreSQL pooling, connection setup and test-database validation."""
+
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 import psycopg
@@ -21,6 +24,10 @@ class DatabaseConfigError(ValueError):
     """Raised when the database configuration is invalid."""
 
 
+# -----------------------------------------------------------------------
+# Connection wrapper
+# -----------------------------------------------------------------------
+
 class PooledConnectionWrapper:
     """Proxy around psycopg connection to return it to the pool on close()."""
 
@@ -30,6 +37,7 @@ class PooledConnectionWrapper:
         self._returned = False
 
     def close(self) -> None:
+        """Return the wrapped connection to its pool exactly once."""
         if not self._returned:
             self._returned = True
             try:
@@ -48,45 +56,56 @@ class PooledConnectionWrapper:
 
 
 _POOL: ConnectionPool | None = None
+_POOL_LOCK = threading.Lock()
 
+
+# -----------------------------------------------------------------------
+# Pool
+# -----------------------------------------------------------------------
 
 def get_connection_pool(settings: Settings) -> ConnectionPool | None:
     """Return or initialize the singleton connection pool if psycopg_pool is available."""
     global _POOL
     if ConnectionPool is None:
         return None
-    if _POOL is None or getattr(_POOL, "closed", False):
-        try:
-            _POOL = ConnectionPool(
-                settings.database_url,
-                min_size=2,
-                max_size=10,
-                kwargs={"row_factory": dict_row},
-                open=True,
-            )
-            logger.info(
-                "Database connection pool initialized",
-                extra={"db.pool.min_size": 2, "db.pool.max_size": 10},
-            )
-        except Exception as e:
-            logger.warning(
-                f"Could not initialize connection pool: {e}. Falling back to unpooled connections.",
-                extra={"db.pool.initialized": False, "error.type": type(e).__name__},
-            )
-            return None
-    return _POOL
+    with _POOL_LOCK:
+        if _POOL is None or getattr(_POOL, "closed", False):
+            try:
+                _POOL = ConnectionPool(
+                    settings.database_url,
+                    min_size=2,
+                    max_size=10,
+                    kwargs={"row_factory": dict_row},
+                    open=True,
+                )
+                logger.info(
+                    "Database connection pool initialized",
+                    extra={"db.pool.min_size": 2, "db.pool.max_size": 10},
+                )
+            except Exception as e:
+                logger.warning(
+                    f"Could not initialize connection pool: {e}. Falling back to unpooled connections.",
+                    extra={"db.pool.initialized": False, "error.type": type(e).__name__},
+                )
+                return None
+        return _POOL
 
 
 def close_connection_pool() -> None:
     """Gracefully close the global connection pool."""
     global _POOL
-    if _POOL is not None and not getattr(_POOL, "closed", False):
-        try:
-            _POOL.close()
-        except Exception:
-            pass
-        _POOL = None
+    with _POOL_LOCK:
+        if _POOL is not None and not getattr(_POOL, "closed", False):
+            try:
+                _POOL.close()
+            except Exception:
+                pass
+            _POOL = None
 
+
+# -----------------------------------------------------------------------
+# Connection setup
+# -----------------------------------------------------------------------
 
 def apply_connection_settings(connection: psycopg.Connection, settings: Settings) -> None:
     """Apply connection-level HNSW search tuning to a postgres connection."""
@@ -106,7 +125,12 @@ def apply_connection_settings(connection: psycopg.Connection, settings: Settings
                 logger.info(f"Skipping hnsw.iterative_scan setting (not supported): {e}")
 
 
+# -----------------------------------------------------------------------
+# Connection access
+# -----------------------------------------------------------------------
+
 def get_postgres_connection(settings: Settings) -> psycopg.Connection:
+    """Check out a pooled connection, falling back to a direct connection."""
     database_url = settings.database_url
     prefix = "postgresql://"
     if not database_url.startswith(prefix):
@@ -144,6 +168,10 @@ def get_postgres_connection(settings: Settings) -> psycopg.Connection:
     apply_connection_settings(connection, settings)
     return connection
 
+
+# -----------------------------------------------------------------------
+# Test database validation
+# -----------------------------------------------------------------------
 
 def validate_test_database(db_url_or_conn: str | psycopg.Connection) -> str:
     """

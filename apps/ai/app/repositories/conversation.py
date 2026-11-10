@@ -1,3 +1,5 @@
+"""Conversation history persistence."""
+
 from __future__ import annotations
 
 import psycopg
@@ -6,6 +8,10 @@ import psycopg
 class ConversationRepository:
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
+
+    # -----------------------------------------------------------------------
+    # Writes
+    # -----------------------------------------------------------------------
 
     def add_message(self, conversation_id: str, user_id: str, role: str, content: str) -> None:
         """Add a new message to a conversation."""
@@ -17,6 +23,10 @@ class ConversationRepository:
             (conversation_id, user_id, role, content)
         )
         self._connection.commit()
+
+    # -----------------------------------------------------------------------
+    # Reads
+    # -----------------------------------------------------------------------
 
     def get_history(
         self, conversation_id: str, user_id: str, limit: int = 10

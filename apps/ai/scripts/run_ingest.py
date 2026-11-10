@@ -1,3 +1,5 @@
+"""Catalog ingestion CLI."""
+
 from __future__ import annotations
 
 import argparse
@@ -36,7 +38,12 @@ logging.basicConfig(
 logger = logging.getLogger("cinebox.ingest")
 
 
+# -----------------------------------------------------------------------
+# CLI
+# -----------------------------------------------------------------------
+
 def parse_args() -> argparse.Namespace:
+    """Parse command-line ingestion options."""
     parser = argparse.ArgumentParser(description="Run catalog ingestion against TMDB.")
     parser.add_argument(
         "--queue",
@@ -110,6 +117,10 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# -----------------------------------------------------------------------
+# Queue ingestion
+# -----------------------------------------------------------------------
+
 async def run_queue_ingest(
     *,
     limit: int | None = None,
@@ -119,6 +130,7 @@ async def run_queue_ingest(
     language: str = "en-US",
     stale_minutes: int = 30,
 ) -> dict[str, Any]:
+    """Drain the ingestion queue with bounded concurrency until empty or stopped."""
     settings = get_settings()
     connection = get_postgres_connection(settings)
     tmdb_client = TMDBClient(settings)
@@ -141,6 +153,7 @@ async def run_queue_ingest(
     stop_requested = False
 
     def handle_signal():
+        """Request a graceful stop, or exit on a second signal."""
         nonlocal stop_requested
         if not stop_requested:
             logger.warning("Interruption received (SIGINT/SIGTERM). Stopping gracefully after in-flight tasks...")
@@ -181,6 +194,7 @@ async def run_queue_ingest(
             in_flight_keys = {(int(row["tmdb_id"]), str(row["content_type"])) for row in batch}
 
             async def process_candidate(candidate: dict[str, Any]) -> tuple[dict[str, Any], str, Any, str | None]:
+                """Fetch and normalize one queued candidate for persistence."""
                 tmdb_id = int(candidate["tmdb_id"])
                 content_type = str(candidate["content_type"])
 
@@ -300,6 +314,10 @@ async def run_queue_ingest(
     }
 
 
+# -----------------------------------------------------------------------
+# Source ingestion
+# -----------------------------------------------------------------------
+
 async def run_ingest(
     *,
     content_types: list[str] | None,
@@ -310,6 +328,7 @@ async def run_ingest(
     limit: int | None,
     persist: bool,
 ) -> dict[str, object]:
+    """Ingest catalog source pages and optionally persist normalized items."""
     display_limit = limit if limit is not None else 5
     settings = get_settings()
     tmdb_client = TMDBClient(settings)
@@ -359,7 +378,12 @@ async def run_ingest(
     }
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> None:
+    """Run the ingestion CLI."""
     args = parse_args()
 
     if args.queue:

@@ -1,3 +1,5 @@
+"""Generate text embeddings for catalog items."""
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +20,12 @@ logging.basicConfig(
 logger = logging.getLogger("cinebox.embed")
 
 
+# -----------------------------------------------------------------------
+# CLI
+# -----------------------------------------------------------------------
+
 def parse_args() -> argparse.Namespace:
+    """Parse command-line embedding options."""
     parser = argparse.ArgumentParser(description="Generate text embeddings for catalog items.")
     parser.add_argument(
         "--batch-size",
@@ -35,7 +42,12 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> None:
+    """Generate embeddings for catalog items at the current version."""
     args = parse_args()
     settings = get_settings()
 

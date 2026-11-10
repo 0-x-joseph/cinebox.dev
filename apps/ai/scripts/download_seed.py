@@ -34,10 +34,15 @@ DEFAULT_SHA256 = os.getenv(
 DEFAULT_DEST = os.getenv("SEED_DEST", "data/seed-full/cinebox_seed_full.sql.gz")
 
 
+# -----------------------------------------------------------------------
+# Redirect handling
+# -----------------------------------------------------------------------
+
 class AuthStrippingRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Redirect handler that strips Authorization headers on cross-host or signed storage redirects."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Strip credentials when following a cross-host or signed redirect."""
         new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new_req is not None:
             req_host = urllib.parse.urlsplit(req.get_full_url()).netloc
@@ -49,6 +54,10 @@ class AuthStrippingRedirectHandler(urllib.request.HTTPRedirectHandler):
                     new_req.unredirected_hdrs.pop(h, None)
         return new_req
 
+
+# -----------------------------------------------------------------------
+# Download helpers
+# -----------------------------------------------------------------------
 
 def compute_file_sha256(file_path: str, block_size: int = 1024 * 1024) -> str:
     """Computes SHA-256 checksum of a local file."""
@@ -314,7 +323,12 @@ def download_seed(
     return 1
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> None:
+    """Run the seed-download CLI."""
     parser = argparse.ArgumentParser(
         description="Download CineBox AI full catalog database seed from GitHub Releases."
     )

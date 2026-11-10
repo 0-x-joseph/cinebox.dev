@@ -28,12 +28,18 @@ DEFAULT_URL = "postgresql://postgres:postgres@localhost:5432/cinebox_ai"
 COLUMNS = ("text_embedding", "poster_embedding")
 
 
+# -----------------------------------------------------------------------
+# Benchmark helpers
+# -----------------------------------------------------------------------
+
 def percentile(values: list[float], p: float) -> float:
+    """Return the requested percentile of a sorted sample."""
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, round(p / 100 * (len(ordered) - 1)))]
 
 
 def build_sql(column: str, content_type: str | None) -> str:
+    """Build the SQL query for the selected scan mode."""
     type_clause = "AND content_type = %s" if content_type else ""
     return f"""
         SELECT tmdb_id, content_type
@@ -45,6 +51,7 @@ def build_sql(column: str, content_type: str | None) -> str:
 
 
 def run_queries(conn, sql, vectors, k, content_type):
+    """Run one query repeatedly and return timing samples."""
     keysets, latencies = [], []
     for vec in vectors:
         params = ([content_type] if content_type else []) + [vec, k]
@@ -55,7 +62,12 @@ def run_queries(conn, sql, vectors, k, content_type):
     return keysets, latencies
 
 
+# -----------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------
+
 def main() -> int:
+    """Run the HNSW benchmark CLI."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--database-url", default=os.environ.get("DATABASE_URL", DEFAULT_URL))
     parser.add_argument("--column", choices=COLUMNS, default="text_embedding")
