@@ -559,7 +559,7 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
   routing through Nginx.
 - Produced architecture diagrams and operational documentation.
 
-## Resourcescommunity relationships
+## Resources
 
 ### Project documentation
 
