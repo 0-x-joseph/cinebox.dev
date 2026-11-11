@@ -508,11 +508,31 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 ### ybouryal — application backend
 
-- Built Django models, REST endpoints, serializers/services, authentication integrations, and API documentation.
-- Implemented watchlists, preferences/reactions, threaded discussions/votes, member messaging, and notification workflows.
-- Integrated the AI gateway, internal JWT identity, activity/outbox delivery, and private personal-data export lifecycle.
-- Added backend regression tests, backend ci checks, and implementation documentation.
-- ...
+- Designed and maintained the Django/DRF backend architecture, organizing functionality into models, querysets, serializers, services and API views with documented integration contracts.
+- Built the application’s relational data models, migrations, indexes and database constraints; used transactions and row locking to protect concurrent operations.
+- Implemented registration, login/logout, email verification, password change/reset, JWT refresh and OAuth integration with Google and 42.
+- Integrated TOTP authentication, recovery codes and WebAuthn passkeys through the authentication libraries, including enrollment, login challenges and factor management.
+- Added authentication security controls: HttpOnly/Secure cookies, CSRF enforcement, password-bound token revocation, request validation and ownership/visibility checks.
+- Built profile APIs, privacy controls and avatar upload/replacement/deletion, including image-content validation, re-encoding and S3-compatible storage integration.
+- Implemented follow/unfollow, follower/following lists and counters, blocking/unblocking and relationship-aware access checks.
+- Built TMDB-backed movie/TV search, discovery, trending and genre APIs, media persistence, rich title metadata and explicit detail-view activity tracking.
+- Implemented watchlist creation/editing/deletion, visibility rules, default lists, title addition/removal/movement, viewing statuses, search and statistics, with concurrent-write protection and targeted cache invalidation.
+- Built personal ratings, atomic bulk rating updates, rating summaries/distributions, community aggregates, title reactions and post voting.
+- Implemented threaded discussions with nested replies, author-only editing/deletion, backend soft deletion that retains thread structure, personalized vote state and paginated Top/Latest/Trending feeds.
+- Built persistent direct/group messaging APIs and authenticated WebSocket consumers, including membership/block checks, live message broadcasting, unread tracking and multi-connection Redis presence.
+- Implemented follow, post-like, reply, mention and export-link notifications, with recipient-scoped inboxes, pagination, unread counts, read/read-all actions, deduplication and scheduled retention.
+- Integrated the independent AI service through validated gateway endpoints, short-lived signed user identities, recommendation/analytics forwarding and an SSE chat relay. AI algorithms and model generation remained owned by the AI contributor.
+- Built activity collection and the durable AI interaction outbox, including event mapping, rating-scale conversion, batched Celery delivery, leased claims, bounded retries and backoff.
+- Implemented asynchronous personal-data archive generation, authenticated downloads, emailed expiring links, archive revocation and cleanup, without claiming complete account erasure or GDPR compliance.
+- Added backend health/readiness/liveness endpoints, worker/Beat probe code, request identifiers, ECS structured logging, exception logging and persisted background-task results.
+- Developed backend regression, authorization, concurrency and integration tests; built the isolated PostgreSQL/Redis test runner and maintained backend CI checks, dependency/security updates, OpenAPI documentation and development guides.
+- Served as Technical Lead, coordinating backend architecture and cross-service API contracts with the frontend, AI and DevOps contributors.
+- **Challenges and solutions**
+- Connecting the frontend and backend: We agreed on the data each request should send and receive, and tested the features together to catch mistakes.
+- Preventing duplicate watchlist entries: Two requests could add the same title at once. We added database rules to keep each title from appearing twice in the same list.
+- Keeping messages after a disconnection: We saved messages in the database so users could reload their conversations when they connected again.
+- Sending activity to AI without slowing the website: We sent activity in the background and retried failed deliveries instead of making users wait.
+- Testing without affecting existing data: We created a separate test environment that could be cleaned up without touching the running application’s data.
 
 ### moraouf — frontend, user experience, and AI chat
 
