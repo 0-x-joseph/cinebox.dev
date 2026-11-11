@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:44534105bac090c3438adf07e1cf47cb32ae0f8c597a79f5be20de0147f10da2",
+  "claims": [
+    {
+      "id": "claim_02780bb16fc447a19ccd801dbf2d4432",
+      "statement": "Catalog analytics filters by content_type, start_year/end_year substring of release_date, and min_votes, returning summary, top-20 genre distribution, up-to-50 year trends, top-10 popularity leaders, and filter metadata.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/analytics.py",
+          "version": "repo-file-v1:sha256:8da9097bee2f228c243a9e82bcf7ce2393b4f93a47a7e1b4d122ed5fd014fb96"
+        }
+      ]
+    },
+    {
+      "id": "claim_01d1f295c4104ce7b429eb73a847cb88",
+      "statement": "Catalog analytics is cached in Redis for 300 seconds under a key containing content type, year bounds, and min_votes, and a Redis failure falls through to SQL.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/analytics.py",
+          "version": "repo-file-v1:sha256:8da9097bee2f228c243a9e82bcf7ce2393b4f93a47a7e1b4d122ed5fd014fb96"
+        }
+      ]
+    },
+    {
+      "id": "claim_878b76e883e14c4fb4f571008afe02b2",
+      "statement": "Operational analytics uses the last 1000 in-process telemetry events, reports rate-limit status/bypass counts, and exposes only like/dislike/watchlist/view/rate action counts.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/telemetry.py",
+          "version": "repo-file-v1:sha256:4564cec61d3178e4e2f01f85ee94a226a96c5a6efecf7fd45da20d564b4eb45c"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/analytics.py",
+          "version": "repo-file-v1:sha256:8da9097bee2f228c243a9e82bcf7ce2393b4f93a47a7e1b4d122ed5fd014fb96"
+        }
+      ]
+    },
+    {
+      "id": "claim_66bbf398806a4e7e90fd0a6ff48c23d5",
+      "statement": "The user taste profile combines activity summary, top-10 genre affinity, rating distribution, decade breakdown, content-type split, critic divergence, temporal patterns, and engagement metrics into a rule-based persona.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/interaction.py",
+          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/analytics.py",
+          "version": "repo-file-v1:sha256:8da9097bee2f228c243a9e82bcf7ce2393b4f93a47a7e1b4d122ed5fd014fb96"
+        }
+      ]
+    },
+    {
+      "id": "claim_31018c67f6ae4ea696a238cadff33803",
+      "statement": "Genre affinity includes like/watchlist and rate>=6 interactions, weights like=2, rate>=7 as rating/4, watchlist=1, and computes share percentages only across the returned top-10 genres.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/interaction.py",
+          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+        }
+      ]
+    },
+    {
+      "id": "claim_72064421d90c453a935eba8f8dc7bb7f",
+      "statement": "Critic persona thresholds are >1.0 Generous Enthusiast, >=0.3 Optimistic Viewer, >-0.3 Consensus Aligned, >=-1.0 Selective Critic, <-1.0 Tough Critic, or Unrated Explorer with no ratings.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/interaction.py",
+          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+        }
+      ]
+    },
+    {
+      "id": "claim_2dab7e3f829841378b66b68caed95b18",
+      "statement": "Engagement metrics compute discovery ratio only when searches exist, watchlist retention from net additions, sentiment approval from likes/(likes+dislikes), and rating completion from ratings/views.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/analytics.py",
+          "version": "repo-file-v1:sha256:8da9097bee2f228c243a9e82bcf7ce2393b4f93a47a7e1b4d122ed5fd014fb96"
+        }
+      ]
+    },
+    {
+      "id": "claim_59020c0692bd4ca988c455ad388fa33e",
+      "statement": "AI data export caps interactions and conversations at 1000 rows each with no pagination and supports JSON, CSV, and XML attachments.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/data_transfer.py",
+          "version": "repo-file-v1:sha256:2fd2f1bca43a374a992ffec069b152c90b3b11fd7e0246bbcf3dbb885721055d"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/data_transfer.py",
+          "version": "repo-file-v1:sha256:1c67738844e14cc8dcf958918a808b04540018c675d1675be5a81184005e3dcf"
+        }
+      ]
+    },
+    {
+      "id": "claim_1a37f6714c6841d0880e164fa0d232f3",
+      "statement": "AI data import validates user_id, tmdb_id, content_type, action, rating rules, UUID conversation ids, roles, and content, and overwrites every row owner with the verified token subject.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/data_transfer.py",
+          "version": "repo-file-v1:sha256:2fd2f1bca43a374a992ffec069b152c90b3b11fd7e0246bbcf3dbb885721055d"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/data_transfer.py",
+          "version": "repo-file-v1:sha256:1c67738844e14cc8dcf958918a808b04540018c675d1675be5a81184005e3dcf"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b692048607e4e659c0304e71b062c64",
+      "statement": "Import commits interaction and conversation inserts independently with no all-or-nothing transaction and no explicit payload size or row cap.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/conversation.py",
+          "version": "repo-file-v1:sha256:8b790ac1025411dff109498d5b66c734a8c7bc7c4ae95512a4e3951c688cced6"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/interaction.py",
+          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/data_transfer.py",
+          "version": "repo-file-v1:sha256:1c67738844e14cc8dcf958918a808b04540018c675d1675be5a81184005e3dcf"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

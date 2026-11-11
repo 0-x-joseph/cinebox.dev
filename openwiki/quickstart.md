@@ -3,9 +3,6 @@ type: quickstart
 title: Quickstart
 description: Entry point to the CineBox monorepo — what runs, how to boot it with Docker Compose, how to verify it, and where each subsystem is documented.
 tags: [quickstart, overview, docker-compose, local-development]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
 sources:
   - id: openwiki-source-374c6a250af3012fde5a920c
     resource: repo://apps/ai/Makefile
@@ -21,7 +18,10 @@ sources:
     resource: repo://makefile
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Quickstart
@@ -104,7 +104,7 @@ Service URLs:
 # Inside the running stack (backend + AI)
 make test
 
-# Backend only, hermetic (SQLite, locmem cache, in-memory channels)
+# Backend only (SQLite when DB_HOST is empty; locmem cache, in-memory channels)
 cd backend && poetry install --with dev && poetry run python manage.py test
 
 # AI only, inside Docker (bootstraps cinebox_ai_test)
@@ -122,24 +122,39 @@ Full test/CI mapping and known gaps are in [Testing and Quality Gates](reference
 | If you want to… | Read | Authoritative source |
 |---|---|---|
 | Understand the whole system | [System Architecture Overview](architecture/overview.md) | `docker-compose.yml`, `backend/ARCHITECTURE.md` |
-| Work on Django | [Django Backend Architecture](architecture/backend.md) | `backend/core/`, `backend/apps/` |
-| Work on Next.js | [Next.js Frontend Architecture](architecture/frontend.md) | `front-end/app/`, `front-end/lib/` |
+| Trace a request/envelope/error | [Backend Request Lifecycle](backend/request-lifecycle.md) | `backend/core/renderers.py`, middleware |
+| Change Django runtime/Celery/cache/storage | [Backend Core Runtime](backend/core-runtime.md) | `backend/core/` |
+| Work on Django domain apps | [Django Backend Architecture](architecture/backend.md) → app leaves | `backend/apps/` |
+| Work on auth/users | [Users and Authentication App Internals](backend/users-and-auth.md) | `backend/apps/authentication/`, `backend/apps/users/` |
+| Work on media/search | [Media Catalog Backend](backend/media.md) | `backend/apps/media/` |
+| Work on social/posts/ratings/watchlists | [Social](backend/social.md), [Posts and Reactions](backend/posts-and-reactions.md), [Preferences and Watchlists](backend/preferences-and-watchlists.md) | `backend/apps/{social,posts,reactions,preferences,watchlists}/` |
+| Work on notifications/chat | [Notifications and Activity](backend/notifications-and-activity.md), [Chat Backend](backend/chat.md) | `backend/apps/{notifications,activity,chat}/` |
+| Work on the AI gateway/outbox | [AI Gateway Backend](backend/ai-gateway.md) | `backend/apps/ai_gateway/` |
+| Work on GDPR/demo data | [GDPR and Demo Data Backend](backend/gdpr-and-demo-data.md) | `backend/apps/{gdpr,demo_data}/` |
 | Work on the AI service | [FastAPI AI Service Architecture](architecture/ai-service.md) | `apps/ai/app/`, `apps/ai/tests/` |
+| Find an AI route/contract | [AI Service Route Contracts](ai/routes-and-contracts.md) | `apps/ai/app/api/` |
+| Change recommendations | [AI Recommendation Strategies](ai/recommender.md) | `apps/ai/app/services/recommender.py`, repositories |
+| Change RAG chat | [AI RAG Chat Pipeline](ai/rag-chat.md) | `apps/ai/app/services/llm.py`, `api/routes/chat.py` |
+| Change embeddings/JIT | [AI Embeddings and JIT Enrichment](ai/embeddings-and-jit.md) | `embedder.py`, `jit_catalog.py`, `poster.py` |
+| Change AI ingestion/seeds | [AI Ingestion, Schema, and Seeds](ai/ingestion-and-data.md) | `apps/ai/app/pipelines/`, `scripts/`, `Makefile` |
+| Change AI analytics/exports | [AI Analytics and Data Transfer](ai/analytics-and-data-transfer.md) | `services/analytics.py`, `data_transfer.py` |
+| Work on Next.js | [Next.js Frontend Architecture](architecture/frontend.md) | `front-end/app/`, `front-end/lib/` |
+| Change routes/proxy/images | [Frontend Routing and Proxy](frontend/routing-and-proxy.md) | `front-end/app/backend/`, `media-image/`, `next.config.ts` |
+| Change session/API clients | [Frontend Session and API Clients](frontend/session-and-api-clients.md) | `front-end/lib/` |
+| Change home/discover/media UI | [Frontend Home, Discover, and Media](frontend/home-discover-media.md) | `front-end/components/{home,discover,media}/` |
+| Change profile/watchlists UI | [Frontend Profile, Social, and Watchlists](frontend/profile-social-watchlists.md) | `front-end/components/{profile,watchlist}/` |
+| Change chat/messaging UI | [Frontend Chat and Messaging UI](frontend/chat-messaging-ui.md) | `front-end/components/{chat,messaging}/` |
 | Change deployment/nginx/CI | [Deployment and Infrastructure](architecture/infrastructure.md) | `docker-compose.yml`, `infrastructure/nginx/`, `.github/workflows/` |
+| Inspect Compose services/startup | [Compose Topology and Startup](devops/compose-topology.md) | `docker-compose*.yml`, `makefile` |
+| Change nginx/TLS | [Nginx Edge and TLS](devops/nginx-and-tls.md) | `infrastructure/nginx/` |
+| Change storage/seeds | [Object Storage and Seed Data](devops/storage-and-seeds.md) | `monitoring/elk/seaweedfs/`, `apps/ai/scripts/download_seed.py` |
+| Change metrics/logs/alerts | [Observability and ELK Operations](devops/observability-and-elk.md) | `monitoring/` |
+| Change CI/images/scans | [CI, Security Gates, and Image Publishing](devops/ci-cd.md) | `.github/workflows/` |
+| Operate/back up/recover | [Runbooks, Backup, and Recovery](devops/runbooks-and-backup.md) | `makefile`, Compose, health endpoints |
+| Inspect models/tables | [Data Model Reference](reference/data-model.md) → [backend](reference/data-model-backend.md) / [AI](reference/data-model-ai.md) | `backend/apps/*/models.py`, `apps/ai/app/db/sql/` |
+| Find an endpoint | [API Endpoint Reference](reference/api-endpoints.md) → auth/users/media, social/content, chat/AI/GDPR | `backend/core/urls.py`, app URLconfs, AI route modules |
 | Configure the stack | [Configuration Reference](reference/configuration.md) | `.env.example`, `backend/core/settings.py`, `apps/ai/app/core/config.py` |
-| Fix auth/login/session issues | [Authentication and Account Lifecycle](workflows/authentication.md) | `backend/apps/authentication/`, `front-end/lib/auth-session.ts` |
-| Work on profiles/follow/block | [Accounts, Profiles, and Social Graph](workflows/accounts-and-profiles.md) | `backend/apps/users/`, `backend/apps/social/` |
-| Work on media/discovery/watchlists/ratings | [Media Catalog, Discovery, Ratings, and Watchlists](workflows/media-catalog-and-watchlists.md) | `backend/apps/media/`, `backend/apps/watchlists/`, `backend/apps/preferences/` |
-| Work on posts/votes/discussions | [Social Feed and Discussions](workflows/social-feed-and-discussions.md) | `backend/apps/posts/`, `backend/apps/reactions/` |
-| Work on user messaging/presence | [Chat and Presence](workflows/chat-and-presence.md) | `backend/apps/chat/`, `front-end/lib/messaging-*` |
-| Work on notifications/activity | [Notifications and Activity Log](workflows/notifications-and-activity.md) | `backend/apps/notifications/`, `backend/apps/activity/` |
-| Work on AI gateway/recommendations/chat | [AI Gateway, Recommendations, and Chat](workflows/ai-recommendations-and-chat.md) | `backend/apps/ai_gateway/`, `apps/ai/app/api/` |
-| Work on GDPR exports/privacy | [Privacy and GDPR Data Exports](workflows/privacy-and-data-exports.md) | `backend/apps/gdpr/`, `front-end/lib/gdpr-api.ts` |
-| Seed demo data/catalog | [Demo Data and Catalog Seeding](workflows/demo-data-and-seeding.md) | `backend/apps/demo_data/`, `apps/ai/Makefile` |
-| Inspect models/tables | [Data Model Reference](reference/data-model.md) | `backend/apps/*/models.py`, `apps/ai/app/db/sql/` |
-| Find an endpoint | [API Endpoint Reference](reference/api-endpoints.md) | `backend/core/urls.py`, app URLconfs, AI route modules |
-| Operate/troubleshoot | [Operations and Troubleshooting](reference/operations.md) | `makefile`, Compose, health endpoints |
-| Understand metrics/logs/alerts | [Observability and Logging](architecture/observability.md) | `monitoring/` |
+| Work on user journeys | [Workflows](workflows/index.md) | End-to-end feature behavior |
 | Run tests/CI checks | [Testing and Quality Gates](reference/testing.md) | `.github/workflows/`, test suites |
 
 ## Repository map

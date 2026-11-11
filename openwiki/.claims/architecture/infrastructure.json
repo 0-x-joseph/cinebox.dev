@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:efabe56a87a273fdc7067c85d84c618a54523a5a447e567720ed1df7f096568f",
+  "pageVersion": "sha256:315cad1c41ff6c47a96de1b2fa88d5a6e2dccc4a89c165b54949ba3d9e0e1cf4",
   "claims": [
     {
       "id": "claim_4f702db968724257bdbf6fdbf64116bf",
@@ -129,20 +129,10 @@
           "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
         }
       ]
-    },
-    {
-      "id": "claim_b1e6277fb6bb43799049645d3b76b8fd",
-      "statement": "The OpenWiki workflow runs daily and on dispatch, regenerates the wiki, and opens or updates an openwiki/update pull request; a failed run still preserves completed pages in the PR.",
-      "evidence": [
-        {
-          "resource": "repo://.github/workflows/openwiki-update.yml",
-          "version": "repo-file-v1:sha256:6756716d931bd1610c6f00a2f985db442b86526c9918f37b098f9dcfc07bb699"
-        }
-      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "at": "2026-11-10T23:48:54.228Z"
   }
 }

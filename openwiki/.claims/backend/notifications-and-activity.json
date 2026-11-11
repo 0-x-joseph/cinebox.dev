@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7a4272d457cddf8e82c74e24dce1d4630e05d86e3b29d0eda43c5fda51bdd65d",
+  "claims": [
+    {
+      "id": "claim_61f3a8c416514830b201c2afdf5be13e",
+      "statement": "Activity stores nullable user, session, event_type, timestamp, properties JSON, and context JSON; log_with_req records IP/user-agent/referrer/path/session while log records only user and empty context.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/models.py",
+          "version": "repo-file-v1:sha256:d595d78b2b276aadee415c001b6aeaeaaf88c4583e91d1c6d1fd9ef5ec462e98"
+        },
+        {
+          "resource": "repo://backend/apps/activity/services.py",
+          "version": "repo-file-v1:sha256:7e3c5def2d57005ebefa0a7009144c79489a6af175c720fb0d0e7b18d0d403b0"
+        }
+      ]
+    },
+    {
+      "id": "claim_56d3af4897354b0ea72c554717f73eea",
+      "statement": "EventType has 34 choices, but LOGIN/LOGOUT/RESET_PASSWD/FORGOT_PASSWD/PAGE_VIEW are not emitted by current application code.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/choices.py",
+          "version": "repo-file-v1:sha256:c9ae67a87dfa162fec90d837a5ea3935149ece52a360d6e5356d05299e7b72c2"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_cdec4b8d265548078a7af2e2dfc6e9fa",
+      "statement": "Notifications are follow/like/reply/mention/export_link_emailed with a generic target limited to social/users/posts/gdpr and unique recipient+actor+event+content+object constraints.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+        }
+      ]
+    },
+    {
+      "id": "claim_46f9d8a49d4c4381a3e545a4f389dc40",
+      "statement": "notify normalizes aliases, rejects unsupported types, suppresses self/inactive/blocked/deleted targets and duplicate reply-mention pairs, and get_or_creates the row.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a5cae21424c4fd680728852f081d5fb",
+      "statement": "Follow creation notifies the followed user; a new/transitioned upvote notifies the post author; replies notify the parent author; mentions notify up to 50 parsed usernames; downvotes do not notify.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        }
+      ]
+    },
+    {
+      "id": "claim_1a8cbc6ddabd4d1da2d6a035d9e7ae6b",
+      "statement": "The inbox excludes blocked actors and actors who blocked the user; unread count and mark-read use the same filtered queryset.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_11daecb19e914d5190b8fae68b7528d7",
+      "statement": "Subject hydration batches post/user/export lookups; deleted posts remain available with null title/excerpt and is_deleted, while exports are available only when ready/unexpired and owned by the recipient.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/serializers.py",
+          "version": "repo-file-v1:sha256:7fb5d688539c1f016aa0045234382b3e094e686626bb2beb7c05583640000424"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_a85f6256c7f144f3926d7b6455273f9f",
+      "statement": "Notifications are created synchronously in signals; only GDPR export-link notification creation runs in Celery.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/tasks.py",
+          "version": "repo-file-v1:sha256:b632aa6b29a8a4dc0688874447369a0cc5eee92c0cda71f6a7ebe71ec86b2e9e"
+        }
+      ]
+    },
+    {
+      "id": "claim_18cbc427c23043618cec860d67bc9bcf",
+      "statement": "Read notifications older than 90 days are purged daily at 03:00 in up to 10 batches of 1000; unread notifications and Activity have no retention task.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/models.py",
+          "version": "repo-file-v1:sha256:d595d78b2b276aadee415c001b6aeaeaaf88c4583e91d1c6d1fd9ef5ec462e98"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/tasks.py",
+          "version": "repo-file-v1:sha256:b632aa6b29a8a4dc0688874447369a0cc5eee92c0cda71f6a7ebe71ec86b2e9e"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b3717ab894d4f7da532cfaa40d15444",
+      "statement": "ActivityAdmin is read-only and searches properties__movie_id while producers write media_id/tmdb_id, so that search is ineffective for current rows.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/admin.py",
+          "version": "repo-file-v1:sha256:ed5b44ca9843f5eff3eda1910f0dc6fc0c58827503a424c8c7e459cf5804479a"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

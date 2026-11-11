@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1e0b2c3bc68a162d659b8fcfcb8696b12cf9c144738503ef7286586b345d9d6b",
+  "claims": [
+    {
+      "id": "claim_33085c5ce0394b7f90afc42ed7869320",
+      "statement": "Auth endpoints cover register/verify/resend, token/session/refresh/logout, password change/reset, MFA activation/status/verify/recovery, passkeys, and Google/42 social login/callback.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/urls.py",
+          "version": "repo-file-v1:sha256:17b3fb545683a954cca3fe6f452da17b09b11e1c019c85e3831d5f49130a09a4"
+        }
+      ]
+    },
+    {
+      "id": "claim_934b8626b5d6442f9b3efed8979255bc",
+      "statement": "Login returns a user object plus JWT cookies or an MFA challenge with ephemeral_token; token fields are not returned in bodies.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/jwt.py",
+          "version": "repo-file-v1:sha256:0c842281b5dd0ed282f9e6505fc3fb818c4d13d523c9625968baa438318cf68f"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/cookies.py",
+          "version": "repo-file-v1:sha256:2fec07cf1157cd5b2cdd382bf6a7aabb7743b75f10ccfc41bfc4be26ff14a45a"
+        }
+      ]
+    },
+    {
+      "id": "claim_1ec0921b3b324acaa2d9dc986dfcd817",
+      "statement": "TOTP activation GET returns secret, otpauth URI, QR data URI, and activation token; confirmation returns recovery codes; status returns mfa_enabled.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/serializers/mfa.py",
+          "version": "repo-file-v1:sha256:be95e4c81274c27019311812eb0a05a84dbc953b336db1d5ed7424bc00433b36"
+        },
+        {
+          "resource": "repo://backend/apps/authentication/views/mfa.py",
+          "version": "repo-file-v1:sha256:9a5cfd5cf26d7b94aaf993d37387b23730134e05d101de746ff3a89804b81eaf"
+        }
+      ]
+    },
+    {
+      "id": "claim_5db52a9c5ba84e329b3d8466dc91a87a",
+      "statement": "Users/me GET/PATCH, avatar POST/DELETE, and public profile GET use the documented field sets; PATCH accepts only six profile fields and returns a message.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+        },
+        {
+          "resource": "repo://backend/apps/users/urls.py",
+          "version": "repo-file-v1:sha256:f110819787d46865c2dbf5db3a30cecc6562835dd922290e6b761ff1ce34c096"
+        },
+        {
+          "resource": "repo://backend/apps/users/views.py",
+          "version": "repo-file-v1:sha256:74de542624e8b81d246156348860ba97cc2b6f5932baf5c7b4365d2c2d263689"
+        }
+      ]
+    },
+    {
+      "id": "claim_bec9b1fb871542a58e3747b6ac794a09",
+      "statement": "Media endpoints are public and cover movie/TV detail with optional view tracking, multi/movie/TV search, movie/TV discover, trending with type/window, and genres.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/urls.py",
+          "version": "repo-file-v1:sha256:afdb218fafac989ffac9155250cf538716338413fb497794c48fcb9fc6c5384e"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        }
+      ]
+    },
+    {
+      "id": "claim_5df389ae8bf6464a9c0650a2a1086769",
+      "statement": "Media detail returns base Media fields plus extras (tagline/runtime/directors/creators/cast/trailers/providers/recommendations/languages/studios) and extras_available.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/mappers.py",
+          "version": "repo-file-v1:sha256:e440563a1e2a67591bb21b3a6eee94497ccf90259b5f95fd1e36d5c25f2e9884"
+        },
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        }
+      ]
+    },
+    {
+      "id": "claim_8e5f1789f4ca4247bcef3192c02add77",
+      "statement": "Search/discover pagination uses TMDB page numbers for next/previous and total pages for count; the renderer unwraps results into data and page metadata.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        },
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    },
+    {
+      "id": "claim_5d2e9d3fbf2c4de4b0ebab4ee43a158f",
+      "statement": "Media errors map unknown detail to 404, invalid payload to 400, and list/search or detail connection failures to 503; detail enrichment fallback is 200 with extras_available=false when a Media row exists.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/exceptions.py",
+          "version": "repo-file-v1:sha256:2331b4eb9ca7642615d847b726c1d5bffb26f8afae6ee6797b818838aa3f9cdc"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_99d13151ee6a4e6793342552dc6021e7",
+      "statement": "Health endpoints expose simple/live/ready/detailed checks; schema/docs/redoc are public; admin uses staff sessions; metrics is internal.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/urls.py",
+          "version": "repo-file-v1:sha256:7a9f2c77ff9dea01894c11f19fc93a12020f869476056dbc139acd583e8266da"
+        },
+        {
+          "resource": "repo://backend/core/urls.py",
+          "version": "repo-file-v1:sha256:c70f9f315112b29a0885cc03f31daf8a73644f5f3945c1c94940c06ed5b96fb5"
+        }
+      ]
+    },
+    {
+      "id": "claim_bcc9aa72a3284d5fa19e20cadbf213b5",
+      "statement": "All listed REST responses use the standard envelope; errors put the error object under errors and data=null, and paginated responses move results to data with meta.pagination.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

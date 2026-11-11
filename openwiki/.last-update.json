@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-11-10T22:39:27.560Z",
-  "command": "init",
-  "gitHead": "0ad7eb67b97f21aa86a7411ed6b25d9ff2bb011c",
+  "updatedAt": "2026-11-11T00:18:52.789Z",
+  "command": "update",
+  "gitHead": "07c2e46dd9660d521430387c743ad82f3796aef8",
   "model": "host-agent/opencode",
   "status": "complete",
   "language": "en"

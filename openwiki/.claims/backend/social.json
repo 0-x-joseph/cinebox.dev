@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:dfd8c351887a842a96b3937f9e9711283a536dfc4e53659ae7113940d7a05aca",
+  "claims": [
+    {
+      "id": "claim_a6aef523eda54c2eae1baeda28be7d67",
+      "statement": "Follow enforces unique (follower, following), rejects self-follow in clean(), and Block enforces unique (blocker, blocked) with a no-self-block check.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/models.py",
+          "version": "repo-file-v1:sha256:52739ae1d395993cffc88afc24b2f8c28626a370e1ff3b52e94100dc6304a77c"
+        }
+      ]
+    },
+    {
+      "id": "claim_541a5246ed00486fa2018cc78b484f98",
+      "statement": "All follow/block writes use lock_user_pair, which selects both user rows ordered by pk with select_for_update.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/common.py",
+          "version": "repo-file-v1:sha256:e8cf044f4280e620c1c075ae95ba29109290bb02e95cba448a8c85dce687ed5b"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        }
+      ]
+    },
+    {
+      "id": "claim_c8875e8b52e546f6bfb0335923c03cef",
+      "statement": "Follow counters are maintained by post_save/post_delete signals with F expressions and zero guards; list caches last 300 seconds and are cleared on commit.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        },
+        {
+          "resource": "repo://backend/apps/social/signals.py",
+          "version": "repo-file-v1:sha256:5feefde856a47389a9f294a5f17e5347c4fd04b8af7b9209213f72f50c17a87a"
+        }
+      ]
+    },
+    {
+      "id": "claim_f72e2e2fb3534d9a908802311beb5271",
+      "statement": "Blocking deletes follows in both directions, invalidates follow/block caches, and returns a directional block row; it does not write Activity.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_f63577511fa64cd2805720d6359031d7",
+      "statement": "Block cache keys are social:v1:user:<id>:blocked_ids/blocker_ids/block_version and sorted pair keys, with 600-second TTLs.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_edc4dec06fee4437b4cdcf1881edbcc3",
+      "statement": "Blocked list pagination is cached by a per-user block version and includes the private reason; blockers list is unpaginated and excludes reason.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/serializers.py",
+          "version": "repo-file-v1:sha256:da05b3eecb742c685bbc9e42cc99371f81ee7cac6315b40b290d9b31332a4b10"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_435c8c06838f43738f4aac8475137290",
+      "statement": "Follower/following list and count endpoints require authentication but do not enforce private-profile or block visibility, and toggle-follow checks blocks but not is_private.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        },
+        {
+          "resource": "repo://backend/apps/social/views/follow.py",
+          "version": "repo-file-v1:sha256:9cba14f790094545208dd4f9e162ea54a1ba5ffbf03af57928615bc70314bbe8"
+        }
+      ]
+    },
+    {
+      "id": "claim_5162796cdf0b40a1ba0116bf69735d15",
+      "statement": "Blocks affect follow attempts, profile-scoped content, notifications, direct chat, and followers-only watchlists, but not public watchlist discovery or follower-list endpoints.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/users/services.py",
+          "version": "repo-file-v1:sha256:ec590bb5f9513b21bdd542101e0de1707549a10440006ae33780f21aa0bf95df"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2aeb588d0fc49cf8bfea2523463490d",
+      "statement": "Follow toggle logs FOLLOWED_USER/UNFOLLOWED_USER with target_user_id, and follow creation creates a follow notification subject to self/block suppression.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/follow.py",
+          "version": "repo-file-v1:sha256:4f0e442f652606fe71704e97d873dcd1d003af538deafa6ecd98a09daf8d20c2"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

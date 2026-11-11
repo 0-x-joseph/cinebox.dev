@@ -1,11 +1,11 @@
 ---
 type: architecture
 title: Next.js Frontend Architecture
-description: Route structure, same-origin backend proxy, cookie-session handling, API client modules, component organization, and test setup of the Next.js App Router frontend under front-end/.
-tags: [frontend, nextjs, react, proxy, authentication, cookies]
+description: Hub for the Next.js App Router client — routing, same-origin proxy, session model, component organization, styling, tests, and links to detailed frontend pages.
+tags: [frontend, nextjs, react, architecture, proxy, cookies]
 verified:
   - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+    at: 2026-11-10T23:48:54.228Z
 sources:
   - id: openwiki-source-6be4859da2e407b024535dfa
     resource: repo://front-end/app/backend/%5B...path%5D/route.ts
@@ -39,24 +39,32 @@ sources:
     resource: repo://front-end/playwright.config.ts
   - id: openwiki-source-a546fc6aa935d9140e11fad4
     resource: repo://front-end/tsconfig.json
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
 
 # Next.js Frontend Architecture
 
-`front-end/` is the CineBox web client: a Next.js 16.4.1 App Router application on React 19 with strict TypeScript,
-Tailwind CSS 4, and locally vendored shadcn-style primitives. It renders the public landing page, authenticated home,
-discovery, media details and discussions, profiles, watchlists, AI chat, user messaging, analytics, and the auth flows.
-The browser never talks to Django directly; every API call goes to a same-origin Next.js route handler that proxies the
-request.
+`front-end/` is the CineBox web client: Next.js 16.4.1 App Router on React 19, strict TypeScript, Tailwind CSS 4, and
+locally vendored shadcn-style primitives. It renders the landing page, authenticated home, discovery, media details and
+discussions, profiles, watchlists, AI chat, user messaging, analytics, and auth flows. The browser never calls Django
+directly; every API request goes through a same-origin Next.js route handler.
 
-## Rendering and runtime shape
+This page is the **hub**. Detailed behavior lives in:
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+| Area | Page |
+|---|---|
+| Route map, `/backend`, `/media-image`, OAuth redirects, rewrites | [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) |
+| cookieFetch, refresh, CSRF, every `lib/` client | [Frontend Session and API Clients](../frontend/session-and-api-clients.md) |
+| Landing/home/discover/media/discussion UI | [Frontend Home, Discover, and Media Pages](../frontend/home-discover-media.md) |
+| Profile, account security, analytics, watchlists | [Frontend Profile, Social, and Watchlists](../frontend/profile-social-watchlists.md) |
+| AI chat vs user messaging, SSE/WebSocket UI | [Frontend Chat and Messaging UI](../frontend/chat-messaging-ui.md) |
+
+## Runtime shape
+
+```mermaid
 flowchart LR
-    Browser["Browser"] -->|"HTTPS"| Next["Next.js :3000<br/>App Router"]
-    Next -->|"/backend/[...path]"| Proxy["Route Handler<br/>same-origin API proxy"]
+    Browser["Browser"] -->|"HTTPS"| Next["Next.js :3000 / App Router"]
+    Next -->|"/backend/[...path]"| Proxy["Same-origin route handler"]
     Proxy -->|"BACKEND_ORIGIN"| Django["Django API :8000"]
     Next -->|"/media-image/[...path]"| TMDBProxy["TMDB image proxy"]
     TMDBProxy -->|"image.tmdb.org"| TMDB["TMDB"]
@@ -64,161 +72,102 @@ flowchart LR
     Next -->|"rewrite /avatars/*, /static/*"| Django
 ```
 
-`next.config.ts` sets `output: "standalone"` for container builds and `skipTrailingSlashRedirect: true` so Django's
-trailing-slash URLs are preserved without a 308 hop. It rewrites:
-
-- `/ws/:path*` to `BACKEND_WS_ORIGIN` (falling back to `BACKEND_ORIGIN`) for the Channels WebSocket handshake.
-- `/avatars/:path*` and `/static/:path*` to the backend/S3 origin so images and admin/Swagger assets resolve through the
-  same public host.
-- Remote images are limited to `image.tmdb.org` and `cdn.slate.fr` in `images.remotePatterns`.
-
-`app/layout.tsx` wraps every page in `ThemeProvider` (system dark/light), `LibraryProvider` (watchlist/reaction state),
-`ChatProvider` (AI chat state), `CineboxIntro` (landing sequence), `AppNavigation`, and `SiteFooter`. Fonts are Space
-Grotesk and Geist Mono loaded through `next/font/google` with `preload: false`.
-
-## The `/backend` proxy
-
-`app/backend/[...path]/route.ts` exports GET, POST, PUT, PATCH, and DELETE and forwards to `${BACKEND_ORIGIN}`. Its
-behavior is the core integration contract:
-
-| Concern | Implementation |
-|---|---|
-| Path mapping | `foo/bar` → `/api/v1/foo/bar/`; paths already starting with `api/` are passed as `/<path>/`; empty path → `/` |
-| Query and body | Query string preserved; body buffered for non-GET/HEAD methods; `host` and `content-length` stripped |
-| Cookies | `Set-Cookie` is stripped and re-appended with `Path` rewritten to `/backend<original path>` (or `/`), keeping session/refresh/CSRF cookies scoped to the proxy |
-| OAuth redirects | For `/api/v1/auth/social/*`, redirects use `redirect: "manual"`; callbacks are rewritten to `/login?social=callback`, incomplete signups to `/login?social=incomplete`, and provider failures to `/login?social=error` |
-| Legacy session cookies | Starting a new Google/42 login expires stale root and `/api/v1/auth/` `sessionid` cookies that would otherwise shadow the OAuth state |
-| Session probes | A request carrying `X-Cinebox-Session-Probe: 1` that receives 401 from `users/me/` or `auth/token/refresh/` is converted to a 204 with `X-Cinebox-Session-State: guest` |
-| Optional 404s | A missing personal rating (`preferences/media/<id>/my-rate/`) becomes 204 instead of failing the page |
-| SSE | `text/event-stream` responses get `cache-control: no-cache, no-transform` and `x-accel-buffering: no`; the body is streamed |
-| Failures | Network errors return a 502 JSON envelope; aborted requests return 499 |
-
-`app/media-image/[...path]/route.ts` is a separate allowlisted proxy for TMDB images. Only sizes `w300`, `w500`, `w780`,
-`w1280`, and `original` are accepted, the remaining path must match `[a-zA-Z0-9/_-]+.(jpg|jpeg|png|webp)`, and successful
-responses are cached for seven days with `stale-while-revalidate=86400`.
-
-## Cookie sessions and CSRF
-
-`lib/auth-session.ts` is the single session primitive. It deliberately does not expose a React context or store tokens:
-the JWTs live in HttpOnly cookies and JavaScript only reads Django's `csrftoken` cookie.
-
-- `cookieFetch(path, init, retry, sessionProbe)` calls `/backend/api/v1/<path>` with `credentials: "same-origin"` and
-  `cache: "no-store"`.
-- Unsafe methods get an `X-CSRFToken` header from `csrfHeaders()`. If the CSRF cookie is absent, `csrfHeaders()` first
-  calls `/backend/api/v1/auth/account-confirm-email/` to make Django issue it.
-- On a 401, `cookieFetch` performs one single-flight refresh through `auth/token/refresh/` (shared `refreshing` promise),
-  retries the original request once, and otherwise returns a synthetic 401 with a "session expired" message.
-- `getSession()` deduplicates concurrent `users/me/` probes through a shared promise and returns `null` for guests.
-- `sessionChanged()` clears legacy local-storage tokens, writes an `auth-session-event` timestamp, and dispatches the
-  `auth-session-changed` DOM event. Navigation, home, watchlist, chat, messaging, profile, and rating components subscribe
-  to that event rather than sharing a global auth store.
-
-`lib/auth-api.ts` wraps the auth endpoints (`token`, MFA verify, passkeys begin/complete, register, resend/verify email,
-password reset, change password, logout) and parses the standard envelope into typed results. `exchangeSocialSession()`
-posts to `auth/session/` after an OAuth callback.
+`next.config.ts` sets `output: "standalone"` and `skipTrailingSlashRedirect: true`, rewrites `/ws/*` to
+`BACKEND_WS_ORIGIN` (falling back to `BACKEND_ORIGIN`), rewrites `/avatars/*` and `/static/*` to the backend/S3 origin, and
+limits remote images to `image.tmdb.org` and `cdn.slate.fr`.
 
 ## Route map
 
 | Route | Entry component | Purpose |
 |---|---|---|
-| `/` | `HomeExperience variant="landing"` | Public landing page and intro |
-| `/home` | `HomeExperience variant="home"` | Authenticated home dashboard |
-| `/discover` | `DiscoverExperience` | Search and genre discovery; reads `?q=` |
-| `/for-you` | redirect | 308-style alias to `/foryou` |
-| `/foryou` | `ForYouExperience` | Personalized AI recommendation feed |
-| `/media/[mediaType]/[tmdbId]` | `MediaDetails` | Movie/TV details, providers, cast, recommendations, discussion |
-| `/users/[username]` | `ProfilePage` | Public or own profile |
-| `/users/[username]/watchlists` | `WatchlistLibrary` | A user's public/visible lists |
-| `/watchlists` | `WatchlistLibrary` | Signed-in user's lists |
-| `/watchlists/[id]` | `WatchlistDetail` | List contents and item status |
-| `/profile` | `ProfilePage` | Own profile and account settings |
-| `/profile/analytics` | `ProfileAnalytics` | AI taste analytics dashboard |
-| `/chat` | `ChatPage` (chat provider) | Conversational AI recommendation chat |
-| `/chat-user` | `MessagingExperience` | Direct/group user messaging with WebSocket presence |
-| `/login` | `AuthExperience` | Login, registration, MFA, passkeys, OAuth |
-| `/password-reset` | reset request form | Password reset entry |
-| `/password-reset/confirm/[uid]`, `.../[token]` | reset confirm | Token-based password reset |
-| `/email/confirm/[key]` | `AuthExperience initialMode="verify"` | Email verification landing |
+| `/` | `HomeExperience variant="landing"` | Public landing/intro |
+| `/home` | `HomeExperience variant="home"` | Authenticated home |
+| `/discover` | `DiscoverExperience` | Search/genre discovery (`?q=`) |
+| `/for-you` | redirect | Alias to `/foryou` |
+| `/foryou` | `ForYouExperience` | Personalized recommendations |
+| `/media/[mediaType]/[tmdbId]` | `MediaDetails` | Details, providers, cast, ratings, discussion |
+| `/users/[username]` | `ProfilePage` | Public/own profile |
+| `/users/[username]/watchlists` | `WatchlistLibrary` | User lists |
+| `/watchlists`, `/watchlists/[id]` | `WatchlistLibrary` / `WatchlistDetail` | Own lists / list detail |
+| `/profile`, `/profile/analytics` | `ProfilePage` / `ProfileAnalytics` | Profile/account/security/exports; taste analytics |
+| `/chat` | `ChatPage` | AI RAG chat |
+| `/chat-user` | `MessagingExperience` | Direct/group user messaging |
+| `/login` | `AuthExperience` | Login/register/MFA/passkeys/OAuth |
+| `/password-reset`, `/password-reset/confirm/[uid]/[token]`, `/email/confirm/[key]` | auth/reset pages | Recovery and verification |
 | `/privacy`, `/terms` | `LegalPage` | Legal copy |
-| `/backend/[...path]` | route handler | API proxy |
-| `/media-image/[...path]` | route handler | TMDB image proxy |
+| `/backend/[...path]`, `/media-image/[...path]` | route handlers | API and image proxies |
 
-Server components handle route params (`await params`) and validate identifiers before rendering; for example, the media
-page rejects non-`movie`/`tv` types and non-positive-integer TMDB ids with `notFound()`, and the watchlist page rejects
-non-numeric ids. Search params are resolved similarly on `/discover`.
+## The same-origin model
 
-## API client modules
+`app/backend/[...path]/route.ts` maps paths to `/api/v1/<path>/` (adding the trailing slash), preserves query/body,
+strips `host`/`content-length`, rewrites `Set-Cookie` paths to `/backend<path>`, handles OAuth redirects manually, expires
+legacy `sessionid` cookies on fresh social login, converts optional 401 probes to 204, and preserves SSE with
+`no-cache, no-transform` and `x-accel-buffering: no`. `app/media-image/[...path]/route.ts` accepts only the allowlisted
+TMDB sizes `w300`, `w500`, `w780`, `w1280`, `original` and caches successful images for seven days.
 
-`lib/` holds one typed client per backend area. All of them build on `cookieFetch` or `authenticatedRequest`, so refresh,
-CSRF, and error-envelope handling stay consistent.
+`lib/auth-session.ts` is the session primitive:
 
-| Module | Backend area |
-|---|---|
-| `auth-api`, `auth-session` | Login, registration, MFA, passkeys, OAuth exchange, refresh, session probe |
-| `users-api`, `social-api` | Profiles, avatars, follow/block, followers/following |
-| `media-api`, `media-ratings-api`, `library-api` | Details, search, discover, genres, ratings, reactions |
-| `posts-api`, `community-api` | Discussion threads, votes, media reactions, ratings summary, blocks |
-| `watchlist-api`, `watchlist-events` | Lists, items, statuses, visibility, change events |
-| `preferences` via `media-ratings-api` | Per-user rating reads/writes |
-| `notifications-api` | Inbox, unread count, read state |
-| `messaging-api`, `messaging-socket` | Conversations, messages, WebSocket client |
-| `chat-api`, `chat-markdown`, `sse` | AI chat history, SSE parsing, markdown normalization |
-| `recommendations-api` | For-you feed and similar-title requests |
-| `analytics-api`, `gdpr-api` | Taste profile and data export lifecycle |
-| `form-validation` | Zod schemas shared by auth, profile, and passkey forms |
+- JWTs remain in HttpOnly cookies; JS reads only `csrftoken`.
+- Unsafe methods get `X-CSRFToken`; the CSRF cookie is primed through `account-confirm-email/`.
+- A 401 triggers one single-flight refresh through `auth/token/refresh/`, then one retry.
+- `getSession()` deduplicates `users/me/` probes, and `sessionChanged()` broadcasts `auth-session-changed`.
+- Components do not share a global auth context; they subscribe to that event.
 
-`lib/sse.ts` parses `event:`/`data:` frames; `lib/chat-api.ts` decodes the chat conversation history envelope and
-normalizes citation sources. `lib/media-api.ts` centralizes TMDB image URL construction through the local
-`/media-image/` proxy.
+Full details: [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) and
+[Frontend Session and API Clients](../frontend/session-and-api-clients.md).
 
 ## Component organization
 
-Components are grouped by feature rather than by generic type:
-
 | Directory | Contents |
 |---|---|
-| `components/auth` | `AuthExperience`, field primitives, provider icons; owns login/register/reset/verify/MFA/passkey UI |
-| `components/chat` | AI chat workspace, streaming response rendering, poster cards, chat provider |
-| `components/messaging` | User-to-user conversation list, thread, composer, presence state |
-| `components/discover` | Circular gallery, accordion gallery, masonry, depth carousel, genre menu, scroll stack |
-| `components/home` | Landing/home dashboard, trending rails, discovery sections, for-you rail, bento and scroll animations |
-| `components/media` | Details, community ratings, discussion thread, post composer, recommendations, personal rating |
-| `components/for-you` | Personalized recommendation feed |
-| `components/profile` | Profile editor, public profile, analytics, security, block controls, data exports, posts/ratings |
-| `components/watchlist` | Library provider, list forms, dialogs, title actions, detail view |
-| `components/navigation` | App navigation, notifications, profile menu, footer |
-| `components/ui` | Vendored shadcn/base primitives and animation components (button, card, dialog, chart, tooltip, carousels, etc.) |
-| `components/landing`, `components/legal` | Intro/landing effects and legal page shell |
+| `components/auth` | `AuthExperience`, fields, provider icons |
+| `components/chat` | AI chat workspace/streaming, poster cards, provider |
+| `components/messaging` | Conversation list, thread, composer, presence |
+| `components/discover` | Circular/accordion galleries, masonry, depth carousel, genre menu |
+| `components/home` | Landing/home dashboard, trending rails, discovery sections |
+| `components/media` | Details, community/personal ratings, discussion, composer, recommendations |
+| `components/profile` | Editor, public profile, analytics, security, blocks, exports, posts/ratings |
+| `components/watchlist` | Library provider, list forms/dialogs, title actions |
+| `components/navigation` | Nav, notifications, profile menu, footer |
+| `components/ui` | Vendored shadcn/base primitives and animation components |
+| `components/landing`, `components/legal` | Intro effects and legal shell |
 
-Styling is CSS-first Tailwind 4 (`@import "tailwindcss"` in `app/globals.css`, no `tailwind.config`), with feature-scoped
-CSS Modules for complex layouts. `components.json` records the shadcn `base-nova` style, neutral base color, CSS variables,
-and `lucide` icons. `app/shadcn-utilities.css` is copied from shadcn 4.23.0 with its MIT notice; the shadcn CLI is
-intentionally not installed because of a vulnerable transitive dependency. Motion comes from `framer-motion`, GSAP,
-Lenis, Swiper, and OGL.
+Tailwind 4 is CSS-first in `app/globals.css` (no `tailwind.config`); feature layouts use CSS Modules. `components.json`
+records the shadcn `base-nova` style, neutral variables, and Lucide icons. The shadcn CLI is intentionally not installed
+because of a vulnerable transitive dependency; `app/shadcn-utilities.css` is copied from shadcn 4.23.0. Motion uses
+`framer-motion`, GSAP, Lenis, Swiper, and OGL.
 
-## Testing and quality
+## Feature surfaces
 
-From `front-end/`:
+- **Home/discover:** `home-discovery.ts`, `media-api.ts`, galleries, search, detail normalization, `/media-image` URLs,
+  ratings, discussion and recommendations. See [Home, Discover, and Media](../frontend/home-discover-media.md).
+- **Profile/social/watchlists:** profile edit/avatar, account security (MFA/passkeys), analytics, data exports, follow/
+  block, watchlist library/detail. See [Profile, Social, and Watchlists](../frontend/profile-social-watchlists.md).
+- **Chat:** `/chat` consumes SSE (`conversation_id`, `sources`, `message`) and stores history in localStorage; `/chat-user`
+  uses REST plus WebSocket with heartbeat, reconnect, optimistic sends, and presence. See
+  [Chat and Messaging UI](../frontend/chat-messaging-ui.md).
+
+## Tests and quality
 
 | Command | Scope |
 |---|---|
-| `npm run format` / `format:check` | Prettier over source, styles, scripts, and docs |
-| `npm run lint -- --max-warnings=0` | ESLint (Next config + Prettier compatibility) |
-| `npm run typecheck` | `tsc --noEmit` with strict mode |
-| `npm run check` | Format check, lint, and typecheck together |
+| `npm run check` | Prettier check, ESLint `--max-warnings=0`, strict `tsc --noEmit` |
 | `npm run test:unit` | Node test runner over `scripts/*.test.mjs` |
-| `npm run test:e2e:mocked` | Playwright mocked Chromium and Pixel 7 projects |
-| `npm run test:e2e:live` | Playwright live projects against a configured test account |
-| `npm run test:e2e:ui` / `:headed` / `:report` | Interactive runs and HTML report |
+| `npm run test:e2e:mocked` | Playwright mocked Chromium + Pixel 7 |
+| `npm run test:e2e:live` | Playwright live projects; requires backend credentials |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint only |
 
-The Playwright config lives in `playwright.config.ts` (`testDir: ./tests/e2e`, one worker, mocked/live desktop and mobile
-projects, automatic Next dev server unless `E2E_EXTERNAL_SERVER=1`). Older standalone `scripts/*.smoke.mjs` checks remain
-for individual features. See [Testing and Quality Gates](../reference/testing.md) for the cross-service matrix.
+Playwright lives in `playwright.config.ts` (`testDir: ./tests/e2e`, one worker, mocked/live desktop/mobile projects,
+automatic Next dev server unless `E2E_EXTERNAL_SERVER=1`). Legacy `scripts/*.smoke.mjs` checks remain separate. CI runs
+only `npm run lint` and `npm run build`; the unit/typecheck/E2E commands are local. See
+[Testing and Quality Gates](../reference/testing.md).
 
 ## Related pages
 
-- [Authentication and Account Lifecycle](../workflows/authentication.md) — the backend flows these clients drive.
-- [Media Catalog, Discovery, Ratings, and Watchlists](../workflows/media-catalog-and-watchlists.md) — the media and list
-  surfaces.
-- [AI Gateway, Recommendations, and Chat](../workflows/ai-recommendations-and-chat.md) — SSE and recommendation contracts.
-- [Configuration Reference](../reference/configuration.md) — `BACKEND_ORIGIN`, `BACKEND_WS_ORIGIN`, and frontend env.
+- [Frontend Routing and Proxy](../frontend/routing-and-proxy.md)
+- [Frontend Session and API Clients](../frontend/session-and-api-clients.md)
+- [Frontend Home, Discover, and Media Pages](../frontend/home-discover-media.md)
+- [Frontend Profile, Social, and Watchlists](../frontend/profile-social-watchlists.md)
+- [Frontend Chat and Messaging UI](../frontend/chat-messaging-ui.md)
+- [Security and Authentication Model](security.md)

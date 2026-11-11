@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:116a41d7c04ce62db00d04efb7c5987fa38fbd089bb25ed3667c13e279cf9eb9",
+  "claims": [
+    {
+      "id": "claim_3bd98fc6d10b44dfbbbeb36178f88811",
+      "statement": "Text embeddings use all-MiniLM-L6-v2 at 384 dimensions with version 2, and poster embeddings use CLIP ViT-B-32 at 512 dimensions with version 1.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/embedder.py",
+          "version": "repo-file-v1:sha256:3e2bbb259e9c3345a992db86f2b920bc01bb060823798b5186b9749a6422f1f3"
+        }
+      ]
+    },
+    {
+      "id": "claim_3709b1e7d92c4bca969aa6f392478de2",
+      "statement": "The text document includes genres, overview, top-10 keywords, director, top-5 cast, then title/type and release date last to reduce lexical title dominance.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/embedder.py",
+          "version": "repo-file-v1:sha256:3e2bbb259e9c3345a992db86f2b920bc01bb060823798b5186b9749a6422f1f3"
+        }
+      ]
+    },
+    {
+      "id": "claim_1498bc32666b44af814cb40719aa81ee",
+      "statement": "HNSW indexes use vector_cosine_ops with m=16 and ef_construction=64 initially, then 128 after the bulk rebuild; per-connection tuning sets hnsw.ef_search and hnsw.iterative_scan.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/db.py",
+          "version": "repo-file-v1:sha256:badf287cc1a8f2edf60179b93582d3d5ac8e0a5c9c019141d488d725613bce09"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/001_hnsw_indexes.sql",
+          "version": "repo-file-v1:sha256:62158931f1148e1a96fcadbc5b604cfbb801d39239bc498fe61740b62ae0c198"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/004_rebuild_hnsw_after_bulk.sql",
+          "version": "repo-file-v1:sha256:13eef474114d6106212b1d23dd6a2720fc266fdd9f0221b2f1fbe2470cee5d08"
+        }
+      ]
+    },
+    {
+      "id": "claim_18ab9138876f424ab427f50135c5ed69",
+      "statement": "JIT ensure_item skips existing complete rows, backfills people when required, fetches one TMDB record, embeds the text document, and upserts via COALESCE without erasing existing non-null values.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/jit_catalog.py",
+          "version": "repo-file-v1:sha256:6b8827a158bf0ca781eeee9f9159b145a619a1190a5a78f989c0019fa9d2498b"
+        }
+      ]
+    },
+    {
+      "id": "claim_d45f8085a18f401fb56860e791f5a873",
+      "statement": "A cold CLIP model is never loaded in the request path: poster embedding is scheduled via BackgroundTasks and returns None immediately, while a warm model embeds synchronously within the configured budget.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/jit_catalog.py",
+          "version": "repo-file-v1:sha256:6b8827a158bf0ca781eeee9f9159b145a619a1190a5a78f989c0019fa9d2498b"
+        }
+      ]
+    },
+    {
+      "id": "claim_f02d2f2287fe4eae9c3b3f73b2b304f6",
+      "statement": "The background poster worker uses its own DB connections, downloads for up to 15 seconds, bounds CLIP loading with JIT_MODEL_LOAD_TIMEOUT_S, stores the vector, and always releases its in-flight marker.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/jit_catalog.py",
+          "version": "repo-file-v1:sha256:6b8827a158bf0ca781eeee9f9159b145a619a1190a5a78f989c0019fa9d2498b"
+        }
+      ]
+    },
+    {
+      "id": "claim_fce406f7114344408deb88d8abcd8f63",
+      "statement": "In-flight poster jobs are deduplicated per (tmdb_id, content_type) with a random token and monotonic timestamp; entries older than JIT_INFLIGHT_TTL_S are reclaimed and a stale finisher cannot remove a newer marker.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/jit_catalog.py",
+          "version": "repo-file-v1:sha256:6b8827a158bf0ca781eeee9f9159b145a619a1190a5a78f989c0019fa9d2498b"
+        }
+      ]
+    },
+    {
+      "id": "claim_9f7de14c6548439cb15f20bc55498006",
+      "statement": "fetch_poster_image_sync enforces a total download deadline rather than only a per-read timeout and returns None on failure or overrun.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/poster.py",
+          "version": "repo-file-v1:sha256:ee90e60f707d15af5f54631f0aefbea33c690efe9e7ce57f7c3f46c25da4be37"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d0fda40880e4ec5b0a4d09e346eab8f",
+      "statement": "Root Compose passes JIT_POSTER_DOWNLOAD_TIMEOUT_S, JIT_COVERS_BUDGET_S, JIT_WARMUP_VISION_MODEL_ON_STARTUP, and JIT_RATE_LIMIT_PER_MINUTE, but not JIT_MODEL_LOAD_TIMEOUT_S or JIT_INFLIGHT_TTL_S.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/config.py",
+          "version": "repo-file-v1:sha256:a4915805053a3318debec805776644c892b4dd780d1319565f611344f938c265"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

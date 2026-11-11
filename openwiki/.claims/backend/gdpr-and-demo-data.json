@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c075b1000d83a437ddc1118d9f0ed70491b258a53dbc3f2063a83c902e01591e",
+  "claims": [
+    {
+      "id": "claim_fb6e64169c4f4e54ac95371193711349",
+      "statement": "ExportRequest status is pending/ready/failed, expiry is computed from expires_at, and request creation locks the user, deduplicates an unexpired pending export, and queues build after commit.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/models.py",
+          "version": "repo-file-v1:sha256:62a0e763c93c8a977608247786a1a7f11b670995a00e3d647e2ecb6c35562445"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        }
+      ]
+    },
+    {
+      "id": "claim_95951255cc8c4b2baa7387aa1669cd8e",
+      "statement": "build_export retries up to 3 times with 30/60/120-second backoff and 900-second hard/840-second soft limits, and marks ready only while the row is still pending and unexpired.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/tasks.py",
+          "version": "repo-file-v1:sha256:f9ab0cb9ec07b36fab3f48529b0a8bdbb908c5bf9387ce9b7a7b9684d582b49e"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2b40a0255124b06822b4ba9118b7dc2",
+      "statement": "Download is owner-scoped, returns 202 pending, 409 failed, 410 expired/missing, and audits successful opens; the response is a gzipped attachment with no-store.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/views.py",
+          "version": "repo-file-v1:sha256:361d25bc516a89555e29417d2900c1071359185a397b6a595cd78d05aec9f526"
+        }
+      ]
+    },
+    {
+      "id": "claim_7d4535618d2d4142889bc830341a4f80",
+      "statement": "Email links use min(GDPR_PRESIGNED_URL_TTL, remaining export lifetime), are generated in the worker, never returned by the API, and queue a deduplicated in-app notification after sending.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        }
+      ]
+    },
+    {
+      "id": "claim_e55ed0400b5243dab1a675a74836472c",
+      "statement": "Revoke deletes the object then the row and returns 503 on storage failure; expired exports are purged every 300 seconds in batches of 100, deleting object before row.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exports.py",
+          "version": "repo-file-v1:sha256:3550fc89136d5140457e70ec7074c2f06d51b3f9ae4f9afa52de9358cc0ce96f"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_0dedbd6c0b774d13b1d53ffbaff3322d",
+      "statement": "Archives are gzip JSON with generated_at, schema_version 1, and collector sections for profile, emails, connected accounts, MFA devices, activity, posts, own messages, notifications, connections, watchlists, preferences, and reactions.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/collector.py",
+          "version": "repo-file-v1:sha256:9f50bc5f53099557962ca11ebdcb8d0a532c019406ab1e743ac20ebd106cab59"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/exporter.py",
+          "version": "repo-file-v1:sha256:e2e78ba7ea796c4d3f6093cc596b1a4aef6e1aae7e9825e56f3004abc65a136b"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b44eb3801c64689bf4c48a4669f0e60",
+      "statement": "Collector excludes password hashes, OAuth tokens, TOTP secrets, Django sessions, AI interactions, and AI conversations, while activity context still contains IP/UA/referrer/path/session.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/services.py",
+          "version": "repo-file-v1:sha256:7e3c5def2d57005ebefa0a7009144c79489a6af175c720fb0d0e7b18d0d403b0"
+        },
+        {
+          "resource": "repo://backend/apps/gdpr/services/collector.py",
+          "version": "repo-file-v1:sha256:9f50bc5f53099557962ca11ebdcb8d0a532c019406ab1e743ac20ebd106cab59"
+        }
+      ]
+    },
+    {
+      "id": "claim_a180f0b707994c5bb1b425d30568cbb8",
+      "statement": "GDPR storage keys are <user-hex16>/<export-uuid>/<random>.json.gz under the private gdpr-private-data prefix; presigning uses SEAWEEDFS_PUBLIC_URL and boto3.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/services/exporter.py",
+          "version": "repo-file-v1:sha256:e2e78ba7ea796c4d3f6093cc596b1a4aef6e1aae7e9825e56f3004abc65a136b"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc91752eb1154509983271d251d69f19",
+      "statement": "SeedBatch is unique by label and SeedRecord is a unique content-type/object ownership ledger; reused real records are not registered.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/models.py",
+          "version": "repo-file-v1:sha256:93f9d36c694690814087bc00c31e5291fc05f424417694bb292c5b8ddb7263bc"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_5caadf8c4ec3406ca39a8da8333b9b19",
+      "statement": "seed_demo is idempotent per label, returns unchanged for completed/cleaned batches, errors on incomplete batches, and keeps a cleaned_at tombstone.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/seed_demo.py",
+          "version": "repo-file-v1:sha256:8b2ec52c5c1bc787adb3ded116f209885b13b22843fdf88dc8611acf2ef817f4"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_ece1816cee104595a5ebfaaaa799dd31",
+      "statement": "Demo fixtures create 16 catalogue titles, three watchlists per user, 3–7 follows, 10 ratings, two posts plus three replies per user, chats, notifications, and synthetic activities while bypassing signals.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/catalogue.py",
+          "version": "repo-file-v1:sha256:a60f5f670307105dafa25705e1a77de648ba30bcb0f8807be6e5f5fdfb5a803d"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_0f9941e53489439c88575377f8e80a27",
+      "statement": "cleanup_seed deletes follow edges, ledger objects, notifications, messages, and users; retains media unless --prune-media; supports --dry-run; and leaves a tombstone.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/management/commands/cleanup_seed.py",
+          "version": "repo-file-v1:sha256:3fdd45fe03502471d7536f00e731cecfe6ac24fb43d95952fea681f056ca3400"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1ed26602c6a46f183fee147de5f4940",
+      "statement": "Root Compose passes SEED_DEMO_* but its migrate job does not run seed_demo; the backend-local Compose does.",
+      "evidence": [
+        {
+          "resource": "repo://backend/docker-compose.yml",
+          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

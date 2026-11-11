@@ -1,11 +1,11 @@
 ---
 type: architecture
 title: Observability and Logging
-description: Metrics, health probes, Prometheus scrape targets and alerts, Grafana dashboards, Alertmanager Discord routing, and the ELK log pipeline with retention and snapshots.
-tags: [observability, prometheus, grafana, alertmanager, elk, logging, healthchecks]
+description: Hub for health probes, Prometheus metrics and alerts, Grafana, Alertmanager, ECS logs, and the ELK pipeline, with links to detailed operation pages.
+tags: [observability, prometheus, grafana, alertmanager, elk, logging]
 verified:
   - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+    at: 2026-11-10T23:48:54.228Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
@@ -43,77 +43,67 @@ sources:
     resource: repo://monitoring/prometheus/alerts.yml
   - id: openwiki-source-62ef6c1127c2a48885b676d5
     resource: repo://monitoring/prometheus/prometheus.yml
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
 
 # Observability and Logging
 
-Observability is split into metrics (Prometheus + exporters → Grafana + Alertmanager) and logs (ECS JSON → Logstash →
-Elasticsearch → Kibana). Both application services expose Prometheus endpoints, both have container healthchecks, and
-every runtime container writes ECS JSON or a Celery log that Logstash ingests. Alerting is routed to Discord.
+Metrics flow from both services and exporters into Prometheus, then Grafana and Alertmanager. Logs flow from ECS JSON
+(or Celery log files) through Logstash into Elasticsearch and Kibana. Detailed configuration and troubleshooting live in:
+
+| Area | Page |
+|---|---|
+| Every scrape target, alert, panel, Logstash filter, ILM/SLM policy | [Observability and ELK Operations](../devops/observability-and-elk.md) |
+| Health-to-symptom runbooks and recovery | [Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md) |
+| Service topology and healthchecks | [Compose Topology and Startup](../devops/compose-topology.md) |
 
 ## Health probes
 
-### Django API
+### Django
 
-`backend/apps/health/views.py` exposes four public (`AllowAny`) endpoints:
-
-| Endpoint | Checks | Status behavior |
+| Endpoint | Checks | Behavior |
 |---|---|---|
-| `GET /api/v1/health/` | None | Always `200 {"status": "healthy"}`; process-only |
-| `GET /api/v1/health/live/` | None | Always `200 {"status": "live"}` |
-| `GET /api/v1/health/ready/` | Database cursor, cache write/read round-trip, migration plan | `200` only when all checks are healthy; otherwise `503` |
-| `GET /api/v1/health/detailed/` | Same checks with per-check detail | `200` or `503` |
+| `GET /api/v1/health/` | None | 200 healthy message |
+| `GET /api/v1/health/live/` | None | 200 `{"status":"live"}` |
+| `GET /api/v1/health/ready/` | DB, cache round-trip, migration plan | 200 only when all checks healthy; else 503 |
+| `GET /api/v1/health/detailed/` | Same with per-check detail | 200/503 |
 
-The readiness migration check reports how many migrations are pending but classifies the check as healthy regardless; a
-pending-migration deployment is therefore visible in the payload without failing the probe. The `api` Compose healthcheck
-calls `/api/v1/health/ready/` every 30 seconds with a 20-second start period.
+The migration check reports pending migrations but classifies itself healthy; a pending migration does not fail
+readiness. The `api` container healthcheck calls `/health/ready/` every 30 s.
 
-### FastAPI AI service
+### AI
 
-`apps/ai/app/api/health.py` exposes `GET /health/live`, `GET /health/ready`, and `GET /ai/health`:
-
-- Liveness is process-only.
-- Readiness requires a working PostgreSQL connection, the `vector` extension, and at least one row in `catalog_items`.
-  Any of those failures returns `503` with a dependency map.
-- Redis is non-critical: an unreachable rate-limit Redis reports `"status": "degraded"` with `200` and
-  `"mode": "rate_limiting_bypassed"`.
-
-The AI Dockerfile healthcheck calls `/health/ready`. The `ai-db` container healthcheck additionally runs
-`SELECT 1 FROM catalog_items LIMIT 1` so the API does not start against an empty restored database.
+`GET /health/live` is process-only. `GET /health/ready` and `GET /ai/health` require PostgreSQL, the `vector` extension,
+and a non-empty `catalog_items`; any failure returns 503. Redis is non-critical: an unreachable rate-limit Redis returns
+200 with `"status":"degraded"` and `"mode":"rate_limiting_bypassed"`.
 
 ### Worker and beat
 
-- `worker` uses `celery -A core inspect ping --destination="celery@$HOSTNAME"` so it verifies the specific worker
-  container, not any worker that happens to answer on the broker.
-- The root Compose file sets `healthcheck: disable: true` for `beat`. The backend-local `backend/docker-compose.yml` runs
-  `python -m core.beat` instead, which checks the PID file, requires a scheduler heartbeat younger than 90 seconds, and
-  pings the broker. `core/beat.py::HeartbeatScheduler` touches the heartbeat only after each successful scheduler tick.
+The root Compose worker healthcheck pings the specific container:
+`celery -A core inspect ping --destination="celery@$HOSTNAME"`. The root Compose beat healthcheck is disabled;
+`backend/docker-compose.yml` runs `python -m core.beat`, which checks the PID, a <90-second scheduler heartbeat, and broker
+connectivity. `HeartbeatScheduler` touches the heartbeat only after a successful tick.
 
 ## Prometheus
 
-`monitoring/prometheus/prometheus.yml` scrapes every 15 seconds with a 15-second rule evaluation interval.
+`monitoring/prometheus/prometheus.yml` scrapes every 15 seconds:
 
-| Job | Target | Metrics source |
-|---|---|---|
-| `prometheus` | `localhost:9090` | Prometheus itself |
-| `backend` | `api:8000/metrics` | `django-prometheus` middleware and DB/cache instrumentation |
-| `ai` | `ai-api:8000/metrics` | `PrometheusMetricsMiddleware` in `apps/ai/app/core/prometheus.py` |
-| `backend-postgres` | `backend-postgres-exporter:9187` | `postgres_exporter` |
-| `ai-postgres` | `ai-postgres-exporter:9187` | `postgres_exporter` |
-| `redis-cache` | `redis-cache-exporter:9121` | `redis_exporter` |
-| `redis-celery` | `redis-celery-exporter:9121` | `redis_exporter` |
-| `ai-redis` | `ai-redis-exporter:9121` | `redis_exporter` |
+| Job | Target |
+|---|---|
+| `prometheus` | `localhost:9090` |
+| `backend` | `api:8000/metrics` |
+| `ai` | `ai-api:8000/metrics` |
+| `backend-postgres` | `backend-postgres-exporter:9187` |
+| `ai-postgres` | `ai-postgres-exporter:9187` |
+| `redis-cache`, `redis-celery`, `ai-redis` | each `redis-exporter:9121` |
 
-The AI middleware records `ai_http_requests_total{method,route,status_code}` and
-`ai_http_request_duration_seconds{method,route}`, skipping self-scrapes of `/metrics`. Unmatched routes are labeled
-`unmatched`. Django contributes the standard `django_http_*` counters, histograms, and latency buckets used by the
-dashboards. Exporters contribute `pg_up`, `pg_stat_database_*`, `pg_settings_max_connections`, `redis_up`,
-`redis_keyspace_*`, `redis_memory_*`, `redis_evicted_keys_total`, and process metrics.
+Django contributes `django_http_*` counters/histograms/latency buckets; the AI service contributes
+`ai_http_requests_total` and `ai_http_request_duration_seconds`; exporters contribute `pg_*`, `redis_*`, and process
+metrics. The AI middleware skips self-scrapes of `/metrics`; unmatched routes are labeled `unmatched`.
 
-### Alert rules
+## Alerts
 
-`monitoring/prometheus/alerts.yml` defines two groups:
+`monitoring/prometheus/alerts.yml`:
 
 | Alert | Expression | For | Severity |
 |---|---|---|---|
@@ -122,118 +112,64 @@ dashboards. Exporters contribute `pg_up`, `pg_stat_database_*`, `pg_settings_max
 | `PostgreSQLDown` | `pg_up == 0` | 2m | critical |
 | `RedisDown` | `redis_up == 0` | 2m | warning |
 | `BackendHigh5xxRate` | Django 5xx / total > 0.05 | 5m | warning |
-| `AIHigh5xxRate` | `ai_http_requests_total{status_code=~"5.."}` / total > 0.05 | 5m | warning |
+| `AIHigh5xxRate` | AI 5xx / total > 0.05 | 5m | warning |
 
-Alertmanager groups by `alertname` and `job` with a 30-second group wait, 5-minute group interval, 4-hour repeat
-interval, and sends resolved notifications. The only receiver is `discord`, which reads the webhook from the Docker secret
-`.secrets/discord_webhook_url` mounted at `/run/secrets/discord_webhook_url`.
+Alertmanager groups by `alertname` and `job` (30 s group wait, 5 m interval, 4 h repeat) and sends to Discord using the
+webhook file `.secrets/discord_webhook_url` mounted at `/run/secrets/discord_webhook_url`.
 
 ## Grafana
 
-Grafana is provisioned entirely from files:
+Grafana is provisioned from files:
 
-- `monitoring/grafana/provisioning/datasources/prometheus.yml` defines the default Prometheus datasource at
-  `http://prometheus:9090` (uid `PBFA97CFB590B2093`), non-editable.
-- `monitoring/grafana/provisioning/dashboards/dashboards.yml` loads JSON dashboards from `/var/lib/grafana/dashboards`
-  into the `monitoring` folder every 10 seconds and allows deletion.
-- `monitoring/grafana/dashboards/services-overview.json` is the `CineBox Services Overview` dashboard. It uses the newer
-  Grafana schema (`apiVersion`, `kind: Dashboard`, `spec.elements`) and contains 17 panels:
+- Default Prometheus datasource at `http://prometheus:9090` (uid `PBFA97CFB590B2093`), non-editable.
+- Dashboards loaded from `/var/lib/grafana/dashboards` into the `monitoring` folder every 10 s.
+- `CineBox Services Overview` contains 17 panels: availability (`up`, `pg_up`, `redis_up`), backend/AI request rate,
+  backend/AI 5xx percentages, backend p95 by view, AI p95 by route, process memory/CPU, PostgreSQL connections/utilization/
+  deadlocks, Redis hit ratio/memory/utilization/hits-misses/evictions.
 
-| Area | Panels |
-|---|---|
-| Availability | Application and database availability (`up`, `pg_up`, `redis_up`) |
-| Traffic | Backend request rate, AI request rate |
-| Errors | Backend 5xx percentage, AI 5xx percentage |
-| Latency | Backend p95 by view, AI p95 by route |
-| Process resources | Resident memory (MiB), CPU usage (cores) |
-| PostgreSQL | Connections, connection utilization, deadlocks in the last 5 minutes |
-| Redis | Cache hit ratio, memory usage, memory utilization, hits/misses per second, evictions in the last 5 minutes |
-
-Grafana is exposed on `127.0.0.1:3002` and requires the credentials in `GF_SECURITY_ADMIN_USER` /
-`GF_SECURITY_ADMIN_PASSWORD`; anonymous access and sign-up are disabled.
+Grafana is on `127.0.0.1:3002`, anonymous access and signup disabled. Full panel table:
+[Observability and ELK Operations](../devops/observability-and-elk.md).
 
 ## Log pipeline
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart LR
-    API["api<br/>stdout + /app/logs/app.log"] --> Logstash
-    AI["ai-api<br/>stdout + data/logs/ai.log"] --> Logstash
-    Worker["worker<br/>/app/logs/worker.log"] --> Logstash
-    Beat["beat<br/>/app/logs/beat.log"] --> Logstash
-    TCP["TCP :5000 JSON input"] --> Logstash["logstash<br/>pipeline"]
-    Logstash -->|"index cinebox-logstash-YYYY.MM.dd"| ES[("elasticsearch")]
-    ES -->|"ILM 30-day delete"| Delete["deleted"]
-    ES -->|"daily SLM 02:00"| Snap["SeaweedFS<br/>cinebox-elasticsearch-snapshots"]
-    Kibana["kibana"] --> ES
+    API["api / stdout + /app/logs/app.log"] --> Logstash
+    AI["ai-api / stdout + data/logs/ai.log"] --> Logstash
+    Worker["worker (/app/logs/worker.log)"] --> Logstash
+    Beat["beat (/app/logs/beat.log)"] --> Logstash
+    TCP["TCP :5000 JSON"] --> Logstash["logstash"]
+    Logstash -->|"cinebox-logstash-YYYY.MM.dd"| ES[(Elasticsearch)]
+    ES -->|"ILM 30d delete"| Delete["deleted"]
+    ES -->|"daily 02:00 SLM"| Snap["SeaweedFS snapshot bucket"]
+    Kibana --> ES
 ```
 
-### Shipping
+Django and AI emit ECS JSON to stdout and rotating files. Worker/beat log plain Celery text, which Logstash groks and
+tags with `service.name` `backend-worker`/`backend-beat` and `event.dataset` `backend.celery.worker`/`.beat`. A TCP JSON
+input is available on port 5000. Output indices are daily `cinebox-logstash-%{+YYYY.MM.dd}`.
 
-Named log volumes are mounted into `logstash`:
+Elasticsearch setup creates a 30-day delete ILM policy, an index template with 1 shard/0 replicas, a SeaweedFS S3 snapshot
+repository, and a daily 02:00 snapshot policy with 90-day expiry, min 7 and max 90 snapshots. Kibana imports
+`cinebox.ndjson` after readiness.
 
-- `backend_logs` → `/logs/backend` (`app.log*`)
-- `ai_logs` → `/logs/ai` (`ai.log*`)
-- `worker_logs` → `/logs/worker` (`app.log*`)
-- `beat_logs` → `/logs/beat` (`app.log*`)
+Both services redact credential-like query parameters (`token`, `api_key`, `password`, `secret`, `code`, `state`, …).
+Backend access logs exclude health probes; AI health probes are suppressed from disk logs but still counted in telemetry
+and metrics.
 
-The Django and AI services emit one ECS JSON document per line through `ecs-logging`; both also write the same JSON to a
-rotating file (10 MB, five backups). Worker and beat logs are Celery's plain-text log format. Logstash applies a grok
-pattern to parse `[timestamp: LEVEL/process] message`, lowercases `log.level`, and stamps `service.name` as
-`backend-worker` or `backend-beat` with datasets `backend.celery.worker` / `backend.celery.beat`. All records also receive
-`source: logstash`. A TCP JSON input on port 5000 is available for additional shippers.
-
-The Elasticsearch output writes to the daily index `cinebox-logstash-%{+YYYY.MM.dd}` using the `elastic` superuser and
-`ELASTIC_PASSWORD`.
-
-### Retention and snapshots
-
-`monitoring/elk/setup/elasticsearch-setup.sh` configures:
-
-| Setting | Value |
-|---|---|
-| Kibana service account | `kibana_system` password set from `KIBANA_SYSTEM_PASSWORD` |
-| ILM policy | `cinebox-logs-30d`: hot phase empty, delete at 30 days |
-| Index template | `cinebox-logstash*`, 1 shard, 0 replicas, ILM policy attached |
-| Snapshot repository | `cinebox-snapshots`, type `s3`, bucket `cinebox-elasticsearch-snapshots`, client `seaweed`, base path `elasticsearch-archives` |
-| SLM policy | `cinebox-daily-log-archive`, daily at `02:00`, indices `cinebox-logstash*`, no global state, expire after 90 days, min 7 / max 90 snapshots |
-
-`monitoring/elk/elasticsearch/s3-entrypoint.sh` configures the SeaweedFS S3 client endpoint and path-style access before
-starting Elasticsearch. `kibana-setup` imports `monitoring/elk/kibana/cinebox.ndjson` saved objects with overwrite after
-Kibana reports ready.
-
-### Log queries
-
-Because both services use the same ECS field contract, one Kibana query spans them:
+## Log queries
 
 ```text
 service.name: "backend" and event.dataset: "backend.application"
 service.name: "ai" and event.dataset: "ai.application"
-user.id: "<uuid>"                     # both services, verified identity only
-event.outcome: "failure"              # failures
-event.type: "access"                  # access events
+user.id: "<uuid>"
+event.outcome: "failure"
+event.type: "access"
 ```
-
-The backend masks credential query parameters before logging (`access_token`, `api_key`, `code`, `password`, `secret`,
-`state`, `token`, …). The AI service applies the same redaction through `app/core/redaction.py`. Health probes are excluded
-from backend access logs and AI disk logs but still increment metrics.
-
-## Troubleshooting entry points
-
-| Symptom | First check |
-|---|---|
-| `BackendDown` / `AIServiceDown` | `docker compose ps`, container logs, then `/api/v1/health/ready/` or `/health/ready` |
-| `PostgreSQLDown` / `RedisDown` | Exporter logs, `pg_isready`, `redis-cli ping` |
-| 5xx alert | Grafana p95/view panel, then ECS failure records with `event.outcome: failure` |
-| AI slow responses | AI p95 by route panel; chat retrieval log fields (`retrieval.floor_used`, `chat.citations.*`) |
-| Missing logs | Logstash container status, named-volume mounts, Elasticsearch disk/watermark state |
-| Beat tasks not running | `core/beat.py` check results, heartbeat age, broker connectivity |
-
-See [Operations and Troubleshooting](../reference/operations.md) for the full command-level runbook.
 
 ## Related pages
 
-- [Deployment and Infrastructure](infrastructure.md) — service definitions, volumes, and ports.
-- [Django Backend Architecture](backend.md#logging-and-observability) — backend ECS logging and middleware.
-- [FastAPI AI Service Architecture](ai-service.md) — AI metrics, logging, and rate-limit telemetry.
-- [Operations and Troubleshooting](../reference/operations.md) — remediation steps.
+- [Observability and ELK Operations](../devops/observability-and-elk.md)
+- [Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md)
+- [Django Backend Architecture](backend.md)
+- [FastAPI AI Service Architecture](ai-service.md)

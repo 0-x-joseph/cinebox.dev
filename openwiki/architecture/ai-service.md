@@ -1,11 +1,11 @@
 ---
 type: architecture
 title: FastAPI AI Service Architecture
-description: Layering, data schema, embedding pipeline, recommendation strategies, RAG chat, and operational behavior of the standalone Python AI service under apps/ai.
-tags: [ai, fastapi, pgvector, embeddings, rag, recommendations]
+description: Hub for the standalone FastAPI AI service — runtime topology, layering, data stores, route families, embedding/ingestion architecture, and links to the detailed AI pages.
+tags: [ai, fastapi, architecture, pgvector, services]
 verified:
   - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+    at: 2026-11-10T23:48:54.228Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
@@ -41,232 +41,143 @@ sources:
     resource: repo://apps/ai/README.md
   - id: openwiki-source-4d68dfeb76a6d61f75f8ccc6
     resource: repo://apps/ai/tests/test_db.py
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
 
 # FastAPI AI Service Architecture
 
-`apps/ai/` is an independent FastAPI microservice that owns the CineBox catalog vector store, recommendation
-strategies, conversational RAG, taste analytics, interaction ingestion, and user-data transfer. It runs in its own
-container (`ai-api`) with its own PostgreSQL 16 + pgvector database (`ai-db`) and Redis instance (`ai-redis`). It does
-not import or share code with the Django backend; the only production contract is HTTP through the Django
-[AI gateway](../workflows/ai-recommendations-and-chat.md).
+`apps/ai/` is an independent FastAPI microservice that owns the CineBox vector catalog, recommendation strategies,
+conversational RAG, taste analytics, interaction ingestion, and user-data transfer. It runs as `ai-api` with its own
+PostgreSQL 16 + pgvector database (`ai-db`) and Redis (`ai-redis`). It has no shared code with Django; the production
+contract is HTTP through the [Django AI gateway](../workflows/ai-recommendations-and-chat.md).
+
+This page is the **hub**. Detailed behavior lives in:
+
+| Area | Page |
+|---|---|
+| Route paths, auth, request/response, SSE, errors | [AI Service Route Contracts](../ai/routes-and-contracts.md) |
+| Recommendation formulas and fallbacks | [AI Recommendation Strategies](../ai/recommender.md) |
+| RAG chat, expansion, citations, providers | [AI RAG Chat Pipeline](../ai/rag-chat.md) |
+| Models, vectors, JIT, poster jobs | [AI Embeddings and JIT Enrichment](../ai/embeddings-and-jit.md) |
+| Schema, queue, ingestion, seeds | [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md) |
+| Analytics and data transfer | [AI Analytics and Data Transfer](../ai/analytics-and-data-transfer.md) |
+| Full table/index reference | [AI Data Model](../reference/data-model-ai.md) |
 
 ## Runtime topology
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart LR
-    Client["Django API gateway<br/>/api/v1/ai/*"] -->|"HTTP + X-Internal-Auth (HS256)"| API["ai-api<br/>Uvicorn + FastAPI :8000"]
+    GW["Django API gateway (/api/v1/ai/*)"] -->|"HTTP + X-Internal-Auth"| API["ai-api / Uvicorn + FastAPI :8000"]
     Dev["Developer / tests"] -->|"direct HTTP"| API
-    API --> DB[("ai-db<br/>PostgreSQL 16 + pgvector")]
-    API --> Redis[("ai-redis<br/>rate limits, telemetry")]
+    API --> DB[("ai-db / PostgreSQL 16 + pgvector")]
+    API --> Redis[("ai-redis / rate limits, telemetry")]
     API --> Gemini["Google Gemini"]
     API --> Groq["Groq fallback"]
-    API --> TMDB["TMDB API<br/>JIT metadata and posters"]
-    Ingest["Offline scripts<br/>queue build, ingest, embeddings"] --> DB
-    API --> Logs["stdout ECS JSON +<br/>data/logs/ai.log"]
-    API --> Metrics["/metrics<br/>Prometheus"]
+    API --> TMDB["TMDB API / JIT metadata and posters"]
+    Ingest["Offline scripts"] --> DB
+    API --> Logs["stdout ECS JSON + data/logs/ai.log"]
+    API --> Metrics["/metrics"]
 ```
 
-`app/main.py` constructs the `FastAPI` app, installs `PrometheusMetricsMiddleware`, `TelemetryMiddleware`, and
-`JitRateLimitMiddleware`, includes six routers, and exposes `/`, `/metrics`, and an unhandled-exception handler that
-returns a generic 500. The `lifespan` context manager retries schema initialization five times with exponential
-backoff, optionally warms the CLIP vision model, and closes the PostgreSQL pool on shutdown.
+`app/main.py` builds the app, installs Prometheus/telemetry/JIT-rate-limit middleware, mounts the health,
+recommendations, chat, interactions, data-transfer, and analytics routers, and exposes `/`, `/metrics`, and a generic
+500 handler. Lifespan initialization retries schema setup five times, optionally warms CLIP, and closes the psycopg pool.
 
 ## Layering
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart TD
-    Routes["app/api/routes/*<br/>HTTP validation, dependencies, SSE"] --> Services["app/services/*<br/>business logic"]
-    Services --> Repos["app/repositories/*<br/>SQL and row mapping"]
-    Repos --> DB[("psycopg3 pool<br/>pgvector")]
-    Routes --> Core["app/core/*<br/>config, auth, db, logging, telemetry"]
+    Routes["api/routes/* / validation, dependencies, SSE"] --> Services["services/* / recommendation, LLM, embeddings, JIT, analytics"]
+    Services --> Repos["repositories/* / SQL + row mapping"]
+    Repos --> DB[("psycopg pool / pgvector")]
+    Routes --> Core["core/* / config, auth, db, logging, telemetry"]
     Services --> Core
-    Repos --> Core
-    Services --> Pipelines["app/pipelines/ingest_catalog.py<br/>TMDB normalization"]
-    Pipelines --> TMDB["TMDB client"]
+    Services --> Pipelines["pipelines/ingest_catalog.py / TMDB normalization"]
 ```
-
-There is no ORM. Repositories execute SQL directly through `psycopg` (v3) with `dict_row`; `app/core/db.py` provides a
-process-wide `psycopg_pool.ConnectionPool` (`min_size=2`, `max_size=10`), applies `hnsw.ef_search` and
-`hnsw.iterative_scan` per connection, and falls back to unpooled connections if the pool cannot initialize.
 
 | Layer | Modules | Responsibility |
 |---|---|---|
-| HTTP routes | `api/routes/{recommendations,chat,analytics,interactions,data_transfer}.py`, `api/health.py` | Request models, query validation, authentication dependency, response models, SSE |
-| Services | `recommender`, `llm`, `embedder`, `jit_catalog`, `poster`, `analytics`, `rate_limiter`, `data_transfer` | Recommendation blending, LLM calls, embedding, JIT enrichment, analytics, rate limits, import/export |
-| Repositories | `catalog`, `interaction`, `conversation`, `ingest_queue` | SQL for catalog, user interactions, chat history, ingestion queue |
-| Pipelines | `pipelines/ingest_catalog.py` | TMDB fetch/normalization, quality gates, people/keywords |
-| Cross-cutting | `core/{config,auth,db,logging,telemetry,prometheus,redaction,tmdb}.py` | Settings, internal JWT, pooling, ECS logging, metrics, redaction, TMDB client |
+| Routes | `api/routes/{recommendations,chat,analytics,interactions,data_transfer}.py`, `api/health.py` | Request models, auth dependency, rate limits, response/SSE |
+| Services | `recommender`, `llm`, `embedder`, `jit_catalog`, `poster`, `analytics`, `rate_limiter`, `data_transfer` | Blending, RAG, vectors, JIT, analytics, limits, import/export |
+| Repositories | `catalog`, `interaction`, `conversation`, `ingest_queue` | SQL for catalog, behavior, chats, queue |
+| Pipelines | `pipelines/ingest_catalog.py` | TMDB fetch/normalization, quality gates, credits |
+| Cross-cutting | `core/{config,auth,db,logging,telemetry,prometheus,redaction,tmdb}.py` | Settings, JWT, pooling, ECS logs, metrics, redaction |
 
-## Database schema
+There is no ORM. `psycopg` v3 executes SQL directly with `dict_row`; `app/core/db.py` provides a
+`psycopg_pool.ConnectionPool` (`min_size=2`, `max_size=10`), applies `hnsw.ef_search` and `hnsw.iterative_scan`, and falls
+back to direct connections.
 
-Schema creation lives in `app/db/sql/000_core_baseline.sql` and `001_ingest_queue_baseline.sql`, executed by
-`app/repositories/catalog.py::init_schema()` and `IngestQueueRepository.init_schema()`. The service also ships numbered
-migrations under `apps/ai/migrations/` for HNSW index lifecycle and the queue table.
+## Data stores
 
-| Table | Key columns | Purpose |
+- **Catalog:** `catalog_items` with 384-d text and 512-d poster vectors, plus `catalog_item_genres`,
+  `catalog_item_people`, and `catalog_item_keywords`.
+- **Behavior:** `interactions` (user id string, TMDB id, content type, action, rating).
+- **Chat:** `conversations` (conversation id, user id, role, content).
+- **Ingestion:** `ingest_queue` (popularity-ordered pending/in-progress/done/skipped/failed states).
+
+HNSW indexes use cosine operator classes with `m=16`; `ef_construction` is 64 in the initial migration and 128 after the
+bulk rebuild. Readiness fails with 503 if the `vector` extension or a non-empty catalog is missing; Redis failure only
+degrades to 200 with rate limiting bypassed.
+
+## Route families
+
+| Family | Routes | Auth |
 |---|---|---|
-| `catalog_items` | PK `(tmdb_id, content_type)`, `title`, `overview`, `text_document`, `text_embedding vector(384)`, `poster_embedding vector(512)`, `embedding_version`, `poster_embedding_version` | One row per movie/TV title with text and visual vectors |
-| `catalog_item_genres` | FK to `catalog_items` | Genre IDs per title |
-| `catalog_item_people` | FK to `catalog_items`, `person_tmdb_id`, `role_type`, `character_name`, `credit_order` | Cast and crew credits used by by-cast recommendations |
-| `catalog_item_keywords` | FK to `catalog_items`, `keyword_tmdb_id`, `keyword_name` | TMDB keywords included in the text document |
-| `interactions` | `user_id`, `tmdb_id`, `content_type`, `action`, `rating_value`, `created_at` | Per-user behavior signal store |
-| `conversations` | `conversation_id`, `user_id`, `role`, `content`, `created_at` | Persisted chat turns; indexed by conversation and owner |
-| `ingest_queue` | PK `(tmdb_id, content_type)`, `popularity`, `status`, `attempts`, `last_error` | Resumable offline catalog ingestion queue |
+| Recommendations | `for-you`, `by-description`, `by-cast`, `by-covers` | for-you internal JWT; three public |
+| Chat | `POST /ai/chat` | Internal JWT; SSE |
+| Analytics | `catalog`, `catalog/export`, `operations`, `overview`, `users/me` | first four public; users/me internal |
+| Interactions | `POST /ai/interactions` | Internal JWT |
+| Data transfer | `GET /ai/data/export`, `POST /ai/data/import` | Internal JWT |
+| Health/metrics | `/health/live`, `/health/ready`, `/ai/health`, `/metrics`, `/` | Public/internal |
 
-The two vector columns are indexed with pgvector HNSW and cosine operator classes:
+The gateway allowlist and Django-side auth gates are different from the AI-side public/protected split; see
+[AI Service Route Contracts](../ai/routes-and-contracts.md) and
+[API Reference: Chat, AI Gateway, and GDPR](../reference/api-chat-ai-gdpr.md).
 
-- `idx_catalog_text_hnsw` on `text_embedding vector_cosine_ops`, `m = 16`, `ef_construction = 128` after bulk rebuilds.
-- `idx_catalog_poster_hnsw` on `poster_embedding vector_cosine_ops`, same parameters.
-- `idx_people_person` supports cast lookups that the composite primary key cannot serve.
+## Recommendation architecture
 
-`migrations/003_drop_hnsw_for_bulk_load.sql` drops both vector indexes before a large ingest and
-`004_rebuild_hnsw_after_bulk.sql` recreates them with `maintenance_work_mem = 1GB` and parallel maintenance workers.
-Runtime recall is controlled by `HNSW_EF_SEARCH` (default `100`) and `HNSW_ITERATIVE_SCAN` (default `relaxed_order`).
+Four strategies: personalized `for-you` (popular fallback → profile content → hybrid), text similarity
+`by-description`, cast/crew overlap `by-cast`, and poster similarity `by-covers`. The detailed math, cutoffs, backfill
+order, JIT calls, and worked examples are in [AI Recommendation Strategies](../ai/recommender.md).
 
-## Embeddings
+Public JIT recommendation POSTs are rate-limited per IP at 30/min by default; chat is 10/min per user. Both fail open if
+Redis is unavailable.
 
-`app/services/embedder.py::CatalogEmbedder` holds two SentenceTransformer models. The image bakes both sets of weights
-and sets `HF_HUB_OFFLINE=1`, so a missing model fails fast instead of downloading at runtime.
+## RAG architecture
 
-| Vector | Model | Dimensions | Document / input |
-|---|---|---|---|
-| Text | `all-MiniLM-L6-v2` | 384 | `build_text_document()`: genres, overview, top 10 keywords, director, top 5 cast, then title and release date **last** to reduce lexical title dominance |
-| Poster | `clip-ViT-B-32` | 512 | Poster image downloaded from TMDB and encoded with CLIP |
+`POST /ai/chat` expands the query with an LLM, embeds it, retrieves with a strictest-first similarity-floor ladder, and
+streams `conversation_id`, `sources`, and `message` SSE events. The user turn is written before streaming and the
+assistant turn after the stream completes. Gemini (`gemini-3.6-flash` → `gemini-3.5-flash-lite`) and
+Groq (`openai/gpt-oss-120b`) are tried in configured order. If no keys exist, the service returns a deterministic
+`[MOCK]` reply with sources; if all providers fail, it returns top sources plus a grounded fallback message. Full details:
+[AI RAG Chat Pipeline](../ai/rag-chat.md).
 
-`embedding_version = 2` marks the title-last document formulation; `poster_embedding_version = 1` marks the CLIP
-vectors. Version columns let embedding jobs select only rows that need (re)generation.
+## Embeddings and JIT
 
-## Recommendation strategies
+Text uses `all-MiniLM-L6-v2` (384-d, document version 2, title last); posters use CLIP ViT-B-32 (512-d, version 1). A
+cold CLIP model is never loaded in the request path: poster embedding is deferred to `BackgroundTasks`, in-flight jobs are
+deduped per title with a 300-second stale reclaim, and the background worker bounds model loading. Full details:
+[AI Embeddings and JIT Enrichment](../ai/embeddings-and-jit.md).
 
-`app/api/routes/recommendations.py` exposes four strategies and delegates to `CatalogRepository` and
-`HybridRecommenderService`.
+## Ingestion and seeds
 
-| Endpoint | Auth | Strategy | Ranking signal |
-|---|---|---|---|
-| `GET /ai/recommend/for-you` | Internal JWT | Cold-start popular, profile-embedding content-based, or hybrid | Blends content similarity and item co-occurrence with a behavior weight that scales from 0 at 3 interactions to 0.7 at 10+ |
-| `POST /ai/recommend/by-description` | Public | Text-vector similarity to a seed title | Cosine similarity with a 0.45 cutoff, then genre/popularity backfill |
-| `POST /ai/recommend/by-cast` | Public | Shared directors and cast | Crew weight 3, cast weight 1, normalized by the seed's maximum score |
-| `POST /ai/recommend/by-covers` | Public | Visual poster similarity across 1–3 seeds | CLIP cosine similarity |
+Two catalog modes: a standard ~6,284-title seed and a full ~32,671-title seed. PostgreSQL restores a seed only into an
+empty data directory. Offline pipelines build the queue from TMDB daily exports, ingest with quality gates, embed text and
+posters, and rebuild HNSW. `make offline-build CONFIRM=1` runs the ordered rebuild. Full details:
+[AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md).
 
-The `for-you` path applies explicit statistical guardrails: fewer than 3 positive user interactions or a platform with
-fewer than 50 positive interactions / 5 active users falls back to content-based recommendations; zero interactions
-returns popular titles with `source: "popular-fallback"`. Responses always carry a `reason` explaining the seed signal
-(for example `Because you liked The Matrix` or `Similarity: 48%`).
+## Tests and operations
 
-`JitRateLimitMiddleware` limits the three public recommendation POST routes to `JIT_RATE_LIMIT_PER_MINUTE` (default 30)
-requests per client IP per 60 seconds, returning `429` with `Retry-After`. It fails open if Redis is unavailable.
-
-## JIT catalog enrichment
-
-`app/services/jit_catalog.py::JitCatalogService` resolves titles missing from the catalog before a recommendation query.
-`ensure_item()` checks `catalog_items`, fetches one TMDB record with credits and keywords, builds the text document,
-embeds it, and idempotently inserts the item plus child rows. `require_people=True` backfills credits for an existing
-row that has none.
-
-Poster enrichment never blocks the request path on a cold CLIP model:
-
-- If the vision model is already loaded, the poster is downloaded and embedded within `jit_poster_download_timeout_s`
-  (default 0.8 s).
-- If the model is cold, the job is scheduled through `BackgroundTasks` and the current cover request falls back to
-  popularity. `JIT_WARMUP_VISION_MODEL_ON_STARTUP=true` removes that first-request window at the cost of slower boot and
-  roughly 600 MB resident memory.
-- In-flight poster jobs are tracked by `(tmdb_id, content_type)` with `JIT_INFLIGHT_TTL_S` (default 300 s) so a stalled
-  job can be reclaimed.
-
-## Conversational RAG pipeline
-
-`POST /ai/chat` requires an internal JWT and streams Server-Sent Events through `sse_starlette.EventSourceResponse`.
-The request is rate-limited to 10 messages per user per 60 seconds.
-
-```mermaid
-sequenceDiagram
-    participant GW as Django gateway
-    participant Chat as /ai/chat
-    participant LLM as LLMService
-    participant DB as pgvector
-    GW->>Chat: POST message + conversation_id
-    Chat->>DB: load last 4 history turns
-    Chat->>LLM: prepare_search_expansion(message, history)
-    LLM-->>Chat: HyDE-style descriptive query
-    Chat->>DB: embed query, search_by_text(top_k, floor, content_type)
-    DB-->>Chat: candidate pool
-    Chat->>LLM: stream_rag_response(candidates)
-    LLM-->>Chat: sources event + message token events
-    Chat-->>GW: SSE events
-    Chat->>DB: persist user turn and assistant turn
-```
-
-Key mechanics in `app/api/routes/chat.py`:
-
-- **Search expansion** is one LLM step that resolves multi-turn references and turns short requests into a descriptive
-  synopsis (`EXPANSION_PROMPT_TEMPLATE` in `services/llm.py`). It tries the configured primary provider first, then the
-  other vendor, then falls back to the raw query.
-- **Retrieval floor ladder** starts at `CHAT_MIN_SIMILARITY` (default 0.40) plus fixed steps 0.45/0.40/0.35 and finally
-  no floor, stopping once the pool reaches `max(CHAT_MIN_POOL, citation_cap * 2)`.
-- **Media intent** is detected from the message (`movie`/`film` vs `tv`/`show`/`series`). If the typed pool is too small,
-  a mixed search runs and the requested type is floated to the front.
-- **Citation cap** defaults to `CHAT_MAX_CITATIONS` (5), can widen when the user asks for an explicit count, and is
-  clamped to `CHAT_TOP_K` (30).
-- SSE event types are `conversation_id`, `sources`, and `message` (`{"token": ...}`). The assistant turn is persisted only
-  after the stream completes.
-
-## Analytics, interactions, and data transfer
-
-| Router | Endpoints | Notes |
-|---|---|---|
-| `/ai/analytics` | `GET /catalog`, `/catalog/export`, `/operations`, `/overview`, `/users/me` | Catalog trends, CSV/JSON export, operational telemetry, dashboard overview; `/users/me` requires the internal JWT |
-| `/ai/interactions` | `POST ""` | Records `view`, `like`, `dislike`, `watchlist`, `rate`, `search_query`, `removed_watchlist`, review-related actions, and `comment`; `rating_value` is required only for `rate` |
-| `/ai/data` | `GET /export`, `POST /import` | User-owned interactions and conversations in `json`, `csv`, or `xml`; import validates ownership and format |
-| health | `GET /health/live`, `/health/ready`, `/ai/health` | Liveness is process-only; readiness fails on missing pgvector extension or an empty catalog, and degrades (200) when Redis is down |
-
-User taste analytics (`AnalyticsService.get_user_profile_analytics`) combines genre affinity, rating distribution,
-decade breakdown, critic divergence against the catalog average, content-type split, temporal patterns, and an
-engagement funnel into the persona fields consumed by the frontend analytics page.
-
-## Ingestion and seed modes
-
-Two operating scales are supported by the repository:
-
-| Mode | Catalog | Startup |
-|---|---|---|
-| Standard (`make up`) | ~6,284 curated titles | PostgreSQL restores the gzipped seed into an empty `data/seed` volume |
-| Full (`make up-full`) | ~32,671 titles with complete text and poster embeddings | Downloads the full seed, then restores `data/seed-full` |
-
-Offline pipelines in `apps/ai/scripts/` build or refresh the catalog: `build_id_queue.py` streams TMDB daily exports into
-`ingest_queue`, `run_ingest.py --queue` drains it with bounded concurrency and quality gates, `run_embeddings.py` generates
-text vectors, `run_poster_embeddings.py` downloads posters and generates CLIP vectors, and `bench_hnsw.py` measures HNSW
-recall and latency. The root `makefile` and `apps/ai/Makefile` wrap these as `queue-build`, `ingest`, `embed-all`,
-`hnsw-drop`/`hnsw-rebuild`, and `offline-build`.
-
-## Configuration and observability
-
-Settings come from `app/core/config.py` (pydantic-settings, `.env` plus environment). The most operationally relevant
-keys are `DATABASE_URL`, `REDIS_URL`, `AI_SERVICE_SECRET`, `PRIMARY_LLM_PROVIDER`, `GEMINI_API_KEY`, `GROQ_API_KEY`,
-`TMDB_API_KEY`, `HNSW_EF_SEARCH`, `HNSW_ITERATIVE_SCAN`, the `CHAT_*` retrieval knobs, and the `JIT_*` budgets. See
-[Configuration Reference](../reference/configuration.md) for the complete table.
-
-The service emits ECS JSON to stdout and a rotating `data/logs/ai.log` (`LOG_LEVEL`, `AI_LOG_FILE`). The
-`TelemetryMiddleware` attaches request id, route, client, verified user id, status, duration, and a redacted query string
-to every record; health probes are suppressed from logs but still counted in metrics. `/metrics` exposes Prometheus
-counters/histograms via `app/core/prometheus.py`, including rate-limit bypasses recorded when Redis fails open.
-
-## Tests
-
-`apps/ai/tests/` contains 38 test modules and roughly 290 test methods, run with `python -m unittest discover -s tests`
-inside the container or `make test-local` on the host. Coverage groups include API routes (`test_api_chat`,
-`test_api_recommendations`, `test_api_interactions`, `test_api_data_transfer`), repositories and schema, hybrid
-recommendation, RAG retrieval quality, JIT enrichment, embeddings/posters, rate limiting, auth, telemetry/logging parity,
-prometheus, seed download, and destructive DB integration tests guarded by `validate_test_database()` (database name must
-end in `_test`). See [Testing and Quality Gates](../reference/testing.md) for commands and CI context.
+The AI suite contains 38 test modules (~290 test methods); destructive DB tests require a `_test` database suffix.
+`make test` bootstraps `cinebox_ai_test` and runs `unittest discover`; `make test-local` runs on the host. The tests cover
+routes, repositories/schema, recommender, RAG quality, JIT, embeddings/posters, rate limits, auth, telemetry/logging,
+Prometheus, seeds, and ops hardening.
 
 ## Related pages
 
-- [AI Gateway, Recommendations, and Chat](../workflows/ai-recommendations-and-chat.md) — the Django-facing contract and
-  outbox delivery pipeline.
-- [Data Model Reference](../reference/data-model.md) — complete table and relationship inventory.
-- [Configuration Reference](../reference/configuration.md) — every environment variable.
-- [Observability and Logging](../architecture/observability.md) — metrics, alerts, and ELK ingestion.
+- [AI Service Route Contracts](../ai/routes-and-contracts.md)
+- [AI Recommendation Strategies](../ai/recommender.md)
+- [AI RAG Chat Pipeline](../ai/rag-chat.md)
+- [AI Embeddings and JIT Enrichment](../ai/embeddings-and-jit.md)
+- [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md)
+- [AI Analytics and Data Transfer](../ai/analytics-and-data-transfer.md)

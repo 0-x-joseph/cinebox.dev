@@ -3,9 +3,6 @@ type: reference
 title: Configuration Reference
 description: Variable-by-variable reconciliation of root Compose, Django settings, AI settings, frontend environment, and the example files, including build-time versus runtime behavior and known mismatches.
 tags: [configuration, environment, compose, django, ai, frontend]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
 sources:
   - id: openwiki-source-5f5b95b3d6a215fa02ceb945
     resource: repo://.env.example
@@ -33,7 +30,10 @@ sources:
     resource: repo://front-end/next.config.ts
   - id: openwiki-source-2c3f3e04e6559b07f187ac33
     resource: repo://makefile
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Configuration Reference
@@ -42,17 +42,28 @@ Configuration flows through four surfaces: the root `.env` consumed by Docker Co
 (django-environ), `apps/ai/app/core/config.py` (pydantic-settings), and Next.js runtime environment. The example files are
 not perfectly aligned; this page records the effective defaults and the discrepancies that matter.
 
+Operational detail for where these values are consumed:
+
+| Area | Page |
+|---|---|
+| Compose service/env wiring, startup order, volumes | [Compose Topology and Startup](../devops/compose-topology.md) |
+| Storage identities, bucket policy, seed paths | [Object Storage and Seed Data](../devops/storage-and-seeds.md) |
+| Django settings, Celery, cache/storage aliases, logging | [Backend Core Runtime and Settings](../backend/core-runtime.md) |
+| AI route/auth/rate-limit and chat knobs | [AI Service Route Contracts](../ai/routes-and-contracts.md) |
+| JWT, CSRF, cookies, passkeys, OAuth | [Security and Authentication Model](../architecture/security.md) |
+| Cookie/CSRF/refresh client behavior | [Frontend Session and API Clients](../frontend/session-and-api-clients.md) |
+| nginx locations, TLS, body limits | [Nginx Edge and TLS](../devops/nginx-and-tls.md) |
+
 ## How values reach a process
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart LR
     RootEnv["Root .env"] --> Compose["docker compose interpolation"]
-    Compose --> BackendEnv["api/worker/beat/migrate env"]
+    Compose --> BackendEnv["api worker beat migrate env"]
     Compose --> AIEnv["ai-api env"]
     Compose --> FEEnv["front-end env"]
-    BackendEnv --> Django["django-environ<br/>container env wins over backend/.env"]
-    AIEnv --> AI["pydantic-settings<br/>environment wins over apps/ai/.env"]
+    BackendEnv --> Django["django-environ: container env wins over backend/.env"]
+    AIEnv --> AI["pydantic-settings: environment wins over apps/ai/.env"]
     FEEnv --> Next["Next.js server runtime"]
 ```
 
@@ -252,6 +263,11 @@ alias overrides it to `True`.
 
 ## Related pages
 
+- [Compose Topology and Startup](../devops/compose-topology.md) — service/env wiring and startup order.
+- [Object Storage and Seed Data](../devops/storage-and-seeds.md) — S3 identities, bucket policy, seed restore.
+- [Backend Core Runtime and Settings](../backend/core-runtime.md) — how Django consumes these settings.
+- [AI Service Route Contracts](../ai/routes-and-contracts.md) — AI env-driven route behavior.
+- [Nginx Edge and TLS](../devops/nginx-and-tls.md) — public origin, TLS, body limits.
 - [Deployment and Infrastructure](../architecture/infrastructure.md) — how Compose consumes these values.
 - [Authentication and Account Lifecycle](../workflows/authentication.md) — OAuth, email, MFA, and passkey settings in
   context.

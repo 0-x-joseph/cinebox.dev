@@ -1,10 +1,11 @@
 ---
-type: "Reference"
-title: "Django Backend Architecture"
-openwiki_generated: true
+type: architecture
+title: Django Backend Architecture
+description: Hub for the Django 6 + DRF API — runtime entrypoints, request path, app inventory, cross-cutting infrastructure, and links to backend domain/request leaves.
+tags: [backend, django, drf, asgi, celery, architecture]
 verified:
   - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+    at: 2026-11-10T23:48:54.228Z
 sources:
   - id: openwiki-source-6f48a0b4a499e3e0579cbf08
     resource: repo://backend/apps/ai_gateway/apps.py
@@ -36,125 +37,121 @@ sources:
     resource: repo://backend/core/urls.py
   - id: openwiki-source-070c6307b3860e1806baf566
     resource: repo://backend/pyproject.toml
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
-
 
 # Django Backend Architecture
 
-`backend/` is the CineBox application API: a Django 6.0.9 + Django REST Framework 3.17.2 project running on
-Python 3.14. It owns user identity, profiles and the social graph, the TMDB-backed media cache, posts and reactions,
-ratings, watchlists, notifications, chat, GDPR exports, demo seeding, and the gateway to the AI service. The project is
-served by Daphne as an ASGI application so one process handles both REST traffic and Channels WebSockets.
+`backend/` is the CineBox application API: Django 6.0.9 + Django REST Framework 3.17.2 on Python 3.14, served by Daphne
+as an ASGI application. It owns identity, profiles and social graph, the TMDB media cache, posts/reactions/ratings,
+watchlists, notifications, chat, GDPR exports, demo seeding, and the gateway to the AI service.
 
-## Request lifecycle
+This page is the **hub**. Detailed behavior lives in:
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+| Area | Page |
+|---|---|
+| Request path, middleware, envelope, errors | [Backend Request Lifecycle](../backend/request-lifecycle.md) |
+| Settings, ASGI/WSGI, Celery, cache, storage, logging | [Backend Core Runtime and Settings](../backend/core-runtime.md) |
+| Users, auth, MFA, passkeys, OAuth | [Users and Authentication App Internals](../backend/users-and-auth.md) |
+| TMDB/media cache/search | [Media Catalog Backend](../backend/media.md) |
+| Follow/block graph | [Social Graph Backend](../backend/social.md) |
+| Posts, threads, votes, reactions | [Posts and Reactions Backend](../backend/posts-and-reactions.md) |
+| Ratings and watchlists | [Preferences and Watchlists Backend](../backend/preferences-and-watchlists.md) |
+| Activity and notifications | [Notifications and Activity Backend](../backend/notifications-and-activity.md) |
+| Chat REST/WebSocket/presence | [Chat Backend](../backend/chat.md) |
+| AI proxy, internal JWT, outbox | [AI Gateway Backend](../backend/ai-gateway.md) |
+| GDPR exports and demo seed ledger | [GDPR and Demo Data Backend](../backend/gdpr-and-demo-data.md) |
+
+User-facing journeys remain in the [workflows](../workflows/index.md) section.
+
+## Request path
+
+```mermaid
 flowchart LR
-    Nginx["nginx :443"] -->|"/api/, /admin/, /ws/"| Daphne["Daphne / core.asgi<br/>ProtocolTypeRouter"]
-    Daphne -->|HTTP| MW["Django middleware stack<br/>request id, CSRF, auth, logging"]
-    MW --> URL["core/urls.py<br/>/api/v1/<app>/"]
-    URL --> View["DRF view<br/>@api_view / APIView"]
-    View --> Service["app services<br/>transactions, access checks"]
+    Nginx["nginx :443"] -->|"/api/, /admin/, /ws/"| Daphne["Daphne / core.asgi"]
+    Daphne -->|HTTP| MW["Middleware stack / request id, CSRF, auth, logging"]
+    MW --> URL["core/urls.py /api/v1/{app}/"]
+    URL --> View["DRF view"]
+    View --> Service["app services"]
     Service --> ORM["Django ORM"]
-    ORM --> DB[("PostgreSQL 16")]
+    ORM --> DB[("PostgreSQL")]
     View --> Renderer["StandardJSONRenderer"]
     Renderer --> Client["Envelope JSON"]
-    Daphne -->|WebSocket| WS["AllowedHostsOriginValidator<br/>JWTAuthMiddleware → URLRouter"]
-    WS --> Chat["ChatConsumer / PresenceConsumer"]
+    Daphne -->|WebSocket| WS["AllowedHostsOriginValidator / JWTAuthMiddleware"]
+    WS --> Consumers["ChatConsumer / PresenceConsumer"]
 ```
 
-A request passes through `PrometheusBeforeMiddleware`, security/session/CORS/common/CSRF middleware, a project
-`CSRFTokenMiddleware` that issues the CSRF cookie for `/api/`, Django authentication, allauth's account middleware,
-message/clickjacking middleware, and three project observability middlewares (`RequestIdMiddleware`,
-`RequestResponseLoggingMiddleware`, `PerformanceLoggingMiddleware`) before `PrometheusAfterMiddleware`.
+Every DRF response passes through `StandardJSONRenderer`, which emits `success`, `status_code`, `message`, `data`,
+`errors`, and `meta` (`api_version`, `request_id`, `timestamp`, optional pagination). The full transformation, pagination
+unwrapping, `X-Message`, and exception handling are on [Backend Request Lifecycle](../backend/request-lifecycle.md).
 
-`RequestIdMiddleware` accepts an inbound `X-Request-ID` or generates a UUID, binds it to a context variable, and echoes
-it as `X-Request-Id`. The logging middleware emits one ECS access event per `/api/` response (excluding health probes) and
-the performance middleware warns on requests slower than one second. All views return a DRF `Response`; no view writes
-the envelope itself.
+## URL surface
 
-## Response envelope
+`core/urls.py` mounts each app under `/api/v1/<prefix>/`:
 
-`core/renderers.py::StandardJSONRenderer` is the only configured renderer. It converts every DRF response into:
-
-```json
-{
-  "success": true,
-  "status_code": 200,
-  "message": "OK",
-  "data": {},
-  "errors": null,
-  "meta": {
-    "api_version": "v1",
-    "request_id": "…",
-    "timestamp": "2026-11-10T…",
-    "pagination": {"count": 0, "next": null, "previous": null}
-  }
-}
-```
-
-Behavior worth knowing when writing endpoints:
-
-- `success` is derived from the HTTP status (`2xx`), not from the payload.
-- An error payload is moved into `errors`; `data` becomes `null`.
-- A DRF `PageNumberPagination` payload (`count`, `next`, `previous`, `results`) is unwrapped: `data` becomes `results`
-  and `meta.pagination` receives the page metadata.
-- A dict returned with a `meta` key has that key merged into the top-level `meta`; `HTTP_X_Request_ID` is honored as the
-  request id fallback.
-- `core.responses.success_response()` and `error_response()` are thin helpers that optionally set an `X-Message` header.
-- `core.exceptions.custom_exception_handler` normalizes non-dict validation errors into `{"detail": ...}`, logs unhandled
-  exceptions with ECS fields, and returns a generic 500 instead of leaking a traceback.
-
-## URL surface and versioning
-
-`core/urls.py` mounts each app under `/api/v1/<prefix>/` with `API_VERSION = "v1"`:
-
-| Prefix | App URLconf | Prefix | App URLconf |
+| Prefix | App | Prefix | App |
 |---|---|---|---|
-| `users/` | `apps.users.urls` | `auth/` | `apps.authentication.urls` |
-| `media/` | `apps.media.urls` | `social/` | `apps.social.urls` |
-| `ai/` | `apps.ai_gateway.urls` | `notifications/` | `apps.notifications.urls` |
-| `health/` | `apps.health.urls` | `watchlist/` | `apps.watchlists.urls` |
-| `reactions/` | `apps.reactions.urls` | `preferences/` | `apps.preferences.urls` |
-| `posts/` | `apps.posts.urls` | `chat/` | `apps.chat.urls` |
-| `gdpr/` | `apps.gdpr.urls` | | |
+| `users/` | users | `auth/` | authentication |
+| `media/` | media | `social/` | social |
+| `ai/` | ai_gateway | `notifications/` | notifications |
+| `health/` | health | `watchlist/` | watchlists |
+| `reactions/` | reactions | `preferences/` | preferences |
+| `posts/` | posts | `chat/` | chat |
+| `gdpr/` | gdpr | | |
 
-The root also mounts Django admin, six `dj-control-room` panels, drf-spectacular's schema (`/api/v1/schema/`), Swagger
-(`/api/v1/docs/`), Redoc (`/api/v1/redoc/`), and `django_prometheus.urls` at `/`. The schema generator is
-`drf_spectacular_websocket.schemas.WsSchemaGenerator`, so WebSocket frames are documented alongside HTTP operations.
-Aggregate endpoint details live in the [API Endpoint Reference](../reference/api-endpoints.md).
+The root also exposes Django admin and six `dj-control-room` panels, drf-spectacular schema/docs/redoc, and
+`django_prometheus.urls` at `/`. Detailed route tables are in
+[API Reference: Auth, Users, and Media](../reference/api-auth-users-media.md),
+[API Reference: Social, Posts, Watchlists](../reference/api-social-posts-watchlists.md), and
+[API Reference: Chat, AI Gateway, GDPR](../reference/api-chat-ai-gdpr.md).
 
-## Installed apps and responsibilities
+## App inventory
 
-`PROJECT_APPS` contains 15 apps. Their `AppConfig.ready()` hooks are load-bearing: removing an import does not fail a
-direct unit test, but the signal-driven behavior silently stops.
+`PROJECT_APPS` contains 15 apps. `social`, `ai_gateway`, `notifications`, `chat`, `watchlists`, and `authentication`
+register signals/providers in `AppConfig.ready()`; removing those imports silently disables behavior.
 
-| App | Responsibility | Startup hook / representative files |
+| App | Responsibility | Detail |
 |---|---|---|
-| `users` | `User(AbstractUser)` with UUID primary key, profile fields, avatar upload | `models.py`, `views.py`, `services.py`, `avatar.py` |
-| `authentication` | dj-rest-auth/allauth flows, JWT cookie views, MFA, passkeys, Google/42 OAuth, email links | `urls.py`, `views/`, `adapters/`, `providers.py`; registers the 42 provider in `ready()` |
-| `media` | TMDB client, `Media` cache-on-first-read, search/discover/trending/genres | `clients.py`, `services.py`, `models.py` |
-| `activity` | Append-only `Activity` log and event vocabulary | `models.py`, `choices.py`, `services.py`, `managers.py` |
-| `social` | `Follow` and `Block` graph, counters, follower/following lists | `models.py`, `signals.py`; `ready()` imports signals |
-| `ai_gateway` | `/api/v1/ai/*` proxy/SSE relay, internal JWT minting, `Interaction` outbox and delivery | `views.py`, `client.py`, `token.py`, `tasks.py`; `ready()` imports signals |
-| `notifications` | `Notification` inbox, read state, signal-driven creation, retention purge | `models.py`, `signals.py`, `tasks.py`; `ready()` imports signals |
-| `health` | Liveness/readiness/detailed health, request-id and logging middleware | `views.py`, `middlewares.py` |
-| `watchlists` | `Watchlist`/`WatchlistItem`, visibility, default list, sharing, cached stats | `services.py`, `managers.py`, `signals.py`; `ready()` imports signals |
-| `reactions` | Media like/dislike reactions and post up/down votes | `models.py`, `services.py`, `views.py` |
-| `preferences` | Per-user media ratings, bulk writes, summaries and stats | `models.py`, `services.py` |
-| `posts` | Discussion posts, replies, thread metadata, ranking feeds | `models.py`, `managers.py`, `services.py` |
-| `chat` | Conversations, participants, messages, WebSocket consumers, presence | `consumers.py`, `routing.py`, `middleware.py`; `ready()` imports signals |
-| `gdpr` | `ExportRequest` lifecycle, private S3 archives, email links, purge task | `models.py`, `services.py`, `tasks.py` |
-| `demo_data` | `SeedBatch`/`SeedRecord` ledger and `seed_demo` management command | `models.py`, `services.py`, `management/commands/` |
+| `users` | UUID user, profile fields, avatar upload | [Users and Auth](../backend/users-and-auth.md) |
+| `authentication` | dj-rest-auth/allauth flows, JWT cookies, MFA, passkeys, OAuth, email links | [Users and Auth](../backend/users-and-auth.md) |
+| `media` | TMDB client, `Media` write-once cache, search/discover/trending/genres | [Media](../backend/media.md) |
+| `activity` | Append-only event log and event vocabulary | [Notifications and Activity](../backend/notifications-and-activity.md) |
+| `social` | Follow/Block graph, counters, lists | [Social](../backend/social.md) |
+| `ai_gateway` | `/api/v1/ai/*` proxy/SSE relay, internal JWT, `Interaction` outbox | [AI Gateway](../backend/ai-gateway.md) |
+| `notifications` | Notification inbox, signals, read state, retention | [Notifications and Activity](../backend/notifications-and-activity.md) |
+| `health` | Liveness/readiness, request-id/logging middleware | [Core Runtime](../backend/core-runtime.md) |
+| `watchlists` | Lists/items, visibility, default list, cached stats | [Preferences and Watchlists](../backend/preferences-and-watchlists.md) |
+| `reactions` | Media reactions, post votes | [Posts and Reactions](../backend/posts-and-reactions.md) |
+| `preferences` | 1–5 media ratings, bulk/summary/stats | [Preferences and Watchlists](../backend/preferences-and-watchlists.md) |
+| `posts` | Discussion posts, replies, thread metadata, ranking | [Posts and Reactions](../backend/posts-and-reactions.md) |
+| `chat` | Conversations, messages, WebSocket consumers, presence | [Chat Backend](../backend/chat.md) |
+| `gdpr` | ExportRequest lifecycle, private archives, email/purge | [GDPR and Demo Data](../backend/gdpr-and-demo-data.md) |
+| `demo_data` | Seed ledger and `seed_demo`/`cleanup_seed` | [GDPR and Demo Data](../backend/gdpr-and-demo-data.md) |
 
-Three more packages are infrastructure rather than domain apps: `apps.authentication` adapters/services, `core` (settings,
-ASGI/WSGI, Celery, renderers, responses, exceptions, cache, storage, logging), and `apps.health` middleware.
+## Runtime pieces
+
+| Concern | Implementation | Detail |
+|---|---|---|
+| ASGI HTTP + WebSocket | `core/asgi.py` `ProtocolTypeRouter` | [Core Runtime](../backend/core-runtime.md) |
+| WSGI | `core/wsgi.py` (not the production path) | [Core Runtime](../backend/core-runtime.md) |
+| Celery | `core/celery.py`, Redis broker, `django-db` results | [Core Runtime](../backend/core-runtime.md) |
+| Beat | `core/beat.py::HeartbeatScheduler` + 3 scheduled tasks | [Core Runtime](../backend/core-runtime.md) |
+| Django cache | `redis-cache`, LRU, namespaced helpers | [Core Runtime](../backend/core-runtime.md) |
+| Channels | `redis-channels`, chat/presence groups | [Chat Backend](../backend/chat.md) |
+| Object storage | avatars/static public, `gdpr-private-data` private | [Core Runtime](../backend/core-runtime.md) |
+| Logging | ECS formatter, request context, redaction | [Core Runtime](../backend/core-runtime.md) |
+| Health | `/api/v1/health/*` | [Core Runtime](../backend/core-runtime.md) |
+
+Celery beat runs:
+
+- `apps.ai_gateway.tasks.drain_outbox` every 10 seconds.
+- `apps.gdpr.tasks.purge_expired_exports` every 300 seconds.
+- `apps.notifications.tasks.purge_read_notifications` daily at 03:00.
+
+The three Redis concerns are deliberately separate: LRU cache, noeviction Channels layer, noeviction Celery broker.
+`PRESENCE_REDIS_URL` defaults to the channels URL.
 
 ## ASGI and WebSockets
-
-`core/asgi.py` builds a `ProtocolTypeRouter`:
 
 ```python
 application = ProtocolTypeRouter({
@@ -165,91 +162,35 @@ application = ProtocolTypeRouter({
 })
 ```
 
-`apps/chat/routing.py` exposes exactly two routes:
+Routes: `ws/chat/<int:conversation_id>/` and `ws/presence/`. The middleware reads the `access-token` cookie, rejects query
+credentials, and closes with 4401 on failure. The consumer revalidates membership/auth per frame. Full protocol:
+[Chat Backend](../backend/chat.md).
 
-- `ws/chat/<int:conversation_id>/` → `ChatConsumer`
-- `ws/presence/` → `PresenceConsumer`
+## Security posture
 
-`apps/chat/middleware.py::JWTAuthMiddleware` extracts the access token from the `access-token` HttpOnly cookie, validates it
-with SimpleJWT, loads the user, and closes the socket with code `4401` when authentication fails. Credentials in the query
-string are explicitly rejected and logged, so tokens never appear in access logs. `AllowedHostsOriginValidator` applies
-`ALLOWED_HOSTS` origin checks before the consumer runs. Consumer behavior, message frames, and presence semantics are on
-the [Chat and Presence](../workflows/chat-and-presence.md) page.
+- `REST_FRAMEWORK` uses cookie-aware JWT auth + header JWT auth, no default permission class, `LimitOffsetPagination` at
+  20, and `custom_exception_handler`.
+- `SIMPLE_JWT` access is 5 minutes in production / 30 in `DEBUG`; refresh 1 day; password changes revoke tokens.
+- JWTs travel in HttpOnly cookies; CSRF is required for cookie-authenticated writes; tokens are stripped from login
+  bodies.
+- Three storage aliases share one SeaweedFS bucket; only `avatars/*` and `static/*` are publicly readable.
+- The AI gateway mints a 60-second HS256 internal token for upstream calls and restricts paths through an allowlist.
 
-## Redis roles and caching
+The full identity-plane table, public surface, and authorization matrix are in
+[Security and Authentication Model](security.md).
 
-Three separate Redis services back three different concerns, configured independently in `settings.py`:
+## Tests
 
-| Setting | Default | Purpose |
-|---|---|---|
-| `REDIS_CACHE_URL` | `redis://localhost:6379/0` | Django cache (`django-redis`, 300 s default, key prefix `api`, LRU policy) |
-| `REDIS_CHANNEL_URL` | `redis://localhost:6379/1` | `channels_redis` layer for chat/presence groups |
-| `PRESENCE_REDIS_URL` | same as channel URL | Presence TTL/counters |
-| `CELERY_BROKER_URL` | `redis://localhost:6379/1` | Celery broker (`noeviction`) |
-
-`core/cache.py` provides fail-open helpers (`cache_get`, `cache_set`, `cache_delete`), namespace-generation invalidation
-(`cached_namespace`, `invalidate_namespaces`) that runs on `transaction.on_commit`, and a version counter. Watchlist and
-discovery statistics use these helpers; a cache outage degrades performance rather than correctness. Under `manage.py test`
-the settings swap in `LocMemCache` and `InMemoryChannelLayer` and disable logging.
-
-## Celery and scheduled work
-
-`core/celery.py` creates the `Celery("ft_transcendence")` app, loads config from `django.conf:settings` under the `CELERY`
-namespace, hooks Celery's logging setup to Django's ECS `LOGGING`, and calls `autodiscover_tasks()`. The result backend is
-`django-db` (`django_celery_results`), and `CELERY_TASK_TIME_LIMIT` is 60 seconds.
-
-`CELERY_BEAT_SCHEDULE` registers three periodic tasks:
-
-| Task | Schedule | Purpose |
-|---|---|---|
-| `apps.ai_gateway.tasks.drain_outbox` | every 10 s | Claim pending `Interaction` rows and enqueue per-user delivery batches |
-| `apps.gdpr.tasks.purge_expired_exports` | every 300 s | Delete expired GDPR archives and records |
-| `apps.notifications.tasks.purge_read_notifications` | daily at 03:00 | Remove read notifications older than `NOTIFICATION_READ_RETENTION_DAYS` (90) |
-
-`core/beat.py` replaces the default scheduler with `HeartbeatScheduler`, which touches a heartbeat file after every
-successful tick. `check_beat_health()` verifies the PID, rejects a heartbeat older than 90 seconds, and pings the broker;
-Compose uses it as the beat container healthcheck. This distinguishes a live process from a stalled scheduler.
-
-## Storage and static assets
-
-`STORAGES` defines three aliases against the same SeaweedFS bucket:
-
-| Alias | Prefix | Visibility / auth |
-|---|---|---|
-| `default` | `avatars` | Publicly readable; selected by `get_avatars_storage()` |
-| `staticfiles` | `static` | Public, `querystring_auth=False`, `file_overwrite=True`; collected on container start |
-| `gdpr_exports` | `gdpr-private-data` | Private, presigned query strings (1 h); selected by `get_gdpr_exports_storage()` |
-
-`STATIC_URL` is deliberately relative (`static/`) so nginx proxies `/static/` to the S3 gateway, and `STATIC_ROOT` is only a
-local staging directory for `collectstatic`. `AWS_S3_ENDPOINT_URL` points at the SeaweedFS gateway; the bucket, region, and
-credentials fall back between `AWS_*` and `SEAWEEDFS_*` variable names.
-
-## Logging and observability
-
-All application loggers inherit an ECS formatter (`core/logging.py::ECSFormatter`) that nests fields under `log`, emits one
-compact sorted JSON line, and attaches request context through `RequestContextFilter`. Access logs include request id,
-method, path, redacted query, client IP, user agent, status, duration in nanoseconds, and response size; credential-like
-query parameters (`token`, `api_key`, `password`, `secret`, `code`, `state`, …) are masked. The `trans` logger is the main
-application logger; Django and third-party loggers share the same console and rotating-file handlers.
-
-`django-prometheus` exposes `/metrics`. Health endpoints under `/api/v1/health/` are excluded from access logs but still
-covered by metrics. See [Observability and Logging](observability.md) for scrape targets and alert rules.
-
-## Settings that shape behavior
-
-- `AUTH_USER_MODEL = "users.User"`; `SIMPLE_JWT` access lifetime is 5 minutes in production and 30 in debug, refresh 1 day,
-  with `CHECK_REVOKE_TOKEN=True` so password changes revoke tokens.
-- `REST_FRAMEWORK` uses cookie-aware `JWTCookieAuthentication` plus header `JWTAuthentication`, no default permission class
-  (DRF defaults to `AllowAny`; protected views opt in), `LimitOffsetPagination` at 20, and the custom exception handler.
-- `REST_AUTH` issues JWTs as HttpOnly cookies (`access-token`, `refresh-token`), requires CSRF for cookie auth, enables
-  TOTP MFA and passkeys, and keeps tokens out of JSON bodies.
-- Database selection: PostgreSQL when `DB_HOST` is set, otherwise SQLite at `backend/db.sqlite3` for local development.
-- `TMDB_API_KEY`, `TMDB_BASE_URL`, `AI_SERVICE_URL`, `AI_SERVICE_SECRET`, SMTP, OAuth, and SeaweedFS values are all
-  environment-driven; see [Configuration Reference](../reference/configuration.md).
+Backend tests run with `manage.py test`; test-mode settings use SQLite, LocMemCache, InMemoryChannelLayer, and disabled
+logging. CI also runs the suite against PostgreSQL with migration checks and coverage. Commands and gaps are in
+[Testing and Quality Gates](../reference/testing.md).
 
 ## Related pages
 
-- [Security and Authentication Model](security.md) — identity planes and permission rules.
-- [API Endpoint Reference](../reference/api-endpoints.md) — every mounted route.
-- [Data Model Reference](../reference/data-model.md) — model fields, constraints, indexes.
-- [Testing and Quality Gates](../reference/testing.md) — Django test suite and CI checks.
+- [Backend Request Lifecycle](../backend/request-lifecycle.md)
+- [Backend Core Runtime and Settings](../backend/core-runtime.md)
+- [Users and Authentication App Internals](../backend/users-and-auth.md)
+- [Media Catalog Backend](../backend/media.md)
+- [Posts and Reactions Backend](../backend/posts-and-reactions.md)
+- [AI Gateway Backend](../backend/ai-gateway.md)
+- [Data Model Reference: Backend](../reference/data-model-backend.md)

@@ -53,13 +53,12 @@ the same-origin `/backend` proxy.
 
 ## Media data flow
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart LR
     UI["Discover / detail page"] --> API["Django media API"]
     API --> Cache["Redis media cache"]
     API --> TMDB["TMDB API"]
-    API --> Media[("Media row<br/>write-once")]
+    API --> Media[("Media row / write-once")]
     Media --> Ratings["MediaPreference"]
     Media --> Lists["WatchlistItem"]
     Media --> Posts["Post"]

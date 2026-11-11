@@ -3,9 +3,6 @@ type: architecture
 title: Security and Authentication Model
 description: Identity planes, cookie and CSRF rules, OAuth/MFA/passkey flows, per-domain authorization, blocks and privacy, internal AI JWT, secret handling, upload validation, and private object storage.
 tags: [security, authentication, authorization, jwt, csrf, oauth, passkeys]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
 sources:
   - id: openwiki-source-0c6475ac3178a8e65415807d
     resource: repo://apps/ai/app/core/auth.py
@@ -49,7 +46,10 @@ sources:
     resource: repo://backend/core/settings.py
   - id: openwiki-source-a1d6287d1de0de2f8acd517c
     resource: repo://backend/core/storage.py
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Security and Authentication Model
@@ -58,6 +58,17 @@ CineBox separates browser identity (HttpOnly JWT cookies), OAuth bootstrap (Djan
 service token (HS256 JWT), and Django-admin sessions. Authorization is not centralized: DRF has no default permission
 class, so each view opts in and each domain service enforces ownership, visibility, and block rules. This page describes
 the planes and the rules that are actually implemented.
+
+Detailed implementation pages:
+
+| Area | Page |
+|---|---|
+| Users/auth app, MFA, passkeys, OAuth adapters | [Users and Authentication App Internals](../backend/users-and-auth.md) |
+| AI proxy allowlist, internal JWT, SSE relay | [AI Gateway Backend](../backend/ai-gateway.md) |
+| Frontend cookie/CSRF/refresh behavior | [Frontend Session and API Clients](../frontend/session-and-api-clients.md) |
+| Private object storage and bucket policy | [Object Storage and Seed Data](../devops/storage-and-seeds.md) |
+| Profile/social/block rules | [Social Graph Backend](../backend/social.md) |
+| GDPR export access and storage | [GDPR and Demo Data Backend](../backend/gdpr-and-demo-data.md) |
 
 ## Identity planes
 
@@ -92,7 +103,8 @@ the planes and the rules that are actually implemented.
   CSRF on the exchange; this is what prevents another origin from spending an ambient OAuth session. The endpoint then
   issues JWT cookies.
 - The Next.js `/backend` proxy rewrites all `Set-Cookie` paths to `/backend...`, so the browser never attaches a backend
-  cookie to the wrong path and the frontend remains same-origin. See [Next.js Frontend Architecture](frontend.md#the-backend-proxy).
+  cookie to the wrong path and the frontend remains same-origin. See
+  [Frontend Routing and Proxy](../frontend/routing-and-proxy.md).
 
 ## Authentication flows
 

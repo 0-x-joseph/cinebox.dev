@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:aef326bea5e90e37bdf154368afa22780b8a21ee64f19e67a7d1b9cedd0b567f",
+  "claims": [
+    {
+      "id": "claim_ae7ae9e6b59844cdaefef56bd9db66cb",
+      "statement": "Chat requires X-Internal-Auth, validates a nonblank message and UUID conversation id, and enforces 10 requests per user per 60 seconds with Retry-After.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/rate_limiter.py",
+          "version": "repo-file-v1:sha256:2236acfce2d64c21a1df17871f2bfd7d99dba4d35ac78e7d25924435ed22ac59"
+        }
+      ]
+    },
+    {
+      "id": "claim_3cfd99b73c494844b9e2c0dd60bc5464",
+      "statement": "History is scoped by conversation and user, loads the last 10 turns, and each prompt includes only the last 4 turns.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/conversation.py",
+          "version": "repo-file-v1:sha256:8b790ac1025411dff109498d5b66c734a8c7bc7c4ae95512a4e3951c688cced6"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e50f158143484994b8c46a938417ebf3",
+      "statement": "Query expansion is one non-streaming LLM call that rewrites context/constraints into a descriptive synopsis, tries the primary provider then the secondary, and falls back to the raw query.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e50d4c13afd74ba0bc0ac05ee78f2744",
+      "statement": "Retrieval uses CHAT_TOP_K=30 and a strictest-first floor ladder of configured/0.45/0.40/0.35/unfiltered, stopping at max(CHAT_MIN_POOL, citation_cap*2).",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        }
+      ]
+    },
+    {
+      "id": "claim_fa85578e84d84900bcf881617e5c0b8c",
+      "statement": "Media intent detects movie vs TV words; a typed search that cannot fill the pool falls back to a mixed search that floats the requested type to the front.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        }
+      ]
+    },
+    {
+      "id": "claim_adc36cdcbfb14f3ebfb3125985efd731",
+      "statement": "The citation cap defaults to 5, widens to an explicit 1–2 digit request when a media noun is present, and is clamped to CHAT_TOP_K.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        }
+      ]
+    },
+    {
+      "id": "claim_47fe741faaf74be9a25ee0569c67bce4",
+      "statement": "The model is prompted to emit a first-line JSON citation array; the parser accepts composite string keys or unique integer TMDB ids, deduplicates, emits sources, then streams prose.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca636ba0abd74f05b21dcf58fc20ffb9",
+      "statement": "Unknown citations are dropped, source cards are hard-truncated to the cap, and a missing/malformed citation prefix falls back to the top context sources.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        },
+        {
+          "resource": "repo://apps/ai/tests/test_rag_retrieval_quality.py",
+          "version": "repo-file-v1:sha256:9b5429f007148d90ea8486c0cf12cfcc4da6c408aaa9adb58f80ea83757c82f3"
+        }
+      ]
+    },
+    {
+      "id": "claim_99decdf5da6d4d2fadc73985ad3c82d6",
+      "statement": "Gemini tries gemini-3.6-flash then gemini-3.5-flash-lite with two attempts each, 0.5s growing backoff and jitter; Groq uses openai/gpt-oss-120b as the secondary vendor.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e6a6527f36f479193a9155c466571d6",
+      "statement": "With no API keys the chat emits [MOCK] plus top sources; if all configured providers fail it emits top sources plus a fixed catalog-fallback message.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/llm.py",
+          "version": "repo-file-v1:sha256:c25470d3a0d1928ed6c44e04909f47d7a9dcdbdd4e598b45c73b65318a8fa1c9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9b80df95b4ab4ca7ad7955fbc7c40282",
+      "statement": "The user turn is persisted before streaming and the assistant turn only after the stream reaches its final block; a mid-stream exception leaves no assistant row.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

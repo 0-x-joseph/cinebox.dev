@@ -3,9 +3,6 @@ type: reference
 title: Testing and Quality Gates
 description: Commands, coverage boundaries, environment requirements, and CI mapping for the Django, FastAPI, and Next.js test suites, linting, security scans, and image scanning.
 tags: [testing, ci, quality, playwright, unittest, django]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
 sources:
   - id: openwiki-source-12b489f03196617a8a5adcc4
     resource: repo://.github/workflows/backend.ci.yml
@@ -41,7 +38,10 @@ sources:
     resource: repo://front-end/playwright.config.ts
   - id: openwiki-source-1e7ef97746da9ae230113225
     resource: repo://front-end/scripts/auth-session.test.mjs
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Testing and Quality Gates
@@ -49,6 +49,11 @@ generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
 Tests are split by service: Django `manage.py test`, FastAPI `unittest discover`, and Next.js Node tests plus Playwright.
 CI runs backend lint/security/tests, AI lint/security, a frontend lint/build, a full Compose health-and-test job, and
 Trivy-scanned image publication. There is no single `make test` that covers the frontend.
+
+Job-by-job CI detail (triggers, images, scans, cleanup) lives in
+[CI, Security Gates, and Image Publishing](../devops/ci-cd.md). Behavior under test is documented in
+[Backend Request Lifecycle](../backend/request-lifecycle.md), [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md),
+and [Frontend Routing and Proxy](../frontend/routing-and-proxy.md).
 
 ## Backend (Django)
 
@@ -61,9 +66,10 @@ poetry install --with dev
 poetry run python manage.py test
 ```
 
-`manage.py test` is hermetic by default: `core/settings.py` detects `test` in `sys.argv`, switches the database to SQLite
-(`backend/db.sqlite3` or an in-memory test DB), uses `LocMemCache`, swaps Channels to `InMemoryChannelLayer`, and disables
-logging. No PostgreSQL, Redis, or S3 is required for the normal suite.
+`manage.py test` overrides only the cache, channel layer, and logging in test mode (`LocMemCache`,
+`InMemoryChannelLayer`, `logging.disable(CRITICAL)`). The database is whatever `DATABASES` selected: with `DB_HOST` empty
+the suite runs on SQLite, while the Compose job sets `backend-db` and the suite runs on PostgreSQL. No Redis or S3 is
+required for the local SQLite run.
 
 Per-app and per-class runs:
 
@@ -194,8 +200,10 @@ Reusable, manually dispatchable, and scheduled nightly at 06:00. Python 3.14, Po
 
 ### `.github/workflows/openwiki-update.yml`
 
-Daily at 08:00 and on dispatch. Installs OpenWiki, runs `openwiki code --update --print`, and creates/updates the
-`openwiki/update` pull request. It is documentation-only and does not run application tests.
+**Not present in the current working tree.** Older documentation described a daily 08:00 workflow that ran
+`openwiki code --update --print` and opened an `openwiki/update` PR. No such workflow exists now, so there is no scheduled
+OpenWiki regeneration in CI. The only application workflows are `ci.yml` and `backend.ci.yml`; do not assume wiki freshness
+gates a PR.
 
 ## Known coverage gaps
 
@@ -212,6 +220,10 @@ Daily at 08:00 and on dispatch. Installs OpenWiki, runs `openwiki code --update 
 
 ## Related pages
 
+- [CI, Security Gates, and Image Publishing](../devops/ci-cd.md) — workflow/job detail and image scans.
+- [Backend Request Lifecycle](../backend/request-lifecycle.md) — envelope/pagination behavior under test.
+- [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md) — AI pipeline and test database bootstrap.
+- [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) — proxy behavior covered by unit/E2E tests.
 - [Django Backend Architecture](../architecture/backend.md) — test-sensitive middleware, settings, and Celery.
 - [FastAPI AI Service Architecture](../architecture/ai-service.md) — AI module layout and test boundaries.
 - [Next.js Frontend Architecture](../architecture/frontend.md) — route map and frontend commands.

@@ -49,7 +49,7 @@ sources:
     resource: repo://front-end/lib/sse.ts
   - id: openwiki-source-00b3214d059d7a24dca31843
     resource: repo://infrastructure/nginx/nginx.conf
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
 
 # AI Gateway, Recommendations, and Chat
@@ -281,8 +281,7 @@ sequenceDiagram
 `apps/ai_gateway` also proxies catalog/operations/overview analytics. They are public on the AI service but require
 authentication at the Django gateway. `analytics/users/me` is protected on both sides and returns the taste profile
 (persona, critic divergence, genres, rating distribution, decades, format split, temporal habits, engagement metrics).
-See [FastAPI AI Service Architecture](../architecture/ai-service.md#analytics-interactions-and-data-transfer) for the
-shape and the frontend analytics page.
+See [AI Analytics and Data Transfer](../ai/analytics-and-data-transfer.md) for the shape and the frontend analytics page.
 
 ## Failure modes at a glance
 

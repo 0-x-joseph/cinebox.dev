@@ -8,6 +8,10 @@ okf_version: "0.2"
 
 # Directories
 
+- [ai](ai/)
 - [architecture](architecture/)
+- [backend](backend/)
+- [devops](devops/)
+- [frontend](frontend/)
 - [reference](reference/)
 - [workflows](workflows/)

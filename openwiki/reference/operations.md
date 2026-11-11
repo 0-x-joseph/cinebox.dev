@@ -3,9 +3,6 @@ type: reference
 title: Operations and Troubleshooting
 description: Day-2 runbook for starting, verifying, inspecting, and recovering the CineBox Compose stack, including Celery outbox, GDPR exports, seeds, logs, and destructive reset warnings.
 tags: [operations, runbook, troubleshooting, docker-compose, celery, backups]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
@@ -39,7 +36,10 @@ sources:
     resource: repo://monitoring/elk/logstash/pipeline/logstash.conf
   - id: openwiki-source-f3e4305791c8d8309bd9f0bc
     resource: repo://monitoring/elk/setup/elasticsearch-setup.sh
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Operations and Troubleshooting
@@ -47,6 +47,17 @@ generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
 This runbook assumes the root Compose stack and the root `makefile`. Commands are run from the repository root unless
 noted. `make reset-data` and any `docker compose down -v` are destructive: they delete named volumes and therefore the
 application database, AI catalog, object storage, Grafana state, and Elasticsearch data.
+
+Detailed operational pages:
+
+| Area | Page |
+|---|---|
+| Full symptom → diagnosis → fix runbooks, backups, restores | [Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md) |
+| Compose services, dependencies, healthchecks, volumes | [Compose Topology and Startup](../devops/compose-topology.md) |
+| Prometheus alerts, Grafana panels, Kibana/ILM | [Observability and ELK Operations](../devops/observability-and-elk.md) |
+| SeaweedFS identities, bucket policy, seed restore | [Object Storage and Seed Data](../devops/storage-and-seeds.md) |
+| nginx locations, TLS, SSE/WebSocket routing | [Nginx Edge and TLS](../devops/nginx-and-tls.md) |
+| Variables changed during recovery | [Configuration Reference](configuration.md) |
 
 ## First-line commands
 
@@ -83,10 +94,11 @@ docker compose exec -T api \
 docker compose exec -T ai-api \
   python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready', timeout=5).status == 200"
 
-# Celery worker and beat
+# Celery worker; root beat has no healthcheck (see below)
 docker compose exec -T worker celery -A core inspect ping
 docker compose exec -T worker celery -A core inspect stats
-docker compose exec -T beat python -m core.beat
+# Only in the backend-local Compose variant, where beat runs core.beat:
+# docker compose exec -T beat python -m core.beat
 
 # Redis
 docker compose exec -T redis-cache redis-cli ping
@@ -98,8 +110,9 @@ docker compose exec -T ai-redis redis-cli ping
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8333/
 ```
 
-The root `beat` service disables its Compose healthcheck; `python -m core.beat` manually verifies the PID, the
-scheduler heartbeat (must be under 90 seconds old), and broker connectivity.
+The root `beat` service disables its Compose healthcheck. The `core.beat` probe (`python -m core.beat`) checks the PID, a
+90-second scheduler heartbeat, and broker connectivity, but it only applies where beat runs `HeartbeatScheduler` — the
+`backend/docker-compose.yml` variant, not the root `celery beat` container.
 
 ## Symptom → diagnosis → fix
 
@@ -125,16 +138,11 @@ scheduler heartbeat (must be under 90 seconds old), and broker connectivity.
 
 ## Celery and the AI outbox
 
-The delivery pipeline uses `apps/ai_gateway/services/interactions.py`:
-
-- `drain_outbox` (every 10 s) selects up to 500 eligible rows (`delivered=False`, `attempts<5`, `available_at<=now`,
-  claim lease expired or absent), groups them by `user_id`, sets a 120-second claim token, and dispatches one
-  `deliver_user_batch` per user.
-- Delivery claims the rows again, calls `AIClient.bulk_forward_interactions`, then marks rows delivered **after** the
-  HTTP call succeeds.
-- On failure, each row's `attempts` increments and `available_at` is set to `now + 30 * 2**attempts`; after 5 attempts the
-  row is permanently ineligible unless an operator resets it.
-- A successful upstream import followed by a crash before the `delivered` update can re-send the batch (at-least-once).
+`drain_outbox` runs every 10 seconds: it selects up to 500 eligible rows, groups them by `user_id`, sets a 120-second
+claim token, and dispatches one `deliver_user_batch` per user. Delivery marks rows `delivered` only after the upstream
+import succeeds. On failure `attempts` increments and `available_at` becomes `now + 30 * 2**attempts`; after **5**
+attempts the row is permanently ineligible unless an operator resets it. A success followed by a crash before the
+`delivered` update can re-send the batch (at-least-once). There is no dead-letter queue or alert.
 
 Inspect:
 
@@ -144,7 +152,7 @@ from apps.ai_gateway.models import Interaction
 from django.utils import timezone
 print('pending', Interaction.objects.filter(delivered=False).count())
 print('saturated', Interaction.objects.filter(delivered=False, attempts__gte=5).count())
-print(list(Interaction.objects.filter(delivered=False).values('user_id','attempts','available_at')[:10]))
+print('active leases', Interaction.objects.filter(claimed_until__gt=timezone.now(), processing=True).count())
 "
 ```
 
@@ -169,14 +177,15 @@ print(rows.update(attempts=0, available_at=timezone.now(), claim_token=None, cla
 ```
 
 Do not reset a row whose `claimed_until` is still in the future and `processing=True`; that lease belongs to an active
-worker.
+worker. Full lease/fencing behavior: [AI Gateway Backend](../backend/ai-gateway.md); operational steps:
+[Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md).
 
 ## GDPR export lifecycle
 
 - Request: `POST /api/v1/gdpr/` creates a `pending` `ExportRequest` and queues `build_export`.
-- Build: up to 3 retries with exponential backoff (30 s, 60 s, 120 s), 840 s soft / 900 s hard limit. A final failure
-  marks the row `failed`.
-- Link email: `send_export_link_email` retries up to 3 times and marks the link failure.
+- Build: up to 3 retries with 30/60/120-second backoff and a 900-second hard limit; a final failure marks the row
+  `failed`.
+- Link email: `send_export_link_email` retries up to 3 times.
 - Expiry: `purge_expired_exports` runs every 300 seconds, deletes up to 100 expired objects/rows per run, and is safe to
   invoke manually.
 - Revoke: `DELETE /api/v1/gdpr/<uuid>/revoke/` deletes the object and row immediately.
@@ -197,6 +206,8 @@ Run the purge manually:
 ```bash
 docker compose exec -T worker celery -A core call apps.gdpr.tasks.purge_expired_exports
 ```
+
+Full lifecycle and archive contents: [GDPR and Demo Data Backend](../backend/gdpr-and-demo-data.md).
 
 ## Database operations
 
@@ -256,11 +267,14 @@ docker buildx prune -af
 
 Logs are in named volumes: `backend_logs` (`/app/logs/app.log`), `ai_logs` (`data/logs/ai.log`), `worker_logs`,
 `beat_logs`, and `logstash_data`. Kibana uses the `cinebox-logstash-*` index pattern with 30-day ILM deletion; daily
-snapshots retain up to 90 days in SeaweedFS. See [Observability and Logging](../architecture/observability.md).
+snapshots retain up to 90 days in SeaweedFS. Panel/alert/pipeline detail:
+[Observability and ELK Operations](../devops/observability-and-elk.md). Note that Logstash currently globs
+`app.log*` for worker/beat while those containers write `worker.log`/`beat.log`.
 
 **Destructive reset:** `make reset-data` asks for `DELETE`, then runs `docker compose down -v --remove-orphans`. It
 deletes `pgdata`, `object_storage_data`, `elasticsearch_data`, Grafana/Prometheus data, Redis volumes, and all log
-volumes. There is no undo.
+volumes. AI `data/pgdata*` directories are bind mounts and are **not** removed by `down -v`; delete them separately only
+after stopping `ai-db`. There is no undo.
 
 ## Log and dashboard quick reference
 
@@ -276,7 +290,10 @@ volumes. There is no undo.
 
 ## Related pages
 
+- [Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md) — full diagnosis/fix procedures and backups.
+- [Compose Topology and Startup](../devops/compose-topology.md) — services, dependencies, volumes.
+- [Observability and ELK Operations](../devops/observability-and-elk.md) — metrics, alerts, log pipeline.
+- [Object Storage and Seed Data](../devops/storage-and-seeds.md) — S3 identities, bucket policy, seed modes.
 - [Deployment and Infrastructure](../architecture/infrastructure.md) — service topology and CI.
-- [Observability and Logging](../architecture/observability.md) — metrics, alerts, and log pipeline.
 - [Configuration Reference](configuration.md) — variables changed during recovery.
 - [Quickstart](../quickstart.md) — first-run setup.

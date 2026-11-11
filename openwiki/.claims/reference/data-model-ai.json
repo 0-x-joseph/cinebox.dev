@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fd13a78f8d27863710c4399ee8cb7000daa17e43604ea977306a69970e568bce",
+  "claims": [
+    {
+      "id": "claim_0627ac72d79b4982815e80020ddcb73c",
+      "statement": "The AI schema has catalog_items keyed by (tmdb_id, content_type) with 384-d text and 512-d poster vectors plus version/error/attempt columns, and three cascading child tables for genres, people, and keywords.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        }
+      ]
+    },
+    {
+      "id": "claim_03bd605e97354577b42e5d789ca8d527",
+      "statement": "catalog_item_people is keyed by (catalog_tmdb_id, content_type, person_tmdb_id, role_type, character_name) and preserves credit_order for billing order.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        }
+      ]
+    },
+    {
+      "id": "claim_d3981bc5f912453d9ec428e1428fdf87",
+      "statement": "interactions has a serial id, user_id text, tmdb_id, content_type default movie, action, nullable rating, and created_at, with user and item indexes and no uniqueness.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        }
+      ]
+    },
+    {
+      "id": "claim_b28d7090d34342a1b1f88f2b3dbcf1dc",
+      "statement": "conversations has a serial id, conversation_id, user_id, role, content, and created_at, indexed by conversation_id and (conversation_id, user_id).",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        }
+      ]
+    },
+    {
+      "id": "claim_be99224a21384cac96a5cf1f18c6b1ae",
+      "statement": "ingest_queue is keyed by (tmdb_id, content_type), constrains status to pending/in_progress/done/skipped/failed, and indexes (status, popularity DESC).",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/001_ingest_queue_baseline.sql",
+          "version": "repo-file-v1:sha256:a72f16c8042e5fc65d663e9e85f3ad009f46b80f3bde8d67fcf4dc8a3496d822"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/002_ingest_queue.sql",
+          "version": "repo-file-v1:sha256:e007bd0b6dd31b787e1d33012ecba5953ac3d611db33669a35767f21f19ef62e"
+        }
+      ]
+    },
+    {
+      "id": "claim_4ebd6a1941ba4345801d62708c113577",
+      "statement": "Initial HNSW indexes use vector_cosine_ops with m=16 and ef_construction=64; migration 004 rebuilds them with ef_construction=128 and maintenance_work_mem 1GB.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/migrations/001_hnsw_indexes.sql",
+          "version": "repo-file-v1:sha256:62158931f1148e1a96fcadbc5b604cfbb801d39239bc498fe61740b62ae0c198"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/004_rebuild_hnsw_after_bulk.sql",
+          "version": "repo-file-v1:sha256:13eef474114d6106212b1d23dd6a2720fc266fdd9f0221b2f1fbe2470cee5d08"
+        }
+      ]
+    },
+    {
+      "id": "claim_6142b24b57a64f73abb3f4cb02749f8a",
+      "statement": "Migration 003 drops both HNSW indexes before bulk load and 004 recreates them; both use CONCURRENTLY and must run outside a transaction.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/migrations/003_drop_hnsw_for_bulk_load.sql",
+          "version": "repo-file-v1:sha256:4c499367898f79b3cd9eaea010032aeb80dac1302dc6871e7ce34f4a605a2464"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/004_rebuild_hnsw_after_bulk.sql",
+          "version": "repo-file-v1:sha256:13eef474114d6106212b1d23dd6a2720fc266fdd9f0221b2f1fbe2470cee5d08"
+        }
+      ]
+    },
+    {
+      "id": "claim_1575cdcf03344e4a9d32c293136cf5df",
+      "statement": "Text embeddings are version 2 and poster embeddings version 1; pipelines reselect by version, and NULL vectors are not indexed by HNSW.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/embedder.py",
+          "version": "repo-file-v1:sha256:3e2bbb259e9c3345a992db86f2b920bc01bb060823798b5186b9749a6422f1f3"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/001_hnsw_indexes.sql",
+          "version": "repo-file-v1:sha256:62158931f1148e1a96fcadbc5b604cfbb801d39239bc498fe61740b62ae0c198"
+        }
+      ]
+    },
+    {
+      "id": "claim_52f0b3b0f396405b8e71817984429401",
+      "statement": "Per-connection tuning sets hnsw.ef_search=100 and hnsw.iterative_scan=relaxed_order, skipping the latter when pgvector lacks support.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/db.py",
+          "version": "repo-file-v1:sha256:badf287cc1a8f2edf60179b93582d3d5ac8e0a5c9c019141d488d725613bce09"
+        }
+      ]
+    },
+    {
+      "id": "claim_27313156b2d94467896faa929eeb0b2e",
+      "statement": "The by-cast query relies on idx_people_person because the people primary key starts with catalog_tmdb_id and cannot serve a person-only lookup.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/migrations/001_hnsw_indexes.sql",
+          "version": "repo-file-v1:sha256:62158931f1148e1a96fcadbc5b604cfbb801d39239bc498fe61740b62ae0c198"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc90938a9305466f9e80cfc955b794d8",
+      "statement": "Popularity fallbacks and analytics aggregations have no dedicated index and run as sequential scans; ingest claims use the status/popularity index with FOR UPDATE SKIP LOCKED.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/ingest_queue.py",
+          "version": "repo-file-v1:sha256:87435fd8dbc3e37c246cde3be26a4bfd81fed065499015eb0a0b9195996fc5d8"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}
