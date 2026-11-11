@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:14be98c8bd443130c9531c8035d8fb306529bd14b499c6f72d5fd35f52ff4cd8",
+  "claims": [
+    {
+      "id": "claim_010ecc536a8a42cd9a6c09e5ae4516e3",
+      "statement": "Ratings are 1.0–5.0 with unique (user, media), set/update/delete service methods, and MEDIA_RATED/RATE_REMOVED activity carrying media id, tmdb id, type, and rating.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/models.py",
+          "version": "repo-file-v1:sha256:d6c271c03c7d30756e9ab77a7ba15a8ed35fed15d5b0a8cc4b5905842af93fef"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_89d728684744416da884d22641a58092",
+      "statement": "Rating writes invalidate media, top, and user namespaces; media stats and user summary cache 300 seconds, top-rated 120 seconds, using a 30-day namespace token.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_3552b49a550b406cb244afec844e7dc9",
+      "statement": "Top-rated media filters by minimum votes and non-null average, orders by average then votes, and is cached per min_votes/limit.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_95adb9e463f84d0ea054ed1082297120",
+      "statement": "Watchlist visibility is private/public/followers_only; guests see public, owners see all, followers see followers_only when they follow the owner and no block exists.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_013b98727449427d844e53aa82a900a1",
+      "statement": "Profile-scoped public watchlists enforce private-profile/block access, while watchlist detail and public discovery use visible_to without the profile-content helper.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_7aed813959dd459fa79573cde4920d51",
+      "statement": "A default watchlist is created on user save, named My Watchlist (numbered if needed), private, protected by a unique default-per-user constraint, and cannot be deleted.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/signals.py",
+          "version": "repo-file-v1:sha256:08d5172769194c1dd597642ecf016c4570b6d8e2d3c653dad41a599b21de6efe"
+        }
+      ]
+    },
+    {
+      "id": "claim_6df58a6268b94103845109f2a4290075",
+      "statement": "Toggling without a watchlist id removes the title from all of the user's lists when present anywhere; otherwise it adds to the default list.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_f06e5e8ffd434a50a6e9b792dd9e4f80",
+      "statement": "Item/status/move/add/remove writes are owner-only; item/stats/search reads are available to authenticated viewers who can see the list.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/permissions.py",
+          "version": "repo-file-v1:sha256:59dc36c867499ca887eca9d68c2e62f59bc722a6e191f2852057780e21de906a"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/views.py",
+          "version": "repo-file-v1:sha256:776ec0305038d8b4ae272fa3f57caad043f09cf7d175b2e6e9e16e66d4f4fe53"
+        }
+      ]
+    },
+    {
+      "id": "claim_8f59aecd7a404a388557a1cdb126ed40",
+      "statement": "Public discovery caches 300 seconds, trending 900 seconds, and stats 60 seconds; list/item signals invalidate current/previous list and discovery namespaces.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/signals.py",
+          "version": "repo-file-v1:sha256:08d5172769194c1dd597642ecf016c4570b6d8e2d3c653dad41a599b21de6efe"
+        }
+      ]
+    },
+    {
+      "id": "claim_e4063e9661ba444b9f45aac515d6646a",
+      "statement": "Bulk ratings resolve all media ids first and fail with PreferenceMediaNotFound if any id is missing.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

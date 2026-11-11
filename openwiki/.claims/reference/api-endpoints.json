@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c68d83f44f9286b795d6ad578ab44f19efee0d005035dbf333f6d4e555208cb8",
+  "claims": [
+    {
+      "id": "claim_8abf2a2d4a9e43bebcb9e3d9557913c1",
+      "statement": "All application REST routes are versioned under /api/v1/ and every DRF response is wrapped by StandardJSONRenderer with success, status_code, message, data, errors, and meta.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        },
+        {
+          "resource": "repo://backend/core/urls.py",
+          "version": "repo-file-v1:sha256:c70f9f315112b29a0885cc03f31daf8a73644f5f3945c1c94940c06ed5b96fb5"
+        }
+      ]
+    },
+    {
+      "id": "claim_b6211ad7fa754a90a3da9dd063eec15b",
+      "statement": "The authentication surface includes register, email verification, password login and reset, OAuth callback/session exchange, MFA TOTP and recovery codes, and passkey registration/login endpoints.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/authentication/urls.py",
+          "version": "repo-file-v1:sha256:17b3fb545683a954cca3fe6f452da17b09b11e1c019c85e3831d5f49130a09a4"
+        }
+      ]
+    },
+    {
+      "id": "claim_3299fc9c14c64549b952525e7b473492",
+      "statement": "Media and health endpoints are public, while social and notification routes require authentication and GDPR routes are authenticated and owner-scoped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/views.py",
+          "version": "repo-file-v1:sha256:361d25bc516a89555e29417d2900c1071359185a397b6a595cd78d05aec9f526"
+        },
+        {
+          "resource": "repo://backend/apps/health/views.py",
+          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/views.py",
+          "version": "repo-file-v1:sha256:23c6fc16f6e0771067299cee617a910ba92a73ad6f9135ce40925a0dec764123"
+        },
+        {
+          "resource": "repo://backend/apps/social/views/follow.py",
+          "version": "repo-file-v1:sha256:9cba14f790094545208dd4f9e162ea54a1ba5ffbf03af57928615bc70314bbe8"
+        }
+      ]
+    },
+    {
+      "id": "claim_566655bcaebd4a4e8ac86b5466028a9c",
+      "statement": "Watchlist visibility supports public, followers_only, and private; the query layer returns public lists plus the viewer's own lists and followers-only lists when the viewer follows the owner and no block exists.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_28a9ad7f95d54e5cbb4c33547ce3d33e",
+      "statement": "Chat exposes REST conversation/message endpoints plus two WebSocket routes, ws/chat/<conversation_id>/ and ws/presence/, both authenticated through the access-token cookie.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/middleware.py",
+          "version": "repo-file-v1:sha256:c3f03b29a7c5aa9478c16dca0f76e05ca3ddb115ed7a5d378453f1842d2f3005"
+        },
+        {
+          "resource": "repo://backend/apps/chat/routing.py",
+          "version": "repo-file-v1:sha256:b7dce907dd7d0ba708e19e208755a78c66debbf1761d51a2e97037f1635c700a"
+        },
+        {
+          "resource": "repo://backend/apps/chat/urls.py",
+          "version": "repo-file-v1:sha256:d7677c7e18c01d1fa0932999877b6148b9ad913e3475aa5c22ad77c7c08e5f2f"
+        }
+      ]
+    },
+    {
+      "id": "claim_908876177fe2460290b6875c2fe2c1f3",
+      "statement": "The Django AI gateway exposes chat, interactions, for-you, three public recommendation routes, catalog/operations/overview/user analytics, and an allowlisted fallback proxy.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/urls.py",
+          "version": "repo-file-v1:sha256:90f699995d6a7b762436ecc258c98fd29ae6570b6fe10f59421529dd499be174"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5eedad6df4f41e785b71ed66fcdf398",
+      "statement": "The three by-description/by-cast/by-covers recommendation endpoints are public at both Django and AI, while catalog/operations/overview analytics are public on the AI service but require authentication at the Django gateway.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/analytics.py",
+          "version": "repo-file-v1:sha256:f76d549bbcc1db25b9e3730804261f9a00fea2005fb75558af62169e39a81572"
+        },
+        {
+          "resource": "repo://apps/ai/app/api/routes/recommendations.py",
+          "version": "repo-file-v1:sha256:a4e1fc992a164d24f2ef1aad8dad2621c5c961fc934c53dd88f3a67df05d2837"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_78e772bb34a1499e83e9d8b41e2007b7",
+      "statement": "The FastAPI service exposes root, metrics, health, recommendation, chat, interaction, analytics, and data export/import routes; protected routes require X-Internal-Auth.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/routes/chat.py",
+          "version": "repo-file-v1:sha256:8207a1873778dcfff9fe390480168b94ba8accb0e83b700cd5be26b5a60d1410"
+        },
+        {
+          "resource": "repo://apps/ai/app/api/routes/data_transfer.py",
+          "version": "repo-file-v1:sha256:2fd2f1bca43a374a992ffec069b152c90b3b11fd7e0246bbcf3dbb885721055d"
+        },
+        {
+          "resource": "repo://apps/ai/app/api/routes/interactions.py",
+          "version": "repo-file-v1:sha256:6310c245a6416b16b968f5404ea9533629f49221558879e7d425a42dbfd687e0"
+        },
+        {
+          "resource": "repo://apps/ai/app/main.py",
+          "version": "repo-file-v1:sha256:f09397b0d962c5da2d6d7a45b404084611c0037e8539bc784ddf9b3e075c9f9e"
+        }
+      ]
+    },
+    {
+      "id": "claim_0bcdab3c90c247c7bd65f0c09cb66cb4",
+      "statement": "Health, OpenAPI schema, Swagger, and Redoc endpoints are mounted at /api/v1/health/, /api/v1/schema/, /api/v1/docs/, and /api/v1/redoc/.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/urls.py",
+          "version": "repo-file-v1:sha256:7a9f2c77ff9dea01894c11f19fc93a12020f869476056dbc139acd583e8266da"
+        },
+        {
+          "resource": "repo://backend/core/urls.py",
+          "version": "repo-file-v1:sha256:c70f9f315112b29a0885cc03f31daf8a73644f5f3945c1c94940c06ed5b96fb5"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

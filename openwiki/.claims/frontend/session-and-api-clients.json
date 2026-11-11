@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:12d04c87b1b2dc95ce819b442da02d38df7cfb6206def6aea12f9f28d95bc37a",
+  "claims": [
+    {
+      "id": "claim_ba64048753f349a8a1b8b612fa098ed1",
+      "statement": "cookieFetch prefixes /backend/api/v1/, adds CSRF for unsafe methods, uses same-origin/no-store, converts guest probes to internal 401, and performs one single-flight refresh+retry on 401.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_d23799d5142f4df7a263a9cb2e1ec826",
+      "statement": "csrfHeaders reads csrftoken and primes it through account-confirm-email when absent; sessionChanged removes legacy local tokens and dispatches auth-session-changed.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_a736d50ff4fd465c92d81caf62bdd347",
+      "statement": "getSession deduplicates users/me probes, returns null on 401, and errors on other/invalid responses.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c524a5e4187408689eb5fec36da8765",
+      "statement": "authenticatedRequest handles 204 as null, unwraps the envelope, converts array+meta.pagination to a page object, and throws ProfileError with field errors; social mutations emit watchlistsChanged.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/users-api.ts",
+          "version": "repo-file-v1:sha256:f48a43386362b3e1b5567a90c74c298da48a851bd384b8f35d154822c1a00fd8"
+        }
+      ]
+    },
+    {
+      "id": "claim_188a81050bbe4a248b7aa41d83eba910",
+      "statement": "media-api uses public fetch with cache no-store and in-flight dedup, rewrites TMDB images to /media-image, and normalizes page counts/pagination.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/media-api.ts",
+          "version": "repo-file-v1:sha256:42bcf3d62c8ea9666475176ef71bc38c9c008d514b211c2b10cb8c74fb1ad64d"
+        }
+      ]
+    },
+    {
+      "id": "claim_c9c8242e64fa4a84a98d19337c1fae48",
+      "statement": "watchRequest maps 401/403/404 to watchlist-specific messages, emits watchlistsChanged on non-GET, and allMyLists follows next pagination.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/watchlist-api.ts",
+          "version": "repo-file-v1:sha256:14dd48a4cd50b8cccb0e317c7bd54b0ba53dd430bbc35e68d960701b41b908b4"
+        }
+      ]
+    },
+    {
+      "id": "claim_8e7bf3653f8549ac8efbf23fd515e668",
+      "statement": "posts-api uses 10-per-page, optional auth reads, vote state application, and remove-on-same-value optimistic vote behavior.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/posts-api.ts",
+          "version": "repo-file-v1:sha256:4b9d8a861d309c1c18abf7da54627f452378bd31c2f305baa536cf37edf1ad8b"
+        }
+      ]
+    },
+    {
+      "id": "claim_4f708aae4d9c429ab9190dc90c988b93",
+      "statement": "messaging-api unwraps chat pages and mergeMessages dedups/sorts by id; messaging-socket uses 25s heartbeats, 1–15s backoff, 5 attempts, and close-code handling.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/messaging-api.ts",
+          "version": "repo-file-v1:sha256:8a3263720c92a7922f322c4fa051ad33a8ab674e075fba5e4350741ad3c0e07d"
+        },
+        {
+          "resource": "repo://front-end/lib/messaging-socket.ts",
+          "version": "repo-file-v1:sha256:f2a4f81bb66de4e1e9bcc3823d587fa5859cc82e40976c09b4d40375dd161d1a"
+        }
+      ]
+    },
+    {
+      "id": "claim_bff4af8660944b25b5997558b68c7ce5",
+      "statement": "chat-api requires SSE, handles conversation_id/sources/message/error, maps 429/401, and requires at least one token; sse.ts handles chunk/line-boundary parsing and abort.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/chat-api.ts",
+          "version": "repo-file-v1:sha256:98e6fe172c3ed522520cc6251838d7647f1dde755f8031cf129d35842266b60d"
+        },
+        {
+          "resource": "repo://front-end/lib/sse.ts",
+          "version": "repo-file-v1:sha256:7c220d015ad97289012d23ebc34c0cd5b04509ef2a01504ea23453b19dc31da4"
+        }
+      ]
+    },
+    {
+      "id": "claim_3256b6f1a5624e3f890524f59af69b56",
+      "statement": "recommendations-api validates/dedups results and builds method-specific payloads; notifications-api checks session before requests; analytics/gdpr clients validate/translate statuses.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/analytics-api.ts",
+          "version": "repo-file-v1:sha256:e921c4b78935e8753d08d77f46c32daabdb0836e83a9576a6655336bd42a845e"
+        },
+        {
+          "resource": "repo://front-end/lib/gdpr-api.ts",
+          "version": "repo-file-v1:sha256:6f947d12e4532e3f2a40987ff882d81b774f547505131e486927d2377e16e8ed"
+        },
+        {
+          "resource": "repo://front-end/lib/notifications-api.ts",
+          "version": "repo-file-v1:sha256:6aa8977d4fd5e002deedea3a6af160ddedad922bddd1e8706427a2f6e91de5fe"
+        },
+        {
+          "resource": "repo://front-end/lib/recommendations-api.ts",
+          "version": "repo-file-v1:sha256:922c6fcee45b8ee834122f22cb3d2938cf2365bf4bf02c85d8272bef46bac837"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

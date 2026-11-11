@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:25b9a6838110277d0ac74143773cb0f8bede6b33b725d19431a9272d8bc28c1e",
+  "claims": [
+    {
+      "id": "claim_16eabd6011b34e349e9dd9d0e7903414",
+      "statement": "Prometheus scrapes prometheus, backend/api, ai/ai-api, two PostgreSQL exporters, and three Redis exporters every 15 seconds.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/prometheus/prometheus.yml",
+          "version": "repo-file-v1:sha256:74e1a31d4f21c0a3f350e038b985a58e2c4e2a200ad00f0cc04ed2e4dd7c1e1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_69b4fc44a78b4e24bacffa37b006662d",
+      "statement": "The six alerts are BackendDown, AIServiceDown, PostgreSQLDown, RedisDown, BackendHigh5xxRate, and AIHigh5xxRate with 2m/5m thresholds and critical/warning severity.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/prometheus/alerts.yml",
+          "version": "repo-file-v1:sha256:987b20a882b7d93ef0937b0cf1fd320fea2e60e0bcbe2bfd8b20b2023dd60705"
+        }
+      ]
+    },
+    {
+      "id": "claim_00936b2ed212424f8ce251bdfbfcecda",
+      "statement": "Alertmanager groups by alertname/job with 30s group wait, 5m interval, 4h repeat, and sends to Discord via the /run/secrets/discord_webhook_url file.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/alertmanager/alertmanager.yml",
+          "version": "repo-file-v1:sha256:be2cb48e091c4f9f5c6f64e52578c80d15c4cc6c031be14eaaf39e81314488b3"
+        }
+      ]
+    },
+    {
+      "id": "claim_a81ffd43826843cd8bb1e2f591c2cf4d",
+      "statement": "Grafana is file-provisioned with a default Prometheus datasource and the 17-panel CineBox Services Overview dashboard covering availability, traffic, errors, latency, process, PostgreSQL, and Redis.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/grafana/dashboards/services-overview.json",
+          "version": "repo-file-v1:sha256:81d9daf86032d3223baf77662b3d15fcb3a833e1f600c8600098f05bdf9ff9ca"
+        },
+        {
+          "resource": "repo://monitoring/grafana/provisioning/dashboards/dashboards.yml",
+          "version": "repo-file-v1:sha256:06d5316a3f99c723853a3c586cbd17e08a2c981cf65007fbd2cacb63e3edb5dc"
+        },
+        {
+          "resource": "repo://monitoring/grafana/provisioning/datasources/prometheus.yml",
+          "version": "repo-file-v1:sha256:f2eda248944fd4b99a3d4769614100a4ac77ebc117eb5e1f8e14037b3af11680"
+        }
+      ]
+    },
+    {
+      "id": "claim_741f3d88ee904f67896be90f83ee9679",
+      "statement": "Logstash reads backend/AI/worker/beat log mounts plus TCP JSON, groks worker/beat plain Celery lines, and writes daily cinebox-logstash-YYYY.MM.dd indices.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/elk/logstash/pipeline/logstash.conf",
+          "version": "repo-file-v1:sha256:fba5ae70a16edab4a329474126c3b8dc503dd2f1e10e0dcf3a18f33459bda2af"
+        }
+      ]
+    },
+    {
+      "id": "claim_868a7eb4072e4245ade481d3e1a72a75",
+      "statement": "Worker/beat filenames are worker.log/beat.log while Logstash globs app.log*, so those file inputs do not match the current files.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/elk/logstash/pipeline/logstash.conf",
+          "version": "repo-file-v1:sha256:fba5ae70a16edab4a329474126c3b8dc503dd2f1e10e0dcf3a18f33459bda2af"
+        }
+      ]
+    },
+    {
+      "id": "claim_e3e05685f2574af2afce21c73e545730",
+      "statement": "Elasticsearch setup creates a 30-day delete ILM policy/template, a SeaweedFS S3 snapshot repository, and a daily 02:00 SLM policy with 90-day expiry and min 7/max 90 snapshots.",
+      "evidence": [
+        {
+          "resource": "repo://monitoring/elk/elasticsearch/elasticsearch.yml",
+          "version": "repo-file-v1:sha256:ea7ef10e5ad3a7f750a3217024585c6665c243207f5b3ed964e0fccf1bef364a"
+        },
+        {
+          "resource": "repo://monitoring/elk/setup/elasticsearch-setup.sh",
+          "version": "repo-file-v1:sha256:d1edd835b75fd94fe87575e09d02c06e8104efdcd653a90e9d4663032e6e5544"
+        }
+      ]
+    },
+    {
+      "id": "claim_e06910f8c3954471828bc680d9db576b",
+      "statement": "ECS logging attaches request id, route, client, verified user id, status, duration in ns, outcome, redacted query, and omits body bytes for streaming responses; health probes are suppressed from access logs.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/core/telemetry.py",
+          "version": "repo-file-v1:sha256:4564cec61d3178e4e2f01f85ee94a226a96c5a6efecf7fd45da20d564b4eb45c"
+        },
+        {
+          "resource": "repo://backend/apps/health/middlewares.py",
+          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
+        },
+        {
+          "resource": "repo://backend/core/logging.py",
+          "version": "repo-file-v1:sha256:ec87537b4cb3bcda29aa46cdbaa4387b3ee26e37bb6e4e03b6f4c53aa4637696"
+        }
+      ]
+    },
+    {
+      "id": "claim_f773eb07f88741febe2a5c1c0c7354fe",
+      "statement": "Backend readiness checks DB/cache/migrations; AI readiness checks DB/vector/catalog and degrades only for Redis; worker pings Celery and root beat has no healthcheck.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/api/health.py",
+          "version": "repo-file-v1:sha256:244ffb14f27ad4ea4c622bda004672b3e0958a6351bc3719dcd218cb1dc9a006"
+        },
+        {
+          "resource": "repo://backend/apps/health/views.py",
+          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

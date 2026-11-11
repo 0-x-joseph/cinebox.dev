@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:6963d2dbb316505a241d679730930466bbd7d4f47c39ff3589609c333b30878e",
+  "claims": [
+    {
+      "id": "claim_f2c92611de6842a4b4aefc5295208907",
+      "statement": "The AI schema has catalog_items with 384-d text and 512-d poster vectors plus cascading genre/person/keyword child tables, interactions, conversations, and ingest_queue.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        },
+        {
+          "resource": "repo://apps/ai/app/db/sql/001_ingest_queue_baseline.sql",
+          "version": "repo-file-v1:sha256:a72f16c8042e5fc65d663e9e85f3ad009f46b80f3bde8d67fcf4dc8a3496d822"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f468cfb4c6f41268fe159cae0542592",
+      "statement": "ingest_queue status is constrained to pending/in_progress/done/skipped/failed, claims use ORDER BY popularity DESC with FOR UPDATE SKIP LOCKED, and attempts increment on claim.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/001_ingest_queue_baseline.sql",
+          "version": "repo-file-v1:sha256:a72f16c8042e5fc65d663e9e85f3ad009f46b80f3bde8d67fcf4dc8a3496d822"
+        },
+        {
+          "resource": "repo://apps/ai/app/repositories/ingest_queue.py",
+          "version": "repo-file-v1:sha256:87435fd8dbc3e37c246cde3be26a4bfd81fed065499015eb0a0b9195996fc5d8"
+        }
+      ]
+    },
+    {
+      "id": "claim_6fb0c7f6b38e4fc3937190fb2303e170",
+      "statement": "Queue failures retry until 5 attempts and then become failed; stale in_progress rows older than 30 minutes reset to pending.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/ingest_queue.py",
+          "version": "repo-file-v1:sha256:87435fd8dbc3e37c246cde3be26a4bfd81fed065499015eb0a0b9195996fc5d8"
+        }
+      ]
+    },
+    {
+      "id": "claim_77d0688d782846eaa45b6e45420a4ef6",
+      "statement": "The queue builder filters adult titles, existing catalog IDs, existing queue IDs, and low popularity, then selects popularity-ranked targets (default 16000 movies / 12000 TV).",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/scripts/build_id_queue.py",
+          "version": "repo-file-v1:sha256:38438de9c28aca97af3dfea2eae146aca26667dfa59795e58e1577eed86c722e"
+        }
+      ]
+    },
+    {
+      "id": "claim_cb6b4854f8e84372bb00b362bf1a4f72",
+      "statement": "Queue ingestion processes one TMDB details/credits/keywords request per item with concurrency 12, batch size 500, cast limit 15, and a quality gate requiring non-adult, nonempty title, and overview >=20 characters.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/pipelines/ingest_catalog.py",
+          "version": "repo-file-v1:sha256:51e840163922899440f09a72249a902414622cf4f1406845d4c72404619d31ea"
+        },
+        {
+          "resource": "repo://apps/ai/scripts/run_ingest.py",
+          "version": "repo-file-v1:sha256:57fd0f97386831ea9047f19612f277708a39d43093eea6416fdc70165c220b6d"
+        }
+      ]
+    },
+    {
+      "id": "claim_a86c9dc3218e457e9aa819c9ac9c1876",
+      "statement": "Quality-gate failures and TMDB 404 are terminal skips, while 429 and other errors are retryable failures; graceful shutdown returns in-flight rows to pending and decrements attempts.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/scripts/run_ingest.py",
+          "version": "repo-file-v1:sha256:57fd0f97386831ea9047f19612f277708a39d43093eea6416fdc70165c220b6d"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c99e8c27db5476ab810239df5df6fa8",
+      "statement": "Text embedding selects rows with NULL or stale embedding_version, processes batches of 256, and batch-updates text_document, vector, and version.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/scripts/run_embeddings.py",
+          "version": "repo-file-v1:sha256:29d4c0b87ce96bf89db762beece8fdf02c5970d1adf2a835bc42f449292e4970"
+        }
+      ]
+    },
+    {
+      "id": "claim_1e708eb61f41472b857a5307eb0fcee0",
+      "statement": "Poster embeddings download concurrently, default to w342 and batch size 50, skip recent failures unless --retry-failed, and record failed attempts.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/repositories/catalog.py",
+          "version": "repo-file-v1:sha256:848b8fc02a1a6844771b152fc00fdeec3d4b15d645fc45431fa7f7d779b49868"
+        },
+        {
+          "resource": "repo://apps/ai/scripts/run_poster_embeddings.py",
+          "version": "repo-file-v1:sha256:3501016f038cd74c1397185bd7fbb3865876af1c9d34eb1a9cdfd18b59249ece"
+        }
+      ]
+    },
+    {
+      "id": "claim_5119f2e82cac44a5a7d76c6e6f5c8951",
+      "statement": "offline-build requires CONFIRM=1 and runs db-up, db-init, hnsw-drop, queue-build, ingest, embed-all, hnsw-rebuild, and catalog-stats in order.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+        }
+      ]
+    },
+    {
+      "id": "claim_25ecca3c0800444bba2a45dd83a379ce",
+      "statement": "Seeds restore only into an empty PostgreSQL data directory, and the seed dump targets exclude conversations and interactions table data.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+        },
+        {
+          "resource": "repo://apps/ai/docker-compose.yml",
+          "version": "repo-file-v1:sha256:7c90290a214a01b58ac71be5a1265e8ded8efec688b4def4be7c9ad090512204"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

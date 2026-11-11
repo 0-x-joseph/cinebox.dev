@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2398917567991cf397c6df7e08b2659fa24ec562c6f7a5a00ff43622fc7b4e64",
+  "claims": [
+    {
+      "id": "claim_f96f00082bde480684acbe52dc71bef0",
+      "statement": "The TMDB client captures base URL/key at import, sends api_key/language/page plus endpoint params with a 10-second request, and maps timeout/connection errors separately from HTTP API errors.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/clients.py",
+          "version": "repo-file-v1:sha256:23570db3db9c28be15d93356b7ac85b8360eb6f7cb3468522d6dd1a4997754af"
+        }
+      ]
+    },
+    {
+      "id": "claim_4c9bb4f636324827a340eb7ce802ec2c",
+      "statement": "Movie/TV mappers produce absolute image URLs, genre names, release/first-air dates, and a media_type; search items contain only tmdb_id/media_type/title/poster_path and unknown types are dropped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/mappers.py",
+          "version": "repo-file-v1:sha256:e440563a1e2a67591bb21b3a6eee94497ccf90259b5f95fd1e36d5c25f2e9884"
+        }
+      ]
+    },
+    {
+      "id": "claim_eadf95d5182f4e508a4730db2f81a540",
+      "statement": "Media detail extras include tagline, runtime, directors, creators, first 12 cast, up to 3 official-first YouTube trailers, regional provider buckets, up to 8 recommendations, languages, and studios.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/mappers.py",
+          "version": "repo-file-v1:sha256:e440563a1e2a67591bb21b3a6eee94497ccf90259b5f95fd1e36d5c25f2e9884"
+        }
+      ]
+    },
+    {
+      "id": "claim_d7a1b0c0074a47768b0e74a578247fc4",
+      "statement": "Media uses composed id <tmdb_id>_<media_type>, unique (tmdb_id, media_type), and is write-once via get_or_create without a refresh endpoint.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a9e48d0f8974f6ea255fa3d35150ea4",
+      "statement": "Detail extras are cached 6 hours; a TMDB enrichment failure returns the stored Media row with extras_available=false, or 404 if no row exists.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_a04a8b54f8224324ad0a1325739def3a",
+      "statement": "Search caches 10 minutes, discover 6 hours, trending 1 hour, and genres 24 hours; search/discover next/previous are page numbers and count is total pages.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_b0e269a774964a89aceecf39883474bd",
+      "statement": "List/search TMDB API or connection failures are wrapped as MediaServiceError 503, invalid payloads are 400, and detail unknown titles are 404.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/exceptions.py",
+          "version": "repo-file-v1:sha256:2331b4eb9ca7642615d847b726c1d5bffb26f8afae6ee6797b818838aa3f9cdc"
+        },
+        {
+          "resource": "repo://backend/apps/media/services.py",
+          "version": "repo-file-v1:sha256:a932c54ca68b54c31f55c802adf915b303260302a5bef48a2c8d728d6b640ae6"
+        }
+      ]
+    },
+    {
+      "id": "claim_27f47e17d6554aaa941328dd432adc8d",
+      "statement": "view=true on a detail records MOVIE_VIEW or TV_VIEW with media fields after success; search records SEARCH_QUERY; discover/trending/genres do not log.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        },
+        {
+          "resource": "repo://backend/apps/media/views.py",
+          "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
+        }
+      ]
+    },
+    {
+      "id": "claim_a575be46ff83416aa55859d6b00f3ae3",
+      "statement": "View tracking accepts only the exact string 'true'; other values and omission disable it.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/serializers.py",
+          "version": "repo-file-v1:sha256:6175fe0cfd2a78d5b0a676f1329b384e987f1267bed089c28609f63b1336c0ba"
+        }
+      ]
+    },
+    {
+      "id": "claim_83b46bc3b158438688534a047bc31523",
+      "statement": "The media test suite covers client errors, mappers, detail fallback, cache keys, pagination, trending/genres, activity logging, serializers, and schema, and patches the TMDB client because settings are captured at import.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/clients.py",
+          "version": "repo-file-v1:sha256:23570db3db9c28be15d93356b7ac85b8360eb6f7cb3468522d6dd1a4997754af"
+        },
+        {
+          "resource": "repo://backend/apps/media/tests.py",
+          "version": "repo-file-v1:sha256:b869617e9b7dfecf26e119fdc7e3734650f87599bc81beb68c6eaf7a65022f47"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

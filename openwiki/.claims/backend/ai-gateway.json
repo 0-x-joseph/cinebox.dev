@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:e1cb147d6641f428ed9f835c5fb8326527e101de9f773132587e00337567d677",
+  "claims": [
+    {
+      "id": "claim_98f287ef3b084d28a5b98819e8a94be0",
+      "statement": "The AI gateway allowlist restricts forwarding to interactions, for-you, three public recommendation routes, five analytics routes, and chat, rejecting unknown/traversal paths with 404 and wrong methods with 405.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/urls.py",
+          "version": "repo-file-v1:sha256:90f699995d6a7b762436ecc258c98fd29ae6570b6fe10f59421529dd499be174"
+        }
+      ]
+    },
+    {
+      "id": "claim_18517a76668d4d53a7932e448d1d5ced",
+      "statement": "Django-side auth is stricter than the AI service: catalog/operations/overview analytics require authentication at the gateway even though their AI routes are public.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/proxy.py",
+          "version": "repo-file-v1:sha256:a7572a3721f4d38cae51c070aaffb7d4ee572d2aada77193cb59dddff8ea31af"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_cce11fe51c37436c80295b8e8dc3ed60",
+      "statement": "Authenticated AI calls carry a 60-second HS256 internal JWT with user_id/iat/exp in X-Internal-Auth; browser Authorization and cookies are not forwarded, and public calls carry no token.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/client.py",
+          "version": "repo-file-v1:sha256:0bcfa46eb33fdd11108d9c4e65dc4b9eb68b94a21e502a06e2ce388fc48fa211"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/test_gateway.py",
+          "version": "repo-file-v1:sha256:e71dc8ff8e46b0fcaed9a7699a1d5fbbc7a4ec387e176bea2ba0d34965a3984d"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/token.py",
+          "version": "repo-file-v1:sha256:fbc505b9fefb97aa92c951e5004cbace81123f6deb4283b8cdc6a0bf4d8e2518"
+        }
+      ]
+    },
+    {
+      "id": "claim_34bf7d4993da4226b2baecd6ca0a317f",
+      "statement": "Gateway errors are bare {detail} JSON, not the standard envelope; DRF serializer validation errors still use the envelope.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/exceptions.py",
+          "version": "repo-file-v1:sha256:0ae01f7e42c1f67c4fc8e8f17fb198c150cf09cba7123c49433acc86d12034ad"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1ffd4b90d0547fa9d82de8164b43045",
+      "statement": "Chat relay validates message/conversation id, streams text/event-stream with no-store and X-Accel-Buffering no, maps upstream 429 with Retry-After, and maps other chat failures to 502.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/chat.py",
+          "version": "repo-file-v1:sha256:0a88b8f334d74a612e1af3c0f0c09e59283c9cfc7acee32638dad719cd99776b"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        }
+      ]
+    },
+    {
+      "id": "claim_51e7e5133acb44d4b51250d7f721dc88",
+      "statement": "The chat stream closes both upstream response and HTTP client on success/error, with idempotent sync/async cleanup and cross-loop-safe close.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/chat.py",
+          "version": "repo-file-v1:sha256:0a88b8f334d74a612e1af3c0f0c09e59283c9cfc7acee32638dad719cd99776b"
+        }
+      ]
+    },
+    {
+      "id": "claim_941f03006b8f4ba9a84cbc3c6f78186f",
+      "statement": "The Interaction outbox stores string user_id, tmdb_id, content_type, action, rating, delivered, attempts, available_at, and claim/lease fields; only seven outbox actions are defined.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/models.py",
+          "version": "repo-file-v1:sha256:6dc829f3089b96344b0b3d3b83f4a6fb8946046345ddfc3f1c3717236a092066"
+        }
+      ]
+    },
+    {
+      "id": "claim_df8a43c4e9104aee84fbf06e4e7027c7",
+      "statement": "Activity mapping produces only view, watchlist, removed_watchlist, like, dislike, and rate; media_rated doubles the 1–5 rating to 0–10, and all other activity types are dropped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/signals.py",
+          "version": "repo-file-v1:sha256:d2fa1f3446fd9bfe2959822798ba969690576718640999fbc8fff4862ccd4dc6"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d9ec879cdb449d48ffc5508d0d68d8e",
+      "statement": "drain_outbox runs every 10 seconds, claims up to 500 eligible rows, groups by user, sets a 120-second UUID lease, and dispatches one delivery task per user.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_0363d48c70634734a771748b59318216",
+      "statement": "Delivery marks rows delivered only while the same token/processing flag still owns them; stale/late jobs cannot overwrite a reclaimed row.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/test_delivery.py",
+          "version": "repo-file-v1:sha256:933f1885ae3e34601fccd5e66895af1608542eed10b139ae92e688edc22ddae8"
+        }
+      ]
+    },
+    {
+      "id": "claim_a4a0a61a367a479fa0096ff0b3f96291",
+      "statement": "Failed delivery increments attempts and schedules available_at = now + 30 * 2**attempts using the pre-increment attempt value; 5 attempts is terminal with no DLQ/admin.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        }
+      ]
+    },
+    {
+      "id": "claim_b70ba7aff6034d69890fd0e35a7b0a2e",
+      "statement": "AIClient.forward_interaction exists but is unused; all delivery goes through bulk_forward_interactions to /ai/data/import?format=json.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/client.py",
+          "version": "repo-file-v1:sha256:0bcfa46eb33fdd11108d9c4e65dc4b9eb68b94a21e502a06e2ce388fc48fa211"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/services/interactions.py",
+          "version": "repo-file-v1:sha256:584753357c6df36ec6e02258125b17e9a2804d59c530aeee5ef0f71eacd961b3"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

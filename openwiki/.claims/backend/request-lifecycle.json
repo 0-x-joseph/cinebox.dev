@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:388a3376770433347d8b6a7fffc48fb5169911a48ad1803577895d742320818b",
+  "claims": [
+    {
+      "id": "claim_83a90c55cf2a4d91840771c616392e1c",
+      "statement": "Request middleware order starts with Prometheus/security/session/CORS/common/CSRF, then CSRF cookie issuance, auth/allauth/messages/clickjacking, request-id, access logging, performance logging, and PrometheusAfter.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/middlewares.py",
+          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    },
+    {
+      "id": "claim_81004ea8094e4604b9f5adfbf4d888e7",
+      "statement": "RequestIdMiddleware accepts X-Request-ID or generates a UUID, binds the logging context, and echoes X-Request-Id; access logging covers /api/ except health and redacts credential-like query params.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/middlewares.py",
+          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
+        },
+        {
+          "resource": "repo://backend/core/logging.py",
+          "version": "repo-file-v1:sha256:ec87537b4cb3bcda29aa46cdbaa4387b3ee26e37bb6e4e03b6f4c53aa4637696"
+        }
+      ]
+    },
+    {
+      "id": "claim_569791170f4d4a22bed8b4be0c0f5276",
+      "statement": "StandardJSONRenderer sets success from 2xx, moves error payloads to errors with data null, and always includes api_version/request_id/timestamp meta.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    },
+    {
+      "id": "claim_a57336d0c5e9450eab78a926347574b2",
+      "statement": "Request id priority is request.request_id, then HTTP_X_REQUEST_ID, then HTTP_X_Request_Id, then a generated UUID; non-string values are ignored.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    },
+    {
+      "id": "claim_e112b2ec2151485c95723f1166dee918",
+      "statement": "A dict containing both count and results is unwrapped into data=results and meta.pagination; a partial count-only/result-only dict is not treated as paginated.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        },
+        {
+          "resource": "repo://backend/core/tests.py",
+          "version": "repo-file-v1:sha256:181c6171717f0de9cd0b692f78142464f35278d83b0db10e6a88f99f90bc0336"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a892337cf824476bd283d16d4bc321a",
+      "statement": "A dict data meta key is merged into envelope meta and removed from data; success_response only attaches meta for dict data and sets X-Message only when a message is given.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        },
+        {
+          "resource": "repo://backend/core/responses.py",
+          "version": "repo-file-v1:sha256:475f8f4de121fc726f2c75165600a33932d06085f0a41010ad1730efd10d9a9c"
+        }
+      ]
+    },
+    {
+      "id": "claim_a674f0dbd8d0404eaa9a0cc5eb01995d",
+      "statement": "custom_exception_handler wraps non-dict error data in {detail}, logs unhandled exceptions with ECS fields, and returns a generic 500 response that the renderer wraps.",
+      "evidence": [
+        {
+          "resource": "repo://backend/core/exceptions.py",
+          "version": "repo-file-v1:sha256:ab5a5dafc4ad1881869a888ac2f5a3bc579570d6b7e03c507bb7f35855a0f925"
+        },
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1f19d93088847728da003c11f8d370b",
+      "statement": "DRF has no default permission class; protected views declare IsAuthenticated or domain permissions, and the AI gateway's AIGatewayError path returns bare {detail} JSON outside the envelope.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/views.py",
+          "version": "repo-file-v1:sha256:e6e12d26a0f1e2ec1cb3ac52847885997898fc829bd724882cfbf8573dca8797"
+        },
+        {
+          "resource": "repo://backend/core/settings.py",
+          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

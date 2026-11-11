@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4ad23df4dc03b6d9957700d45198e4b277e9a193edd772d2615daceb882d3dc8",
+  "claims": [
+    {
+      "id": "claim_acdbf46d8728418b8e2ebd27c13f6208",
+      "statement": "Social routes cover toggle-follow, follower/following lists and counts, and block create/delete/status/list/blockers, all requiring authentication.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/urls.py",
+          "version": "repo-file-v1:sha256:2ecd8f0e255a27954753113fe1f44193f1dc34285ad798c00784ae51f0ff6bba"
+        },
+        {
+          "resource": "repo://backend/apps/social/views/block.py",
+          "version": "repo-file-v1:sha256:335790df7cd64ac241f6ebbda6b38031b156ad7e1d5fcdac82b71eba3b5d67c4"
+        },
+        {
+          "resource": "repo://backend/apps/social/views/follow.py",
+          "version": "repo-file-v1:sha256:9cba14f790094545208dd4f9e162ea54a1ba5ffbf03af57928615bc70314bbe8"
+        }
+      ]
+    },
+    {
+      "id": "claim_c24e8d19eec04c98957920eea1c51f2f",
+      "statement": "Follow lists paginate 20 per page with page number or 'last'; blocked list accepts page >=1 with page_size default 20; blockers returns all and omits the reason.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/pagination.py",
+          "version": "repo-file-v1:sha256:44ba7a4d46a533bc9986892d632383d8fdaf403f655c8ddefb2a3865a5146310"
+        },
+        {
+          "resource": "repo://backend/apps/social/serializers.py",
+          "version": "repo-file-v1:sha256:da05b3eecb742c685bbc9e42cc99371f81ee7cac6315b40b290d9b31332a4b10"
+        },
+        {
+          "resource": "repo://backend/apps/social/services/block.py",
+          "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
+        }
+      ]
+    },
+    {
+      "id": "claim_1d5951ce989646118bce8dd88506541c",
+      "statement": "Posts routes support create, reply, detail, edit, delete, thread, media feed, own posts, and public user movie posts; detail/thread/feed are public and writes are authenticated author operations.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/urls.py",
+          "version": "repo-file-v1:sha256:cd10a3415b777ddb49fd987d0ddfff768d24369f9b7966701636d451fc623482"
+        },
+        {
+          "resource": "repo://backend/apps/posts/views.py",
+          "version": "repo-file-v1:sha256:af10658559db191e48d76f929d48401a45f5309dfa4c514acee5ad0ec6314b15"
+        }
+      ]
+    },
+    {
+      "id": "claim_7c1b4dd8a2014021916c7d32913671c3",
+      "statement": "Post feeds accept sort hot/top/new, limit 1–100 default 20, and offset, and return {count,results}; threads return at most 2000 nodes; replies are limited to depth 10.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/posts/views.py",
+          "version": "repo-file-v1:sha256:af10658559db191e48d76f929d48401a45f5309dfa4c514acee5ad0ec6314b15"
+        }
+      ]
+    },
+    {
+      "id": "claim_00eba5970a1f485fb3b7c54c4ca6234e",
+      "statement": "Post votes support upvote/downvote/vote/remove/state; same-value sets delete the vote, opposite values switch, and only a new/transitioned upvote notifies the author.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/urls.py",
+          "version": "repo-file-v1:sha256:78497651235572307ef68ff3f9d104dd7fa1562304afa947537d8370fd2513ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_2dcabcd34edd4a10af125d2592305e27",
+      "statement": "Media reactions use POST or DELETE with a required kind and toggle semantics; bulk state accepts 1–200 deduplicated media ids and does not write.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/serializers.py",
+          "version": "repo-file-v1:sha256:5b35a75bf921e545ea7f2d41f4741d6d80dae99b31a4a7c726cd346d59368aeb"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad0d280585c74c1bb3b5c017c79f2aa8",
+      "statement": "Ratings endpoints are 1.0–5.0 with set/delete/my-rate/me/bulk/summary and public stats/top-rated; a missing my-rate is 404 and the Next proxy converts it to 204.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/urls.py",
+          "version": "repo-file-v1:sha256:9907aab83c172591909aae35ba1628194af05d5458208cc4fdea7cd91dd539b7"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_f89738a194ac4ab084ef77c7c1fcc860",
+      "statement": "Watchlist routes cover public/trending/by-media, mine, user/public/search, detail, set-default, items add/remove/status, move, stats, search, and toggle.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/urls.py",
+          "version": "repo-file-v1:sha256:e3ef12538986af89a4e137d37c2597af86433914aff259354a7035e361b9e797"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/views.py",
+          "version": "repo-file-v1:sha256:776ec0305038d8b4ae272fa3f57caad043f09cf7d175b2e6e9e16e66d4f4fe53"
+        }
+      ]
+    },
+    {
+      "id": "claim_15db25515fb94c70bb074f8428eb3a24",
+      "statement": "Watchlist visibility is public, own, or followers-only with no block; item/stats/search reads require authentication and list visibility, while writes are owner-only.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/managers.py",
+          "version": "repo-file-v1:sha256:5340af704410ba4ae03c12ec83d8d1eb4798f16198fe371848fc6ca1d202f9de"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/permissions.py",
+          "version": "repo-file-v1:sha256:59dc36c867499ca887eca9d68c2e62f59bc722a6e191f2852057780e21de906a"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_ccdca66005f4403ca1b91bb721629e2e",
+      "statement": "One default watchlist per user; default cannot be deleted; item statuses are plan_to_watch/watching/completed/dropped; toggle without a list removes the title from all user lists when present.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        },
+        {
+          "resource": "repo://backend/apps/watchlists/services.py",
+          "version": "repo-file-v1:sha256:f8c25920e147b5cd2efc2faaf912fea7d1b59367f0b23496c711eda83b9adceb"
+        }
+      ]
+    },
+    {
+      "id": "claim_ae228430708840f0b82c2b2955331081",
+      "statement": "Notifications routes are list, unread-count, read-all, per-id read, toggle-read, and legacy username list, all authenticated and self-scoped with 20/page pagination.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/urls.py",
+          "version": "repo-file-v1:sha256:7d42c1dc0932e3aa192264397f93e8228dafb0259f6150b4e1555026332d3163"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/views.py",
+          "version": "repo-file-v1:sha256:23c6fc16f6e0771067299cee617a910ba92a73ad6f9135ce40925a0dec764123"
+        }
+      ]
+    },
+    {
+      "id": "claim_45efb5fbb4674e4886b10cad2bff2d5b",
+      "statement": "Posts return {count,results} without next/previous, and the renderer's count+results rule still moves results to data and adds pagination metadata.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/views.py",
+          "version": "repo-file-v1:sha256:af10658559db191e48d76f929d48401a45f5309dfa4c514acee5ad0ec6314b15"
+        },
+        {
+          "resource": "repo://backend/core/renderers.py",
+          "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

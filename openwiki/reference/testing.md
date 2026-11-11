@@ -1,155 +1,230 @@
 ---
-type: testing-reference
-title: Testing Reference - Suites, Layers, Gaps and Narrowest Proofs
-description: How to run the 188-test Django suite, what layer each module actually proves, the environment prerequisites, the intent-versus-implementation caveat, and the smallest command that proves a given change.
-tags: [testing, reference, validation, django-test, coverage-gaps]
+type: reference
+title: Testing and Quality Gates
+description: Commands, coverage boundaries, environment requirements, and CI mapping for the Django, FastAPI, and Next.js test suites, linting, security scans, and image scanning.
+tags: [testing, ci, quality, playwright, unittest, django]
+sources:
+  - id: openwiki-source-12b489f03196617a8a5adcc4
+    resource: repo://.github/workflows/backend.ci.yml
+  - id: openwiki-source-164e2da859b5277df81c7d94
+    resource: repo://.github/workflows/ci.yml
+  - id: openwiki-source-de9136eb628004258137fa99
+    resource: repo://apps/ai/app/core/db.py
+  - id: openwiki-source-374c6a250af3012fde5a920c
+    resource: repo://apps/ai/Makefile
+  - id: openwiki-source-e33c8228ff5f0a50405d4d8e
+    resource: repo://apps/ai/scripts/bootstrap_test_db.py
+  - id: openwiki-source-6d241dbcb802a314093f99b2
+    resource: repo://apps/ai/tests/test_catalog_repository.py
+  - id: openwiki-source-23b1600b157c7f99ae6582bf
+    resource: repo://apps/ai/tests/test_schema_initialization.py
+  - id: openwiki-source-07d0639151bf78e91b37e4d4
+    resource: repo://backend/apps/authentication/tests/test_auth_flows.py
+  - id: openwiki-source-cd61ad921db961c66b16a3df
+    resource: repo://backend/core/settings.py
+  - id: openwiki-source-160ffa31d0ab2dc7b617c27f
+    resource: repo://backend/core/test_beat.py
+  - id: openwiki-source-d8a64d521c25447804c1fab8
+    resource: repo://backend/core/test_logging.py
+  - id: openwiki-source-0d4eed42aed3da57d3a58cdd
+    resource: repo://backend/core/tests.py
+  - id: openwiki-source-7138f9ac9047424692a868e6
+    resource: repo://backend/manage.py
+  - id: openwiki-source-7656f39c014d290eb282d913
+    resource: repo://front-end/docs/e2e-testing.md
+  - id: openwiki-source-7f38ac314ca8826ad4d1b878
+    resource: repo://front-end/package.json
+  - id: openwiki-source-a52d471ee609ccbbb67c29e8
+    resource: repo://front-end/playwright.config.ts
+  - id: openwiki-source-1e7ef97746da9ae230113225
+    resource: repo://front-end/scripts/auth-session.test.mjs
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
-# Testing Reference — Suites, Layers, Gaps and Narrowest Proofs
+# Testing and Quality Gates
 
-The project uses **Django's own test runner**, not pytest. There is no `pytest.ini`, `conftest.py`, or `tox.ini`.
-Every app ships a single `tests.py` containing `Test`/`APITestCase` classes.
+Tests are split by service: Django `manage.py test`, FastAPI `unittest discover`, and Next.js Node tests plus Playwright.
+CI runs backend lint/security/tests, AI lint/security, a frontend lint/build, a full Compose health-and-test job, and
+Trivy-scanned image publication. There is no single `make test` that covers the frontend.
 
-```bash
-cd backend
-poetry run python manage.py test                       # 188 tests, ~45 s, OK
-poetry run python manage.py test <app>                 # one app
-poetry run python manage.py test <app>.<module>.<Class>[.<method>]
-```
+Job-by-job CI detail (triggers, images, scans, cleanup) lives in
+[CI, Security Gates, and Image Publishing](../devops/ci-cd.md). Behavior under test is documented in
+[Backend Request Lifecycle](../backend/request-lifecycle.md), [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md),
+and [Frontend Routing and Proxy](../frontend/routing-and-proxy.md).
 
-The suite uses SQLite's default in-memory test database, so running it never touches `backend/db.sqlite3`.
+## Backend (Django)
 
-## There is no CI gate
-
-The only workflow in the repository is `.github/workflows/openwiki-update.yml`,
-which regenerates this wiki on a schedule and opens a pull request. **No job runs the test suite**, and there is no lint,
-type-check, or `makemigrations --check` job either. Running tests is entirely a developer action, so treat any statement
-in this wiki about "what the tests guarantee" as a statement about what *would* be checked, not what *is* checked on every
-change.
-
-One consequence worth knowing: `poetry run python manage.py makemigrations --check --dry-run` currently **reports pending
-work** — `social/migrations/0003_alter_follow_follower_alter_follow_following.py` — because
-`backend/social/models.py` declares `related_name="following_relations"` /
-`"follower_relations"` while `backend/social/migrations/0002_…`
-changed them to `"following"` / `"follower"`. `related_name` is not a column, so this is migration-*state* drift only: the
-database needs no change, but the check fails and the reverse accessors at runtime are the model's `*_relations` names.
-
-## Environment prerequisites
-
-`backend/core/settings.py` resolves `SECRET_KEY`, `ALLOWED_HOSTS`, `TMDB_API_KEY`, and `TMDB_BASE_URL` **without defaults**
-at import time, so any of them missing raises `ImproperlyConfigured` before a single test runs. They come from
-`backend/.env` (git-ignored, read by `environ.Env.read_env`) or from real environment variables, which take precedence.
-
-`backend/.env` is not tracked and must not be committed; `backend/.env.example` is the tracked template. Because
-`read_env` does not override variables already present in the environment, you can point a run at different values
-inline:
+**Location:** `backend/`, 32 test modules and hundreds of test methods. Test discovery follows Django's normal
+`test*.py` convention, including `apps/*/tests.py`, `apps/*/test_*.py`, and package-style `apps/*/tests/` directories.
 
 ```bash
 cd backend
-ALLOWED_HOSTS=example.com DEBUG=False poetry run python manage.py test users.tests.MeAPITests   # verified: 6 tests, OK
+poetry install --with dev
+poetry run python manage.py test
 ```
 
-That command is also the evidence that **the suite does not require `testserver` in `ALLOWED_HOSTS`**: Django's
-`setup_test_environment` appends `"testserver"` to `ALLOWED_HOSTS` for every test run, so the host is always allowed
-regardless of configuration. `DEBUG` matters for one thing only in tests: `SIMPLE_JWT` access-token lifetime (30 min vs
-5 min), which no test asserts.
+`manage.py test` overrides only the cache, channel layer, and logging in test mode (`LocMemCache`,
+`InMemoryChannelLayer`, `logging.disable(CRITICAL)`). The database is whatever `DATABASES` selected: with `DB_HOST` empty
+the suite runs on SQLite, while the Compose job sets `backend-db` and the suite runs on PostgreSQL. No Redis or S3 is
+required for the local SQLite run.
 
-## Suite map
+Per-app and per-class runs:
 
-| Module | Tests | Layer / what it proves |
-|---|---|---|
-| `core` | 24 | **Renderer and response helpers only.** The only tests that assert the rendered envelope (`success`, `status_code`, `message`, `data`, `errors`, `meta`) and the pagination-hoisting and custom-`meta`-merge rules; plus `success_response`/`error_response` construction and two renderer/helper integration cases. Also includes the `request_id` header/generation cases. |
-| `users` | 35 | HTTP layer via `APIClient`: registration, all three SimpleJWT views, logout blacklisting proven through a later refresh failing, the full reset-token flow, `me` GET/PATCH including read-only-field rejection, and public-profile visibility (found, private `204`, missing `404`, unauthenticated `401`). Asserts unrendered `response.data`. |
-| `media` | 39 | Four layers in one file: mapper unit tests (`map_movie`, `map_tv`, `map_search_item` including the unknown-type → `None` case), client tests with `requests.get` patched (URL construction, default params, `page` inclusion, param merging, `raise_for_status` propagation), service tests against a hand-written `FakeClient` that records calls, and view tests with `views.TMDBClient` patched. Proves cache-on-first-fetch by asserting `_get` is called once across two requests. |
-| `reviews` | 19 | HTTP layer: create/duplicate/create-unauthenticated, both list endpoints and their ordering, detail GET/PATCH/DELETE with ownership `403`s, invalid-data `400`, the serializer's nested `user` dict, and the unique constraint enforced by the model. |
-| `social` | 31 | HTTP layer plus the denormalised counters: toggle follow/unfollow/idempotence, self-follow `500`, unknown user `404`, the activity row written by each toggle, list pagination at 20 with `count`, `created_at` presence, count endpoints before/after follow and unfollow, and multi-user counter consistency. |
-| `activity` | 2 | **Service layer only.** `log_with_req` builds `context` from the request, stores the session key, attaches the authenticated user, and stores `None` for an anonymous user. Built with `APIRequestFactory` + `SessionMiddleware` because the service needs a real session. |
-| `notifications` | 17 | Specified behaviour rather than current behaviour — see the caveat below. Service-level `notify` contract plus HTTP layer for both endpoints. |
-| `ai_gateway` | 21 | Model defaults, mapper table, serializer validation rules, the `post_save` enqueue (including that an update does not re-enqueue), and Celery tasks executed eagerly with `bulk_forward_interactions` patched, asserting both the outbound payload and the row state afterwards. |
+```bash
+poetry run python manage.py test apps.users
+poetry run python manage.py test apps.authentication.tests.test_auth_flows
+poetry run python manage.py test apps.watchlists.tests.WatchlistServiceTests
+```
 
-### The envelope is only covered by `core`
+Coverage, as CI runs it:
 
-Every app suite asserts `response.data`, which is the data **before** `StandardJSONRenderer` runs. So a change to the
-renderer is proven only by `core/tests.py`, and a change to an endpoint's *payload* is proven without any statement about
-the envelope. If you alter the renderer, run `core`; if you alter the renderer *and* an endpoint, remember that no test
-covers their interaction.
+```bash
+poetry run coverage run manage.py test --noinput
+poetry run coverage xml -o reports/coverage.xml
+```
 
-## Testing patterns to reuse
+The backend suite includes cross-cutting modules: `core/tests.py` (envelope/renderer, pagination, request id),
+`core/test_logging.py` (ECS fields and redaction), `core/test_cache.py`, `core/test_beat.py` (heartbeat/PID/broker checks),
+and `apps/health/tests.py`. App suites generally assert pre-render `response.data`; envelope behavior is concentrated in
+`core/tests.py`. Authentication tests cover MFA, passkeys, OAuth, email links, admin session, schema, and security
+hardening in `apps/authentication/tests/`.
 
-- **Patch at the view module, not the class.** `media` view tests do `patch.object(views, "TMDBClient")` and drive the
-  stub's `_get`. Patching `media.clients.TMDBClient` would not affect the view, because
-  `backend/media/views.py` imported the name into its own namespace.
-- **Module-level settings capture cannot be overridden.** `backend/media/clients.py`
-  binds `BASE_URL = settings.TMDB_BASE_URL` and `API_KEY = settings.TMDB_API_KEY` at import, so `override_settings` has no
-  effect on the client. Use the `FakeClient` pattern from `media/tests.py`
-  (`_get(endpoint, params=None)` recording `self.calls`) or patch `requests.get`.
-- **`FakeClient(payload, responses=[...])`** returns queued responses in order and then repeats the payload — that is how
-  `get_genres` (two upstream calls) is tested.
-- **Celery tasks run eagerly in tests** via
-  `@override_settings(CELERY_TASK_ALWAYS_EAGER=True, CELERY_TASK_EAGER_PROPAGATES=True)`, and are invoked as
-  `task.run(...)` rather than `.delay(...)`, with `ai_gateway.tasks.bulk_forward_interactions` patched. Copy this shape
-  for new tasks. `drain_outbox` is verified by patching `deliver_user_batch.delay` and asserting the per-user call groups.
-- **Auth in tests** is `AccessToken.for_user(user)` with `client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")`;
-  `users/tests.py` wraps this in an `APIAuthMixin`, and `social`/`notifications` use equivalent local helpers.
-- **Direct model writes are used to set up state that the API cannot produce**, such as forcing an older `timestamp` with
-  `Notification.objects.filter(pk=…).update(...)` to prove ordering.
+## AI service (FastAPI)
 
-## Read this file differently: `notifications/tests.py`
+**Location:** `apps/ai/tests/`, 38 modules, 49 test classes, 289 test methods.
 
-`backend/notifications/tests.py` opens with a docstring that says its tests
-"describe the *intended* behavior of the app, not its current implementation" and that "any failure of these tests against
-the current code points to a bug". It is a specification written ahead of the implementation:
+Docker run (bootstraps a dedicated test database first):
 
-- `NotifyServiceTests` and `ToggleReadAPITests` pass against today's code.
-- `NotificationModelTests.test_get_target_url_points_at_the_target` is **commented out** — the assertion (that the URL
-  contains the actor's username) does not hold, because `get_target_url` hardcodes the host and points at the recipient.
-- The entire app has no producer: `notify` is never called by any other app, which no test asserts because the tests
-  exercise `notify` directly.
+```bash
+cd apps/ai
+make test
+```
 
-When a test in this file fails, read the docstring before changing the test.
+This runs `scripts/bootstrap_test_db.py` with `TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test`,
+then `python -m unittest discover -s tests` in the `ai-api` container. The bootstrap creates the database if missing,
+enables pgvector, and initializes the catalog, interactions, conversations, and ingest-queue schemas.
 
-## Untested surface
+Host run:
 
-Be explicit about this when reasoning about confidence:
+```bash
+cd apps/ai
+make test-local
+# or
+PYTHONPATH=. python -m unittest discover -s tests
+```
 
-- **The `ai_gateway` HTTP views have no tests at all** — neither `ai_chat_relay` (SSE relay, upstream status unchecked) nor
-  `ai_proxy_view` (method/path/body pass-through, the four-prefix identity allowlist, the `502` path).
-- **No admin tests** despite four registrations and a deliberately read-only `ActivityAdmin`.
-- **`core.exceptions.custom_exception_handler`** is not directly tested; its behaviour is only observed indirectly where a
-  view returns `500`.
-- **No test renders a real endpoint through the renderer**, so envelope integration (renderer + pagination + endpoint) is
-  unverified.
-- **`ActivityQuerySet` helpers** (`for_user`, `for_event`, `since`, `recent`) have no tests.
-- **Failure paths are mostly uncovered**: non-numeric path/body values that produce `500`s
-  (`social/toggle-follow/abc/`, `reviews/` with a non-numeric `media`, `notifications/toggle-read/` with a non-numeric
-  `id`), the media view's `500`-on-sparse-TMDB-payload path, and the `sparse payload → ValidationError` transition from
-  mapper to serializer.
-- **Avatar upload** is never exercised, and the notifications app's dead `else` branch in `get_notifications` is not
-  distinguishable by any test.
+Host DB integration tests skip when PostgreSQL is unavailable or `TEST_DB_URL` is unset; the suite is designed to remain
+useful without infrastructure. Destructive DB tests call `validate_test_database()` and refuse any database whose name
+does not end in `_test`.
 
-## Narrowest proof per change area
+Coverage groups include:
 
-| Change area | Narrowest command |
+| Area | Representative modules |
 |---|---|
-| Response envelope, pagination hoisting, `meta` merging | `poetry run python manage.py test core` |
-| Any auth, token, reset, or profile endpoint | `poetry run python manage.py test users` |
-| TMDB client params, mapping, caching, search/discover envelopes | `poetry run python manage.py test media` |
-| Review CRUD, ownership, rating validation, review pagination | `poetry run python manage.py test reviews` |
-| Follow/unfollow, follower lists, denormalised counters | `poetry run python manage.py test social` |
-| `log_with_req` context/session/user capture | `poetry run python manage.py test activity` |
-| Notification records, list, read toggle | `poetry run python manage.py test notifications` |
-| Activity → outbox mapping, validation, delivery, drain grouping | `poetry run python manage.py test ai_gateway` |
-| Celery settings, beat schedule, broker keys | `poetry run python manage.py test ai_gateway.tests.TaskTests` plus a manual worker start |
-| Migrations or model constraints | `poetry run python manage.py makemigrations --check --dry-run` (currently non-zero for `social`) |
-| OpenAPI surface after adding a route, serializer, or view | `poetry run python manage.py spectacular --validate --file /tmp/schema.yaml` — exits `0` and writes 32 paths, but logs 47 errors / 9 unique views for the undescribed `social`, `notifications`, and `ai_gateway` function views. It is not a test and gates nothing; use it to see whether a route reached the schema at all. |
-| Anything spanning apps | `poetry run python manage.py test` (full suite, ~45 s) |
+| API routes | `test_api_chat`, `test_api_recommendations`, `test_api_interactions`, `test_api_data_transfer` |
+| Repositories/schema | `test_catalog_repository`, `test_conversation_repository`, `test_interaction_repository`, `test_ingest_queue`, `test_schema_initialization` |
+| Recommendations/RAG | `test_hybrid_recommender`, `test_jit_recommendations`, `test_rag_retrieval_quality`, `test_llm_service` |
+| Embeddings/posters | `test_embedder`, `test_poster_service`, `test_poster_embeddings` |
+| Ops/security | `test_auth`, `test_rate_limiter`, `test_prometheus`, `test_telemetry`, `test_logging`, `test_ops_hardening` |
+| Ingestion/seeds | `test_build_id_queue`, `test_run_ingest`, `test_ingest_catalog`, `test_download_seed` |
 
-`social`, `reviews`, and `notifications` are the slowest suites per test because each creates users through the password
-hasher; `media`, `core`, and `ai_gateway` are fast. Prefer the narrowest suite when iterating, and the full suite before
-finishing.
+## Frontend (Next.js)
+
+**Location:** `front-end/`.
+
+| Command | What it proves |
+|---|---|
+| `npm run check` | `prettier --check`, ESLint with `--max-warnings=0`, and strict TypeScript (`tsc --noEmit`) |
+| `npm run test:unit` | Node test runner over `scripts/*.test.mjs` (10 files: auth session, SSE, chat API, form validation, watchlist API/item, post votes, messaging socket, media ratings, collection text) |
+| `npm run test:e2e:mocked` | Playwright mocked desktop + Pixel 7 projects; route interception, no backend required |
+| `npm run test:e2e:live` | Playwright live desktop + mobile projects against a running backend and dedicated test account |
+| `npm run test:e2e` | Both mocked and live; live tests skip without the required enablement/credentials |
+| `npm run test:e2e:ui` / `:headed` / `:report` | Interactive runs and HTML report |
+| `npm run build` | Production build, including route compilation |
+| `npm run lint` | ESLint only |
+
+Playwright configuration: `testDir: ./tests/e2e`, one worker, fully parallel disabled, 60-second test timeout, 15-second
+expect timeout, trace on first retry, screenshot on failure. Projects: `mocked-chromium`, `mocked-mobile` (Pixel 7),
+`live-chromium`, `live-mobile`. Without `E2E_EXTERNAL_SERVER=1` the config starts `npm run dev` on `TEST_BASE_URL` (default
+`http://localhost:3000`).
+
+E2E files: `tests/e2e/mocked/application.spec.ts`, `form-validation.spec.ts`, `social-login.spec.ts`,
+`watchlist-completion.spec.ts`, `tests/e2e/live/application.spec.ts`, plus `support/mock-api.ts` and `support/live.ts`.
+The live suite requires `E2E_REAL_BACKEND=1`, `E2E_USERNAME`, `E2E_PASSWORD`, and optional public fixture variables; missing
+configuration produces explicit skips rather than passing substitutes.
+
+Legacy standalone checks remain: 27 `scripts/*.smoke.mjs` scripts and 2 `scripts/*.live.mjs` scripts. They are not part
+of `npm run test:unit` or the Playwright projects.
+
+## Commands by environment
+
+| Command | Requires |
+|---|---|
+| `cd backend && poetry run python manage.py test` | Python/Poetry only (SQLite, locmem, in-memory channels) |
+| `make test` | Running Compose stack (`api` and `ai-api` containers) |
+| `cd apps/ai && make test` | Docker + `ai-db` + `ai-api` image |
+| `cd apps/ai && make test-local` | Host venv; DB integration tests skip without PostgreSQL |
+| `cd front-end && npm run test:unit` | Node 22+ and `npm ci` |
+| `cd front-end && npm run test:e2e:mocked` | Node + Playwright browser; no backend |
+| `cd front-end && npm run test:e2e:live` | Frontend + backend + dedicated test account |
+| `cd front-end && npm run check` | Node + dependencies |
+
+## CI mapping
+
+### `.github/workflows/ci.yml`
+
+Triggers on pull requests to `main` and pushes to `main`, with concurrency cancellation.
+
+| Job | Commands / actions | Notes |
+|---|---|---|
+| `secret-scan` | `actions/checkout` full history + `gitleaks/gitleaks-action@v2` | Fails on committed secrets |
+| `backend-ci` | Reuses `backend.ci.yml` with `checks: all` | Lint + security + tests |
+| `ai-lint` | Python 3.11, `pip install ruff`, `ruff check .` in `apps/ai` | Formatting is not checked by this job |
+| `ai-security` | `bandit -r apps/ai/ -ll -x "apps/ai/tests/"`; install package + CPU Torch; `pip-audit` | Dependency audit and source scan |
+| `frontend-quality` | Node 22, `npm ci`, `npm run lint`, `npm run build` | **No** `format:check`, `typecheck`, unit tests, or E2E |
+| `compose-test` | Writes CI `.env` and Discord secret, `docker compose config`, builds `api`/`ai-api`, waits, health-checks both, runs Django and AI tests in containers, dumps logs on failure, `down -v` | Depends on secret-scan, backend-ci, ai-lint, ai-security, frontend-quality |
+| `publish-images` | Builds API, AI, frontend, nginx images; Trivy `vuln` scan (CRITICAL, ignore-unfixed); pushes to GHCR; cleans between builds | Only `main` push or dispatch, after `compose-test` |
+
+### `.github/workflows/backend.ci.yml`
+
+Reusable, manually dispatchable, and scheduled nightly at 06:00. Python 3.14, Poetry 2.5.1.
+
+| Job | Trigger | Commands |
+|---|---|---|
+| `backend-lint` | non-schedule; `all`/`lint` | `poetry check --lock`, `poetry install --with dev --no-root`, `ruff check .`, `ruff format --check .` |
+| `backend-security` | schedule; `all`/`security` | Bandit (`-ll`, JSON report), `poetry audit --json`, artifact upload |
+| `backend-tests` | non-schedule; `all`/`tests` | PostgreSQL 16 service, `manage.py check`, `makemigrations --check --dry-run`, `migrate --noinput`, `coverage run manage.py test`, coverage XML artifact |
+
+### `.github/workflows/openwiki-update.yml`
+
+**Not present in the current working tree.** Older documentation described a daily 08:00 workflow that ran
+`openwiki code --update --print` and opened an `openwiki/update` PR. No such workflow exists now, so there is no scheduled
+OpenWiki regeneration in CI. The only application workflows are `ci.yml` and `backend.ci.yml`; do not assume wiki freshness
+gates a PR.
+
+## Known coverage gaps
+
+- CI's `frontend-quality` does not run `npm run check`, `npm run test:unit`, or Playwright, even though those commands
+  exist locally. A formatting or type error outside the ESLint/build path can reach `main`.
+- The AI test suite is not a standalone CI job; it runs only inside `compose-test`, after images are built and healthchecks
+  pass. A fast unit-only AI run is available locally via `make test-local`.
+- Backend tests run twice in the full CI path: once in `backend-ci`/`backend-tests` and again in `compose-test`.
+- Live Playwright tests skip unless `E2E_REAL_BACKEND=1` and a dedicated account are configured, so they do not protect
+  the default PR path.
+- Legacy `scripts/*.smoke.mjs` and `*.live.mjs` scripts are outside both the unit and Playwright runners.
+- `manage.py test` uses SQLite and in-memory services; behavior that depends on PostgreSQL-specific constraints,
+  `select_for_update`, or Redis semantics is better exercised by the Compose job than by the local suite.
 
 ## Related pages
 
-- [Operations](../reference/operations.md) — what is not observable or recoverable at runtime.
-- [API Response Conventions](../architecture/api-conventions.md) — the contract `core/tests.py` pins.
-- [Configuration and Runtime](../architecture/configuration-and-runtime.md) — the settings the test run depends on.
+- [CI, Security Gates, and Image Publishing](../devops/ci-cd.md) — workflow/job detail and image scans.
+- [Backend Request Lifecycle](../backend/request-lifecycle.md) — envelope/pagination behavior under test.
+- [AI Ingestion, Schema, and Seeds](../ai/ingestion-and-data.md) — AI pipeline and test database bootstrap.
+- [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) — proxy behavior covered by unit/E2E tests.
+- [Django Backend Architecture](../architecture/backend.md) — test-sensitive middleware, settings, and Celery.
+- [FastAPI AI Service Architecture](../architecture/ai-service.md) — AI module layout and test boundaries.
+- [Next.js Frontend Architecture](../architecture/frontend.md) — route map and frontend commands.
+- [Quickstart](../quickstart.md) — first-run setup and validation.

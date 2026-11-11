@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3e737788fba07e158b3d20e4ca7d696b710d1f99ba911dcba9bc9c248c845b09",
+  "claims": [
+    {
+      "id": "claim_77f749ed226d4995b0d655a96778176e",
+      "statement": "The AI chat is wrapped in a global ChatProvider and rendered expanded at /chat or as a widget elsewhere; it is separate from /chat-user messaging.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/chat/page.tsx",
+          "version": "repo-file-v1:sha256:86abe56135332102db64a58a5d70112e2d4fd441d791849e1cd376a8a3571ac5"
+        },
+        {
+          "resource": "repo://front-end/app/layout.tsx",
+          "version": "repo-file-v1:sha256:a6880b5578a7c13c6d884b6a37c65c3279b5e3a780f578582ae956e42cceb43e"
+        },
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a664304a5b04a44bc14ed441d062d58",
+      "statement": "AI chat conversations are persisted per user in localStorage under cinebox:chat:v1:<id>, loaded through decodeHistory, and cleared/aborted on owner change.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+        },
+        {
+          "resource": "repo://front-end/lib/chat-api.ts",
+          "version": "repo-file-v1:sha256:98e6fe172c3ed522520cc6251838d7647f1dde755f8031cf129d35842266b60d"
+        }
+      ]
+    },
+    {
+      "id": "claim_083e6f4b11fc4f7d9fbe68f9fa254a01",
+      "statement": "AI sends are single-flight, append a user and assistant placeholder, set serverId from the conversation event, append tokens, attach sources, and mark stopped/failed on abort/error.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+        }
+      ]
+    },
+    {
+      "id": "claim_d191182063b94370870db143610cdbde",
+      "statement": "chatApi requires an SSE content type, handles conversation_id/sources/message/error, maps 429/401 to friendly errors, and treats an empty stream as failure.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/chat-api.ts",
+          "version": "repo-file-v1:sha256:98e6fe172c3ed522520cc6251838d7647f1dde755f8031cf129d35842266b60d"
+        },
+        {
+          "resource": "repo://front-end/lib/sse.ts",
+          "version": "repo-file-v1:sha256:7c220d015ad97289012d23ebc34c0cd5b04509ef2a01504ea23453b19dc31da4"
+        }
+      ]
+    },
+    {
+      "id": "claim_1b1bf0bad7844b93b65866f2d3ae48bc",
+      "statement": "The SSE parser handles UTF-8 chunk boundaries, CRLF/LF/CR, comments, event/data/id fields, abort, and reader release.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/sse.ts",
+          "version": "repo-file-v1:sha256:7c220d015ad97289012d23ebc34c0cd5b04509ef2a01504ea23453b19dc31da4"
+        }
+      ]
+    },
+    {
+      "id": "claim_b9400e9322ff4acd9a4cc82bec314837",
+      "statement": "The AI workspace shows browser-local history, supports new/select/stop, auto-scrolls only near the bottom, and renders markdown plus citation source cards.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/chat/chat-workspace.tsx",
+          "version": "repo-file-v1:sha256:e02f53cb51e8336f30dde2f2762efefc61c2ad275ebbb7d5acce04543e3a83bc"
+        },
+        {
+          "resource": "repo://front-end/lib/chat-markdown.ts",
+          "version": "repo-file-v1:sha256:a7467a101237db8f28925f2fae42da8aab565d9fadebad759927d69311e14ae2"
+        }
+      ]
+    },
+    {
+      "id": "claim_fcc8449272f54948b54572f3b9ab8aae",
+      "statement": "Messaging is session-gated, reloads on auth/storage events, and supports direct/group creation via username search.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
+          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+        },
+        {
+          "resource": "repo://front-end/lib/messaging-api.ts",
+          "version": "repo-file-v1:sha256:8a3263720c92a7922f322c4fa051ad33a8ab674e075fba5e4350741ad3c0e07d"
+        }
+      ]
+    },
+    {
+      "id": "claim_869d486366504a5bbb2eeca60df87886",
+      "statement": "Messaging history uses limit=30 offset pagination, merges by id and sorts ascending, and loads older pages until count is exhausted.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
+          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+        },
+        {
+          "resource": "repo://front-end/lib/messaging-api.ts",
+          "version": "repo-file-v1:sha256:8a3263720c92a7922f322c4fa051ad33a8ab674e075fba5e4350741ad3c0e07d"
+        }
+      ]
+    },
+    {
+      "id": "claim_416657ee81c04c618245a9c95776d917",
+      "statement": "Messaging sockets heartbeat every 25s, reconnect with 1–15s exponential backoff up to 5 attempts, stop on 4403/4404, and probe users/me on 4401/1006.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/messaging-socket.ts",
+          "version": "repo-file-v1:sha256:f2a4f81bb66de4e1e9bcc3823d587fa5859cc82e40976c09b4d40375dd161d1a"
+        }
+      ]
+    },
+    {
+      "id": "claim_b52de879d25f47dca9db7137d2562467",
+      "statement": "Messaging sends are optimistic with client_msg_id, a 15-second delivery timeout, manual resend on failure, and disabled composer while disconnected/pending.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
+          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+        }
+      ]
+    },
+    {
+      "id": "claim_84bb7fddbc2f42e0848108713a74d0c6",
+      "statement": "The UI lacks group management, conversation deletion, message edit/delete, read receipts, typing indicators, attachments, server-side AI history, and automatic messaging retry.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/urls.py",
+          "version": "repo-file-v1:sha256:d7677c7e18c01d1fa0932999877b6148b9ad913e3475aa5c22ad77c7c08e5f2f"
+        },
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+        },
+        {
+          "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
+          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

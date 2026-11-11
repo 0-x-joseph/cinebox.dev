@@ -1,150 +1,191 @@
 ---
 type: quickstart
-title: Quickstart - Navigating This Wiki
-description: Entry point for the ft_transcendence backend wiki - what the service is, the page map, a task-routing table from intent to source files, focused tests and the narrowest validation command, plus known gaps and a deferred backlog.
-tags: [quickstart, navigation, task-routing, backend, ft-transcendence]
+title: Quickstart
+description: Entry point to the CineBox monorepo — what runs, how to boot it with Docker Compose, how to verify it, and where each subsystem is documented.
+tags: [quickstart, overview, docker-compose, local-development]
+sources:
+  - id: openwiki-source-374c6a250af3012fde5a920c
+    resource: repo://apps/ai/Makefile
+  - id: openwiki-source-cd61ad921db961c66b16a3df
+    resource: repo://backend/core/settings.py
+  - id: openwiki-source-54c42b3fc23534d2132942d3
+    resource: repo://docker-compose.ai-full.yml
+  - id: openwiki-source-b79fbbd921df689b4bbdc82f
+    resource: repo://docker-compose.yml
+  - id: openwiki-source-7f38ac314ca8826ad4d1b878
+    resource: repo://front-end/package.json
+  - id: openwiki-source-2c3f3e04e6559b07f187ac33
+    resource: repo://makefile
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
 ---
 
 # Quickstart
 
-This wiki documents the repository at its current working tree (branch `backend`). It contains exactly one deployable
-service: a **Django 6 + Django REST Framework** project rooted at `backend/`, described by its own README as the "Planet
-Movie Recommendation Platform API":
+CineBox is a containerized movie/TV social platform with three independently built services:
 
-- user accounts with JWT auth (`users`),
-- a locally cached TMDB catalog with search/discovery (`media`),
-- reviews and ratings (`reviews`),
-- a follow graph with denormalised counters (`social`),
-- an append-only behavioural event log (`activity`),
-- recipient-scoped notifications (`notifications`),
-- and an outbox + Celery pipeline plus HTTP proxy to a separate AI service (`ai_gateway`).
+- `front-end/` — Next.js 16 App Router + React 19 web client.
+- `backend/` — Django 6 + DRF API, Celery worker/beat, Channels WebSockets.
+- `apps/ai/` — FastAPI recommendation, RAG chat, and pgvector catalog service.
 
-The repository root also holds `AGENTS.md` / `CLAUDE.md` (OpenWiki markers) and
-`.github/workflows/openwiki-update.yml` (scheduled wiki refresh — **not** a test job).
+The stack also runs PostgreSQL, three Redis instances, SeaweedFS S3 storage, Prometheus/Grafana/Alertmanager, and the ELK
+logging stack. Only `nginx` is publicly exposed.
 
-Two things to read before trusting anything here:
+## Prerequisites
 
-1. **The AI service is not in this branch.** It lives on `origin/main` under `apps/ai`. Every AI-side claim in this wiki is
-   provenance-labelled — see [AI Service Contract](integrations/ai-service-contract.md).
-2. **Source and tests beat this wiki.** Where a page and the code disagree, the code wins; each page cites its anchors so you
-   can check quickly.
+- Docker Engine + Docker Compose plugin.
+- At least 8 GB RAM available to Docker.
+- A TMDB API key.
+- An AI provider key (`GEMINI_API_KEY` or `GROQ_API_KEY`) if you want real chat/recommendation generation.
+- Optional: GitHub CLI (`gh`) for the private full AI catalog seed.
 
-## Page map
+Ports used locally: 443 and 8080 (nginx), 3000 (frontend), 3002 (Grafana), 5601 (Kibana), 8333 (SeaweedFS), 9090
+(Prometheus), 9093 (Alertmanager), 9200 (Elasticsearch).
 
-| Page | Read it when you need |
+## Boot the standard stack
+
+```bash
+cp .env.example .env
+# Fill every required value in .env. Never commit .env or .secrets/.
+make up
+```
+
+`make up` runs `docker compose up -d --build`. The one-shot `migrate` job runs migrations and applies the SeaweedFS bucket
+policy; `api` starts only after that and the three Redis services are healthy. The default AI database restores the small
+catalog seed (~6.3k titles) into an empty `data/pgdata`.
+
+Open `https://localhost` (accept the self-signed development certificate) or the local frontend at
+`http://localhost:3000`.
+
+### Full AI catalog
+
+```bash
+make seed-download   # GitHub release asset + SHA-256 verification
+make up-full         # uses docker-compose.ai-full.yml and data/pgdata-full
+```
+
+The full catalog is ~32.6k titles. Root full mode uses a separate data directory; switching modes on an existing volume
+requires understanding the seed restore rules (see [Demo Data and Catalog Seeding](workflows/demo-data-and-seeding.md)).
+
+## Verify
+
+```bash
+make ps
+
+docker compose exec -T api \
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5).status == 200"
+
+docker compose exec -T ai-api \
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready', timeout=5).status == 200"
+
+docker compose exec -T worker celery -A core inspect ping
+```
+
+Service URLs:
+
+| Service | URL |
 |---|---|
-| [architecture/overview](architecture/overview.md) | The runtime topology, layering, installed apps, and the complete cross-app import edges. Start here. |
-| [architecture/api-conventions](architecture/api-conventions.md) | The `StandardJSONRenderer` success/error envelope, what falls outside it, and the two `meta.pagination` shapes. |
-| [architecture/identity-and-authorization](architecture/identity-and-authorization.md) | The three identity planes (DRF JWT, reset token, internal AI token), the per-endpoint permission matrix, and what is *not* enforced. |
-| [architecture/data-model](architecture/data-model.md) | All seven models, constraints, indexes, deletion behaviour, the migration inventory, and the one pending migration drift. |
-| [architecture/configuration-and-runtime](architecture/configuration-and-runtime.md) | Settings, environment variables and their divergences, database reality, Celery wiring, entrypoints, bootstrap. |
-| [apps/users](apps/users.md) | Accounts, the auth endpoints, the profile surfaces, and the avatar/file-storage contract. |
-| [apps/media](apps/media.md) | The `TMDBClient`, the map→validate→save cache pipeline, search/discover/trending/genres, and TMDB-shaped paging. |
-| [apps/reviews](apps/reviews.md) | Review CRUD, the duplicate-review invariant, author-only edit/delete. |
-| [apps/social](apps/social.md) | `Follow`, `toggle-follow`, the counter signals, and their failure modes. |
-| [apps/activity](apps/activity.md) | `log_with_req`, the 19-value `EventType` catalog and which values are actually produced, the queryset helpers, the admin. |
-| [apps/notifications](apps/notifications.md) | The generic-target `Notification` model, the `notify()` service, its endpoints, and the fact that nothing calls it. |
-| [apps/ai-gateway](apps/ai-gateway.md) | The `Interaction` outbox, the `post_save` enqueue, the mapper table, the Celery tasks, the internal token, and the proxy/SSE relay. |
-| [workflows/authentication-lifecycle](workflows/authentication-lifecycle.md) | Token issue → use → refresh → logout, and the password-reset lifecycle end to end. |
-| [workflows/ai-interaction-delivery](workflows/ai-interaction-delivery.md) | The cross-system pipeline from an HTTP request to an AI-service import, with the real delivery guarantees. |
-| [integrations/ai-service-contract](integrations/ai-service-contract.md) | What the backend sends, what the AI service requires, and the divergences to reconcile. |
-| [reference/endpoints](reference/endpoints.md) | Every route with its auth gate, envelope applicability and pagination shape. |
-| [reference/testing](reference/testing.md) | Suite map, what layer each suite proves, gaps, and the narrowest proof per change area. |
-| [reference/operations](reference/operations.md) | Admin inventory, data growth and PII, observability, database and deployment reality. |
+| CineBox app | `https://localhost` |
+| Frontend dev port | `http://localhost:3000` |
+| Grafana | `http://localhost:3002` |
+| Prometheus | `http://localhost:9090` |
+| Alertmanager | `http://localhost:9093` |
+| Kibana | `http://localhost:5601` |
+| Elasticsearch | `http://localhost:9200` (local only) |
+| SeaweedFS S3 | `http://127.0.0.1:8333` (local only) |
 
-## The five concepts that explain most of this codebase
-
-1. **Everything is one function-based view plus a renderer.** Views return DRF `Response` objects; a single global renderer
-   wraps them in `{success, status_code, message, data, errors, meta}`. Only `/admin/`, the schema/docs views, and the AI
-   proxy/SSE routes escape it. See [API Response Conventions](architecture/api-conventions.md).
-2. **Authentication is JWT-only and permission is opt-in.** There is no `DEFAULT_PERMISSION_CLASSES`, so DRF's default is
-   `AllowAny`; each protected view adds `@permission_classes([IsAuthenticated])`. That is why every `media` route is public
-   while every `social` route is not. See [Identity and Authorization](architecture/identity-and-authorization.md).
-3. **`activity` is the analytics write path.** Every interesting view calls `activity.services.log_with_req`, which stores a
-   request-context JSON blob and a caller-supplied `properties` payload. See [activity](apps/activity.md).
-4. **`ai_gateway` turns activity rows into an outbox.** A `post_save` receiver on `Activity` maps a subset of events into
-   `ai_gateway.Interaction` rows, and a Celery **beat** tick every 10 s drains them in per-user batches to the AI service.
-   The pipeline is at-least-once and silently drops unmappable events. See
-   [AI Interaction Delivery](workflows/ai-interaction-delivery.md).
-5. **The event/properties shapes are a cross-service contract.** `properties["tmdb_id"]`, `["media_type"]`,
-   `["media"]`, and `["rating"]` are read by the AI mapper; renaming them breaks delivery with no error.
-
-## Task routing
-
-| Intent | Page | Owning files and symbols | Focused tests | Narrowest validation |
-|---|---|---|---|---|
-| Add or change an API endpoint | [reference/endpoints](reference/endpoints.md), the owning app page | `<app>/urls.py` + `<app>/views.py`, then `core/urls.py` for a new prefix | the app's `tests.py` | `poetry run python manage.py test <app>`, then `poetry run python manage.py spectacular --validate --file /tmp/schema.yaml` to confirm the route reached the schema |
-| Change the response envelope or pagination | [api-conventions](architecture/api-conventions.md) | `core/renderers.py::StandardJSONRenderer`, `core/responses.py`, `core/exceptions.py` | `core.tests.StandardJSONRendererTests`, `core.tests.RendererResponsesIntegrationTests` | `poetry run python manage.py test core` |
-| Change auth, tokens, or logout | [authentication-lifecycle](workflows/authentication-lifecycle.md), [identity-and-authorization](architecture/identity-and-authorization.md) | `users/views/auth.py`, `SIMPLE_JWT` in `core/settings.py`, `users/views/auth.py::create_reset_token` | `users.tests.TokenAPITests`, `LogoutAPITests`, `PasswordResetAPITests` | `poetry run python manage.py test users` |
-| Change a model or add a field | [data-model](architecture/data-model.md) | `<app>/models.py` + a new `<app>/migrations/000N_*.py` | the app's tests, plus `makemigrations --check` | `poetry run python manage.py makemigrations --check --dry-run` |
-| Change TMDB fetching, mapping, or caching | [media](apps/media.md) | `media/clients.py::TMDBClient._get`, `media/mappers.py`, `media/services.py::get_or_create_movie` / `get_or_create_tv` | `media.tests.MediaServiceTests`, `TMDBClientTests`, `MapperTests`, `MediaAPITests` | `poetry run python manage.py test media` |
-| Change review rules or ownership | [reviews](apps/reviews.md) | `reviews/views.py::create_review` / `review_detail`, `reviews/serializers.py` | `reviews.tests.ReviewAPITests` | `poetry run python manage.py test reviews` |
-| Change follow/unfollow or the counters | [social](apps/social.md) | `social/views.py::toggle_follow`, `social/services.py`, `social/signals.py` | `social.tests.SocialAPITests` (counter + idempotency tests) | `poetry run python manage.py test social` |
-| Add an event type or change what is logged | [activity](apps/activity.md) | `activity/choices.py::EventType`, the calling view, `activity/services.py::log_with_req` | `activity.tests.ActivityServiceTest` + the caller's tests | `poetry run python manage.py test activity <app>` |
-| Make an event reach the AI service | [workflows/ai-interaction-delivery](workflows/ai-interaction-delivery.md) | `ai_gateway/mappers.py::_EVENT_ACTION` + `activity_to_interaction` | `ai_gateway.tests.MapperTests`, `EnqueueSignalTests` | `poetry run python manage.py test ai_gateway` |
-| Change outbox delivery, retries, or batching | [ai-gateway](apps/ai-gateway.md) | `ai_gateway/tasks.py` (`drain_outbox`, `deliver_user_batch`), `ai_gateway/client.py`, Celery settings | `ai_gateway.tests.TaskTests` | `poetry run python manage.py test ai_gateway.tests.TaskTests` |
-| Change the AI proxy or chat relay | [ai-gateway](apps/ai-gateway.md), [ai-service-contract](integrations/ai-service-contract.md) | `ai_gateway/views.py`, `ai_gateway/token.py` | **none — untested** | manual: `POST /api/v1/ai/interactions` anonymously → 401 |
-| Add a notification trigger | [notifications](apps/notifications.md) | `notifications/services.py::notify`, the triggering view | `notifications.tests.NotifyServiceTests` | `poetry run python manage.py test notifications` |
-| Change settings or environment handling | [configuration-and-runtime](architecture/configuration-and-runtime.md) | `core/settings.py`, `backend/.env.example` | `core.tests` + `manage.py check` | `poetry run python manage.py check` |
-| Investigate a stuck production behaviour | [operations](reference/operations.md) | — | — | see the ORM one-liners in that page |
-
-## Running the service
+## Run tests
 
 ```bash
-cd backend
-poetry run python manage.py migrate
-poetry run python manage.py runserver                 # or: poetry run uvicorn core.asgi:application --reload
-poetry run celery -A core worker -l info              # delivery worker (needs Redis; celery comes from pyproject.toml)
-poetry run celery -A core beat -l info                # the 10 s drain tick — without it, nothing is delivered
+# Inside the running stack (backend + AI)
+make test
+
+# Backend only (SQLite when DB_HOST is empty; locmem cache, in-memory channels)
+cd backend && poetry install --with dev && poetry run python manage.py test
+
+# AI only, inside Docker (bootstraps cinebox_ai_test)
+cd apps/ai && make test
+
+# Frontend
+cd front-end && npm ci && npm run check && npm run test:unit
+cd front-end && npm run test:e2e:mocked
 ```
 
-`SECRET_KEY`, `ALLOWED_HOSTS`, `TMDB_API_KEY`, and `TMDB_BASE_URL` are required at import time; copy
-`backend/.env.example` to `backend/.env` and fill them. The database is hardcoded SQLite (`backend/db.sqlite3`) — the
-PostgreSQL block is commented out. Details and divergences: [Configuration and Runtime](architecture/configuration-and-runtime.md).
+Full test/CI mapping and known gaps are in [Testing and Quality Gates](reference/testing.md).
 
-## Full validation
+## Where to go next
 
-```bash
-cd backend && poetry run python manage.py test          # 188 tests, ~45 s, all green at the time of writing
-```
-
-There is **no CI test job** — the only workflow regenerates this wiki. Per-module counts, what each suite actually proves,
-and the gaps: [Testing Reference](reference/testing.md).
-
-## Known gaps and traps
-
-These are verified behaviours, not speculation, and each is documented where it matters:
-
-- **No CORS configuration at all** (no `django-cors-headers`), so a browser frontend on another origin cannot call this API
-  directly. See [Operations](reference/operations.md).
-- **`X-Request-Id` is never echoed**; `meta.request_id` is always a fresh `uuid4` because the `META` key casing is wrong.
-  See [API Response Conventions](architecture/api-conventions.md).
-- **`notify()` has no caller**, so following someone or reviewing a title creates no notification.
-  See [notifications](apps/notifications.md).
-- **`like`, `dislike`, and `watchlist` are unreachable** interaction actions: the AI mapper maps them, nothing emits them.
-  See [apps/ai-gateway](apps/ai-gateway.md).
-- **The outbox has no operator surface** — no admin, no command, no dead-letter queue; rows saturate at 5 attempts and are
-  skipped forever. See [Operations](reference/operations.md).
-- **The Activity admin's search errors out** (`FieldError` from `search_fields = ["user_id", …]`).
-- **The OpenAPI schema omits nine endpoints' bodies.** `social`, `notifications`, and `ai_gateway` never use
-  `@extend_schema`, so `/api/v1/docs/` shows those routes with no request or response shape. See
-  [Endpoint Reference](reference/endpoints.md#what-the-generated-openapi-document-actually-covers).
-- **Dependencies come from `backend/pyproject.toml`** (pinned in `backend/poetry.lock`, installed via `poetry install`) — including `celery[redis]`, so the worker commands above work out of the box.
-- **One pending migration drift in `social`** (related-name mismatch) — `makemigrations --check` fails.
-- **`backend/docs/*.mmd`** describes an architecture that was not implemented (Redis queue name, `Review`-triggered signal,
-  DLQ, `sync_ai_interactions` backfill). The fidelity table is in
-  [AI Interaction Delivery](workflows/ai-interaction-delivery.md#design-docs-versus-implementation).
-- **`users/views/` has no `__init__.py`** — an implicit namespace package, which works but surprises tooling.
-
-## Backlog (deferred areas)
-
-Nothing substantial was deferred: every app, endpoint family, model, pipeline stage, and test suite in this repository is
-covered above. The items below are documented as **out of scope for this repository**, not as unwritten pages:
-
-| Deferred area | Reason | Source anchor |
+| If you want to… | Read | Authoritative source |
 |---|---|---|
-| The AI service implementation (`apps/ai`: FastAPI routes, pgvector catalog, embedders, recommenders, analytics) | Not present in this working tree. Only the boundary the backend consumes is documented, from `origin/main` evidence. | `git show origin/main:apps/ai/app/main.py`; [AI Service Contract](integrations/ai-service-contract.md) |
-| The frontend / UI | No UI code exists in this repository or on `origin/main`; the product's UI is a separate deliverable. | repository root listing (no UI directory); `apps/ai/README.md` refers to a frontend team |
-| `backend/.venv/` contents | Poetry-managed virtualenv, ignored by git. (The pre-Poetry `backend/venv/` it replaced was documented only as evidence for the celery/redis drift, now closed.) | `backend/.gitignore:106` |
-| `backend/db.sqlite3` contents | Local git-ignored development database. | `backend/.gitignore:6` |
-| Tooling directories `skills/`, `conversation_history/` | Supplied by the wiki tooling at generation time, not service code; the transcript there concerns a different project. | repository root listing |
+| Understand the whole system | [System Architecture Overview](architecture/overview.md) | `docker-compose.yml`, `backend/ARCHITECTURE.md` |
+| Trace a request/envelope/error | [Backend Request Lifecycle](backend/request-lifecycle.md) | `backend/core/renderers.py`, middleware |
+| Change Django runtime/Celery/cache/storage | [Backend Core Runtime](backend/core-runtime.md) | `backend/core/` |
+| Work on Django domain apps | [Django Backend Architecture](architecture/backend.md) → app leaves | `backend/apps/` |
+| Work on auth/users | [Users and Authentication App Internals](backend/users-and-auth.md) | `backend/apps/authentication/`, `backend/apps/users/` |
+| Work on media/search | [Media Catalog Backend](backend/media.md) | `backend/apps/media/` |
+| Work on social/posts/ratings/watchlists | [Social](backend/social.md), [Posts and Reactions](backend/posts-and-reactions.md), [Preferences and Watchlists](backend/preferences-and-watchlists.md) | `backend/apps/{social,posts,reactions,preferences,watchlists}/` |
+| Work on notifications/chat | [Notifications and Activity](backend/notifications-and-activity.md), [Chat Backend](backend/chat.md) | `backend/apps/{notifications,activity,chat}/` |
+| Work on the AI gateway/outbox | [AI Gateway Backend](backend/ai-gateway.md) | `backend/apps/ai_gateway/` |
+| Work on GDPR/demo data | [GDPR and Demo Data Backend](backend/gdpr-and-demo-data.md) | `backend/apps/{gdpr,demo_data}/` |
+| Work on the AI service | [FastAPI AI Service Architecture](architecture/ai-service.md) | `apps/ai/app/`, `apps/ai/tests/` |
+| Find an AI route/contract | [AI Service Route Contracts](ai/routes-and-contracts.md) | `apps/ai/app/api/` |
+| Change recommendations | [AI Recommendation Strategies](ai/recommender.md) | `apps/ai/app/services/recommender.py`, repositories |
+| Change RAG chat | [AI RAG Chat Pipeline](ai/rag-chat.md) | `apps/ai/app/services/llm.py`, `api/routes/chat.py` |
+| Change embeddings/JIT | [AI Embeddings and JIT Enrichment](ai/embeddings-and-jit.md) | `embedder.py`, `jit_catalog.py`, `poster.py` |
+| Change AI ingestion/seeds | [AI Ingestion, Schema, and Seeds](ai/ingestion-and-data.md) | `apps/ai/app/pipelines/`, `scripts/`, `Makefile` |
+| Change AI analytics/exports | [AI Analytics and Data Transfer](ai/analytics-and-data-transfer.md) | `services/analytics.py`, `data_transfer.py` |
+| Work on Next.js | [Next.js Frontend Architecture](architecture/frontend.md) | `front-end/app/`, `front-end/lib/` |
+| Change routes/proxy/images | [Frontend Routing and Proxy](frontend/routing-and-proxy.md) | `front-end/app/backend/`, `media-image/`, `next.config.ts` |
+| Change session/API clients | [Frontend Session and API Clients](frontend/session-and-api-clients.md) | `front-end/lib/` |
+| Change home/discover/media UI | [Frontend Home, Discover, and Media](frontend/home-discover-media.md) | `front-end/components/{home,discover,media}/` |
+| Change profile/watchlists UI | [Frontend Profile, Social, and Watchlists](frontend/profile-social-watchlists.md) | `front-end/components/{profile,watchlist}/` |
+| Change chat/messaging UI | [Frontend Chat and Messaging UI](frontend/chat-messaging-ui.md) | `front-end/components/{chat,messaging}/` |
+| Change deployment/nginx/CI | [Deployment and Infrastructure](architecture/infrastructure.md) | `docker-compose.yml`, `infrastructure/nginx/`, `.github/workflows/` |
+| Inspect Compose services/startup | [Compose Topology and Startup](devops/compose-topology.md) | `docker-compose*.yml`, `makefile` |
+| Change nginx/TLS | [Nginx Edge and TLS](devops/nginx-and-tls.md) | `infrastructure/nginx/` |
+| Change storage/seeds | [Object Storage and Seed Data](devops/storage-and-seeds.md) | `monitoring/elk/seaweedfs/`, `apps/ai/scripts/download_seed.py` |
+| Change metrics/logs/alerts | [Observability and ELK Operations](devops/observability-and-elk.md) | `monitoring/` |
+| Change CI/images/scans | [CI, Security Gates, and Image Publishing](devops/ci-cd.md) | `.github/workflows/` |
+| Operate/back up/recover | [Runbooks, Backup, and Recovery](devops/runbooks-and-backup.md) | `makefile`, Compose, health endpoints |
+| Inspect models/tables | [Data Model Reference](reference/data-model.md) → [backend](reference/data-model-backend.md) / [AI](reference/data-model-ai.md) | `backend/apps/*/models.py`, `apps/ai/app/db/sql/` |
+| Find an endpoint | [API Endpoint Reference](reference/api-endpoints.md) → auth/users/media, social/content, chat/AI/GDPR | `backend/core/urls.py`, app URLconfs, AI route modules |
+| Configure the stack | [Configuration Reference](reference/configuration.md) | `.env.example`, `backend/core/settings.py`, `apps/ai/app/core/config.py` |
+| Work on user journeys | [Workflows](workflows/index.md) | End-to-end feature behavior |
+| Run tests/CI checks | [Testing and Quality Gates](reference/testing.md) | `.github/workflows/`, test suites |
+
+## Repository map
+
+| Path | What it is |
+|---|---|
+| `front-end/` | Next.js app, API proxy, components, unit/Playwright tests |
+| `backend/` | Django project, domain apps, migrations, Postman/security docs |
+| `apps/ai/` | FastAPI service, SQL schema/migrations, scripts, notebooks, seeds, tests |
+| `infrastructure/nginx/` | nginx image and TLS bootstrap |
+| `monitoring/` | Prometheus, Grafana, Alertmanager, Elasticsearch/Logstash/Kibana configs |
+| `docker-compose.yml` | Standard stack; `docker-compose.ai-full.yml` for full catalog |
+| `makefile` | Root lifecycle commands |
+| `.env.example` | Required/optional platform variables (placeholders only) |
+| `.secrets/` | Local Docker secret files (never commit values) |
+| `openwiki/` | This generated wiki |
+| `openwiki-old/` | Previous wiki snapshot kept in the working tree; not the current source of truth |
+
+## Important cautions
+
+- `.env`, `.secrets/`, OAuth/SMTP/S3 credentials, and AI provider keys are local-only. Never commit them or paste real
+  values into documentation.
+- `make reset-data` and `docker compose down -v` delete named volumes: databases, object storage, Grafana/Prometheus,
+  Elasticsearch, Redis, and logs. There is no undo.
+- The root `migrate` job does not run `seed_demo`; run it explicitly if you want demo users/content.
+- `make catalog-status` hardcodes the `cinesphere_ai` database name; check `POSTGRES_DB` first.
+- The default Compose stack uses a self-signed TLS certificate for localhost.
+
+## Related pages
+
+- [System Architecture Overview](architecture/overview.md)
+- [Configuration Reference](reference/configuration.md)
+- [Operations and Troubleshooting](reference/operations.md)
+- [Testing and Quality Gates](reference/testing.md)

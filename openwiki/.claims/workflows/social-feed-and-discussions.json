@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b303581e45d4144783f24c3275e2665ef63b99c4aa762311db0a4789ea0ed21c",
+  "claims": [
+    {
+      "id": "claim_74bab3a6111044999e0eece629aacf27",
+      "statement": "Posts use parent/root self-relations with an 8-digit path, depth 0 for top-level, and a maximum depth of 10; replies at depth 10 are allowed and deeper replies are rejected.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://front-end/components/media/post-thread.tsx",
+          "version": "repo-file-v1:sha256:d3837cf46dbd989d4b19049fa5910114b6fd2d49ca76927775430c07375f42b9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e4adf7bda00d49a3afdc96082849fdfc",
+      "statement": "Top-level posts require a nonempty title; replies require a nonempty body; edits enforce the same rule per node type; deletion is soft and clears title/body while retaining the row, replies, and votes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_4c071d00e82a404d9b13d6a97f71307a",
+      "statement": "Threads return the root plus all descendants ordered by path, limited to 2000 nodes; post detail is public and feed only includes top-level posts.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/posts/views.py",
+          "version": "repo-file-v1:sha256:af10658559db191e48d76f929d48401a45f5309dfa4c514acee5ad0ec6314b15"
+        }
+      ]
+    },
+    {
+      "id": "claim_c469514a0c4b4efa9fdb1994445d165e",
+      "statement": "Feed sorting supports new (-created_at), top (score desc then created_at), and hot (sign*log10(max(|score|,1)) + created_at/45000); hot sorts only the top 2000 candidates by score.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_cb76354ce4c0491ca809791b2da66547",
+      "statement": "Post vote totals enforce unique (user, post) and value ±1; setting the same value removes the vote, the other value switches it, and the create case returns 201 while switch/remove return 200.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/models.py",
+          "version": "repo-file-v1:sha256:a5dcb9f603e393e2c3de30571c90949ebf0ffe937f5168531515a94966452e23"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_f0cb0803ef814fb6be3de3769af4c626",
+      "statement": "Media reactions enforce unique (user, media) and like/dislike; both POST and DELETE require a kind and use toggle semantics, so DELETE is not an unconditional removal.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/models.py",
+          "version": "repo-file-v1:sha256:a5dcb9f603e393e2c3de30571c90949ebf0ffe937f5168531515a94966452e23"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_2485529003984d25b11fa69f58f8d382",
+      "statement": "Creating a post/reply writes POST_CREATED activity and may create reply/mention notifications; upvotes write UPVOTE_POST activity and may notify the author; downvotes/removals do not notify.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/signals.py",
+          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_46e3972844094a10877da9c7c93759e6",
+      "statement": "Post votes are not sent to the AI service; media like/dislike are mapped to AI like/dislike, while media reaction removal is not mapped.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_012824c70ee042c1a4ef76fdd785287a",
+      "statement": "Post detail is cached 5 minutes, thread 60 seconds, feed 60 seconds, and post vote counts 2 minutes; writes invalidate the relevant namespaces.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_d7095a441180445a893d3a6a7732b8dd",
+      "statement": "The frontend discussion uses POSTS_PER_PAGE=10, supports hot/top/new, performs optimistic vote updates with rollback, hides deleted nodes, and allows guests to read but not write.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/media/post-thread.tsx",
+          "version": "repo-file-v1:sha256:d3837cf46dbd989d4b19049fa5910114b6fd2d49ca76927775430c07375f42b9"
+        },
+        {
+          "resource": "repo://front-end/lib/posts-api.ts",
+          "version": "repo-file-v1:sha256:4b9d8a861d309c1c18abf7da54627f452378bd31c2f305baa536cf37edf1ad8b"
+        }
+      ]
+    },
+    {
+      "id": "claim_985c6b2f8bc24cacbc6722c4c3631dbf",
+      "statement": "Ratings remain a separate 1–5 preference signal; MEDIA_RATED is logged and doubled to 0–10 for the AI outbox, with no notification.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

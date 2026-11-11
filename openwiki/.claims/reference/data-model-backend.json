@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cbc2e64a27790a06ba92dc2bdabf8224eacc3d99783d31f821898000bbd72022",
+  "claims": [
+    {
+      "id": "claim_1dcf0dce182e4baaaa09b21a361fc8ab",
+      "statement": "User extends AbstractUser with a UUID pk, avatar/avatar_key, bio, date_of_birth, display_name, is_private, language, timezone, denormalized follow counters, and timestamp fields.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/models.py",
+          "version": "repo-file-v1:sha256:cd0bb94b2d12e5a219e01ca3670c8d49866b6f7d1453bbe2bd56ca96592ad3ab"
+        }
+      ]
+    },
+    {
+      "id": "claim_6cfadae7fba942329085df5284d727ba",
+      "statement": "Follow is unique per (follower, following), rejects self-follow in clean(), and is indexed by follower and following with descending created_at.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/models.py",
+          "version": "repo-file-v1:sha256:52739ae1d395993cffc88afc24b2f8c28626a370e1ff3b52e94100dc6304a77c"
+        }
+      ]
+    },
+    {
+      "id": "claim_5cea7743a7124e8b83ede08c4aebfca4",
+      "statement": "Block is unique per (blocker, blocked) with a no-self-block check constraint and indexes on both FKs.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/social/models.py",
+          "version": "repo-file-v1:sha256:52739ae1d395993cffc88afc24b2f8c28626a370e1ff3b52e94100dc6304a77c"
+        }
+      ]
+    },
+    {
+      "id": "claim_c301eddc4b3b4b85863785d2f05c7cf8",
+      "statement": "Media uses a Char(32) primary key auto-filled as <tmdb_id>_<media_type> and a unique constraint on (tmdb_id, media_type).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        }
+      ]
+    },
+    {
+      "id": "claim_a7eb02951815427a9b612ac3c9b90cb4",
+      "statement": "MediaPreference is unique per (user, media), allows nullable rate validated 1–5 in the application, and indexes (media, rate).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/preferences/models.py",
+          "version": "repo-file-v1:sha256:d6c271c03c7d30756e9ab77a7ba15a8ed35fed15d5b0a8cc4b5905842af93fef"
+        }
+      ]
+    },
+    {
+      "id": "claim_e81c7203c3524ce7a320f0d75e037e23",
+      "statement": "Reaction is unique per (user, media) with a kind index; PostVote is unique per (user, post) with a value IN (1,-1) check and post/value plus user/created indexes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/models.py",
+          "version": "repo-file-v1:sha256:a5dcb9f603e393e2c3de30571c90949ebf0ffe937f5168531515a94966452e23"
+        }
+      ]
+    },
+    {
+      "id": "claim_14e778a71f0e4c3ba89579c3893b22f2",
+      "statement": "Post stores parent and root self-FKs, an indexed zero-padded path, indexed depth, title/body, and is_deleted, with six composite indexes for thread/feed/author/media queries.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        }
+      ]
+    },
+    {
+      "id": "claim_a92e3921fe1843ac9288478f87927a4b",
+      "statement": "Watchlist is unique per (user, name), has a partial unique default-per-user constraint, visibility enum, and (user,-updated_at)/(visibility,-updated_at) indexes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b28e2d301fb4d2d97e12d8051e02849",
+      "statement": "WatchlistItem is unique per (watchlist, media), stores a four-value status, and indexes (watchlist,status,-added_at) and (media,-added_at).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/watchlists/models.py",
+          "version": "repo-file-v1:sha256:10dff1f83afc404e5e98150fd807727cacfa7f6a270326da2716625c32fc4011"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6467080fc324ce298a0c2ccbf45f606",
+      "statement": "Activity stores nullable user/session, event_type, indexed timestamp, properties and context JSON, with user/timestamp and event_type/timestamp indexes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/activity/models.py",
+          "version": "repo-file-v1:sha256:d595d78b2b276aadee415c001b6aeaeaaf88c4583e91d1c6d1fd9ef5ec462e98"
+        }
+      ]
+    },
+    {
+      "id": "claim_fb7b9e328c084048b90bd047413152f7",
+      "statement": "Notification uses recipient/actor FKs, a generic target limited to social/users/posts/gdpr, read/timestamp flags, a five-column unique constraint, and a partial unique constraint for null actors.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+        }
+      ]
+    },
+    {
+      "id": "claim_c30458889b744823b03f032376084ce7",
+      "statement": "Chat Conversation has kind/name/created_by and no unique direct-pair constraint; participants are unique per conversation; messages index conversation/created_at and conversation/id with sender SET_NULL.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/models.py",
+          "version": "repo-file-v1:sha256:3ceae6f3f1b57b5e1d41eb2c637ed2bda9a6ad0f7a794e025e7d0e34b6014642"
+        }
+      ]
+    },
+    {
+      "id": "claim_c51075a71a4747089fb43405c1e60902",
+      "statement": "The AI Interaction outbox copies user_id as a Char(36) without an FK and tracks delivered, attempts, available_at, claim_token, claimed_until, and processing for leasing.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/models.py",
+          "version": "repo-file-v1:sha256:6dc829f3089b96344b0b3d3b83f4a6fb8946046345ddfc3f1c3717236a092066"
+        }
+      ]
+    },
+    {
+      "id": "claim_b9c5286fb1a84941a19f0648d43d3ac6",
+      "statement": "ExportRequest uses a UUID pk, pending/ready/failed status, private storage key, size, expires_at, completed_at, and a 2000-char error, with (user,status) indexing.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/gdpr/models.py",
+          "version": "repo-file-v1:sha256:62a0e763c93c8a977608247786a1a7f11b670995a00e3d647e2ecb6c35562445"
+        }
+      ]
+    },
+    {
+      "id": "claim_fefa96d3b0c84a7a99014b662e9b6ddf",
+      "statement": "SeedBatch is unique by label with completed_at/cleaned_at tombstones; SeedRecord is a unique generic ownership ledger per (content_type, object_id).",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/models.py",
+          "version": "repo-file-v1:sha256:93f9d36c694690814087bc00c31e5291fc05f424417694bb292c5b8ddb7263bc"
+        }
+      ]
+    },
+    {
+      "id": "claim_195a52c7319d4cefb0e655100deb8c4d",
+      "statement": "Only user followers_count/following_count are denormalized columns; post votes/replies, watchlist item counts, unread counts, and media rating stats are derived or cached.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/managers.py",
+          "version": "repo-file-v1:sha256:5105411bb138ccbe395dcfcd792de2c020c9eddc627d80dd43472f44188ad5dc"
+        },
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+        },
+        {
+          "resource": "repo://backend/apps/preferences/services.py",
+          "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
+        },
+        {
+          "resource": "repo://backend/apps/social/signals.py",
+          "version": "repo-file-v1:sha256:5feefde856a47389a9f294a5f17e5347c4fd04b8af7b9209213f72f50c17a87a"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1fa0bf34e5848b38a73593ddfcdb183",
+      "statement": "Backend and AI share UUID user ids and (tmdb_id, content_type) title keys with no database FK; ratings are stored 1–5 and doubled to 0–10 for the AI outbox.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/db/sql/000_core_baseline.sql",
+          "version": "repo-file-v1:sha256:3212414cf529ce9a21724df268a4a19c0c16a69e0a50c169db1cd3fcc50995f6"
+        },
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/media/models.py",
+          "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

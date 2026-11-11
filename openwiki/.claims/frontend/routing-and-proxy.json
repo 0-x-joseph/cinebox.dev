@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fad4994031341f4ea46f3e6bfcd56376bd048823d6eaf979c86b4c5391ddb3cf",
+  "claims": [
+    {
+      "id": "claim_d042705e65264b379dcffdbd1007f69a",
+      "statement": "The App Router exposes landing, home, discover, for-you/foryou, media detail, profiles/watchlists, profile/analytics, AI chat, user messaging, auth/reset/verify, legal, and proxy routes.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/layout.tsx",
+          "version": "repo-file-v1:sha256:a6880b5578a7c13c6d884b6a37c65c3279b5e3a780f578582ae956e42cceb43e"
+        },
+        {
+          "resource": "repo://front-end/app/media/%5BmediaType%5D/%5BtmdbId%5D/page.tsx",
+          "version": "repo-file-v1:sha256:0302f04bb09510a5e35d0e9e292acd5581dee90c9936243089669ef2cd732bd1"
+        },
+        {
+          "resource": "repo://front-end/app/page.tsx",
+          "version": "repo-file-v1:sha256:c6e8536396cda922be5e3ffd41be0122bbc9835d89569e3fc40dabe5533c5907"
+        }
+      ]
+    },
+    {
+      "id": "claim_46cf0e49aa9442bd92830eb4feed289c",
+      "statement": "Server route wrappers resolve/validate params and searchParams, while auth/guest handling lives in client components and the API remains authoritative.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/discover/page.tsx",
+          "version": "repo-file-v1:sha256:42bc82c45d055fe19f802e86b5a0ee9fcfecb7f501e7308da3b6c1d00396ab84"
+        },
+        {
+          "resource": "repo://front-end/app/media/%5BmediaType%5D/%5BtmdbId%5D/page.tsx",
+          "version": "repo-file-v1:sha256:0302f04bb09510a5e35d0e9e292acd5581dee90c9936243089669ef2cd732bd1"
+        },
+        {
+          "resource": "repo://front-end/app/users/%5Busername%5D/page.tsx",
+          "version": "repo-file-v1:sha256:ec864feb96f294421d0dca04d1f0bc4e31d6a30f28ad750fbefe217de6970aa7"
+        }
+      ]
+    },
+    {
+      "id": "claim_ebaece0a6fca4a3788d0f77fcdc084b4",
+      "statement": "The /backend proxy maps clean paths to /api/v1/<path>/ (or passthrough api/ paths), preserves query/body, removes host/content-length, and uses no-store.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_ce5a7f0fafb2427f9959f57ab90a3d91",
+      "statement": "The proxy rewrites each Set-Cookie path to /backend<path> (except /), expires legacy sessionid cookies on fresh social login, and strips hop-by-hop/content headers.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_9bb893b1aae74925ad964fd112397f22",
+      "statement": "Social login/callback responses use manual redirects and are rewritten to /login?social=callback|incomplete|error.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_d6bd288b12c84bcd84af814ecee508e6",
+      "statement": "Optional session probes and missing my-rate 404s are converted to 204 guest/empty responses; other failures keep their status.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        }
+      ]
+    },
+    {
+      "id": "claim_5ddd0bb3d63644afbca40a542dd8a429",
+      "statement": "The media-image proxy allows only w300/w500/w780/w1280/original and safe image extensions, caches seven days, and returns 400/upstream/502 on failures.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/app/media-image/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:336072efa35599b4fda429a5bd88027d6bb56dfc57412a28e97da3bf5d98fd69"
+        }
+      ]
+    },
+    {
+      "id": "claim_1efb6438e09f4cbeb6eda7adf903de2e",
+      "statement": "next.config sets standalone output, skips trailing-slash redirects, rewrites /ws, /avatars, /static to the backend, and allowlists TMDB/Slate remote images.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/next.config.ts",
+          "version": "repo-file-v1:sha256:64bbfb94de69f4ff235f2600b5d67f2f6a65e4d5e8946be11212c4d6ec2da018"
+        }
+      ]
+    },
+    {
+      "id": "claim_fd37cd06620144ff854e7d626dfcec45",
+      "statement": "BACKEND_ORIGIN is read at runtime in the route handler, while next.config rewrites are evaluated when the config builds/starts; the Docker build passes no backend env build args, so standalone rewrites require build-time env or nginx.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/Dockerfile",
+          "version": "repo-file-v1:sha256:82f4ca11746049e5db41231d78fac5e8eabce37ae305e11081e3f3dbe32887b9"
+        },
+        {
+          "resource": "repo://front-end/app/backend/%5B...path%5D/route.ts",
+          "version": "repo-file-v1:sha256:a263d1d2e94b4099580cbca5e4b02a4cbb63060482970200561047ea80c4be8e"
+        },
+        {
+          "resource": "repo://front-end/next.config.ts",
+          "version": "repo-file-v1:sha256:64bbfb94de69f4ff235f2600b5d67f2f6a65e4d5e8946be11212c4d6ec2da018"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

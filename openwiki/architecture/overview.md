@@ -1,139 +1,232 @@
 ---
-type: architecture-overview
-title: Backend Architecture Overview
-description: Runtime topology, layering, and app boundaries of the single Django 6 + DRF backend under backend/, including its request path, installed apps, and cross-app import edges.
-tags: [architecture, django, drf, topology, backend]
+type: architecture
+title: System Architecture Overview
+description: Top-level CineBox architecture — services, data-store ownership, request/WebSocket/async/AI flows, and a map of the detailed wiki pages.
+tags: [architecture, topology, services, data-stores, request-flow]
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-11-10T23:48:54.228Z
+sources:
+  - id: openwiki-source-1379ddc0e5112dd7bc9fe8db
+    resource: repo://apps/ai/app/db/sql/000_core_baseline.sql
+  - id: openwiki-source-5336b6f28771ec0a92534b87
+    resource: repo://backend/apps/ai_gateway/views.py
+  - id: openwiki-source-95b448254fe546d1ba9c9ca4
+    resource: repo://backend/apps/chat/middleware.py
+  - id: openwiki-source-af4dd44f4b2b662184b16d2b
+    resource: repo://backend/apps/posts/models.py
+  - id: openwiki-source-97e04711b96681c627ec19a9
+    resource: repo://backend/apps/users/management/commands/bootstrap_bucket_policy.py
+  - id: openwiki-source-3d3471dbd35b94b2bcc4316d
+    resource: repo://backend/apps/users/models.py
+  - id: openwiki-source-d35d049f2c9cc3ba7bcd6dc6
+    resource: repo://backend/core/asgi.py
+  - id: openwiki-source-c208df2f15ff8e54b2abe72f
+    resource: repo://backend/core/beat.py
+  - id: openwiki-source-cd61ad921db961c66b16a3df
+    resource: repo://backend/core/settings.py
+  - id: openwiki-source-b79fbbd921df689b4bbdc82f
+    resource: repo://docker-compose.yml
+  - id: openwiki-source-6be4859da2e407b024535dfa
+    resource: repo://front-end/app/backend/%5B...path%5D/route.ts
+  - id: openwiki-source-00b3214d059d7a24dca31843
+    resource: repo://infrastructure/nginx/nginx.conf
+  - id: openwiki-source-c8dace78595d256644091b32
+    resource: repo://monitoring/elk/seaweedfs/setup-object-storage.sh
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
 ---
 
-# Backend Architecture Overview
+# System Architecture Overview
 
-The repository's working tree (branch `backend`) contains exactly one deployable service: a Django 6 + Django REST
-Framework project rooted at `backend/`. Its own README calls it the "Planet Movie Recommendation
-Platform API"; the counterpart AI service, which is not in this branch, brands the product "CineSphere" (`git show
-origin/main:apps/ai/README.md` opens with `# CineSphere AI Service`, and the name recurs in `apps/ai/.env.example`,
-`apps/ai/Makefile`, `apps/ai/app/core/config.py`, and `apps/ai/app/api/routes/chat.py`). The service owns user
-identity, a locally cached TMDB media catalog, reviews, a follow graph, an append-only activity log, notifications, and a
-gateway to an external AI service.
+CineBox is a containerized movie/TV social platform with three independently built application services plus managed data
+and observability. A browser talks only to nginx; nginx routes to Next.js or Django. Django owns application/social state,
+calls the FastAPI AI service, and hands async work to Celery. The AI service owns a separate pgvector catalog.
 
-Everything below is derived from source under `backend/`. The AI service itself is **not** in this branch — see
-[AI Service Contract](../integrations/ai-service-contract.md) for the provenance-labelled boundary description.
-
-## Layering and request path
+## Context diagram
 
 ```mermaid
-flowchart TD
-    Client["Client"] --> Root["core/urls.py versioned root"]
-    Root --> Users["users: auth and profile"]
-    Root --> Media["media: TMDB catalog"]
-    Root --> Reviews["reviews"]
-    Root --> Social["social: follow graph"]
-    Root --> Notifications["notifications"]
-    Root --> AIGW["ai_gateway: proxy and outbox"]
-    Root --> Schema["drf-spectacular schema, swagger, redoc"]
+flowchart LR
+    User["Browser / SPA"] -->|"HTTPS :443 / WSS /ws/"| Nginx["nginx / TLS + path routing"]
+    Nginx -->|"/"| FE["front-end / Next.js :3000"]
+    Nginx -->|"/api/, /admin/"| API["api / Django + DRF :8000"]
+    Nginx -->|"/ws/"| API
+    Nginx -->|"/static/, /avatars/, /cinebox-media/"| S3[("SeaweedFS S3 / :8333")]
 
-    Users --> LogSvc["activity.services.log_with_req"]
-    Media --> LogSvc
-    Reviews --> LogSvc
-    Social --> LogSvc
-    LogSvc --> ActModel["Activity row"]
-    ActModel --> Outbox["ai_gateway signal creates Interaction row"]
-    Outbox --> Beat["Celery beat drain_outbox every 10s"]
-    Beat --> AISvc["FastAPI AI service via httpx and X-Internal-Auth"]
+    FE -->|"/backend proxy"| API
+    API --> BDB[("backend-db / PostgreSQL 16")]
+    API --> RC[("redis-cache / LRU")]
+    API --> RCH[("redis-channels / pub/sub + presence")]
+    API --> RCL[("redis-celery / broker")]
+    API --> S3
+    API -->|"HTTP + X-Internal-Auth"| AI["ai-api / FastAPI :8000"]
 
-    Media --> TMDB["TMDB API"]
-    Users --> ORM["Django ORM models"]
-    Reviews --> ORM
-    Social --> ORM
-    Notifications --> ORM
-    ActModel --> ORM
+    Worker["worker / Celery"] --> BDB
+    Worker --> RCL
+    Worker --> S3
+    Worker -->|"interaction import"| AI
+    Beat["beat / Celery beat"] --> RCL
+
+    AI --> ADB[("ai-db / PostgreSQL + pgvector")]
+    AI --> AR[("ai-redis / rate limits")]
+    AI --> Gemini["Gemini"]
+    AI --> Groq["Groq fallback"]
+    AI --> TMDB["TMDB API"]
+
+    Prom["Prometheus"] -.-> API & AI & BDB & ADB & RC & RCL & AR
+    Prom --> Grafana["Grafana"]
+    Prom --> AM["Alertmanager"] --> Discord["Discord"]
+    API & AI & Worker & Beat -.-> LS["Logstash"] --> ES[("Elasticsearch")] --> Kibana["Kibana"]
 ```
 
-Request routing, activity logging, and the outbox hand-off for the backend's seven apps.
+Only `nginx` publishes public ports (443, plus 8080 HTTP→HTTPS). Frontend, Prometheus, Grafana, Alertmanager, Kibana,
+Elasticsearch, and S3 bind to loopback in development; the API, AI, databases, and Redis are Compose-network only. Full
+service/port/volume detail: [Compose Topology and Startup](../devops/compose-topology.md).
 
-Each request enters through `core/urls.py`, is dispatched to a **function-based view** decorated with
-`@api_view` and `@extend_schema`, and either queries models directly (small apps) or goes through a thin service layer
-(`media`, `social`, `activity`, `notifications`, `ai_gateway`). Responses are `rest_framework.response.Response`
-objects that the globally configured `core.renderers.StandardJSONRenderer` rewrites into a fixed envelope — see
-[API Response Conventions](../architecture/api-conventions.md).
+## Services
 
-## Installed apps and ownership
-
-`core/settings.py` `INSTALLED_APPS` lists the seven project apps after the Django/DRF/JWT/spectacular base:
-
-| App | Package | Owns | Reference page |
+| Service | Root | Runtime | Owns |
 |---|---|---|---|
-| `users` | `backend/users` | `User(AbstractUser)`, registration, JWT login/refresh/verify/logout, password reset, profile read/update, public profile | [users](../apps/users.md) |
-| `media` | `backend/media` | `Media` model, TMDB client/mappers, cache-on-first-fetch, search/discover/trending/genres | [media](../apps/media.md) |
-| `reviews` | `backend/reviews` | `Review` model, per-media and per-user listings, author-only edit/delete | [reviews](../apps/reviews.md) |
-| `social` | `backend/social` | `Follow` model, toggle-follow endpoints, follower/following lists and counters | [social](../apps/social.md) |
-| `activity` | `backend/activity` | `Activity` model, `EventType` enum, `log_with_req` request-context logger, read-only admin | [activity](../apps/activity.md) |
-| `notifications` | `backend/notifications` | `Notification` model with generic target, `notify()` service, list/toggle-read endpoints | [notifications](../apps/notifications.md) |
-| `ai_gateway` | `backend/ai_gateway` | `Interaction` outbox, Celery delivery tasks, internal token minting, AI chat SSE relay and catch-all proxy | [ai-gateway](../apps/ai-gateway.md) |
+| Frontend | `front-end/` | Next.js 16 App Router, React 19, Node 22 | Pages, same-origin `/backend` proxy, image proxy, cookie session, WebSocket client |
+| Backend | `backend/` | Django 6 + DRF on Daphne, Python 3.14 | Auth/accounts, profiles/social, media cache, posts/reactions/ratings, watchlists, notifications, chat, GDPR, demo data, AI gateway, Celery |
+| AI | `apps/ai/` | FastAPI/Uvicorn, Python 3.11 | Vector catalog, recommendations, RAG chat, taste analytics, interaction import/export |
 
-Two app configs run startup hooks through `ready()`:
+Detailed pages:
 
-- `social/apps.py` imports `social.signals`, which registers the counter-maintenance receivers.
-- `ai_gateway/apps.py` imports `ai_gateway.signals`, which registers the `Activity` → `Interaction` outbox bridge.
+- [Django Backend Architecture](backend.md) → [request lifecycle](../backend/request-lifecycle.md),
+  [core runtime](../backend/core-runtime.md), and 11 app leaves.
+- [FastAPI AI Service Architecture](ai-service.md) → [routes](../ai/routes-and-contracts.md),
+  [recommender](../ai/recommender.md), [RAG](../ai/rag-chat.md), [embeddings/JIT](../ai/embeddings-and-jit.md),
+  [ingestion](../ai/ingestion-and-data.md), [analytics/data](../ai/analytics-and-data-transfer.md).
+- [Next.js Frontend Architecture](frontend.md) → [routing/proxy](../frontend/routing-and-proxy.md),
+  [session/clients](../frontend/session-and-api-clients.md), [home/media](../frontend/home-discover-media.md),
+  [profile/watchlists](../frontend/profile-social-watchlists.md), [chat UI](../frontend/chat-messaging-ui.md).
+- [Deployment and Infrastructure](infrastructure.md) → [Compose](../devops/compose-topology.md),
+  [nginx/TLS](../devops/nginx-and-tls.md), [storage/seeds](../devops/storage-and-seeds.md),
+  [observability/ELK](../devops/observability-and-elk.md), [CI/CD](../devops/ci-cd.md),
+  [runbooks](../devops/runbooks-and-backup.md).
 
-Importing a module merely to register a receiver is the extension seam for both; if the `ready()` import is removed the
-feature silently stops working while all direct unit tests still pass, because those tests import the module themselves.
+## Data stores
 
-## Cross-app import edges
-
-The edges below are the complete set of project-app imports found in source. They matter because they define the
-coupling you must respect when changing a model or a serializer.
-
-| From | To | Evidence |
+| Store | Contents | Notes |
 |---|---|---|
-| `users` | `activity` | `users/views/auth.py` imports `EventType` and `log_with_req` |
-| `media` | `activity` | `media/views.py` imports `EventType` and `log_with_req` |
-| `reviews` | `media`, `activity` | `reviews/models.py` foreign key to `Media`; `reviews/views.py` imports the activity logger |
-| `social` | `users`, `activity` | `social/serializers.py` imports `UserPublicSerializer`; `social/views.py` imports activity helpers |
-| `notifications` | `activity` (choices only), `django.contrib.contenttypes` | `notifications/models.py` reuses `EventType` and defines a `GenericForeignKey`; there is **no** `notifications` → `reviews` or → `social` import |
-| `ai_gateway` | `activity`, `media` | `ai_gateway/signals.py` listens to `Activity`; `ai_gateway/mappers.py` imports `Media` to resolve a review's `tmdb_id` |
+| `backend-db` | Users/auth, Media cache, posts, reactions, ratings, watchlists, follows/blocks, notifications, activities, chat, GDPR exports, AI outbox, seed ledger, Celery results | Application system of record |
+| `ai-db` | Catalog + child tables, 384-d/512-d vectors, interactions, conversations, ingest queue | Separate database; no FKs to backend-db |
+| `redis-cache` | Django cache (discovery/watchlist/rating stats, throttling) | `allkeys-lru`, 512 MB, ephemeral |
+| `redis-channels` | Channels fan-out + presence sets | `noeviction` + AOF |
+| `redis-celery` | Celery broker | `noeviction` + AOF; results in `django-db` |
+| `ai-redis` | AI chat/JIT fixed-window counters | Fail-open limiter |
+| `object-storage` | `avatars/*`, `static/*` public; `gdpr-private-data/*` private; separate Elasticsearch snapshot bucket | Three S3 identities |
+| `elasticsearch` | `cinebox-logstash-*` + Kibana objects | 30-day ILM; daily snapshots for 90 days |
 
-Notable consequences:
+Cross-service identity uses a Django UUID string plus `(tmdb_id, content_type)`; the Django `Media.id` is
+`<tmdb_id>_<media_type>`. There is no database-level join. See
+[Backend Data Model](../reference/data-model-backend.md) and [AI Data Model](../reference/data-model-ai.md).
 
-- `activity.choices.EventType` is the shared vocabulary for both the analytics log and notifications, so adding an event
-  type changes two apps' contracts at once.
-- `ai_gateway` depends on `media` only to translate a review's media primary key into a TMDB identity; deleting the
-  `Media` row before a review-derived interaction is enqueued makes that event unmappable and it is dropped.
-- Nothing imports `ai_gateway`; it is a pure sink (signals + Celery) plus its own HTTP surface.
+## Request path
 
-## Authentication posture
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as nginx
+    participant F as Next.js
+    participant D as Django API
+    participant DB as backend-db
+    B->>N: GET https://host/discover
+    N->>F: proxy /
+    F-->>B: HTML + RSC
+    B->>N: GET /backend/api/v1/media/discover/movies/
+    N->>F: proxy /backend/...
+    F->>D: GET /api/v1/media/discover/movies/ (BACKEND_ORIGIN)
+    D->>DB: ORM/cache
+    D-->>F: StandardJSONRenderer envelope
+    F-->>B: proxied JSON + rewritten cookies
+```
 
-`REST_FRAMEWORK` in `core/settings.py` sets a JWT authentication class, a schema class, the project renderer, the custom
-exception handler, and a default pagination class — but **no** `DEFAULT_PERMISSION_CLASSES`. DRF therefore defaults to
-`AllowAny`, and every protected endpoint opts in explicitly:
+The same-origin design keeps JWT HttpOnly cookies and CSRF on one origin. The proxy handles cookie paths, OAuth redirects,
+single-flight refresh, welcome probes, and SSE. Details:
+[Frontend Routing and Proxy](../frontend/routing-and-proxy.md) and
+[Backend Request Lifecycle](../backend/request-lifecycle.md).
 
-- Protected by `@permission_classes([IsAuthenticated])`: all of `social`, all of `notifications`, `auth/logout/`,
-  `users/me/`, `users/<username>/`, review create, and review detail.
-- Public: every `media` endpoint, the two review listing endpoints, register, the three SimpleJWT views,
-  forgot-password, reset-password, and `ai_gateway`'s proxy view for non-identity paths.
+## WebSocket path
 
-The default `LimitOffsetPagination` class is never actually used, because every paginating view instantiates
-`PageNumberPagination` itself. See [API Response Conventions](../architecture/api-conventions.md) for what that means
-for response shapes, and [Identity and Authorization](../architecture/identity-and-authorization.md) for the full
-permission matrix and the boundaries that are not enforced.
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as nginx
+    participant D as Django Channels
+    participant R as redis-channels
+    participant DB as backend-db
+    B->>N: WSS /ws/chat/42/ (access-token cookie)
+    N->>D: upgrade
+    D->>DB: validate JWT, participant, block state
+    D->>R: group_add chat_42
+    R-->>D: fan-out
+    D-->>B: message frames
+```
 
-## Project layout notes
+`core/asgi.py` routes WebSockets through `AllowedHostsOriginValidator` and `JWTAuthMiddleware`; auth failures close 4401.
+Presence uses `/ws/presence/` and Redis sets. Full protocol: [Chat Backend](../backend/chat.md).
 
-- `users/views/` has **no** `__init__.py` (it works as an implicit namespace package); `users/urls.py` imports
-  `.views.auth` and `.views.profile` directly.
-- `backend/media/` is the `media` Django app package (TMDB catalog code), **not** a conventional upload directory. Because
-  settings define no `MEDIA_ROOT`/`MEDIA_URL`, `User.avatar`'s `upload_to="avatars/"` resolves against Django's empty
-  default root and no route serves the files — see [users](../apps/users.md#avatar-and-file-storage).
-- `backend/db.sqlite3` is present locally but listed in `backend/.gitignore`.
-- `core/__init__.py` exports the Celery app (`from .celery import app as celery_app`) so `shared_task` decorators bind
-  when Django starts.
-- Tooling-supplied directories at the repository root — `skills/` and `conversation_history/` — are not part of the
-  service. The transcript under `conversation_history/` documents an unrelated project and mentions none of this
-  repository's symbols.
+## Async work
+
+Celery beat enqueues the outbox drain every 10 s, GDPR export purge every 300 s, and read-notification purge daily at
+03:00. The worker writes to `backend-db`, uploads private archives to SeaweedFS, and posts interaction batches to the AI
+service. Full lifecycle: [AI Gateway Backend](../backend/ai-gateway.md).
+
+## AI streaming
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as Next.js proxy
+    participant D as Django ai_gateway
+    participant A as ai-api
+    participant V as pgvector
+    B->>F: POST /backend/api/v1/ai/chat/
+    F->>D: POST /api/v1/ai/chat/
+    D->>D: verify user, mint 60s internal JWT
+    D->>A: POST /ai/chat + X-Internal-Auth
+    A->>V: expand + embed + similarity search
+    A-->>D: SSE conversation_id, sources, message
+    D-->>F: relay SSE (no buffering)
+    F-->>B: SSE stream
+```
+
+Nginx disables proxy buffering on `/api/v1/ai/`; the Next proxy preserves `text/event-stream`. Details:
+[RAG Chat](../ai/rag-chat.md) and [AI Gateway](../backend/ai-gateway.md).
+
+## Security boundary
+
+- HttpOnly JWT access/refresh cookies + CSRF for unsafe methods.
+- OAuth callbacks establish a Django session exchanged for JWT cookies.
+- AI trusts only the 60-second HS256 internal JWT.
+- SeaweedFS has separate bootstrap/application/Elasticsearch identities; anonymous reads only on avatars/static.
+- GDPR archives are private; only presigned URLs or an authenticated download.
+- Only nginx is public; `/metrics` is scraped internally and not routed by the edge.
+
+Full matrix: [Security and Authentication Model](security.md).
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `front-end/` | Next.js app + tests |
+| `backend/` | Django project/apps/migrations/docs |
+| `apps/ai/` | FastAPI service, schema/migrations, scripts/notebooks/seeds/tests |
+| `infrastructure/nginx/` | nginx image/config/TLS bootstrap |
+| `monitoring/` | Prometheus/Grafana/Alertmanager/ELK configs |
+| `docker-compose*.yml`, `makefile` | Runtime and commands |
+| `.github/workflows/` | CI/backend CI |
+| `openwiki/` | This generated documentation |
 
 ## Related pages
 
-- [API Response Conventions](../architecture/api-conventions.md) — the envelope every endpoint inherits.
-- [Identity and Authorization](../architecture/identity-and-authorization.md) — token planes and the permission matrix.
-- [Data Model](../architecture/data-model.md) — all seven models, constraints, indexes.
-- [Configuration and Runtime](../architecture/configuration-and-runtime.md) — settings, env, Celery, entrypoints.
-- [AI Interaction Delivery](../workflows/ai-interaction-delivery.md) — the cross-system pipeline at a glance.
+- [Django Backend Architecture](backend.md)
+- [FastAPI AI Service Architecture](ai-service.md)
+- [Next.js Frontend Architecture](frontend.md)
+- [Deployment and Infrastructure](infrastructure.md)
+- [Observability and Logging](observability.md)
+- [Security and Authentication Model](security.md)
+- [Quickstart](../quickstart.md)

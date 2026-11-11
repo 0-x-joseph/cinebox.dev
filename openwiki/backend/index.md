@@ -1,0 +1,13 @@
+# Files
+
+- [AI Gateway Backend](ai-gateway.md) - Django ai_gateway internals — endpoint allowlist, serializers, internal JWT, SSE relay/cleanup, Interaction outbox, Activity mapping, drain/delivery leases, retries, and failure modes.
+- [Chat Backend](chat.md) - Django chat models/managers, direct/group creation, access control, message persistence and unread math, WebSocket frames/close codes, presence Redis sets, signals, and known gaps.
+- [Backend Core Runtime and Settings](core-runtime.md) - Django core package — settings and env loading, installed apps, middleware, ASGI/WSGI/Daphne, Channels, Celery worker/beat, cache/storage aliases, logging, health checks, and test-mode overrides.
+- [GDPR and Demo Data Backend](gdpr-and-demo-data.md) - Implementation reference for the GDPR export lifecycle, archive collector, private storage/presigning, purge tasks, and the demo seed ledger/seed/cleanup commands.
+- [Media Catalog Backend](media.md) - Django media app — TMDB client/mappers, write-once Media cache, detail enrichment and fallback, search/discover/trending/genres, Redis TTLs, activity tracking, and error mapping.
+- [Notifications and Activity Backend](notifications-and-activity.md) - Activity model/vocabulary and producers, notification types/signals/deduplication/suppression, subject hydration, inbox/read endpoints, retention, and the Activity-to-AI outbox bridge.
+- [Posts and Reactions Backend](posts-and-reactions.md) - Django posts/threads and reactions implementation — path/depth invariants, ranking and caches, soft deletion, post-vote and media-reaction state machines, activity/notification/AI side effects, and tests.
+- [Preferences and Watchlists Backend](preferences-and-watchlists.md) - Rating preferences and watchlist implementation — 1–5 ratings, stats/top-rated caches, visibility matrix, default-list lifecycle, item statuses, toggle/move semantics, permissions, signals, and invalidation.
+- [Backend Request Lifecycle](request-lifecycle.md) - Trace a Django API request through middleware, URL resolution, DRF authentication/views, services, ORM/cache, exception handling, and the StandardJSONRenderer envelope.
+- [Social Graph Backend](social.md) - Follow and Block models, locking and count signals, follower/following/count endpoints, block status/list semantics, cache keys/invalidation, and cross-domain block effects.
+- [Users and Authentication App Internals](users-and-auth.md) - User/profile/avatar internals, allauth/dj-rest-auth integration, JWT cookie and session views, MFA/passkey views, OAuth adapters/providers, email links, and auth settings.

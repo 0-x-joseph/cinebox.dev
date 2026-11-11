@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ef1e0b5d4e38c4262a55fa34124358c434ea2542863a7a17c4b2ddbfedabc59c",
+  "claims": [
+    {
+      "id": "claim_b98393d16ded46ceac89ad86d6b2b4dd",
+      "statement": "Chat exposes authenticated REST endpoints for listing conversations, creating direct/group conversations, reading message history with limit/offset, and querying presence for up to 200 user ids.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/serializers.py",
+          "version": "repo-file-v1:sha256:066c5d19dcadd2c17accf28fd94aec4ed0de33747fda04a191c11d5909a69a38"
+        },
+        {
+          "resource": "repo://backend/apps/chat/urls.py",
+          "version": "repo-file-v1:sha256:d7677c7e18c01d1fa0932999877b6148b9ad913e3475aa5c22ad77c7c08e5f2f"
+        },
+        {
+          "resource": "repo://backend/apps/chat/views.py",
+          "version": "repo-file-v1:sha256:d0e80a3e317fce6191d7af6731353349439ac0b43b9b5128ad9932362b45678d"
+        }
+      ]
+    },
+    {
+      "id": "claim_be6764d52feb4271a518a51c85e97039",
+      "statement": "Direct conversations reject self-chat and blocked pairs, reuse an existing two-participant direct conversation, and return 201 when created or 200 when reused.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_85ac588ce3254f65b75cc6e7e8079d89",
+      "statement": "Group conversations require a name and 1–200 member UUIDs, add the creator, and reject unknown users.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/serializers.py",
+          "version": "repo-file-v1:sha256:066c5d19dcadd2c17accf28fd94aec4ed0de33747fda04a191c11d5909a69a38"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_8423a9379c104053887a5a077846bfc9",
+      "statement": "WebSockets authenticate with the access-token HttpOnly cookie through JWTAuthMiddleware; query-string credentials are rejected with close code 4401, and connection failures use 4401/4403/4404.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/middleware.py",
+          "version": "repo-file-v1:sha256:c3f03b29a7c5aa9478c16dca0f76e05ca3ddb115ed7a5d378453f1842d2f3005"
+        },
+        {
+          "resource": "repo://backend/core/asgi.py",
+          "version": "repo-file-v1:sha256:6eef7458730b923e511a3faf3b9ec31d5c42c223da7e58a1f05fbc3ecb29bec5"
+        }
+      ]
+    },
+    {
+      "id": "claim_d4ddca8d98b2418ba0f291bed5a5f184",
+      "statement": "Chat frames support send and ping actions; messages are stripped, nonempty, and at most 2000 characters, and errors use invalid_json, invalid_frame, unknown_action, invalid_message, or blocked codes.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/serializers.py",
+          "version": "repo-file-v1:sha256:066c5d19dcadd2c17accf28fd94aec4ed0de33747fda04a191c11d5909a69a38"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_e85ec0715ace45b6a3d3d0a8b846e33e",
+      "statement": "Each connected chat consumer re-validates authentication, membership, and block state before forwarding a broadcast, and returns client_msg_id only to the sender.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        }
+      ]
+    },
+    {
+      "id": "claim_f5713664c4064ccca7f341cc7330cbd4",
+      "statement": "Message history defaults to 30 rows (max 100), is newest-first, and advances the participant's last_read_at; unread counts include messages after last_read_at or a 2026 floor.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/managers.py",
+          "version": "repo-file-v1:sha256:5105411bb138ccbe395dcfcd792de2c020c9eddc627d80dd43472f44188ad5dc"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_f88492bc942b4defa1764dbb272a297c",
+      "statement": "Presence uses a Redis set chat:presence:user:<uuid>:connections on PRESENCE_REDIS_URL, with online/offline broadcasts when the first connection appears or the last disappears; heartbeats do not set a TTL.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_62c0f6b0f99d42d8b72686ee90fbacc5",
+      "statement": "Presence has no TTL cleanup and force_offline has no caller, so a hard process death can leave a stale online connection id.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_39b677dc45344605afa850120967c9ea",
+      "statement": "The frontend messaging socket heartbeats every 25 seconds, reconnects with exponential backoff up to 15 seconds, stops on 4403/4404, and merges messages by id.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/messaging-api.ts",
+          "version": "repo-file-v1:sha256:8a3263720c92a7922f322c4fa051ad33a8ab674e075fba5e4350741ad3c0e07d"
+        },
+        {
+          "resource": "repo://front-end/lib/messaging-socket.ts",
+          "version": "repo-file-v1:sha256:f2a4f81bb66de4e1e9bcc3823d587fa5859cc82e40976c09b4d40375dd161d1a"
+        }
+      ]
+    },
+    {
+      "id": "claim_6d19fa031bcd4aa4ada8c77536931501",
+      "statement": "Chat has no group membership management, conversation deletion, message edit/delete, read receipts, typing indicators, or attachments in the current routes and services.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/models.py",
+          "version": "repo-file-v1:sha256:3ceae6f3f1b57b5e1d41eb2c637ed2bda9a6ad0f7a794e025e7d0e34b6014642"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/chat/urls.py",
+          "version": "repo-file-v1:sha256:d7677c7e18c01d1fa0932999877b6148b9ad913e3475aa5c22ad77c7c08e5f2f"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T22:11:38.356Z"
+  }
+}

@@ -1,0 +1,11 @@
+# Files
+
+- [Accounts, Profiles, and Social Graph](accounts-and-profiles.md) - Profile editing, avatar storage, public/private profile rules, follow and block behavior, counters, caches, activity/notification side effects, and the exact permission boundaries.
+- [AI Gateway, Recommendations, and Chat](ai-recommendations-and-chat.md) - End-to-end Django-to-FastAPI integration for recommendations, SSE chat, analytics, internal authentication, and the Celery interaction outbox with its retry and failure semantics.
+- [Authentication and Account Lifecycle](authentication.md) - Registration, email verification, password and passkey login, TOTP MFA, JWT cookie refresh/logout, password reset, and Google/42 OAuth session exchange across Django and the Next.js client.
+- [Chat and Presence](chat-and-presence.md) - Conversation and message REST APIs, WebSocket frame protocol, participant and block authorization, message persistence and ordering, Redis-backed presence, and frontend messaging behavior.
+- [Demo Data and Catalog Seeding](demo-data-and-seeding.md) - Django demo batch seeding and cleanup, the SeedBatch/SeedRecord ownership ledger, idempotency and tombstones, and the small/full AI catalog seed restore and download path.
+- [Media Catalog, Discovery, Ratings, and Watchlists](media-catalog-and-watchlists.md) - TMDB-backed media details and discovery, the local Media cache, ratings/preferences, watchlist CRUD and visibility, caching/invalidation, and the frontend routes and clients.
+- [Notifications and Activity Log](notifications-and-activity.md) - The Activity event backbone, notification creation and deduplication, read-state REST API, block and self suppression, retention, and how Activity rows feed the AI outbox.
+- [Privacy and GDPR Data Exports](privacy-and-data-exports.md) - The ExportRequest lifecycle, private SeaweedFS archive storage, presigned email links, access checks, purge scheduling, and the separate AI-service data export/import contract.
+- [Social Feed and Discussions](social-feed-and-discussions.md) - Discussion posts, replies, thread path/depth semantics, hot/top/new ranking, offset pagination, soft deletion, post votes, media reactions, and how these actions feed activity, notifications, and the AI outbox.

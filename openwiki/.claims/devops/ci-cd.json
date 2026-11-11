@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:15c18e42e65e923c480cf3fd9480676cda1047fd6933a1847572a76f0524f274",
+  "claims": [
+    {
+      "id": "claim_30226b9292504c1299204baae351c2a4",
+      "statement": "The current tree has ci.yml and backend.ci.yml; openwiki-update.yml is absent.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/backend.ci.yml",
+          "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
+        },
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_3bfad140de964ec7b5f2ff719df1e93f",
+      "statement": "ci.yml triggers on PRs to main and pushes to main, with read permissions and cancel-in-progress concurrency.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_14cb867222f84caa9f55b7508c3c00f7",
+      "statement": "ci.yml runs gitleaks with full history, reusable backend CI, AI Ruff, AI Bandit/pip-audit, and frontend npm ci/lint/build.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd1053418b274b6383b91d12cea4e330",
+      "statement": "compose-test writes a CI .env and Discord secret, validates compose, builds api/ai-api, waits for health, runs backend and AI tests, prints logs on failure, and always tears down volumes.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_a72706c9d31c4803b638cc58a1f120ad",
+      "statement": "publish-images runs only after compose-test on main push/dispatch, builds each image, scans CRITICAL OS/library vulnerabilities with Trivy ignore-unfixed, pushes to GHCR, and cleans caches between images.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d79ce9a53eb44979ac9dd2bbf4a7952",
+      "statement": "backend.ci.yml separates lint (Ruff check/format), security (Bandit + poetry audit), and tests (PostgreSQL 16, migration check, coverage) with nightly security at 06:00.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/backend.ci.yml",
+          "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
+        }
+      ]
+    },
+    {
+      "id": "claim_b2f2e91e233e457f930bea1edc2993e3",
+      "statement": "CI does not run frontend format check, typecheck, unit tests, or Playwright, and AI tests only run in compose-test.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        },
+        {
+          "resource": "repo://front-end/package.json",
+          "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
+        }
+      ]
+    },
+    {
+      "id": "claim_153e1e1686ca47bbb212d75156dfa466",
+      "statement": "Most ci.yml actions are tag-pinned rather than commit-SHA pinned, and the removed OpenWiki workflow was the SHA-pinned one.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

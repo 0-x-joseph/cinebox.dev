@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2287d5def3c6f36edc2c8453335a24ac5654c9da2b326c133ef15acf3661ad92",
+  "claims": [
+    {
+      "id": "claim_30b872da0a3e4255a928cd95726f9a4a",
+      "statement": "Chat has Conversation, ConversationParticipant, and Message models; participants are unique per conversation, messages are indexed by conversation/created_at and conversation/id, and direct pairs have no DB uniqueness constraint.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/models.py",
+          "version": "repo-file-v1:sha256:3ceae6f3f1b57b5e1d41eb2c637ed2bda9a6ad0f7a794e025e7d0e34b6014642"
+        }
+      ]
+    },
+    {
+      "id": "claim_175d688530b64ed98734bdb61890fa44",
+      "statement": "Direct conversation creation rejects self-chat and blocked pairs, locks the user pair, and reuses an existing exactly-two-participant direct conversation; group creation requires a name and 1–200 known members.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a06b15a8fce4f27868b6da39ad4b77d",
+      "statement": "History defaults to 30 rows (max 100), returns newest-first, and advances last_read_at to the newest fetched timestamp; unread counts exclude own messages after last_read_at or a 2026 floor.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/managers.py",
+          "version": "repo-file-v1:sha256:5105411bb138ccbe395dcfcd792de2c020c9eddc627d80dd43472f44188ad5dc"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_23f2e84dd526498982256930ba4b2727",
+      "statement": "Messages are stripped, nonempty, and at most 2000 characters; direct sends recheck blocks under a user-pair lock.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_13a7d81714134431be41fa4553b250e0",
+      "statement": "WebSocket auth reads the access-token cookie, rejects query credentials, and closes 4401; consumers close 4403 for non-participants and 4404 for missing conversations.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/middleware.py",
+          "version": "repo-file-v1:sha256:c3f03b29a7c5aa9478c16dca0f76e05ca3ddb115ed7a5d378453f1842d2f3005"
+        }
+      ]
+    },
+    {
+      "id": "claim_64b3104b2af747e1ad55d026fe0d8bcb",
+      "statement": "Chat frames support send and ping; errors use invalid_json, invalid_frame, unknown_action, invalid_message, or blocked, and broadcast failure closes 1011.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/serializers.py",
+          "version": "repo-file-v1:sha256:066c5d19dcadd2c17accf28fd94aec4ed0de33747fda04a191c11d5909a69a38"
+        }
+      ]
+    },
+    {
+      "id": "claim_207c748a312b4d79b87852eb4473612a",
+      "statement": "Every receive and broadcast revalidates authentication and membership; blocked senders' frames are dropped and client_msg_id is echoed only to the sender.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        }
+      ]
+    },
+    {
+      "id": "claim_1ed8d4a6827b400bb9fa2a05aac6495f",
+      "statement": "Presence uses the Redis set chat:presence:user:<uuid>:connections, broadcasts online on the first connection and offline on the last, and has no TTL or stale sweep.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/consumers.py",
+          "version": "repo-file-v1:sha256:afa8fa5ef68a38ede3339915e5f9bc7aab81827a396c8b7fadcda9d6f1b07dfa"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_01055aca72df4aba9a80e4bb14540310",
+      "statement": "The chat list is cached per user for 30 seconds and filtered against current participant rows on cache hits; participant/conversation/user signals invalidate affected namespaces.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/chat/signals.py",
+          "version": "repo-file-v1:sha256:855b9089dcea31de61bc4a2ca4696e10b02b3c74f8ee954c63e6aad9e38097ed"
+        }
+      ]
+    },
+    {
+      "id": "claim_0fec0ca0a3704320ab6361e1b1408a25",
+      "statement": "No group membership management, conversation deletion, message edit/delete, read receipts, typing indicators, or attachments exist in the current chat routes/services.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/models.py",
+          "version": "repo-file-v1:sha256:3ceae6f3f1b57b5e1d41eb2c637ed2bda9a6ad0f7a794e025e7d0e34b6014642"
+        },
+        {
+          "resource": "repo://backend/apps/chat/services.py",
+          "version": "repo-file-v1:sha256:91eea2ea8fe66902b652485d953eb7762f09305b1f0a29bb741cb369203cc2e3"
+        },
+        {
+          "resource": "repo://backend/apps/chat/urls.py",
+          "version": "repo-file-v1:sha256:d7677c7e18c01d1fa0932999877b6148b9ad913e3475aa5c22ad77c7c08e5f2f"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

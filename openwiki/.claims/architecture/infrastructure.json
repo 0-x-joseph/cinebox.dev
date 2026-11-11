@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:315cad1c41ff6c47a96de1b2fa88d5a6e2dccc4a89c165b54949ba3d9e0e1cf4",
+  "claims": [
+    {
+      "id": "claim_4f702db968724257bdbf6fdbf64116bf",
+      "statement": "The root Docker Compose stack groups an nginx/frontend edge, Django api/worker/beat/migrate, PostgreSQL and three Redis services, SeaweedFS, an independent FastAPI AI stack, Prometheus/Grafana/Alertmanager, and ELK logging.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_cdaadd7ef58d4fc2a4dfce8820afcc22",
+      "statement": "The migrate job runs Django migrations followed by bootstrap_bucket_policy, and api starts only after migrate completes and all three Redis services are healthy.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/management/commands/bootstrap_bucket_policy.py",
+          "version": "repo-file-v1:sha256:6abbc04b88165a3f9a44528bd9bf820c8aa01effb8f9f404256596e1c3610ca4"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        }
+      ]
+    },
+    {
+      "id": "claim_11e876c596704c018176b048d48e6d50",
+      "statement": "nginx redirects HTTP to HTTPS, generates a self-signed development certificate when needed, and routes /api/, /admin/, and /ws/ to the Django API, /static/ and /avatars/ to SeaweedFS, /cinebox-media/ to the S3 gateway, and / to the frontend.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/entrypoint.sh",
+          "version": "repo-file-v1:sha256:b1b58a705e1fb10b8c2580e2864504968fa16a2cf0096349317076961df39b18"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_0fd7f2cbf35f4bfea811f63194fbce20",
+      "statement": "The /api/v1/ai/ nginx location disables proxy buffering and caching and uses 3600-second timeouts so SSE chat tokens stream immediately.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_691139600ec2405eb13d64645f133688",
+      "statement": "SeaweedFS runs two buckets (cinebox-media and cinebox-elasticsearch-snapshots) with three identities: a bootstrap admin, an application identity, and a snapshot-only Elasticsearch identity.",
+      "evidence": [
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+        },
+        {
+          "resource": "repo://monitoring/elk/seaweedfs/setup-object-storage.sh",
+          "version": "repo-file-v1:sha256:aa677ad22590fe747e40e9fa4d1ed3572ec74cb4730d36515b3ede91f0f3923b"
+        }
+      ]
+    },
+    {
+      "id": "claim_194909de8a354198ae356a9f60f27c16",
+      "statement": "The bucket policy grants anonymous reads only on avatars/* and static/*; gdpr-private-data/* remains private and is accessed through presigned URLs or the authenticated endpoint.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/management/commands/bootstrap_bucket_policy.py",
+          "version": "repo-file-v1:sha256:6abbc04b88165a3f9a44528bd9bf820c8aa01effb8f9f404256596e1c3610ca4"
+        },
+        {
+          "resource": "repo://backend/core/storage.py",
+          "version": "repo-file-v1:sha256:2bf7b601d5d5f7e8839f3681cef313d026d52ba57f381e163ede81c3b51f6fe3"
+        }
+      ]
+    },
+    {
+      "id": "claim_3c1e14bffc96420a93ec5b23e3c7d96c",
+      "statement": "The backend image is Python 3.14 with Poetry, runs as non-root UID 10001, and uses Daphne; the frontend image uses Node 22 and Next standalone output; the AI image is Python 3.11 with CPU Torch and pre-baked MiniLM/CLIP weights.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Dockerfile",
+          "version": "repo-file-v1:sha256:5558e6de80b10d287c8fd31b5dbacf999c63943b3369ff7be13bc914e556fe24"
+        },
+        {
+          "resource": "repo://backend/docker/Dockerfile",
+          "version": "repo-file-v1:sha256:7771093a3d8ee881011d5cc22d68b645530007ac9abf9ba6d6836eec9dd93a9a"
+        },
+        {
+          "resource": "repo://front-end/Dockerfile",
+          "version": "repo-file-v1:sha256:82f4ca11746049e5db41231d78fac5e8eabce37ae305e11081e3f3dbe32887b9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c9bc80ad69e246d0bb71461d5e96dc46",
+      "statement": "The root makefile provides up, up-full, seed-download, catalog-status, down, restart, build, ps, logs, migrate, test, clean, and a confirmation-gated reset-data target.",
+      "evidence": [
+        {
+          "resource": "repo://makefile",
+          "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
+        }
+      ]
+    },
+    {
+      "id": "claim_a310e818900a46b9bcb6b83b41e23aff",
+      "statement": "ci.yml runs gitleaks, reuses backend CI, lints and security-scans the AI service, lints/builds the frontend, then runs a Compose health/test job and publishes Trivy-scanned images to GHCR on main.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:f912c909e14ce23d5e98d5c3f7117ccfc0f7c8871e7fee17a7827deffd807131"
+        }
+      ]
+    },
+    {
+      "id": "claim_d4387b1250684c14a5611a8a8d922cc8",
+      "statement": "backend.ci.yml separates lint, security, and test jobs, uses a PostgreSQL 16 service for tests, checks migrations, and uploads Bandit, dependency-audit, and coverage artifacts; it also runs nightly for security.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/backend.ci.yml",
+          "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

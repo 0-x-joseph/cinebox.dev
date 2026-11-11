@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7b5d343302e002c82141840dbc34c7e6bfad32e7a184c2328bd9ee84a90f386f",
+  "claims": [
+    {
+      "id": "claim_45584faa34084344a22035af6b3f170c",
+      "statement": "The nginx image is 1.27-alpine with OpenSSL; the entrypoint generates a 365-day self-signed localhost certificate when cert/key are missing and starts nginx.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/Dockerfile",
+          "version": "repo-file-v1:sha256:e72f54b08c165a61a984acbe5c34bac19a168beefe234e8ca165b83bc3ae48f9"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/entrypoint.sh",
+          "version": "repo-file-v1:sha256:b1b58a705e1fb10b8c2580e2864504968fa16a2cf0096349317076961df39b18"
+        }
+      ]
+    },
+    {
+      "id": "claim_59f1e0bb99fc4f2fae11fb98fbfcad42",
+      "statement": "Port 80 returns a 301 to the same host/path/query on HTTPS; 443 uses TLS 1.2/1.3 and adds HSTS max-age 31536000.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_ef4ed382d27b4d1d9e6ed110de8813f0",
+      "statement": "nginx routes /api/, /admin/, and /ws/ to api:8000, /static/ and /avatars/ to the SeaweedFS bucket with rewrites, /cinebox-media/ to the S3 gateway, and / to front-end:3000.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_b943a34cccbb4e5384ce0baae8537069",
+      "statement": "The AI location disables proxy buffering and caching and uses 3600-second timeouts so SSE tokens stream.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_42a34bca1fd74409a6a7dd3b30c683f9",
+      "statement": "WebSocket routing maps Upgrade/Connection and uses 3600-second read/send timeouts; the backend auth mechanism is the access-token cookie, not Sec-WebSocket-Protocol.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/chat/middleware.py",
+          "version": "repo-file-v1:sha256:c3f03b29a7c5aa9478c16dca0f76e05ca3ddb115ed7a5d378453f1842d2f3005"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_86d5a3d50de443eea54c9c80e440fa64",
+      "statement": "Static and avatar locations rewrite into cinebox-media public prefixes and set 7-day/30-day cache headers; client_max_body_size is 10 MB.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    },
+    {
+      "id": "claim_1dd56f09539048728d533ecb7e934bfc",
+      "statement": "/metrics is not routed by nginx; Prometheus scrapes the services on the Compose network.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        },
+        {
+          "resource": "repo://monitoring/prometheus/prometheus.yml",
+          "version": "repo-file-v1:sha256:74e1a31d4f21c0a3f350e038b985a58e2c4e2a200ad00f0cc04ed2e4dd7c1e1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca48a4a480cc4e2a99a027f7f6eb6e98",
+      "statement": "There is no ACME/renewal integration or custom 502/504 error page; a real deployment must mount trusted certs.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/nginx/entrypoint.sh",
+          "version": "repo-file-v1:sha256:b1b58a705e1fb10b8c2580e2864504968fa16a2cf0096349317076961df39b18"
+        },
+        {
+          "resource": "repo://infrastructure/nginx/nginx.conf",
+          "version": "repo-file-v1:sha256:bafdf2de0a115908e7a9141b4e9278c91cd17d114061e776085d8c0111d18e41"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}

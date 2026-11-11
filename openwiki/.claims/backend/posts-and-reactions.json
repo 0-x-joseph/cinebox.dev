@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0eeb62ddd2735d4144bc68f07b5d3423e2cb525a146ffae6c3b846c7f14767e6",
+  "claims": [
+    {
+      "id": "claim_0542dfab13b240b3a2e655453aa7e220",
+      "statement": "Posts use parent/root self-relations with zero-padded paths, depth 0 for top-level, and a maximum reply depth of 10; replies require a body and top-level posts require a title.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/models.py",
+          "version": "repo-file-v1:sha256:97ac947a3f140607003f35338f6dd69ee687c41593acb88cd492e55188593c24"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_3c12587494774c9e85d12477432b1769",
+      "statement": "Threads return the root plus all descendants ordered by path, capped at 2000 nodes; feed only includes top-level posts and count includes soft-deleted rows.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_89a2c97cc6cd4022b024e8553a377732",
+      "statement": "Feed sorts are new (-created_at), top (score desc then created_at), and hot (sign*log10(max(|score|,1)) + created_at/45000), with hot sorting only the top 2000 by score.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_1875b33232764879896b5e56391ff378",
+      "statement": "Soft delete clears title/body, keeps the row/children/votes, is author-only, and is a no-op on repeat; editing a deleted post is rejected and replying to a deleted parent is allowed.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        }
+      ]
+    },
+    {
+      "id": "claim_6c3af4aa583a43f3a8dfbdb41a84c5f3",
+      "statement": "Post detail caches 5 minutes, thread 60 seconds, feed 60 seconds, and writes/votes invalidate post, thread, and feed namespaces.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_2d613c0d08534acab80c1a5a49045376",
+      "statement": "Post votes enforce unique (user, post) and ±1; same-value setting deletes the vote, the other value switches it, create returns 201, and switch/remove return 200.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/models.py",
+          "version": "repo-file-v1:sha256:a5dcb9f603e393e2c3de30571c90949ebf0ffe937f5168531515a94966452e23"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_93da2871e2544e62a0926acf8780d714",
+      "statement": "Post vote counts are cached for 2 minutes under a namespaced key and invalidated on every vote change along with post caches.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_ecaeb9223f2b4f69bc225e6054682456",
+      "statement": "Media reactions enforce unique (user, media) and like/dislike; POST and DELETE both require a kind and share toggle semantics, so DELETE is not an unconditional removal.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/models.py",
+          "version": "repo-file-v1:sha256:a5dcb9f603e393e2c3de30571c90949ebf0ffe937f5168531515a94966452e23"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/views.py",
+          "version": "repo-file-v1:sha256:289e108ae2dd6fbe1c0af2aa7522ea2fd0ccd3a1e6687350236daa76f3111e12"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc5fa3859ac4424aa661fdf2b8e61791",
+      "statement": "Bulk media reactions accept 1–200 deduplicated ids and return counts/current reaction without writing.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/reactions/serializers.py",
+          "version": "repo-file-v1:sha256:5b35a75bf921e545ea7f2d41f4741d6d80dae99b31a4a7c726cd346d59368aeb"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    },
+    {
+      "id": "claim_0bb748e6830042899deb2ea9e87ba4c1",
+      "statement": "Posts/replies write POST_CREATED activity and may notify reply/mentions; upvotes write UPVOTE_POST and may notify the author; media like/dislike reaches the AI outbox but post votes do not.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/ai_gateway/mappers.py",
+          "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+        },
+        {
+          "resource": "repo://backend/apps/reactions/services.py",
+          "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-11-10T23:48:54.228Z"
+  }
+}
