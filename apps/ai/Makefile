@@ -1,4 +1,4 @@
-.PHONY: help up up-full dev setup-dev clean-data down build logs test test-local bench dump-seed dump-seed-full seed-download shell
+.PHONY: help up up-full dev setup-dev clean-data down build logs test test-local bench dump-seed dump-seed-full seed-download shell weights-calibrate
 
 # Default target
 all: up
@@ -21,6 +21,7 @@ help:
 	@echo "  make test           - Run the test suite inside the Docker container"
 	@echo "  make test-local     - Run the test suite on the host using .venv"
 	@echo "  make bench          - Run HNSW vector search benchmark against the catalog"
+	@echo "  make weights-calibrate - Run the offline synthetic interaction-weight experiment"
 	@echo ""
 	@echo "Offline catalog build:"
 	@echo "  make db-up          - Start only the database and Redis"
@@ -111,12 +112,22 @@ test:
 	@echo "Ensuring test database and schemas are initialized..."
 	@docker compose run --rm -v ./scripts:/app/scripts:ro -v ./app:/app/app:ro -v ./tests:/app/tests:ro ai-api python scripts/bootstrap_test_db.py
 	@echo "Running tests inside Docker container..."
-	docker compose run --rm -v ./scripts:/app/scripts:ro -v ./app:/app/app:ro -v ./tests:/app/tests:ro -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
+	docker compose run --rm -v ./scripts:/app/scripts:ro -v ./app:/app/app:ro -v ./tests:/app/tests:ro -v ./tools:/app/tools:ro -e TEST_DB_URL=postgresql://postgres:postgres@ai-db:5432/cinebox_ai_test ai-api python -m unittest discover -s tests
 
 # Runs unit and integration tests on host virtualenv
 test-local:
 	@echo "Running tests on host Python..."
 	PYTHONPATH=. .venv/bin/python -m unittest discover -s tests
+
+# Runs the offline synthetic interaction-weight calibration experiment
+weights-calibrate:
+	@echo "Running offline synthetic interaction-weight calibration..."
+	PYTHONPATH=. .venv/bin/python -m tools.weight_calibration.cli \
+		--catalog-limit 3000 \
+		--users 300 \
+		--future-candidates 40 \
+		--seed 42 \
+		--output-dir data/weight_calibration
 
 # Runs HNSW benchmark
 bench:

@@ -38,6 +38,7 @@ Make sure your local Postgres/pgvector container is running (`docker compose up 
 | **`04_analytics_query_prototyping.ipynb`** | User profile analytics | Prototypes and benchmarks SQL queries for user genre affinity, rating histograms, and taste archetypes (<1ms latency). |
 | **`05_lexical_bias_mitigation.ipynb`** | Dense embedding lexical bias | Diagnoses title-token dominance in bi-encoders, demonstrates failure of simple thresholding, and validates overview-first query embedding and overview length floors. |
 | **`06_user_taste_analytics_dashboard.ipynb`** | User taste profile dashboard | Visual 6-panel verification of multi-dimensional user taste analytics, critic divergence vs TMDB consensus, and sub-5ms aggregation performance across contrasting user archetypes. |
+| **`11_weight_recovery.ipynb`** | Interaction-weight calibration | Thin report over `tools.weight_calibration`: hidden-policy recovery and unseen-item ranking for production, learned and uniform weights across five seeds. |
 
 ---
 
