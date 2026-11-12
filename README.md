@@ -380,6 +380,84 @@ The application has **two independent databases**. Cross-service user identities
 
 The following names are Django model names, not literal SQL table names. Unspecified model primary keys use Django's configured `BigAutoField` (`bigint`). Model definitions and migrations under `backend/apps/` are the schema source of truth.
 
+```mermaid
+erDiagram
+    USER ||--o{ FOLLOW : follows
+    USER ||--o{ BLOCK : blocks
+    USER ||--o{ WATCHLIST : owns
+    USER ||--o{ MEDIA_PREFERENCE : rates
+    USER ||--o{ REACTION : reacts
+    USER ||--o{ POST : authors
+    USER ||--o{ POST_VOTE : votes
+    USER ||--o{ CONVERSATION_PARTICIPANT : joins
+    USER ||--o{ MESSAGE : sends
+    USER ||--o{ ACTIVITY : generates
+    USER ||--o{ NOTIFICATION : receives
+    MEDIA ||--o{ WATCHLIST_ITEM : listed
+    WATCHLIST ||--o{ WATCHLIST_ITEM : contains
+    MEDIA ||--o{ MEDIA_PREFERENCE : rated
+    MEDIA ||--o{ REACTION : target
+    MEDIA ||--o{ POST : about
+    POST ||--o{ POST : replies
+    POST ||--o{ POST_VOTE : voted
+    CONVERSATION ||--o{ CONVERSATION_PARTICIPANT : has
+    CONVERSATION ||--o{ MESSAGE : contains
+
+    USER {
+        uuid id PK
+        varchar username
+        varchar email
+        varchar display_name
+        boolean is_private
+    }
+    MEDIA {
+        varchar id PK
+        integer tmdb_id
+        varchar media_type
+        varchar title
+    }
+    WATCHLIST {
+        bigint id PK
+        uuid user_id FK
+        varchar name
+        varchar visibility
+    }
+    WATCHLIST_ITEM {
+        bigint id PK
+        bigint watchlist_id FK
+        varchar media_id FK
+        varchar status
+    }
+    POST {
+        bigint id PK
+        uuid user_id FK
+        varchar media_id FK
+        bigint parent_id FK
+        varchar title
+    }
+    CONVERSATION {
+        bigint id PK
+        varchar kind
+        varchar name
+    }
+    MESSAGE {
+        bigint id PK
+        bigint conversation_id FK
+        uuid sender_id FK
+        text body
+    }
+    AI_GATEWAY_INTERACTION {
+        bigint id PK
+        varchar user_id
+        bigint tmdb_id
+        varchar content_type
+        varchar action
+        boolean delivered
+    }
+```
+
+`AI_GATEWAY_INTERACTION` intentionally has no database foreign keys to users or media; those identifiers are logical. Follow/block are directed relationships, not mutual friend records.
+
 | Model | Key fields and types | Relations and constraints |
 | --- | --- | --- |
 | `users.User` | `id uuid PK`, `username varchar(150)`, `email varchar(254)`, hashed `password varchar(128)`, `display_name varchar(50)`, `bio text`, `avatar URL`, `avatar_key varchar(255)`, `is_private boolean`, timestamps | Extends `AbstractUser`; unique username. Email verification/uniqueness policy is handled through allauth. |
@@ -404,6 +482,63 @@ Django/allauth/MFA/passkey/session tables and `django-celery-results` tables are
 ### AI database
 
 The catalog and user-state schema is initialized by [`app/db/schema.py`](apps/ai/app/db/schema.py) from the SQL baselines in [`app/db/sql/`](apps/ai/app/db/sql/); HNSW and bulk-load operations remain in [`apps/ai/migrations/`](apps/ai/migrations/).
+
+```mermaid
+erDiagram
+    CATALOG_ITEMS ||--o{ CATALOG_ITEM_GENRES : has
+    CATALOG_ITEMS ||--o{ CATALOG_ITEM_PEOPLE : has
+    CATALOG_ITEMS ||--o{ CATALOG_ITEM_KEYWORDS : has
+
+    CATALOG_ITEMS {
+        bigint tmdb_id PK
+        varchar content_type PK
+        varchar title
+        text overview
+        vector text_embedding
+        vector poster_embedding
+    }
+    CATALOG_ITEM_GENRES {
+        bigint catalog_tmdb_id PK
+        varchar content_type PK
+        integer genre_id PK
+    }
+    CATALOG_ITEM_PEOPLE {
+        bigint catalog_tmdb_id PK
+        varchar content_type PK
+        bigint person_tmdb_id PK
+        varchar role_type PK
+        varchar person_name
+    }
+    CATALOG_ITEM_KEYWORDS {
+        bigint catalog_tmdb_id PK
+        varchar content_type PK
+        bigint keyword_tmdb_id PK
+        varchar keyword_name
+    }
+    INTERACTIONS {
+        serial id PK
+        text user_id
+        bigint tmdb_id
+        varchar content_type
+        varchar action
+        double rating_value
+    }
+    CONVERSATIONS {
+        serial id PK
+        text conversation_id
+        text user_id
+        varchar role
+        text content
+    }
+    INGEST_QUEUE {
+        bigint tmdb_id PK
+        varchar content_type PK
+        real popularity
+        varchar status
+    }
+```
+
+`INTERACTIONS`, `CONVERSATIONS` and `INGEST_QUEUE` use logical identifiers rather than foreign keys to catalog rows.
 
 | Table | Key fields and types | Relations / purpose |
 | --- | --- | --- |
@@ -450,7 +585,7 @@ Attribution combines repository history with the confirmed four-member team. Sha
 
 ### Point calculation
 
-The following 14 modules are selected for evaluation. The combined frontend/backend framework Major is not also counted as two framework Minors. RAG and the LLM interface are selected separately: RAG demonstrates catalog retrieval and grounded answers; the LLM interface demonstrates user-driven generation, streaming, error handling, and rate limiting.
+The following 15 modules are selected for evaluation. The combined frontend/backend framework Major is not also counted as two framework Minors. RAG and the LLM interface are selected separately: RAG demonstrates catalog retrieval and grounded answers; the LLM interface demonstrates user-driven generation, streaming, error handling, and rate limiting.
 
 | # | Subject category | Selected module | Size | Points | Contributors |
 | --- | --- | --- | --- | ---: | --- |
@@ -468,11 +603,12 @@ The following 14 modules are selected for evaluation. The combined frontend/back
 | 12 | User Management | Remote authentication with OAuth 2.0 | Minor | 1 | ybouryal, moraouf |
 | 13 | User Management | Two-factor authentication (2FA) | Minor | 1 | ybouryal, moraouf |
 | 14 | User Management | User activity analytics and insights dashboard | Minor | 1 | abounade, ybouryal, moraouf |
-| **Total** | | **14 modules** | **8 Major + 6 Minor** | **22** | |
+| 15 | Web | User interaction: chat, profiles and social relationships | Major | 2 | ybouryal, moraouf |
+| **Total** | | **15 modules** | **9 Major + 6 Minor** | **24** | |
 
 “Pagination” refers to the subject's **advanced search** Minor, which also requires filtering and sorting; pagination alone is not a separate module. “Analytics” refers to the **user activity analytics** Minor, not the separate 2-point advanced analytics dashboard Major.
 
-Only functional, fully demonstrated modules count. This selection provides 8 potential points above the 14-point minimum, but bonus credit is capped at **5 points** and is available **only after** the mandatory part and at least 14 module points are validated. GDPR compliance, data import/export, and custom “Modules of choice” are not included in this point calculation.
+Only functional, fully demonstrated modules count. This selection provides 10 potential points above the 14-point minimum, but bonus credit is capped at **5 points** and is available **only after** the mandatory part and at least 14 module points are validated. GDPR compliance, data import/export, and custom “Modules of choice” are not included in this point calculation.
 
 ### Implementation, justification, and demonstration
 
@@ -490,7 +626,7 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 
 7. **Retrieval-augmented generation — 2 points.** The assistant retrieves from the 32k+ title catalog through pgvector, applies a similarity-floor ladder (`0.45 → 0.40 → 0.35 → unfiltered`), detects media-type intent, reformulates follow-up messages from conversation history, and passes a bounded candidate pool to the LLM. Answers stream over SSE with cited TMDB IDs and titles; citations are capped and verified, the prompt forbids exhaustive claims, and weak retrieval falls back honestly instead of inventing titles. Conversation turns are persisted and reused for follow-ups. **Demonstrate:** ask a natural-language question, ask a pronoun-heavy follow-up, show the cited sources, and show a weak query returning a grounded fallback. Sources: `apps/ai/app/api/routes/chat.py`, `apps/ai/app/services/llm.py`, `apps/ai/app/repositories/catalog.py`, `apps/ai/notebooks/07_chat_floor_and_citation_cap.ipynb`, `apps/ai/notebooks/08_retrieval_fidelity.ipynb`.
 
-8. **LLM system interface — 2 points.** The AI service exposes a streaming LLM interface: Gemini is primary, Groq is an independent fallback, and responses stream token-by-token over SSE. The client handles retries with backoff, provider timeout and error paths, and Redis-backed per-user rate limiting; if all providers fail, the service returns a grounded catalog fallback. The same interface powers the standalone assistant and RAG generation. **Demonstrate:** stream a prompt, show a rate-limited request, and force a provider failure to show fallback and error handling. Sources: `apps/ai/app/services/llm.py`, `apps/ai/app/services/rate_limiter.py`, `apps/ai/app/api/routes/chat.py`, `front-end/components/chat/`.
+8. **LLM system interface — 2 points.** The AI service supports Gemini and Groq as interchangeable providers; `PRIMARY_LLM_PROVIDER` selects the first and the other remains the fallback. Responses stream token-by-token over SSE. The client handles retries with backoff, provider timeout and error paths, and Redis-backed per-user rate limiting; if all providers fail, the service returns a grounded catalog fallback. The same interface powers the standalone assistant and RAG generation. **Demonstrate:** stream a prompt, show a rate-limited request, and force a provider failure to show fallback and error handling. Sources: `apps/ai/app/services/llm.py`, `apps/ai/app/services/rate_limiter.py`, `apps/ai/app/api/routes/chat.py`, `front-end/components/chat/`.
 
 9. **ORM — 1 point.** Django models, migrations, relations, constraints, and transaction-aware services manage application persistence. This keeps schema evolution and multi-user invariants explicit. The AI service deliberately uses psycopg/SQL and does not need to be described as ORM-based. **Demonstrate:** trace a watchlist or discussion write from the service to its model and migration. Source: `backend/apps/`.
 
@@ -503,6 +639,8 @@ Only functional, fully demonstrated modules count. This selection provides 8 pot
 13. **Two-factor authentication — 1 point.** Users enroll a TOTP authenticator, confirm activation, and receive recovery codes. Password login then requires a short-lived second-step challenge. Recovery-code handling and protected deactivation/regeneration complete the lifecycle. **Demonstrate:** enable TOTP, sign out/in, reject an invalid code, use a recovery code, and explain disabling/regenerating factors. Sources: `backend/apps/authentication/views/mfa.py`, `front-end/components/profile/account-security.tsx`.
 
 14. **User activity analytics — 1 point.** Authenticated `/profile/analytics` charts combine genre affinity, ratings, format balance, temporal habits, critic divergence, and engagement metrics derived from the user's interaction history. The AI analytics service aggregates the user's view, like, rating and watchlist events; the Django gateway supplies the verified identity, and the frontend renders the results as a personal taste profile. This makes personalization understandable and inspectable by the member. **Demonstrate:** view a new account's empty state, create views, likes, ratings and watchlist events, wait for outbox delivery, refresh the dashboard, and explain how each metric is computed. Sources: `apps/ai/app/services/analytics.py`, `apps/ai/app/repositories/interaction.py`, `apps/ai/app/api/routes/analytics.py`, `front-end/components/profile/profile-analytics.tsx`.
+
+15. **User interaction — 2 points.** Authenticated member messaging provides direct and group conversations, persistent history, unread counts, WebSocket delivery and presence, reconnect handling and history recovery. Member profiles expose profile information, follow/block controls and relationship-aware visibility. **Demonstrate:** two accounts exchange messages in separate sessions, observe presence and history recovery, view each other's profiles, follow/unfollow and block/unblock, and verify that protected content is hidden. Sources: `backend/apps/chat/`, `backend/apps/social/`, `backend/apps/users/`, `front-end/components/messaging/`, `front-end/components/profile/`.
 
 ## Individual contributions
 
@@ -613,7 +751,7 @@ AI tools were used as assistants rather than authors.
 | Architecture and research | Compared approaches and explained trade-offs | The team made the final decisions |
 | Testing and QA | Suggested edge cases and regression scenarios | The team implemented and ran the tests |
 | Documentation | OpenWiki was used with AI assistance to structure and maintain project documentation | The team checked claims and commands against the repository and running services |
-| Backend Security Assessement | Run a full pentest on backend | Validate and triage found vulnerabilities and fix them |
+| Backend Security Assessment | Run a full pentest on backend | Validate and triage found vulnerabilities and fix them |
 
 ## License
 
