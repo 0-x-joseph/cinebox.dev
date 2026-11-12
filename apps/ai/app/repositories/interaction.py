@@ -6,47 +6,20 @@ from typing import Any
 
 import psycopg
 
-CORE_RECOMMENDATION_ACTIONS = {"view", "like", "dislike", "watchlist", "rate"}
-ANALYTICS_ACTIONS = {
-    "search_query",
-    "removed_watchlist",
-    "liked_review",
-    "downvote_comment",
-    "edit_review",
-    "delete_review",
-    "comment",
-}
-ALL_VALID_ACTIONS = CORE_RECOMMENDATION_ACTIONS | ANALYTICS_ACTIONS
+from app.services.interaction_weights import (
+    ALL_VALID_ACTIONS,
+    ANALYTICS_ACTIONS,
+    CORE_RECOMMENDATION_ACTIONS,
+    calculate_interaction_weight,
+)
 
-
-# -----------------------------------------------------------------------
-# Interaction weights
-# -----------------------------------------------------------------------
-
-def calculate_interaction_weight(action: str, rating_value: float | None = None) -> float:
-    """Compute numerical affinity weight based on action type and optional rating."""
-    action_lower = action.lower()
-    if action_lower == "like":
-        return 3.0
-    if action_lower == "watchlist":
-        return 2.0
-    if action_lower == "view":
-        return 1.0
-    if action_lower == "dislike":
-        return -3.0
-    if action_lower == "rate":
-        if rating_value is None:
-            raise ValueError("rating_value is required for rate interactions")
-        if not 0.0 <= rating_value <= 10.0:
-            raise ValueError("rating_value must be between 0 and 10")
-        if rating_value >= 7.0:
-            return 3.0
-        if rating_value >= 5.0:
-            return 1.0
-        return -3.0
-    if action_lower in ANALYTICS_ACTIONS:
-        return 0.0
-    raise ValueError(f"Unsupported interaction action: {action}")
+__all__ = [
+    "ALL_VALID_ACTIONS",
+    "ANALYTICS_ACTIONS",
+    "CORE_RECOMMENDATION_ACTIONS",
+    "InteractionRepository",
+    "calculate_interaction_weight",
+]
 
 
 class InteractionRepository:
