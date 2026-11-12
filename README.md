@@ -603,7 +603,7 @@ The following 15 modules are selected for evaluation. The combined frontend/back
 | 12 | User Management | Remote authentication with OAuth 2.0 | Minor | 1 | ybouryal, moraouf |
 | 13 | User Management | Two-factor authentication (2FA) | Minor | 1 | ybouryal, moraouf |
 | 14 | User Management | User activity analytics and insights dashboard | Minor | 1 | abounade, ybouryal, moraouf |
-| 15 | Web | User interaction: chat, profiles and social relationships | Major | 2 | ybouryal, moraouf |
+| 15 | Web | User interaction: chat, profiles and friend system | Major | 2 | ybouryal, moraouf |
 | **Total** | | **15 modules** | **9 Major + 6 Minor** | **24** | |
 
 “Pagination” refers to the subject's **advanced search** Minor, which also requires filtering and sorting; pagination alone is not a separate module. “Analytics” refers to the **user activity analytics** Minor, not the separate 2-point advanced analytics dashboard Major.
