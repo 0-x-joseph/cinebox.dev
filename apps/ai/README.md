@@ -77,6 +77,7 @@ The `Makefile` wraps common Docker and development commands:
 | `make logs` | Follow live container logs from `ai-api` |
 | `make test` | Run automated test suite inside Docker (172 tests total: 144 unit tests, 28 DB integration tests) |
 | `make test-local` | Run tests on host Python via `.venv` |
+| `make weights-calibrate` | Run the offline synthetic interaction-weight calibration experiment |
 | `make bench` | Run HNSW vector search benchmark against current catalog embeddings |
 | `make dump-seed` | Re-export small baseline catalog to `data/seed/cinebox_seed.sql.gz` |
 | `make dump-seed-full` | Export full 32k catalog and HNSW indexes to `data/seed-full/cinebox_seed_full.sql.gz` |
@@ -84,6 +85,25 @@ The `Makefile` wraps common Docker and development commands:
 | `make shell` | Open an interactive bash shell inside the `ai-api` container |
 
 > The offline ingestion, embedding and HNSW targets are grouped separately at the bottom of the `Makefile` and documented in [§9 Queue-Based Ingestion](#9-queue-based-ingestion--vector-pipelines). Run `make help` for the grouped list.
+
+### Offline interaction-weight calibration
+
+The AI service includes an offline synthetic experiment for the seven interaction-weight buckets.
+It generates users from catalog embeddings, simulates profile and future periods, and compares
+production, learned and uniform weights on **unseen** candidates with `Recall@10` and `NDCG@10`.
+The experiment writes canonical JSONL data and a versioned artifact under the Git-ignored
+`data/weight_calibration/` directory. It is not part of the API runtime and does not change
+production scoring.
+
+```bash
+# From apps/ai, with the AI database running
+make weights-calibrate
+# Or run a five-seed sweep with confidence intervals
+PYTHONPATH=. .venv/bin/python -m tools.weight_calibration.cli --seeds 42,43,44,45,46
+```
+
+See [`tools/weight_calibration/README.md`](tools/weight_calibration/README.md) for the data
+contract, coefficient mapping, sign validation and the future real-data requirements.
 
 ---
 
