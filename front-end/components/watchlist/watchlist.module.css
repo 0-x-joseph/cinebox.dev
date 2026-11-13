@@ -594,6 +594,227 @@
   justify-content: center;
   margin: 32px 0;
 }
+.collectionsHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.collectionsHeader h2 {
+  margin: 4px 0 8px;
+  color: #edf5ef;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.8px;
+}
+.collectionsEyebrow {
+  margin: 0;
+  color: #45f0d0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.collectionsHeader .muted {
+  margin: 0;
+}
+.collectionsCount {
+  flex-shrink: 0;
+  color: #8fa99d;
+  font-size: 12px;
+}
+.collectionsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.collectionCard {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #101819;
+  color: inherit;
+  transition:
+    border-color 0.25s,
+    background 0.25s,
+    transform 0.25s;
+}
+.collectionCard:hover {
+  border-color: #45f0d070;
+  background: #13201f;
+  transform: translateY(-2px);
+}
+.collectionCard .collectionArtwork {
+  width: 132px;
+  height: 154px;
+  flex-shrink: 0;
+  border-bottom: 0;
+  border-right: 1px solid #ffffff12;
+  transition: transform 0.35s;
+}
+.collectionCard:hover .collectionArtwork {
+  transform: scale(1.035);
+}
+.collectionCard .posterMontage {
+  padding: 14px 18px 18px;
+}
+.collectionCard .previewPoster {
+  height: 112px;
+}
+.collectionCard .previewPoster + .previewPoster {
+  margin-left: -22px;
+}
+.collectionBody {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px;
+}
+.collectionHeading {
+  display: flex;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 12px;
+}
+.collectionHeading h3 {
+  margin: 0 0 6px;
+  overflow: hidden;
+  color: #e8f1eb;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.collectionCard:hover .collectionHeading h3 {
+  color: #45f0d0;
+}
+.collectionHeading p {
+  margin: 0;
+  overflow: hidden;
+  color: #91a69c;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collectionArrow {
+  flex-shrink: 0;
+  color: #718980;
+  transition:
+    color 0.2s,
+    transform 0.2s;
+}
+.collectionCard:hover .collectionArrow {
+  color: #45f0d0;
+  transform: translate(2px, -2px);
+}
+.collectionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: #9db1a7;
+  font-size: 11px;
+}
+.collectionMeta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.collectionMeta span:last-child {
+  color: #7ed4bd;
+}
+.collectionsPagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 24px;
+  color: #a7b9af;
+  font-size: 12px;
+}
+.collectionsError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #ff847030;
+  border-radius: 8px;
+  background: #ff84700d;
+  color: #ffc1b6;
+  font-size: 13px;
+}
+.collectionsError button {
+  flex-shrink: 0;
+  color: #ffb5a9;
+  text-decoration: underline;
+}
+.collectionsEmpty {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed #ffffff1f;
+  border-radius: 12px;
+  color: #77968a;
+  text-align: center;
+}
+.collectionsEmpty h3 {
+  margin: 4px 0 0;
+  color: #dce9e1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.collectionsEmpty p {
+  margin: 0;
+  color: #8fa99d;
+  font-size: 12px;
+}
+.collectionSkeleton {
+  overflow: hidden;
+  border: 1px solid #ffffff10;
+  border-radius: 12px;
+  background: #101819;
+}
+.collectionSkeletonArtwork,
+.collectionSkeletonBody span {
+  background: linear-gradient(90deg, #162120 25%, #1d2b2a 50%, #162120 75%);
+  background-size: 200% 100%;
+  animation: collectionSkeletonShimmer 1.5s infinite;
+}
+.collectionSkeletonArtwork {
+  height: 154px;
+}
+.collectionSkeletonBody {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.collectionSkeletonBody span {
+  display: block;
+  height: 11px;
+  border-radius: 4px;
+}
+.collectionSkeletonBody span:nth-child(2) {
+  width: 58%;
+}
+.collectionSkeletonBody span:nth-child(3) {
+  width: 38%;
+}
+@keyframes collectionSkeletonShimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
 .back {
   display: inline-flex;
   gap: 8px;
@@ -634,6 +855,24 @@
   }
   .grid {
     grid-template-columns: 1fr;
+  }
+  .collectionsGrid {
+    grid-template-columns: 1fr;
+  }
+  .collectionCard .collectionArtwork {
+    width: 112px;
+  }
+  .collectionBody {
+    padding: 14px;
+  }
+  .collectionsHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .collectionsError {
+    align-items: flex-start;
+    flex-direction: column;
   }
   .tabs {
     gap: 22px;

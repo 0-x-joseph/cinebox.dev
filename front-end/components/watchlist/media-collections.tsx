@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { MediaItem } from "@/lib/media-api";
 import { resolveMediaId, watchlistApi, type Page, type Watchlist } from "@/lib/watchlist-api";
-import { collectionText, collectionCreator } from "@/lib/collection-text";
-import { WatchlistArtwork } from "./watchlist-artwork";
+import {
+  WatchlistedCollections,
+  WatchlistedCollectionsSkeleton,
+} from "@/components/ui/watchlisted-collections";
+import { Layers3 } from "lucide-react";
 import { useWatchlistRevision } from "./use-watchlist-revision";
 import styles from "./watchlist.module.css";
 
@@ -25,7 +27,7 @@ function CollectionsPage({ media }: { media: MediaItem }) {
       setData(null);
       setError("");
       resolveMediaId(media)
-        .then((id) => watchlistApi.byMedia(id, page))
+        .then((id) => watchlistApi.byMedia(id, page, 5))
         .then((result) => {
           if (active) setData(result);
         })
@@ -44,48 +46,48 @@ function CollectionsPage({ media }: { media: MediaItem }) {
       className="mt-12 border-t border-white/10 pt-8"
       aria-labelledby="media-collections-title"
     >
-      <h2 id="media-collections-title" className="mb-5 text-2xl font-semibold">
-        Watchlisted
-      </h2>
-      <p className={styles.muted}>Collections that include {media.title}.</p>
+      <div className={styles.collectionsHeader}>
+        <div>
+          <p className={styles.collectionsEyebrow}>Your saved worlds</p>
+          <h2 id="media-collections-title">Watchlisted collections</h2>
+          <p className={styles.muted}>Collections that include {media.title}.</p>
+        </div>
+        {data && data.count > 0 && (
+          <span className={styles.collectionsCount}>{data.count} total</span>
+        )}
+      </div>
       {error ? (
-        <div role="alert" className={styles.error}>
-          {error} <button onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+        <div className={styles.collectionsError} role="alert">
+          <span>{error}</span>
+          <button onClick={() => setAttempt((value) => value + 1)}>Try again</button>
         </div>
       ) : !data ? (
-        <p role="status">Loading collections…</p>
+        <WatchlistedCollectionsSkeleton />
       ) : data.results.length === 0 ? (
-        <p className={styles.muted}>No collections are available to you for this title yet.</p>
-      ) : (
-        <div className={styles.grid}>
-          {data.results.map((list) => (
-            <Link key={list.id} className={styles.listCard} href={`/watchlists/${list.id}`}>
-              <WatchlistArtwork list={list} />
-              <div className={styles.listBody}>
-                <h3>{collectionText(list.name)}</h3>
-                <p>{collectionCreator(list.owner_username)}</p>
-                <span>{list.item_count ?? "—"} titles · Open collection ↗</span>
-              </div>
-            </Link>
-          ))}
+        <div className={styles.collectionsEmpty}>
+          <Layers3 size={28} aria-hidden="true" />
+          <h3>No watchlisted collections yet</h3>
+          <p>Save this title to a collection and it will appear here.</p>
         </div>
+      ) : (
+        <WatchlistedCollections collections={data.results} />
       )}
       {data && (data.next || page > 1) && (
-        <div className={styles.more}>
+        <div className={styles.collectionsPagination} aria-label="Collection pagination">
           <button
             className={styles.secondary}
             disabled={page === 1}
             onClick={() => setPage((value) => value - 1)}
           >
-            Previous collections
+            Previous
           </button>
-          <span>Page {page}</span>
+          <span aria-live="polite">Page {page}</span>
           <button
             className={styles.secondary}
             disabled={!data.next}
             onClick={() => setPage((value) => value + 1)}
           >
-            Next collections
+            Next
           </button>
         </div>
       )}
