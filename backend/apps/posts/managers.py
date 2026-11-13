@@ -27,6 +27,20 @@ class PostQuerySet(models.QuerySet):
             "path"
         )
 
+    def participant_author_ids(self, post):
+        return (
+            self.filter(
+                models.Q(pk=post.parent_id)
+                | models.Q(
+                    root_id=post.root_id or post.pk,
+                    path__startswith=f"{post.path}/",
+                )
+            )
+            .order_by()
+            .values_list("author_id", flat=True)
+            .distinct()
+        )
+
     def for_author(self, author):
         return self.filter(author=author)
 

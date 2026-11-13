@@ -21,6 +21,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.activity.choices import EventType
+from apps.activity.models import Activity
 from apps.gdpr.models import ExportRequest
 from apps.gdpr.services.collector import ExportCollectorService
 from apps.media.models import Media
@@ -121,47 +123,22 @@ class NotificationTriggerTests(NotificationTestCase):
         self.assertEqual(alert.recipient, self.bob)
         self.assertEqual(alert.target, nested)
 
-    def test_mentions_in_title_and_body_are_deduplicated(self):
+    def test_mentions_are_plain_text_on_creation_and_edit(self):
         post = PostService.create_post(
             self.bob,
             self.media,
             title="@alice",
             body="@alice @carl @bob nobody@email.test @missing",
         )
-        alerts = Notification.objects.filter(object_id=str(post.pk))
-        self.assertEqual(
-            set(alerts.values_list("recipient__username", flat=True)), {"alice", "carl"}
-        )
-        self.assertEqual(alerts.count(), 2)
-        self.assertEqual(
-            set(alerts.values_list("event_type", flat=True)),
-            {Notification.Type.MENTION},
-        )
+        PostService.update_post(self.bob, post, body="@alice edited @carl")
+        self.assertFalse(Notification.objects.exists())
 
-    def test_reply_mention_of_recipient_is_one_notification(self):
+    def test_reply_with_mentions_notifies_only_the_parent_author(self):
         reply = PostService.reply(self.bob, self.post, body="@alice @carl hello")
-        alerts = Notification.objects.filter(object_id=str(reply.pk))
-        self.assertEqual(
-            alerts.get(recipient=self.alice).event_type, Notification.Type.REPLY
-        )
-        self.assertEqual(
-            alerts.get(recipient=self.carl).event_type, Notification.Type.MENTION
-        )
-        self.assertEqual(alerts.count(), 2)
-
-    def test_edit_notifies_only_new_mentions(self):
-        post = PostService.create_post(
-            self.bob, self.media, title="A take", body="@alice hello"
-        )
-        PostService.update_post(self.bob, post, body="@alice @carl hello")
-        self.assertEqual(Notification.objects.count(), 2)
-        PostService.update_post(self.bob, post, body="@alice @carl revised")
-        self.assertEqual(Notification.objects.count(), 2)
-
-    def test_edit_mention_does_not_duplicate_existing_reply_alert(self):
-        reply = PostService.reply(self.bob, self.post, body="Hello")
-        PostService.update_post(self.bob, reply, body="@alice hello")
-        self.assertEqual(Notification.objects.count(), 1)
+        alert = Notification.objects.get()
+        self.assertEqual(alert.recipient, self.alice)
+        self.assertEqual(alert.event_type, Notification.Type.REPLY)
+        self.assertEqual(alert.target, reply)
 
     def test_self_actions_do_not_notify(self):
         PostVoteService.upvote(self.alice, self.post)
@@ -216,6 +193,200 @@ class NotificationTriggerTests(NotificationTestCase):
         )
         follow.save_base(raw=True)
         self.assertFalse(Notification.objects.exists())
+
+
+class DiscussionNotificationTests(NotificationTestCase):
+    def test_root_changes_notify_each_replier_once(self):
+        reply = PostService.reply(self.bob, self.post, body="First")
+        PostService.reply(self.carl, reply, body="Nested")
+        PostService.reply(self.bob, reply, body="Another")
+        PostService.reply(self.alice, reply, body="Author reply")
+        observer = User.objects.create_user(username="observer")
+        FollowService.follow_user(observer, self.alice)
+        PostVoteService.upvote(observer, self.post)
+        Notification.objects.all().delete()
+
+        PostService.update_post(self.alice, self.post, title="Revised")
+        PostService.delete_post(self.alice, self.post)
+        self.assertEqual(Notification.objects.count(), 4)
+        for event in (Notification.Type.POST_UPDATED, Notification.Type.POST_DELETED):
+            alerts = Notification.objects.filter(event_type=event)
+            self.assertCountEqual(
+                alerts.values_list("recipient_id", flat=True),
+                [self.bob.pk, self.carl.pk],
+            )
+            self.assertEqual(
+                set(alerts.values_list("actor_id", flat=True)), {self.alice.pk}
+            )
+
+    def test_reply_changes_notify_parent_and_descendants_but_not_siblings(self):
+        parent = PostService.reply(self.bob, self.post, body="Parent")
+        reply = PostService.reply(self.carl, parent, body="Changed node")
+        descendant = User.objects.create_user(username="descendant")
+        nested = PostService.reply(descendant, reply, body="Nested")
+        PostService.reply(self.bob, nested, body="Parent also replied below")
+        PostService.reply(self.alice, parent, body="Sibling")
+        Notification.objects.all().delete()
+
+        PostService.update_post(self.carl, reply, body="Edited")
+        PostService.delete_post(self.carl, reply)
+        self.assertEqual(Notification.objects.count(), 4)
+        for event in (Notification.Type.POST_UPDATED, Notification.Type.POST_DELETED):
+            self.assertCountEqual(
+                Notification.objects.filter(event_type=event).values_list(
+                    "recipient_id", flat=True
+                ),
+                [self.bob.pk, descendant.pk],
+            )
+        nested.refresh_from_db()
+        self.assertFalse(nested.is_deleted)
+        self.assertEqual(nested.body, "Nested")
+
+    def test_separate_edits_are_distinct_and_replayed_action_keeps_read_state(self):
+        reply = PostService.reply(self.bob, self.post, body="First")
+        Notification.objects.all().delete()
+        changed = PostService.update_post(self.bob, reply, body="Second")
+        alert = Notification.objects.get()
+        NotificationService.mark_read(self.alice, alert.pk)
+        NotificationService.notify_post_changed(
+            changed, Notification.Type.POST_UPDATED, activity_id=alert.activity_id
+        )
+        repeated = Notification.objects.get()
+        self.assertEqual((repeated.pk, repeated.timestamp), (alert.pk, alert.timestamp))
+        self.assertTrue(repeated.read)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Notification.objects.create(
+                recipient=self.alice,
+                actor=self.bob,
+                event_type=alert.event_type,
+                content_type=alert.content_type,
+                object_id=alert.object_id,
+                activity_id=alert.activity_id,
+            )
+        PostService.update_post(self.bob, reply, body="Third")
+        self.assertEqual(Notification.objects.count(), 2)
+        self.assertEqual(NotificationService.unread_count(self.alice), 1)
+        self.assertEqual(
+            Notification.objects.values("activity_id").distinct().count(), 2
+        )
+
+    def test_unchanged_content_metadata_and_repeated_delete_do_not_notify(self):
+        PostService.reply(self.bob, self.post, body="Participant")
+        Notification.objects.all().delete()
+        events = Activity.objects.count()
+        updated = PostService.update_post(
+            self.alice, self.post, title="  The ending  ", body="My take"
+        )
+        updated.save(update_fields=["path", "root"])
+        self.assertEqual(updated.updated_at, self.post.updated_at)
+        self.assertEqual(Activity.objects.count(), events)
+        self.assertFalse(Notification.objects.exists())
+        deleted = PostService.delete_post(self.alice, self.post)
+        PostService.delete_post(self.alice, self.post)
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(Activity.objects.count(), events + 1)
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.updated_at, deleted.updated_at)
+
+    def test_changes_exclude_blocked_and_inactive_participants(self):
+        for blocker, blocked in ((self.alice, self.bob), (self.bob, self.alice)):
+            with self.subTest(blocker=blocker.username):
+                reply = PostService.reply(self.bob, self.post, body="Reply")
+                PostService.reply(self.carl, reply, body="Nested")
+                User.objects.filter(pk=self.carl.pk).update(is_active=False)
+                block = Block.objects.create(blocker=blocker, blocked=blocked)
+                Notification.objects.all().delete()
+                PostService.update_post(self.bob, reply, body="Edited")
+                PostService.delete_post(self.bob, reply)
+                self.assertFalse(Notification.objects.exists())
+                block.delete()
+
+    def test_reply_lifecycle_api_keeps_notification_contract_and_hides_deleted_text(
+        self,
+    ):
+        writer = APIClient()
+        writer.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(self.bob)}"
+        )
+        created = writer.post(
+            reverse("posts:reply", args=[self.post.pk]),
+            {"body": "Removed secret"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        reply_id = created.json()["data"]["id"]
+        updated = writer.patch(
+            reverse("posts:update", args=[reply_id]),
+            {"body": "Edited secret"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(
+            writer.delete(reverse("posts:delete", args=[reply_id])).status_code, 200
+        )
+        response = self.inbox()
+        items = response.json()["data"]
+        self.assertEqual(
+            [item["event_type"] for item in items],
+            ["post_deleted", "post_updated", "reply"],
+        )
+        self.assertEqual(response.json()["meta"]["pagination"]["count"], 3)
+        self.assertEqual(
+            self.client.get(reverse("notifications-unread-count")).json()["data"],
+            {"unread_count": 3},
+        )
+        data = items[0]
+        self.assertEqual(
+            set(data), {"id", "event_type", "actor", "subject", "read", "timestamp"}
+        )
+        self.assertEqual(data["event_type"], "post_deleted")
+        self.assertTrue(data["subject"]["is_deleted"])
+        self.assertTrue(data["subject"]["available"])
+        self.assertIsNone(data["subject"]["title"])
+        self.assertIsNone(data["subject"]["excerpt"])
+        self.assertEqual(data["subject"]["root_id"], self.post.pk)
+        self.assertEqual(data["subject"]["media"]["tmdb_id"], 550)
+        self.assertNotIn("Removed secret", response.content.decode())
+        self.assertNotIn("Edited secret", response.content.decode())
+
+    def test_changes_and_notifications_roll_back_together(self):
+        reply = PostService.reply(self.bob, self.post, body="Original")
+        Notification.objects.all().delete()
+        events = Activity.objects.count()
+        for operation in (
+            lambda: PostService.update_post(self.bob, reply, body="Edited"),
+            lambda: PostService.delete_post(self.bob, reply),
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(RuntimeError), transaction.atomic():
+                    operation()
+                    self.assertEqual(Notification.objects.count(), 1)
+                    raise RuntimeError("rollback")
+                reply.refresh_from_db()
+                self.assertEqual(reply.body, "Original")
+                self.assertFalse(reply.is_deleted)
+                self.assertEqual(Activity.objects.count(), events)
+                self.assertFalse(Notification.objects.exists())
+
+    def test_notification_failure_rolls_back_edits_and_deletions(self):
+        reply = PostService.reply(self.bob, self.post, body="Original")
+        Notification.objects.all().delete()
+        events = Activity.objects.count()
+        for operation in (
+            lambda: PostService.update_post(self.bob, reply, body="Edited"),
+            lambda: PostService.delete_post(self.bob, reply),
+        ):
+            with (
+                self.subTest(operation=operation),
+                patch.object(NotificationService, "notify", side_effect=RuntimeError),
+            ):
+                with self.assertRaises(RuntimeError):
+                    operation()
+                reply.refresh_from_db()
+                self.assertEqual(reply.body, "Original")
+                self.assertFalse(reply.is_deleted)
+                self.assertEqual(Activity.objects.count(), events)
+                self.assertFalse(Notification.objects.exists())
 
 
 class NotificationPayloadTests(NotificationTestCase):
@@ -569,6 +740,19 @@ class NotificationSchemaTests(SimpleTestCase):
         self.assertIn("actor", properties)
         self.assertIn("subject", properties)
         self.assertNotIn("target_url", properties)
+        self.assertNotIn("activity_id", properties)
+        event_schema = properties["event_type"]["allOf"][0]["$ref"].rsplit("/", 1)[-1]
+        self.assertEqual(
+            set(components[event_schema]["enum"]),
+            {
+                "follow",
+                "like",
+                "reply",
+                "post_updated",
+                "post_deleted",
+                "export_link_emailed",
+            },
+        )
         self.assertTrue(properties["actor"]["nullable"])
         self.assertEqual(len(components["NotificationSubject"]["oneOf"]), 4)
         export = components["NotificationExportSubject"]["properties"]
@@ -582,6 +766,71 @@ class NotificationSchemaTests(SimpleTestCase):
 
 
 class NotificationMigrationTests(TransactionTestCase):
+    def test_discussion_migration_preserves_other_alerts_and_reverses(self):
+        old = ("notifications", "0005_export_link_notifications")
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        executor.migrate([old])
+        try:
+            old_apps = executor.loader.project_state([old]).apps
+            OldNotification = old_apps.get_model("notifications", "Notification")
+            recipient = User.objects.create_user(username="migration-reader")
+            actor = User.objects.create_user(username="migration-writer")
+            media = Media.objects.create(tmdb_id=550, media_type="movie", title="Movie")
+            post = Post.objects.create(
+                author=actor, media=media, title="Post", path="1"
+            )
+            export = ExportRequest.objects.create(
+                user=recipient, expires_at=timezone.now() + timedelta(hours=1)
+            )
+            for event, target in (
+                ("follow", actor),
+                ("like", post),
+                ("reply", post),
+                ("mention", post),
+                ("export_link_emailed", export),
+            ):
+                OldNotification.objects.create(
+                    recipient_id=recipient.pk,
+                    actor_id=None if event == "export_link_emailed" else actor.pk,
+                    event_type=event,
+                    content_type_id=ContentType.objects.get_for_model(target).pk,
+                    object_id=str(target.pk),
+                    read=event == "follow",
+                )
+            OldNotification.objects.update(timestamp=timezone.now() - timedelta(days=2))
+            preserved = list(
+                OldNotification.objects.exclude(event_type="mention")
+                .order_by("pk")
+                .values()
+            )
+            MigrationExecutor(connection).migrate(latest)
+            self.assertEqual(
+                list(Notification.objects.order_by("pk").values(*preserved[0])),
+                preserved,
+            )
+            self.assertFalse(
+                Notification.objects.filter(activity_id__isnull=False).exists()
+            )
+            for _ in range(2):
+                activity = Activity.objects.create(
+                    user=actor, event_type=EventType.POST_UPDATED
+                )
+                NotificationService.notify(
+                    recipient,
+                    actor,
+                    Notification.Type.POST_UPDATED,
+                    post,
+                    activity_id=activity.pk,
+                )
+            self.assertEqual(Notification.objects.count(), 6)
+            MigrationExecutor(connection).migrate([old])
+            self.assertEqual(
+                list(OldNotification.objects.order_by("pk").values()), preserved
+            )
+        finally:
+            MigrationExecutor(connection).migrate(latest)
+
     def test_legacy_duplicates_normalize_before_unique_constraint(self):
         old = ("notifications", "0003_alter_notification_event_type")
         new = ("notifications", "0004_rich_notifications")
@@ -609,12 +858,18 @@ class NotificationMigrationTests(TransactionTestCase):
                 timestamp=timezone.now() - timedelta(days=1)
             )
             MigrationExecutor(connection).migrate([new])
-            self.assertEqual(Notification.objects.count(), 1)
-            kept = Notification.objects.get()
+            migrated_apps = (
+                MigrationExecutor(connection).loader.project_state([new]).apps
+            )
+            MigratedNotification = migrated_apps.get_model(
+                "notifications", "Notification"
+            )
+            self.assertEqual(MigratedNotification.objects.count(), 1)
+            kept = MigratedNotification.objects.get()
             self.assertEqual(kept.pk, newest.pk)
             self.assertEqual(kept.event_type, Notification.Type.FOLLOW)
             with self.assertRaises(IntegrityError), transaction.atomic():
-                Notification.objects.create(
+                MigratedNotification.objects.create(
                     **{**values, "event_type": Notification.Type.FOLLOW}
                 )
         finally:
@@ -712,29 +967,36 @@ class NotificationRefactorTests(TestCase):
                 self.assertEqual(notification.event_type, canonical)
 
     def test_unsupported_events_fail_without_creating_notifications(self):
-        with self.assertRaisesMessage(
-            ValueError, "Unsupported notification event type."
-        ):
-            NotificationService.notify(
-                self.recipient, self.actor, "unsupported", self.post
-            )
+        for event in ("unsupported", "mention"):
+            with (
+                self.subTest(event=event),
+                self.assertRaisesMessage(
+                    ValueError, "Unsupported notification event type."
+                ),
+            ):
+                NotificationService.notify(self.recipient, self.actor, event, self.post)
         self.assertFalse(Notification.objects.exists())
 
-    def test_mention_limit_and_duplicate_saves_are_preserved(self):
-        names = [f"mentioned{number:02}" for number in range(51)]
-        User.objects.bulk_create([User(username=name) for name in names])
-        post = PostService.create_post(
-            self.actor,
-            self.media,
-            title="Mentions",
-            body=" ".join(f"@{name}" for name in names),
+    def test_post_change_requires_action_identity_and_a_post_target(self):
+        for event, target, activity_id in (
+            (Notification.Type.POST_UPDATED, self.post, None),
+            (Notification.Type.POST_DELETED, self.actor, 1),
+            (Notification.Type.LIKE, self.post, 1),
+        ):
+            with self.subTest(event=event), self.assertRaises(ValueError):
+                NotificationService.notify(
+                    self.recipient, self.actor, event, target, activity_id=activity_id
+                )
+        self.assertIsNone(
+            NotificationService.notify(
+                self.recipient,
+                self.actor,
+                Notification.Type.POST_DELETED,
+                self.post,
+                activity_id=1,
+            )
         )
-        NotificationService.notify_post(post, created=True)
-        self.assertEqual(Notification.objects.count(), 50)
-        self.assertSetEqual(
-            set(Notification.objects.values_list("recipient__username", flat=True)),
-            set(names[:50]),
-        )
+        self.assertFalse(Notification.objects.exists())
 
     def test_notification_failure_rolls_back_the_reply(self):
         with patch.object(
@@ -1057,6 +1319,46 @@ class NotificationConcurrencyTests(TransactionTestCase):
         self.assertEqual(Notification.objects.count(), 1)
 
     @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_action_notifications_are_deduplicated(self):
+        activity = Activity.objects.create(
+            user=self.actor, event_type=EventType.POST_UPDATED
+        )
+        results = self.run_concurrently(
+            lambda: (
+                NotificationService.notify(
+                    self.recipient,
+                    self.actor,
+                    Notification.Type.POST_UPDATED,
+                    self.post,
+                    activity_id=activity.pk,
+                ).pk
+            )
+        )
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(Notification.objects.count(), 1)
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_identical_post_changes_create_one_action(self):
+        reply = PostService.reply(self.actor, self.post, body="Original")
+        Notification.objects.all().delete()
+        for event, operation in (
+            (
+                EventType.POST_UPDATED,
+                lambda: PostService.update_post(self.actor, reply, body="Edited"),
+            ),
+            (
+                EventType.POST_DELETED,
+                lambda: PostService.delete_post(self.actor, reply),
+            ),
+        ):
+            with self.subTest(event=event):
+                self.run_concurrently(operation)
+                self.assertEqual(Activity.objects.filter(event_type=event).count(), 1)
+                self.assertEqual(
+                    Notification.objects.filter(event_type=event).count(), 1
+                )
+
+    @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_read_requests_are_idempotent(self):
         alert = NotificationService.notify(
             self.recipient, self.actor, Notification.Type.LIKE, self.post
@@ -1330,17 +1632,21 @@ class ExportEmailNotificationMigrationTests(TransactionTestCase):
         latest = executor.loader.graph.leaf_nodes()
         executor.migrate([("notifications", "0004_rich_notifications")])
         try:
+            old_apps = executor.loader.project_state(
+                [("notifications", "0004_rich_notifications")]
+            ).apps
+            OldNotification = old_apps.get_model("notifications", "Notification")
             owner = User.objects.create_user(username="migration-export-owner")
             actor = User.objects.create_user(username="migration-export-actor")
-            notification = Notification.objects.create(
-                recipient=owner,
-                actor=actor,
+            notification = OldNotification.objects.create(
+                recipient_id=owner.pk,
+                actor_id=actor.pk,
                 event_type="follow",
-                content_type=ContentType.objects.get_for_model(User),
+                content_type_id=ContentType.objects.get_for_model(User).pk,
                 object_id=str(actor.pk),
             )
             MigrationExecutor(connection).migrate(latest)
-            notification.refresh_from_db()
+            notification = Notification.objects.get(pk=notification.pk)
             self.assertEqual(notification.actor_id, actor.pk)
             export = ExportRequest.objects.create(
                 user=owner, expires_at=timezone.now() + timedelta(hours=1)
