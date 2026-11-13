@@ -88,7 +88,10 @@ notification_list_schema = extend_schema(
     description=(
         "Newest first, 20 per page. Includes current actor identity and "
         "user/post/media/export summaries without navigation URLs. Blocked actors are "
-        "excluded. Deleted posts "
+        "excluded. Events are follow, like, reply, post_updated, post_deleted and "
+        "export_link_emailed. Post edits/deletions notify the parent author and "
+        "authors of replies beneath that post, once per action. @username text "
+        "does not create a notification. Deleted posts "
         "have no title or excerpt; removed or unsupported targets are unavailable. "
         "System notifications have a null actor. export_link_emailed confirms that "
         "the email service accepted the export email, not delivery to the inbox. "

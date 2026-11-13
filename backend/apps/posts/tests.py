@@ -571,22 +571,26 @@ class PostContractTests(PostFixtures, TestCase):
         PostService.delete_post(self.author, self.post)
         reply = PostService.reply(self.viewer, self.post, body="@post_other hello")
         self.assertEqual(reply.root_id, self.post.pk)
-        self.assertFalse(Notification.objects.filter(event_type="reply").exists())
-        self.assertEqual(Notification.objects.filter(event_type="mention").count(), 1)
+        self.assertFalse(Notification.objects.exists())
         self.assertEqual(
             [p["id"] for p in PostService.thread(reply)], [self.post.pk, reply.pk]
         )
 
-    def test_metadata_saves_do_not_duplicate_reply_or_mention_notifications(self):
+    def test_metadata_saves_do_not_notify_but_content_edits_do(self):
         reply = PostService.reply(
             self.viewer, self.post, body="@post_author @post_other hello"
         )
         self.assertEqual(Notification.objects.filter(event_type="reply").count(), 1)
-        self.assertEqual(Notification.objects.filter(event_type="mention").count(), 1)
+        reply.save(update_fields=["path", "root"])
+        self.assertEqual(Notification.objects.count(), 1)
         PostService.update_post(
             self.viewer, reply, body="@post_author @post_other edited"
         )
         self.assertEqual(Notification.objects.count(), 2)
+        self.assertEqual(
+            Notification.objects.get(event_type="post_updated").recipient_id,
+            self.author.pk,
+        )
         event = Activity.objects.filter(event_type=EventType.POST_CREATED).first()
         self.assertEqual(
             event.properties,

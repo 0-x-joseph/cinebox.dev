@@ -4,6 +4,7 @@ from django.db import transaction
 
 from apps.activity.choices import EventType
 from apps.activity.services import log
+from apps.notifications.services import NotificationService
 from apps.posts.exceptions import (
     DepthLimitExceeded,
     InvalidPostDataError,
@@ -181,6 +182,7 @@ class PostService:
                 "media_id": parent.media_id,
             },
         )
+        NotificationService.notify_reply(post)
         return post
 
     @classmethod
@@ -196,17 +198,21 @@ class PostService:
             raise InvalidPostDataError("Deleted posts cannot be edited.")
         if title is None and body is None:
             return post
-        if title is not None:
-            post.title = (title or "").strip()
-        if body is not None:
-            post.body = body or ""
-        if post.parent_id is None and not post.title:
+        new_title = post.title if title is None else (title or "").strip()
+        new_body = post.body if body is None else (body or "")
+        if post.parent_id is None and not new_title:
             raise InvalidPostDataError("Top-level posts require a title.")
-        if post.parent_id is not None and not (post.body or "").strip():
+        if post.parent_id is not None and not new_body.strip():
             raise InvalidPostDataError("Replies require a body.")
+        if (new_title, new_body) == (post.title, post.body):
+            return post
+        post.title, post.body = new_title, new_body
         post.save(update_fields=["title", "body", "updated_at"])
         cls._invalidate_posts(post)
-        log(user, EventType.POST_UPDATED, {"post_id": post.pk})
+        activity = log(user, EventType.POST_UPDATED, {"post_id": post.pk})
+        NotificationService.notify_post_changed(
+            post, activity.event_type, activity_id=activity.pk
+        )
         return post
 
     @classmethod
@@ -224,7 +230,10 @@ class PostService:
             post.body = ""
             post.save(update_fields=["is_deleted", "title", "body", "updated_at"])
             cls._invalidate_posts(post)
-            log(user, EventType.POST_DELETED, {"post_id": post.pk})
+            activity = log(user, EventType.POST_DELETED, {"post_id": post.pk})
+            NotificationService.notify_post_changed(
+                post, activity.event_type, activity_id=activity.pk
+            )
         return post
 
     @classmethod

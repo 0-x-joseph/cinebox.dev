@@ -253,10 +253,12 @@ sh scripts/test-backend.sh apps.chat.tests.PresenceRedisIntegrationTests
 sh scripts/test-backend.sh --parallel 4
 ```
 
-The script requires a local Docker daemon and project dependencies in `.venv`
+The script requires Linux, a local Docker daemon and project dependencies in `.venv`
 (or a Python interpreter selected with `TEST_PYTHON`). It starts disposable
-PostgreSQL 16 and Redis 7 containers on random localhost ports, waits for them,
-and runs `manage.py test` with test-only credentials and `.env` loading disabled.
+PostgreSQL 16 and Redis 7 containers using host networking, each bound to a random
+`127.0.0.1` port. This avoids Docker port publishing and its iptables/DNAT rules.
+It waits for both services, then runs `manage.py test` with test-only credentials
+and `.env` loading disabled.
 The real Redis presence tests run rather than being skipped. Other external
 service URLs point to a closed loopback port, not deployment services.
 
@@ -1571,33 +1573,48 @@ plain text, capped at 240 characters. Soft-deleted posts have `title` and
 the inbox and unread count, even if blocking happened after the alert was made.
 
 Pagination runs in the database before targets are batch-loaded, including
-post/media joins. The old cache of the entire serialized inbox is gone so
-deleted text and stale read flags cannot linger for five minutes. In HTTP
+post/media joins. `NotificationPageSerializer` in `serializers.py` owns pagination;
+`NotificationQuerySet` provides inbox, unread and retention queries. In HTTP
 responses, the list is in `data` and pagination is in `meta.pagination`.
 
-### Signal-based triggers
+### Triggers and recipients
 
-`apps/notifications/signals.py`, registered by `NotificationsConfig.ready()`,
-calls the shared `notify()` service:
+Follow/vote signals and explicit `PostService` calls use `NotificationService`:
 
 | Event type | Trigger | Recipient |
 |---|---|---|
 | `follow` | New follow | User being followed |
 | `like` | New upvote or downvote switched to upvote | Post author |
 | `reply` | New reply | Immediate parent author |
-| `mention` | `@username` in a post/reply title or body | Mentioned user |
+| `post_updated` | Title or body changes | Parent author and users who replied beneath the changed post |
+| `post_deleted` | Post/reply soft-deleted | Same discussion participants |
+| `export_link_emailed` | Export email accepted by the mail service | Export owner |
 
-Mentions use exact usernames, ignore email-address matches, and are bounded to
-50 unique usernames per save. Edits only notify newly added mentions. Mentioning
-a reply's recipient does not create an extra alert. Self-actions, inactive
-recipients and blocked pairs are suppressed. Tree-metadata saves do not notify.
+Root-post changes notify repliers in that thread. Reply changes notify its parent
+author and repliers below that node. Each recipient gets one alert per action.
+Self-actions, inactive recipients and blocked pairs are suppressed. Unchanged
+edits, tree-metadata saves and repeated deletion produce no new event.
+`@username` is ordinary text and does not produce mention notifications.
 
-The database enforces one alert per actor/recipient/event/target. Re-following,
-re-liking or resaving the same content does not flood the inbox. Creation takes
-place in the action's transaction, so a rollback also removes its notification.
-Migration `notifications.0004_rich_notifications` normalizes legacy event types
-and retains the newest historical duplicate before adding that constraint;
-discarded duplicate rows cannot be restored by reversing the migration.
+Follow/like/reply deduplication remains per actor/recipient/event/target; export
+alerts remain deduplicated per owner/export. Edit/delete alerts use the existing
+activity row's ID internally, so separate edits produce separate alerts and
+reprocessing one action preserves its notification and read state. Post mutations,
+activity and notifications share one transaction.
+
+Migration `notifications.0006_discussion_notifications` removes existing mention
+alerts and adds a nullable internal `activity_id`. Other existing alerts retain
+their IDs, timestamps and read state. Reversing removes action-based alerts;
+deleted mention alerts cannot be restored.
+
+### Frontend handoff
+
+The endpoints, response fields, read operations and pagination format stay the
+same. Add `post_updated` ("edited a post/reply") and `post_deleted` ("deleted a
+post/reply") to the event labels; use `subject.parent_id` to distinguish replies.
+Remove `mention` from the supported event types. For deleted subjects, display a
+placeholder using `is_deleted` and the null title/excerpt. Keep the unknown-event
+fallback, and use a system label when `actor` is null for export-email alerts.
 
 ### Delivery and retention
 
@@ -2083,6 +2100,3 @@ backend/
 Docs: `/api/v1/schema/`, `/api/v1/docs/` (Swagger) and `/api/v1/redoc/`.
 
 ---
-
-# Architecture
-![Architecture](ARCHITECTURE.md)

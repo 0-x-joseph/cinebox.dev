@@ -3,6 +3,8 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 
+from apps.notifications.managers import NotificationQuerySet
+
 User = get_user_model()
 
 
@@ -11,7 +13,8 @@ class Notification(models.Model):
         FOLLOW = "follow", "Follow"
         LIKE = "like", "Post like"
         REPLY = "reply", "Reply"
-        MENTION = "mention", "Mention"
+        POST_UPDATED = "post_updated", "Post edited"
+        POST_DELETED = "post_deleted", "Post deleted"
         EXPORT_LINK_EMAILED = "export_link_emailed", "Export link emailed"
 
     recipient = models.ForeignKey(
@@ -34,9 +37,12 @@ class Notification(models.Model):
     target = GenericForeignKey("content_type", "object_id")
 
     event_type = models.CharField(max_length=50, choices=Type.choices)
+    activity_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
     read = models.BooleanField(default=False, db_index=True)
 
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = NotificationQuerySet.as_manager()
 
     class Meta:
         ordering = ["-timestamp", "-id"]
@@ -49,12 +55,17 @@ class Notification(models.Model):
                     "content_type",
                     "object_id",
                 ],
+                condition=models.Q(activity_id__isnull=True),
                 name="unique_notification_event",
             ),
             models.UniqueConstraint(
                 fields=["recipient", "event_type", "content_type", "object_id"],
                 condition=models.Q(actor__isnull=True),
                 name="unique_system_notification_event",
+            ),
+            models.UniqueConstraint(
+                fields=["recipient", "activity_id"],
+                name="unique_notification_activity",
             ),
         ]
         indexes = [

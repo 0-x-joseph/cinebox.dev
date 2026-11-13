@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from datetime import timedelta
 from uuid import UUID
@@ -16,14 +15,13 @@ from apps.posts.models import Post
 from apps.reactions.models import PostVote
 from apps.social.models import Block
 
-MENTION_PATTERN = re.compile(r"(?<![\w@])@([A-Za-z0-9_.-]{1,150})(?![\w.-])")
-MAX_MENTIONS = 50
+User = get_user_model()
 MAX_POST_ID = 2**63 - 1
 
 
 class NotificationService:
     @classmethod
-    def notify(cls, recipient, actor, event_type, target):
+    def notify(cls, recipient, actor, event_type, target, *, activity_id=None):
         aliases = {
             "followed_user": Notification.Type.FOLLOW,
             "liked_post": Notification.Type.LIKE,
@@ -35,6 +33,14 @@ class NotificationService:
             or event_type == Notification.Type.EXPORT_LINK_EMAILED
         ):
             raise ValueError("Unsupported notification event type.")
+        post_change = event_type in (
+            Notification.Type.POST_UPDATED,
+            Notification.Type.POST_DELETED,
+        )
+        if post_change and (not isinstance(target, Post) or activity_id is None):
+            raise ValueError("Post changes require a post and an activity ID.")
+        if not post_change and activity_id is not None:
+            raise ValueError("Only post changes accept an activity ID.")
         if actor.pk == recipient.pk or not recipient.is_active:
             return None
         if Block.objects.filter(
@@ -42,20 +48,9 @@ class NotificationService:
         ).exists():
             return None
         if (
-            hasattr(target, "is_deleted")
-            and not type(target).objects.filter(pk=target.pk, is_deleted=False).exists()
-        ):
-            return None
-
-        content_type = ContentType.objects.get_for_model(target)
-        if (
-            event_type == Notification.Type.MENTION
-            and Notification.objects.filter(
-                recipient=recipient,
-                actor=actor,
-                event_type=Notification.Type.REPLY,
-                content_type=content_type,
-                object_id=str(target.pk),
+            isinstance(target, Post)
+            and not Post.objects.filter(
+                pk=target.pk, is_deleted=event_type == Notification.Type.POST_DELETED
             ).exists()
         ):
             return None
@@ -64,16 +59,15 @@ class NotificationService:
             recipient=recipient,
             actor=actor,
             event_type=event_type,
-            content_type=content_type,
+            content_type=ContentType.objects.get_for_model(target),
             object_id=str(target.pk),
+            activity_id=activity_id,
         )
         return notification
 
     @classmethod
     def notify_export_link_emailed(cls, recipient_id, export_id):
-        recipient = (
-            get_user_model().objects.filter(pk=recipient_id, is_active=True).first()
-        )
+        recipient = User.objects.filter(pk=recipient_id, is_active=True).first()
         if recipient is None:
             return None
         export_id = str(UUID(str(export_id)))
@@ -97,31 +91,23 @@ class NotificationService:
     def inbox(cls, user, *, username=None):
         if username is not None and username != user.username:
             raise NotFound("Not found.")
-        blocked = Block.objects.filter(blocker=user).values("blocked_id")
-        blockers = Block.objects.filter(blocked=user).values("blocker_id")
-        return (
-            Notification.objects.filter(recipient=user)
-            .exclude(actor_id__in=blocked)
-            .exclude(actor_id__in=blockers)
-            .select_related("actor", "content_type")
-            .order_by("-timestamp", "-id")
-        )
+        return Notification.objects.inbox_for(user).with_display_relations()
 
     @classmethod
     def unread_count(cls, user):
-        return cls.inbox(user).filter(read=False).count()
+        return Notification.objects.inbox_for(user).unread().count()
 
     @classmethod
     def mark_read(cls, user, notification_id):
-        inbox = cls.inbox(user)
+        inbox = Notification.objects.inbox_for(user)
         notification = get_object_or_404(inbox, pk=notification_id)
-        inbox.filter(pk=notification.pk, read=False).update(read=True)
+        inbox.unread().filter(pk=notification.pk).update(read=True)
         notification.read = True
         return notification
 
     @classmethod
     def mark_all_read(cls, user):
-        return cls.inbox(user).filter(read=False).update(read=True)
+        return Notification.objects.inbox_for(user).unread().update(read=True)
 
     @classmethod
     def _subject_key(cls, notification):
@@ -149,7 +135,7 @@ class NotificationService:
 
         subjects = {}
         for kind, queryset in (
-            (("users", "user"), get_user_model().objects.all()),
+            (("users", "user"), User.objects.all()),
             (("posts", "post"), Post.objects.select_related("media")),
             (("gdpr", "exportrequest"), ExportRequest.objects.all()),
         ):
@@ -196,39 +182,22 @@ class NotificationService:
         return None
 
     @classmethod
-    def mentioned_names(cls, title, body):
-        return set(MENTION_PATTERN.findall(f"{title or ''}\n{body or ''}"))
-
-    @classmethod
-    def remember_mentions(cls, post):
-        previous = Post.objects.filter(pk=post.pk).values("title", "body").first()
-        post._previous_notification_mentions = (
-            cls.mentioned_names(previous["title"], previous["body"])
-            if previous
-            else set()
-        )
-
-    @classmethod
-    def notify_post(cls, post, *, created):
-        if post.is_deleted:
-            return
-        reply_recipient_id = None
-        if created and post.parent_id and not post.parent.is_deleted:
-            reply = cls.notify(
+    def notify_reply(cls, post):
+        if post.parent_id and not post.parent.is_deleted:
+            return cls.notify(
                 post.parent.author, post.author, Notification.Type.REPLY, post
             )
-            if reply is not None:
-                reply_recipient_id = reply.recipient_id
+        return None
 
-        names = cls.mentioned_names(post.title, post.body)
-        if not created:
-            names -= getattr(post, "_previous_notification_mentions", set())
-        recipients = get_user_model().objects.filter(
-            username__in=sorted(names)[:MAX_MENTIONS]
+    @classmethod
+    def notify_post_changed(cls, post, event_type, *, activity_id):
+        recipients = User.objects.filter(
+            pk__in=Post.objects.participant_author_ids(post)
         )
         for recipient in recipients:
-            if recipient.pk != reply_recipient_id:
-                cls.notify(recipient, post.author, Notification.Type.MENTION, post)
+            cls.notify(
+                recipient, post.author, event_type, post, activity_id=activity_id
+            )
 
     @classmethod
     def purge_read(cls, *, retention_days, batch_size=1000, max_batches=10):
@@ -236,14 +205,14 @@ class NotificationService:
         deleted = 0
         for _ in range(max_batches):
             ids = list(
-                Notification.objects.filter(read=True, timestamp__lt=cutoff)
+                Notification.objects.read_before(cutoff)
                 .order_by("timestamp", "pk")
                 .values_list("pk", flat=True)[:batch_size]
             )
             if not ids:
                 break
-            count, _ = Notification.objects.filter(
-                pk__in=ids, read=True, timestamp__lt=cutoff
-            ).delete()
+            count, _ = (
+                Notification.objects.read_before(cutoff).filter(pk__in=ids).delete()
+            )
             deleted += count
         return deleted

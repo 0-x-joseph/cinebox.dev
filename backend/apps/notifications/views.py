@@ -10,11 +10,10 @@ from apps.notifications.docs import (
     notification_read_schema,
     notification_unread_count_schema,
 )
-from apps.notifications.pagination import NotificationPagination
 from apps.notifications.serializers import (
+    NotificationPageSerializer,
     NotificationReadRequestSerializer,
     NotificationReadSerializer,
-    NotificationSerializer,
     NotificationsReadAllSerializer,
     NotificationUnreadCountSerializer,
 )
@@ -30,12 +29,7 @@ def get_notifications(request):
 
 def _inbox_response(request, username=None):
     inbox = NotificationService.inbox(request.user, username=username)
-    paginator = NotificationPagination()
-    page = paginator.paginate_queryset(inbox, request)
-    NotificationService.hydrate_subjects(page)
-    response = paginator.get_paginated_response(
-        NotificationSerializer(page, many=True).data
-    )
+    response = Response(NotificationPageSerializer.paginate(inbox, request))
     response["Cache-Control"] = "private, no-store"
     return response
 

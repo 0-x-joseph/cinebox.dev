@@ -1,8 +1,10 @@
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema_field
 from rest_framework import serializers
+from rest_framework.pagination import PageNumberPagination
 
 from apps.notifications.models import Notification
+from apps.notifications.services import NotificationService
 from apps.users.models import User
 from apps.users.serializers import AvatarField
 
@@ -89,8 +91,6 @@ class NotificationSerializer(serializers.ModelSerializer):
         if hasattr(obj, "_notification_subject"):
             target = obj._notification_subject
         elif kind == "export":
-            from apps.notifications.services import NotificationService
-
             NotificationService.hydrate_subjects([obj])
             target = obj._notification_subject
         else:
@@ -126,6 +126,29 @@ class NotificationSerializer(serializers.ModelSerializer):
             "is_deleted": target.is_deleted,
             "media": NotificationMediaSerializer(target.media).data,
         }
+
+
+class NotificationPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    next = serializers.URLField(read_only=True, allow_null=True)
+    previous = serializers.URLField(read_only=True, allow_null=True)
+    results = NotificationSerializer(many=True, read_only=True)
+
+    @classmethod
+    def paginate(cls, queryset, request):
+        paginator = PageNumberPagination()
+        paginator.page_size = 20
+        page = paginator.paginate_queryset(queryset, request)
+        NotificationService.hydrate_subjects(page)
+        return cls(
+            {
+                "count": paginator.page.paginator.count,
+                "next": paginator.get_next_link(),
+                "previous": paginator.get_previous_link(),
+                "results": page,
+            },
+            context={"request": request},
+        ).data
 
 
 class NotificationReadRequestSerializer(serializers.Serializer):
