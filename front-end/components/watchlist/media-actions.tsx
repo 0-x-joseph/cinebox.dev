@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { Bookmark, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import type { MediaItem, MediaId } from "@/lib/media-api";
 import { toggleReaction } from "@/lib/library-api";
 import { resolveMediaId } from "@/lib/watchlist-api";

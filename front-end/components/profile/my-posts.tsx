@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { communityApi, mediaHref } from "@/lib/community-api";
 import type { Post } from "@/lib/posts-api";
 import { Button } from "@/components/ui/button";

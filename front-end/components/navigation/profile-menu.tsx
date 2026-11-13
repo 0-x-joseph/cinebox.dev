@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { LogOut, UserRound } from "lucide-react";
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 import { authApi } from "@/lib/auth-api";

@@ -2,7 +2,7 @@
 
 // Adapted for CineBox from the interaction shown in DHxWhy's 21st.dev gallery.
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Film, Radio } from "lucide-react";
 import { useRef, useState } from "react";
 import styles from "./airplane-window-gallery.module.css";

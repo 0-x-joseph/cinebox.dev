@@ -8,7 +8,7 @@ import { getSession } from "@/lib/auth-session";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import Image from "next/image";
 import {
   ArrowLeft,

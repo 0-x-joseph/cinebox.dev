@@ -4,7 +4,7 @@ import { collectionText, collectionCreator } from "@/lib/collection-text";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { ArrowRight, Film, Layers, Star } from "lucide-react";
 import { TrendingRail } from "./trending-rail";
 import { hasHomeArtwork, withHomeArtwork } from "@/lib/home-artwork";

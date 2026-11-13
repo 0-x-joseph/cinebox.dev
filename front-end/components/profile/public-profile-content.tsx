@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ArrowBigUp, Film, MessageCircle } from "lucide-react";
 import { FeedbackAlert } from "@/components/ui/feedback-alert";

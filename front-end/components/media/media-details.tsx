@@ -4,10 +4,10 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { ArrowUpRight, Film, Star } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import { CommunityRating } from "./community-ratings";
+import { CommunityRating } from "./community-rating";
 import { PersonalRating } from "./personal-rating";
 import { MediaCollections } from "@/components/watchlist/media-collections";
 import { MediaActions } from "@/components/watchlist/media-actions";

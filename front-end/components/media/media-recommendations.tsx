@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { Film } from "lucide-react";
 import type { MediaType } from "@/lib/media-api";
 import {

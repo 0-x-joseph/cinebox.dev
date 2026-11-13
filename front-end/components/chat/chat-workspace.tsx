@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import StreamingText from "@/components/StreamingText";
 import ThinkingState from "@/components/ThinkingState";
 import { useEffect, useRef, useState, type FormEvent } from "react";

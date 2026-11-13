@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, LoaderCircle, LockKeyhole, Mail, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useRouter } from "next/navigation";
 
 import { ProviderIcon } from "@/components/auth/provider-icon";

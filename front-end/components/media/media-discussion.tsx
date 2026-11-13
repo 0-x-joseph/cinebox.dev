@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { getSession } from "@/lib/auth-session";
 
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Film, MessageSquare, PenLine } from "lucide-react";

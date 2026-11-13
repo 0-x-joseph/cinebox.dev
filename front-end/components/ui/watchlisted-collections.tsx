@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { ArrowUpRight, Globe2, LockKeyhole } from "lucide-react";
 import type { Watchlist } from "@/lib/watchlist-api";
 import { collectionText, collectionCreator } from "@/lib/collection-text";

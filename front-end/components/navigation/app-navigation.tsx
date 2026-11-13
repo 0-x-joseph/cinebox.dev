@@ -10,7 +10,7 @@ import {
   type SVGProps,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { Bookmark, Compass, Home, Menu, MessagesSquare, Search, UserRound, X } from "lucide-react";
 
 import { ChatAvatar } from "@/components/chat/chat-avatar";

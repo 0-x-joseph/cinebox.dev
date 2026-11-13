@@ -3,7 +3,7 @@
 // Image-card rail adapted to movie data from Abishekaraj Immanuel's 21st.dev preview.
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { ArrowLeft, ArrowRight, Film } from "lucide-react";
 import type { MediaItem } from "@/lib/media-api";
 import styles from "./carousel-card.module.css";

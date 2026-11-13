@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { normalizeChatMarkdown, remarkTitleReferences } from "@/lib/chat-markdown";

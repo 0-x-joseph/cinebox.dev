@@ -3,7 +3,7 @@
 import { collectionText, collectionCreator } from "@/lib/collection-text";
 import { WatchlistArtwork } from "./watchlist-artwork";
 
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Bookmark, Globe2, LockKeyhole, Plus, Search, Users } from "lucide-react";
 import { watchlistRefreshEvents } from "@/lib/watchlist-events";
