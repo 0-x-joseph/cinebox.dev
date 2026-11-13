@@ -3,8 +3,11 @@ export type SessionUser = { id: string | number; username: string; [key: string]
 let refreshing: Promise<boolean> | null = null;
 let csrfLoading: Promise<void> | null = null;
 let sessionLoading: Promise<SessionUser | null> | null = null;
+let sessionVersion = 0;
 
 export function sessionChanged() {
+  sessionVersion += 1;
+  sessionLoading = null;
   try {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
@@ -92,7 +95,9 @@ export async function cookieFetch(
 }
 
 export function getSession(): Promise<SessionUser | null> {
-  sessionLoading ??= cookieFetch("users/me/", {}, true, true)
+  if (sessionLoading) return sessionLoading;
+  const version = sessionVersion;
+  const pending = cookieFetch("users/me/", {}, true, true)
     .then(async (response) => {
       if (response.status === 401) return null;
       if (!response.ok) throw new Error("We could not check your session. Please try again.");
@@ -101,8 +106,16 @@ export function getSession(): Promise<SessionUser | null> {
       if (!user?.id) throw new Error("Invalid session response.");
       return user as SessionUser;
     })
+    .then(
+      (user) => (version === sessionVersion ? user : getSession()),
+      (error) => {
+        if (version !== sessionVersion) return getSession();
+        throw error;
+      },
+    )
     .finally(() => {
-      sessionLoading = null;
+      if (sessionLoading === pending) sessionLoading = null;
     });
+  sessionLoading = pending;
   return sessionLoading;
 }

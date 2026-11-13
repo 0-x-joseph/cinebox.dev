@@ -144,11 +144,12 @@ export const watchlistApi = {
         { optionalAuth: true },
       ),
     ),
-  byMedia: async (mediaId: MediaId, page = 1) =>
+  byMedia: async (mediaId: MediaId, page = 1, pageSize = 5) =>
     pageOf(
-      await watchRequest<Page<Watchlist>>(`by-media/${encodeURIComponent(mediaId)}/?page=${page}`, {
-        optionalAuth: true,
-      }),
+      await watchRequest<Page<Watchlist>>(
+        `by-media/${encodeURIComponent(mediaId)}/?page=${page}&page_size=${pageSize}`,
+        { optionalAuth: true },
+      ),
     ),
   user: async (username: string, page = 1, q = "") =>
     pageOf(

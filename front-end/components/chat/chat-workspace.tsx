@@ -29,6 +29,7 @@ export interface ChatWorkspaceProps {
   busy: boolean;
   error: string;
   signedIn: boolean;
+  sessionLoading?: boolean;
   draft: string;
   setDraft: (value: string) => void;
   onSend: (text: string) => void;
@@ -52,6 +53,7 @@ export function ChatWorkspace({
   busy,
   error,
   signedIn,
+  sessionLoading = false,
   draft,
   setDraft,
   onSend,
@@ -262,7 +264,11 @@ export function ChatWorkspace({
         </div>
         <div className={styles.composerWrap}>
           {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
-          {!signedIn ? (
+          {sessionLoading ? (
+            <div className={styles.signIn} role="status">
+              <p>Checking your session…</p>
+            </div>
+          ) : !signedIn ? (
             <div className={styles.signIn}>
               <p>Sign in to talk with your movie companion.</p>
               <Link href="/login?next=%2Fchat">
