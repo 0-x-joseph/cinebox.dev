@@ -663,8 +663,6 @@ export function AuthExperience({
         </section>
         <AuthForm
           className={styles.form}
-          logoSrc="/favicon.ico"
-          logoAlt="CineBox"
           title={title}
           description={description}
           content={content}
