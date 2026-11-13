@@ -93,3 +93,30 @@ test("concurrent session callers share a probe and renew an expired cookie once"
     else globalThis.document = originalDocument;
   }
 });
+
+test("login replaces a pending session probe and discards its stale result", async () => {
+  const originals = { fetch: globalThis.fetch, window: globalThis.window, localStorage: globalThis.localStorage };
+  globalThis.window = new EventTarget();
+  globalThis.localStorage = { removeItem() {}, setItem() {} };
+  try {
+    const { getSession, sessionChanged } = await load("../lib/auth-session.ts");
+    const finish = [];
+    globalThis.fetch = () => new Promise((resolve) => finish.push(resolve));
+    const oldProbe = getSession();
+    sessionChanged();
+    const newProbe = getSession();
+    assert.notEqual(oldProbe, newProbe);
+    finish[0](Response.json({ data: { id: 1, username: "old-account" } }));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(getSession(), newProbe);
+    finish[1](Response.json({ data: { id: 2, username: "current-account" } }));
+    for (const user of await Promise.all([oldProbe, newProbe]))
+      assert.deepEqual(user, { id: 2, username: "current-account" });
+    assert.equal(finish.length, 2);
+  } finally {
+    for (const [key, value] of Object.entries(originals)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});

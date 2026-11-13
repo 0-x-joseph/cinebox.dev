@@ -79,7 +79,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("auth-session-changed", changed);
       window.removeEventListener("focus", changed);
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!owner || owner !== currentOwner.current) return;
@@ -186,6 +186,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     active: ready ? (conversations.find((item) => item.id === activeId) ?? null) : null,
     busy,
     error,
+    sessionLoading: !ready,
     signedIn: ready && !!owner,
     draft: ready ? draft : "",
     setDraft,
@@ -226,7 +227,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           <ChatLauncher
             open={open}
             onClick={() => {
-              if (!ready || !owner) {
+              if (!ready) return;
+              if (!owner) {
                 router.push("/login?next=%2Fchat");
                 return;
               }
