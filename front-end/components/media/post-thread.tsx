@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useRef, useState } from "react";
 import {
   ArrowBigDown,

@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { ArrowRight, ChevronLeft, ChevronRight, Film, LoaderCircle, Star } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useRef, useState } from "react";
 import { mediaApi, type MediaItem } from "@/lib/media-api";
 import { Card } from "@/components/ui/card";

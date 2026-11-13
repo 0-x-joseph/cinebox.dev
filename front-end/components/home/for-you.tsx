@@ -4,7 +4,7 @@ import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { ArrowRight, ChevronLeft, ChevronRight, Film } from "lucide-react";
 import { withHomeArtwork } from "@/lib/home-artwork";
 import { getForYou, type Recommendation } from "@/lib/recommendations-api";

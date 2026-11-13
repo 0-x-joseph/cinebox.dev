@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { blocksApi, type BlockStatus, type BlockedUser } from "@/lib/community-api";
 import { Button } from "@/components/ui/button";
 

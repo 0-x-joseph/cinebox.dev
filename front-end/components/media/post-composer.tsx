@@ -2,7 +2,7 @@
 
 import { FeedbackAlert } from "@/components/ui/feedback-alert";
 
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useId, useRef, useState } from "react";
 import { Globe2, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";

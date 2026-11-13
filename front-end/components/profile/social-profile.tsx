@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useRef, useState } from "react";
 import { ProfileError, usersApi, type PublicProfile, type UserProfile } from "@/lib/users-api";
 import { socialApi } from "@/lib/social-api";

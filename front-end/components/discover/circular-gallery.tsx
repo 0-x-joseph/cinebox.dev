@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera, Mesh, Plane, Program, Raycast, Renderer, Texture, Transform } from "ogl";
-import Link from "next/link";
+import Link from "@/components/ui/app-link";
 import { useEffect, useRef, useState } from "react";
 
 import styles from "./circular-gallery.module.css";
