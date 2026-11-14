@@ -108,13 +108,15 @@ class MeAPITests(APIAuthMixin, APITestCase):
         response = self.client.get(self.me_url)
         self.assertFalse(response.data["is_verified"])
 
-    def test_first_and_last_name_absent_from_response(self):
-        # AbstractUser columns, never populated by any code path. Kept in the
-        # database but no longer part of the API shape.
+    def test_first_and_last_name_included_in_response(self):
+        self.user.first_name = "Ada"
+        self.user.last_name = "Lovelace"
+        self.user.save(update_fields=["first_name", "last_name"])
         self._auth(self.user)
         response = self.client.get(self.me_url)
-        self.assertNotIn("first_name", response.data)
-        self.assertNotIn("last_name", response.data)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["first_name"], "Ada")
+        self.assertEqual(response.data["last_name"], "Lovelace")
 
     def test_me_patch_invalid_data(self):
         self._auth(self.user)
