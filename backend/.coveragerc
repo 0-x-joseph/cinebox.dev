@@ -1,5 +1,9 @@
 [run]
 source = .
+concurrency = multiprocessing,thread
+parallel = true
+# Django terminates its worker pool; save each worker's data on SIGTERM.
+sigterm = true
 omit =
     *apps.py
     *migrations/*

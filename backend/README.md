@@ -198,8 +198,10 @@ three backend jobs:
   with `poetry-audit-plugin` and Safety's advisory database. Findings and
   scanner/database errors fail the job; the audit still runs if Bandit fails.
 - `backend-tests`: Django system/migration checks and the full test suite with
-  PostgreSQL 16, plus an uploaded coverage XML report. Cache and Channels use the
-  existing in-memory test configuration; Redis, SMTP, TMDB, AI, and S3 are not needed.
+  eight parallel workers, using `scripts/test-backend.sh` to provision disposable
+  PostgreSQL 16 and Redis 7 containers. Worker coverage is combined into an uploaded
+  XML report. Cache and Channels use the existing in-memory test configuration;
+  presence and dependency-health tests use the isolated Redis instance.
 
 The parent Cinebox workflow owns the main-branch PR/push triggers, secret scan,
 AI/frontend jobs, Compose tests, concurrency, and image publishing. Replace its
@@ -237,7 +239,7 @@ The schedule requires the workflow on the default branch, and GitHub may start i
 later than the requested time.
 
 These jobs do not use production secrets or deploy/publish images. Only the test
-job starts a database, an isolated PostgreSQL service with CI-only credentials.
+job starts PostgreSQL and Redis, with test-only credentials managed by the script.
 Security reports are uploaded even when scans fail, when those reports exist.
 Poetry is pinned to 2.5.1. The security job uses `poetry run poetry audit` so the
 audit plugin from the project's locked dev dependencies is available.
@@ -247,16 +249,18 @@ audit plugin from the project's locked dev dependencies is available.
 From `backend/`, use the single test entry point:
 
 ```bash
-sh scripts/test-backend.sh
-sh scripts/test-backend.sh apps.watchlists
-sh scripts/test-backend.sh apps.chat.tests.PresenceRedisIntegrationTests
-sh scripts/test-backend.sh --parallel 4
+bash scripts/test-backend.sh
+bash scripts/test-backend.sh apps.watchlists
+bash scripts/test-backend.sh apps.chat.tests.PresenceRedisIntegrationTests
+bash scripts/test-backend.sh --parallel 4
 ```
 
-The script requires Linux, a local Docker daemon and project dependencies in `.venv`
-(or a Python interpreter selected with `TEST_PYTHON`). It starts disposable
-PostgreSQL 16 and Redis 7 containers using host networking, each bound to a random
-`127.0.0.1` port. This avoids Docker port publishing and its iptables/DNAT rules.
+The Bash script requires Linux, a local Docker daemon, `ss` (iproute2), `setsid`
+(util-linux), GNU coreutils, and project dependencies in `.venv` (or a Python
+executable selected with `TEST_PYTHON`). These tools are available on Ubuntu CI
+runners. It starts disposable PostgreSQL 16 and Redis 7 containers using host
+networking, each bound to a random `127.0.0.1` port. This avoids Docker port
+publishing and its iptables/DNAT rules.
 It waits for both services, then runs `manage.py test` with test-only credentials
 and `.env` loading disabled.
 The real Redis presence tests run rather than being skipped. Other external
@@ -267,14 +271,30 @@ interruption. Existing application containers/databases are never reused or
 stopped. Django test labels/options are forwarded and its exit code is preserved;
 `--keepdb` does not retain the disposable PostgreSQL container between runs.
 
+To run the same checks and parallel coverage as CI:
+
+```bash
+TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8
+poetry run coverage combine
+poetry run coverage report
+mkdir -p reports
+poetry run coverage xml -o reports/coverage.xml
+```
+
+Both switches default to `0` and can be enabled independently. `TEST_CHECKS=1`
+runs `check`, `makemigrations --check --dry-run`, and `migrate --noinput` before
+tests, using the same isolated services and environment. `TEST_COVERAGE=1` clears
+previous coverage data and runs tests through the selected Python executable's
+`-m coverage run`. The coverage configuration measures multiprocessing workers
+and threads; run `coverage combine` before generating reports, even for a serial
+run. CI attempts to combine and report coverage after test success or failure.
+
 Run security checks locally from `backend/`:
 
 ```bash
 poetry check --lock
 poetry run bandit -c pyproject.toml -r apps core manage.py -ll
 poetry run poetry audit --json
-SESSION_COOKIE_SECURE=true poetry run coverage run manage.py test --noinput
-poetry run coverage report
 ```
 
 The nested `poetry run poetry audit` uses the plugin installed in the project dev
@@ -1589,7 +1609,7 @@ request-ID, CSRF-cookie and access-logging middleware live in `core/middlewares.
 Run the health and shared logging tests with:
 
 ```bash
-./scripts/test-backend.sh apps.health core.test_logging
+bash scripts/test-backend.sh apps.health core.test_logging
 ```
 
 The isolated runner supplies PostgreSQL and Redis for integration checks. AI
