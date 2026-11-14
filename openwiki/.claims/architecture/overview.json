@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:eacc97c4e5604e42b2f543585138b7324196712865dabaf7b26f7851b14b0a24",
+  "pageVersion": "sha256:991a6350f0be98745f5f28b5e959783c247415aff63beb4575a9a34dc5f4a2cf",
   "claims": [
     {
       "id": "claim_4f45a1fb12bf44c18061a4cc9800e7e6",
@@ -8,11 +8,11 @@
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:eca6a23ebe63cdb86e7c0878c1d5b251ba63a468f84113d0632ef91c7da3bd22"
+          "version": "repo-file-v1:sha256:037fde97162a2042638a0f8325ece118877f7f563ce114af96c1bc13a0daefe6"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -58,11 +58,11 @@
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -76,7 +76,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -132,7 +132,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

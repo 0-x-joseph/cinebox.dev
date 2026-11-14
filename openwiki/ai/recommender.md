@@ -4,8 +4,8 @@ title: AI Recommendation Strategies
 description: Exact retrieval, scoring, fallback, and personalization behavior for by-description, by-cast, by-covers, and for-you recommendations, including JIT interactions and rate limiting.
 tags: [ai, recommendations, hybrid, pgvector, jit, collaborative-filtering]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-4340059ae3aeedb03a4cb82f
     resource: repo://apps/ai/app/api/routes/recommendations.py
@@ -15,11 +15,13 @@ sources:
     resource: repo://apps/ai/app/repositories/catalog.py
   - id: openwiki-source-cb3269de4c526cf288b13ee9
     resource: repo://apps/ai/app/repositories/interaction.py
+  - id: openwiki-source-159ff82e754ea6584d77349a
+    resource: repo://apps/ai/app/services/interaction_weights.py
   - id: openwiki-source-3303c847a0d517a89b9b12d4
     resource: repo://apps/ai/app/services/rate_limiter.py
   - id: openwiki-source-349ca77a4db78b695540a59e
     resource: repo://apps/ai/app/services/recommender.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI Recommendation Strategies
@@ -153,9 +155,10 @@ Diagnostics include `recommend.seeds_without_poster_embedding`, `recommend.cold_
 
 ### Inputs
 
-- `get_user_interactions(user_id, limit=100)` — most recent 100 interactions, with weight:
+- `get_user_interactions(user_id, limit=100)` — most recent 100 interactions, with weight from
+  `app/services/interaction_weights.py`:
   - like 3, watchlist 2, view 1, dislike -3
-  - rate ≥7 → 3, rate ≥5 → 1, rate <5 → -3
+  - rate ≥7 → 3 (`rate_high`), rate ≥5 → 1 (`rate_mid`), rate <5 → -3 (`rate_low`)
   - analytics actions → 0; unsupported actions raise
 - `get_user_interacted_keys(user_id)` — all titles with view/like/dislike/watchlist/rate, excluded from results.
 - `get_platform_stats()` — positive interactions = like/watchlist/view or rate ≥5/null; distinct active users.
@@ -214,6 +217,24 @@ So alpha behavior is 0 at 3 interactions, 0.1 at 4, 0.4 at 7, and 0.7 at 10+.
 - Empty blended page → popular fallback.
 
 Pagination is offset-based over the blended list; the candidate limit is widened to account for `offset`.
+
+## Offline interaction-weight calibration
+
+`apps/ai/tools/weight_calibration/` is a development-only experiment that validates the seven-bucket policy without
+changing production scoring. It generates synthetic users and future labels from catalog embeddings, then evaluates
+production weights against learned and uniform weights on **unseen** candidates using `Recall@10` and `NDCG@10`, with a
+cold-start slice for users with five or fewer profile actions.
+
+The learned policy comes from an L2-regularized logistic regression on bucket-level profile/candidate cosine features.
+Coefficients are mapped to the production scale by dividing by the largest absolute coefficient and multiplying by 3.0;
+the artifact is rejected if positive buckets do not get positive weights or if `rate_low`/`dislike` are not negative.
+The run records a manifest with the seed, cutoff, catalog/dataset hashes, embedding metadata, and config, and fixed seeds
+must reproduce the same dataset hash and metrics.
+
+The CLI is read-only against the catalog and writes canonical JSONL data plus a versioned artifact under the Git-ignored
+`data/weight_calibration/` directory. `make weights-calibrate` runs one seed; `--seeds 42,43,44,45,46` runs a sweep with
+mean and 95% confidence intervals. No `WeightPolicy` loader is wired into the recommender: production continues to use the
+heuristic in `app/services/interaction_weights.py`, and a synthetic artifact is never a production input.
 
 ## Worked examples
 

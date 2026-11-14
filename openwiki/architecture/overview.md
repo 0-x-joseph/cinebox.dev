@@ -4,8 +4,8 @@ title: System Architecture Overview
 description: Top-level CineBox architecture — services, data-store ownership, request/WebSocket/async/AI flows, and a map of the detailed wiki pages.
 tags: [architecture, topology, services, data-stores, request-flow]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1379ddc0e5112dd7bc9fe8db
     resource: repo://apps/ai/app/db/sql/000_core_baseline.sql
@@ -35,7 +35,7 @@ sources:
     resource: repo://monitoring/elk/seaweedfs/setup-object-storage.sh
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # System Architecture Overview
@@ -196,6 +196,18 @@ sequenceDiagram
 
 Nginx disables proxy buffering on `/api/v1/ai/`; the Next proxy preserves `text/event-stream`. Details:
 [RAG Chat](../ai/rag-chat.md) and [AI Gateway](../backend/ai-gateway.md).
+
+## Cross-cutting updates
+
+- Request ID, CSRF-cookie, access-log, and slow-request middleware now live in `backend/core/middlewares.py` (moved out
+  of the health app). Health requests are excluded from access and slow-request logging.
+- Backend readiness/detailed probes check the database, `redis_cache`, `redis_celery`, `redis_channels`, and the AI
+  `/ai/health` endpoint. A degraded AI response keeps the API ready; an unavailable dependency returns 503.
+- Notification events are `follow`, `upvote`, `downvote`, `reply`, `post_updated`, `post_deleted`, and
+  `export_link_emailed`. Vote direction switches, post edits, and post deletions notify participants; mentions no longer
+  create alerts.
+- The shared Compose anchors add deployment defaults for OAuth/session/CSRF cookies, AI chat retrieval, JIT timeouts, and
+  AI logging. The backend readiness probe uses a 20 s request timeout inside a 25 s healthcheck timeout.
 
 ## Security boundary
 

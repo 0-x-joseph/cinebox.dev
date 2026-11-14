@@ -4,8 +4,8 @@ title: AI Ingestion, Schema, and Seeds
 description: The pgvector catalog schema, ingestion queue lifecycle, TMDB normalization/quality gates, offline build pipelines, HNSW migrations, and small/full seed dump and restore behavior.
 tags: [ai, ingestion, schema, seeds, tmdb, hnsw, pgvector]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1379ddc0e5112dd7bc9fe8db
     resource: repo://apps/ai/app/db/sql/000_core_baseline.sql
@@ -31,7 +31,7 @@ sources:
     resource: repo://apps/ai/scripts/run_poster_embeddings.py
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI Ingestion, Schema, and Seeds
@@ -206,10 +206,22 @@ Seed restore replaces the catalog and does **not** carry users' interactions or 
 | `dump-seed` / `dump-seed-full` | Export catalog seed, excluding interactions/conversations |
 | `seed-download` | Download/verify full seed |
 | `bench` | `scripts/bench_hnsw.py --column text_embedding --queries 200 --k 10` |
+| `weights-calibrate` | Offline synthetic interaction-weight experiment; writes under `data/weight_calibration` |
 | `freeze-seed` / `freeze-full` | Stats + dump |
 
 `offline-smoke-test` drops and recreates only `cinebox_ai_test_pipeline`, then runs queue build, ingest, text/poster
 embeddings, HNSW rebuild, and status. It leaves the smoke DB for inspection and resets it on the next run.
+
+### Offline interaction-weight calibration
+
+`make weights-calibrate` runs `python -m tools.weight_calibration.cli` on the host virtualenv with a 3,000-title catalog
+sample, 300 synthetic users, 40 unseen future candidates per user, seed 42, and output under `data/weight_calibration/`.
+The experiment is offline: it reads catalog embeddings only, writes canonical JSONL datasets and a versioned artifact, and
+is not imported by the FastAPI runtime or copied into the production image. The generated directory is Git-ignored.
+
+The `make test` target now also mounts `./tools` into the container so the calibration test modules can import the package.
+Those tests need the dev extras (including `scikit-learn`) and skip when the tools package or dev dependencies are absent,
+as in the production Docker test image. Use `make setup-dev` and `make test-local` for the full calibration suite.
 
 ## Related pages
 

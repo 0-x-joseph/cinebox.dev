@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3e737788fba07e158b3d20e4ca7d696b710d1f99ba911dcba9bc9c248c845b09",
+  "pageVersion": "sha256:748373fa741b3d16591c29a2a76847ca05921c46b5f8a0a04d4f295035ab5990",
   "claims": [
     {
       "id": "claim_77f749ed226d4995b0d655a96778176e",
@@ -16,7 +16,7 @@
         },
         {
           "resource": "repo://front-end/components/chat/chat-provider.tsx",
-          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
         }
       ]
     },
@@ -26,7 +26,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/chat/chat-provider.tsx",
-          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
         },
         {
           "resource": "repo://front-end/lib/chat-api.ts",
@@ -40,7 +40,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/chat/chat-provider.tsx",
-          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
         }
       ]
     },
@@ -74,7 +74,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/chat/chat-workspace.tsx",
-          "version": "repo-file-v1:sha256:e02f53cb51e8336f30dde2f2762efefc61c2ad275ebbb7d5acce04543e3a83bc"
+          "version": "repo-file-v1:sha256:4a6d65b406c20db3e5da17e031cdce5c3e50004baec93b05446095be0fcad8a9"
         },
         {
           "resource": "repo://front-end/lib/chat-markdown.ts",
@@ -88,7 +88,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
-          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+          "version": "repo-file-v1:sha256:08775eaadd3a0bdd8b1e4c0ba7bcfa889892bc62a653aee1f3b609bd9ec008b9"
         },
         {
           "resource": "repo://front-end/lib/messaging-api.ts",
@@ -102,7 +102,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
-          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+          "version": "repo-file-v1:sha256:08775eaadd3a0bdd8b1e4c0ba7bcfa889892bc62a653aee1f3b609bd9ec008b9"
         },
         {
           "resource": "repo://front-end/lib/messaging-api.ts",
@@ -126,7 +126,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
-          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+          "version": "repo-file-v1:sha256:08775eaadd3a0bdd8b1e4c0ba7bcfa889892bc62a653aee1f3b609bd9ec008b9"
         }
       ]
     },
@@ -140,17 +140,31 @@
         },
         {
           "resource": "repo://front-end/components/chat/chat-provider.tsx",
-          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
         },
         {
           "resource": "repo://front-end/components/messaging/messaging-experience.tsx",
-          "version": "repo-file-v1:sha256:11374ac6d79e2b5e8972be8efa3b5d4b2083ea828e1f8f4ffbe1f97faa1d6647"
+          "version": "repo-file-v1:sha256:08775eaadd3a0bdd8b1e4c0ba7bcfa889892bc62a653aee1f3b609bd9ec008b9"
+        }
+      ]
+    },
+    {
+      "id": "claim_90f94a109e274bed8ab5cc55165f0b53",
+      "statement": "ChatProvider exposes sessionLoading derived from readiness; the widget waits for readiness before redirecting anonymous users, and the workspace shows a checking-session state instead of the sign-in prompt while the probe is pending.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/chat/chat-provider.tsx",
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
+        },
+        {
+          "resource": "repo://front-end/components/chat/chat-workspace.tsx",
+          "version": "repo-file-v1:sha256:4a6d65b406c20db3e5da17e031cdce5c3e50004baec93b05446095be0fcad8a9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

@@ -4,8 +4,8 @@ title: Frontend Home, Discover, and Media Pages
 description: Route/component/data-client map for the landing page, authenticated home, discover/search, and media detail/discussion/ratings/recommendations UI.
 tags: [frontend, home, discover, media, ratings, discussion, recommendations]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-e833bddd25d81e1780ae2822
     resource: repo://front-end/app/media-image/%5B...path%5D/route.ts
@@ -19,8 +19,8 @@ sources:
     resource: repo://front-end/components/home/home-dashboard.tsx
   - id: openwiki-source-dcb6c77aa9d67af8174b1cca
     resource: repo://front-end/components/home/home-experience.tsx
-  - id: openwiki-source-c1cf6eda1b9b0fac7209778a
-    resource: repo://front-end/components/media/community-ratings.tsx
+  - id: openwiki-source-88cc7bc033b923fcd044c846
+    resource: repo://front-end/components/media/community-rating.tsx
   - id: openwiki-source-aad89fd67a033375124801c0
     resource: repo://front-end/components/media/media-details.tsx
   - id: openwiki-source-f06565b5ca5969c7a5da22bf
@@ -31,14 +31,16 @@ sources:
     resource: repo://front-end/lib/media-api.ts
   - id: openwiki-source-87f46294d1968cea24080c28
     resource: repo://front-end/lib/posts-api.ts
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Frontend Home, Discover, and Media Pages
 
 These are the discovery surfaces: `/` (landing), `/home` (authenticated dashboard), `/discover` (search/genre browse), and
 `/media/[mediaType]/[tmdbId]` (details, ratings, discussion, recommendations). All pages are client-rendered except the
-thin server route wrappers; API calls go through `cookieFetch` to the same-origin `/backend` proxy.
+thin server route wrappers; API calls go through `cookieFetch` to the same-origin `/backend` proxy. Navigation and card
+links use the shared `AppLink` wrapper (`next/link` with prefetch disabled by default) so route prefetches do not preload
+unused CSS.
 
 ## Route → component → client
 
@@ -117,10 +119,13 @@ Rendering:
    stream/free/ads/rent/buy, shows a no-availability message, and links to TMDB/JustWatch attribution.
 7. `MediaExtras` includes cast, trailers, providers, and recommendations; `MediaRecommendations` lets the user switch
    description/cast/covers and retries on failure.
+8. `MediaCollections` asks `watchlistApi.byMedia(mediaId, page, 5)` for the public “appears in” lists, so each page is
+   capped at five collections.
 
 ### Ratings
 
-- `CommunityRating` calls `communityApi.stats(media.id)` (public 1–5 stats), renders average/count/distribution with a
+- `CommunityRating` now lives in `components/media/community-rating.tsx`; `community-ratings.tsx` retains
+  `TopRatedTitles`. It calls `communityApi.stats(media.id)` (public 1–5 stats), renders average/count/distribution with a
   `<meter>`, shows an error with retry, and reloads on the `ratings-changed` event.
 - `PersonalRating` checks `getSession()`, fetches `mediaRatingsApi.get(media.id)`, renders guest/sign-in, loading, error,
   and ready states. Save/remove calls the authenticated preference API, dispatches `ratings-changed`, refreshes on

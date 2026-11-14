@@ -4,8 +4,8 @@ title: AI Data Model Reference
 description: Full pgvector schema — catalog and child tables, vector columns, interactions, conversations, ingest queue, every index including HNSW, migration lifecycle, and embedding-version semantics.
 tags: [ai, data-model, pgvector, schema, hnsw, indexes, migrations]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-de9136eb628004258137fa99
     resource: repo://apps/ai/app/core/db.py

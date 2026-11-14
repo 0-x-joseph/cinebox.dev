@@ -4,8 +4,8 @@ title: Django Backend Architecture
 description: Hub for the Django 6 + DRF API — runtime entrypoints, request path, app inventory, cross-cutting infrastructure, and links to backend domain/request leaves.
 tags: [backend, django, drf, asgi, celery, architecture]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-6f48a0b4a499e3e0579cbf08
     resource: repo://backend/apps/ai_gateway/apps.py
@@ -13,8 +13,6 @@ sources:
     resource: repo://backend/apps/chat/middleware.py
   - id: openwiki-source-c4162a1e4c532860dc2bb7b4
     resource: repo://backend/apps/chat/routing.py
-  - id: openwiki-source-e28bacbfafbe50547f6d71ad
-    resource: repo://backend/apps/health/middlewares.py
   - id: openwiki-source-f4f6d039cc79ed50188dbb2f
     resource: repo://backend/apps/notifications/apps.py
   - id: openwiki-source-d35d049f2c9cc3ba7bcd6dc6
@@ -27,6 +25,8 @@ sources:
     resource: repo://backend/core/celery.py
   - id: openwiki-source-8a8e6affdd5ce819d594e1ca
     resource: repo://backend/core/logging.py
+  - id: openwiki-source-608014c17b77ec6bbac0cd9e
+    resource: repo://backend/core/middlewares.py
   - id: openwiki-source-11aa4ab3f8b71d8717a929a5
     resource: repo://backend/core/renderers.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
@@ -37,7 +37,7 @@ sources:
     resource: repo://backend/core/urls.py
   - id: openwiki-source-070c6307b3860e1806baf566
     resource: repo://backend/pyproject.toml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Django Backend Architecture
@@ -119,7 +119,7 @@ register signals/providers in `AppConfig.ready()`; removing those imports silent
 | `social` | Follow/Block graph, counters, lists | [Social](../backend/social.md) |
 | `ai_gateway` | `/api/v1/ai/*` proxy/SSE relay, internal JWT, `Interaction` outbox | [AI Gateway](../backend/ai-gateway.md) |
 | `notifications` | Notification inbox, signals, read state, retention | [Notifications and Activity](../backend/notifications-and-activity.md) |
-| `health` | Liveness/readiness, request-id/logging middleware | [Core Runtime](../backend/core-runtime.md) |
+| `health` | Liveness/readiness/detailed dependency probes, OpenAPI schemas | [Core Runtime](../backend/core-runtime.md) |
 | `watchlists` | Lists/items, visibility, default list, cached stats | [Preferences and Watchlists](../backend/preferences-and-watchlists.md) |
 | `reactions` | Media reactions, post votes | [Posts and Reactions](../backend/posts-and-reactions.md) |
 | `preferences` | 1–5 media ratings, bulk/summary/stats | [Preferences and Watchlists](../backend/preferences-and-watchlists.md) |
@@ -139,7 +139,7 @@ register signals/providers in `AppConfig.ready()`; removing those imports silent
 | Django cache | `redis-cache`, LRU, namespaced helpers | [Core Runtime](../backend/core-runtime.md) |
 | Channels | `redis-channels`, chat/presence groups | [Chat Backend](../backend/chat.md) |
 | Object storage | avatars/static public, `gdpr-private-data` private | [Core Runtime](../backend/core-runtime.md) |
-| Logging | ECS formatter, request context, redaction | [Core Runtime](../backend/core-runtime.md) |
+| Logging | `core/middlewares.py` request/access/slow middleware, ECS formatter, context, redaction | [Core Runtime](../backend/core-runtime.md) |
 | Health | `/api/v1/health/*` | [Core Runtime](../backend/core-runtime.md) |
 
 Celery beat runs:
@@ -182,7 +182,9 @@ The full identity-plane table, public surface, and authorization matrix are in
 ## Tests
 
 Backend tests run with `manage.py test`; test-mode settings use SQLite, LocMemCache, InMemoryChannelLayer, and disabled
-logging. CI also runs the suite against PostgreSQL with migration checks and coverage. Commands and gaps are in
+logging. CI runs `TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8`: the script starts disposable
+PostgreSQL 16 and Redis 7 containers on random loopback ports, runs system/migration checks and the suite with parallel
+coverage, and the workflow combines the coverage files. Commands and gaps are in
 [Testing and Quality Gates](../reference/testing.md).
 
 ## Related pages

@@ -4,8 +4,8 @@ title: Accounts, Profiles, and Social Graph
 description: Profile editing, avatar storage, public/private profile rules, follow and block behavior, counters, caches, activity/notification side effects, and the exact permission boundaries.
 tags: [users, profiles, follow, block, privacy, avatars, social-graph]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-e81e3c78fdc09b61f3cedbe4
     resource: repo://backend/apps/chat/services.py
@@ -39,7 +39,13 @@ sources:
     resource: repo://backend/apps/watchlists/services.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
     resource: repo://backend/core/settings.py
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+  - id: openwiki-source-658113264dbe5a5bb1fb3506
+    resource: repo://front-end/components/profile/account-security.tsx
+  - id: openwiki-source-542650b06e4323fd7a71166c
+    resource: repo://front-end/components/profile/profile-editor.tsx
+  - id: openwiki-source-01b39eb36ab171690a0a08f8
+    resource: repo://front-end/lib/form-validation.ts
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Accounts, Profiles, and Social Graph
@@ -58,11 +64,13 @@ service layer rather than by a single permission class.
 | `id` | read-only | — | read-only | UUID |
 | `username` | read-only | editable | read-only | Unique; cache keys and lists use it |
 | `display_name` | read-only | editable | read-only | Max 50 |
+| `first_name`, `last_name` | read-only | editable | absent | Max 150 each; empty string clears |
 | `email` | read-only | — | absent | Unique email; verification via allauth |
 | `avatar` | read-only | separate endpoint | read-only | Storage-resolved or legacy OAuth URL |
 | `bio` | read-only | editable | read-only | Text |
 | `is_private` | read-only | editable | absent | Controls guest visibility and profile content |
 | `is_verified` | read-only | — | absent | Computed from allauth `EmailAddress` |
+| `has_password` | read-only | — | absent | From `has_usable_password`; false for OAuth/passkey-only accounts |
 | `language`, `timezone` | read-only | editable | `timezone` only | Public profile exposes timezone |
 | `followers_count`, `following_count` | read-only | — | read-only | Denormalized counters |
 | `last_active` | read-only | — | absent | Auto-updated |
@@ -70,10 +78,15 @@ service layer rather than by a single permission class.
 | `date_of_birth` | absent | — | absent | Model field, not serialized |
 | `is_staff`, `is_superuser`, `password` | absent | — | absent | Never exposed by these serializers |
 
-`PATCH /users/me/` validates `UserUpdateSerializer` (`username`, `display_name`, `bio`, `is_private`, `language`,
-`timezone`), locks the row with `select_for_update`, updates only the supplied fields, and returns
-`{"message": "User updated successfully"}` — not the full profile. A username change invalidates the old and new public
-profile caches and the follower/following list caches. A duplicate username becomes a field validation error.
+`PATCH /users/me/` validates `UserUpdateSerializer` (`username`, `display_name`, `first_name`, `last_name`, `bio`,
+`is_private`, `language`, `timezone`), locks the row with `select_for_update`, updates only the supplied fields, and
+returns `{"message": "User updated successfully"}` — not the full profile. A username change invalidates the old and new
+public profile caches and the follower/following list caches. A duplicate username becomes a field validation error.
+An empty first or last name is accepted and clears the stored value.
+
+The frontend profile editor exposes all eight editable fields, validates first/last names at 150 characters, and supports
+removing the uploaded avatar (`DELETE /users/me/avatar/`). `has_password` drives whether `AccountSecurity` renders the
+change-password form; OAuth/passkey-only accounts see no password form.
 
 The public serializer is cached for 300 seconds under `users:public:<version>:v3:<username>`; `GET /users/<username>/` is
 `@never_cache` at the HTTP layer, but the service cache still serves the payload.

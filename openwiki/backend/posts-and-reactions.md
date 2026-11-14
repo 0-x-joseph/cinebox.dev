@@ -4,8 +4,8 @@ title: Posts and Reactions Backend
 description: Django posts/threads and reactions implementation — path/depth invariants, ranking and caches, soft deletion, post-vote and media-reaction state machines, activity/notification/AI side effects, and tests.
 tags: [backend, posts, threads, votes, reactions, ranking, caching]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-124b7ad60d1fd68b7e898653
     resource: repo://backend/apps/ai_gateway/mappers.py
@@ -23,7 +23,7 @@ sources:
     resource: repo://backend/apps/reactions/services.py
   - id: openwiki-source-aed4c717bdd14e43d22fba48
     resource: repo://backend/apps/reactions/views.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Posts and Reactions Backend
@@ -67,6 +67,8 @@ Invariants enforced by `PostService`:
 - `with_counts()` annotates `upvotes`, `downvotes`, `replies_count` (`Count("children", distinct=True)`, direct children
   only).
 - `newest()` = `-created_at`; `top_ranked()` = `(upvotes-downvotes) DESC, created_at DESC`.
+- `participant_author_ids(post)` returns distinct authors of the parent post plus every descendant reply below `post`,
+  using the root/path prefix. Edit/delete notifications use it.
 - `movie_comments_by(author, include_tv=False)` filters non-deleted movie/tv posts and orders `-created_at,-pk`.
 
 ## Create, reply, edit, delete
@@ -83,10 +85,17 @@ Invariants enforced by `PostService`:
 | GET | `/me/` | Authenticated | own posts, newest |
 | GET | `/user/<username>/movies/` | Public + profile access | movie posts; `include_tv`, limit/offset |
 
+`PostService.reply` logs `POST_CREATED`, then calls `NotificationService.notify_reply`, which notifies the parent author
+(no mention parsing). `PostService.update_post` validates the combined title/body, returns early when both are unchanged,
+and otherwise saves and logs `POST_UPDATED`, then calls `notify_post_changed` with that activity id. `delete_post` logs
+`POST_DELETED` and calls `notify_post_changed` for the same participant set. Participants are the parent author plus the
+authors of descendant replies.
+
 Soft delete sets `is_deleted=True`, clears `title` and `body`, and saves only those fields. It keeps votes and children. A
 deleted post still appears in detail/thread/feed with `is_deleted=true` and empty strings; the frontend hides deleted
 nodes. A repeated delete is a no-op and logs no second activity. `update_post` rejects a deleted post. `reply` does not
-reject a deleted parent; it only checks depth, although the UI normally hides the action.
+reject a deleted parent; it only checks depth, although the UI normally hides the action and `notify_reply` returns
+without an alert when the parent is deleted. `@username` text is plain text and creates no notification.
 
 `PostService.detail` caches `post:<id>` for 5 minutes. `thread` caches `thread:<root_id>` for 60 seconds and slices
 `THREAD_NODE_LIMIT=2000`. `feed` caches `feed:<media_id>` for 60 seconds per sort/limit/offset.
@@ -153,7 +162,8 @@ reaction namespace and calls `PostService.invalidate_post`, which also clears de
 Side effects:
 
 - Activity `UPVOTE_POST` (`"liked_post"`), `DOWNVOTE_POST`, or `REACTION_REMOVED`.
-- A new/transitioned upvote creates a `like` notification for the post author; downvotes do not.
+- A new vote or direction switch creates an `upvote`/`downvote` notification for the post author, once per actor, target,
+  and direction. Re-saving the current value, metadata-only saves, and vote removal create no alert.
 - Post votes are **not** mapped to the AI outbox. Only media like/dislike is.
 
 ## Media reactions
@@ -189,17 +199,18 @@ use the separate count cache.
 
 | Write | Activity | Notification | AI |
 |---|---|---|---|
-| Create top-level post | `post_created` | mentions | — |
-| Reply | `post_created` | reply + mentions | — |
-| Edit post | `post_updated` | new mentions | — |
-| Delete post | `post_deleted` | — | — |
-| Upvote | `liked_post` | like to author (new/transition) | — |
-| Downvote | `downvote_post` | — | — |
+| Create top-level post | `post_created` | — | — |
+| Reply | `post_created` | reply to parent author | — |
+| Edit post | `post_updated` | post_updated to participants (per activity) | — |
+| Delete post | `post_deleted` | post_deleted to participants (per activity) | — |
+| Upvote | `liked_post` | upvote to author (new/switch) | — |
+| Downvote | `downvote_post` | downvote to author (new/switch) | — |
 | Remove vote | `reaction_removed` | — | — |
 | Media like/dislike | `like`/`dislike` | — | like/dislike |
 | Remove media reaction | `reaction_removed` | — | — |
 
-Post/reply notifications are created synchronously by `notifications.signals`; see
+Vote/follow notifications are created synchronously by `notifications.signals`; reply and post-change notifications are
+synchronous service calls from `PostService`. See
 [Notifications and Activity Backend](notifications-and-activity.md).
 
 ## Frontend
@@ -212,10 +223,10 @@ The media detail page composes these with ratings and recommendations. See
 
 ## Tests
 
-`apps/posts/tests.py` (~61 methods) covers creation/reply validation, depth/path/root, soft delete, feed sorts/limits,
-thread cap, author checks, profile access, and caching. `apps/reactions/tests.py` (~33) covers toggle/switch/remove,
-idempotency, counts, bulk states, activity, cache invalidation, and vote state. Full commands:
-[Testing and Quality Gates](../reference/testing.md).
+`apps/posts/tests.py` covers creation/reply validation, depth/path/root, soft delete, feed sorts/limits, thread cap,
+author checks, profile access, caching, and reply/edit/delete notification behavior. `apps/reactions/tests.py` covers
+toggle/switch/remove, idempotency, counts, bulk states, activity, cache invalidation, vote state, and upvote/downvote alert
+semantics. Full commands: [Testing and Quality Gates](../reference/testing.md).
 
 ## Related pages
 

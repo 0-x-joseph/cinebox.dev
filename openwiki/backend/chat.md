@@ -4,8 +4,8 @@ title: Chat Backend
 description: Django chat models/managers, direct/group creation, access control, message persistence and unread math, WebSocket frames/close codes, presence Redis sets, signals, and known gaps.
 tags: [backend, chat, websocket, presence, channels, redis]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-038cf686e3fec5a5250a4f97
     resource: repo://backend/apps/chat/consumers.py

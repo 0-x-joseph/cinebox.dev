@@ -4,8 +4,8 @@ title: Preferences and Watchlists Backend
 description: Rating preferences and watchlist implementation — 1–5 ratings, stats/top-rated caches, visibility matrix, default-list lifecycle, item statuses, toggle/move semantics, permissions, signals, and invalidation.
 tags: [backend, ratings, preferences, watchlists, permissions, caching]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-3262c44c2bc76bbbe07b44f9
     resource: repo://backend/apps/preferences/models.py

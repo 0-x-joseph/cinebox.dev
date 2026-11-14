@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:dfd8c351887a842a96b3937f9e9711283a536dfc4e53659ae7113940d7a05aca",
+  "pageVersion": "sha256:b4fa6cb300374e714e656ed879995a0b11ed0a0659fdbb67a97cbb52cc29faab",
   "claims": [
     {
       "id": "claim_a6aef523eda54c2eae1baeda28be7d67",
@@ -102,7 +102,7 @@
         },
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/users/services.py",
@@ -120,7 +120,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
         },
         {
           "resource": "repo://backend/apps/social/services/follow.py",
@@ -130,7 +130,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

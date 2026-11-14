@@ -4,15 +4,19 @@ title: "API Reference: Social, Posts, Reactions, Preferences, and Watchlists"
 description: Detailed endpoint reference for follow/block, posts/threads, votes/reactions, ratings, watchlists, and notifications with parameters, auth/ownership, pagination, errors, and side effects.
 tags: [api, social, posts, reactions, ratings, watchlists, notifications, reference]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
+  - id: openwiki-source-e0ab9d54b3a0c945e536089a
+    resource: repo://backend/apps/notifications/models.py
   - id: openwiki-source-c733d76f7f0369baa3d647e3
     resource: repo://backend/apps/notifications/services.py
   - id: openwiki-source-a86353a655fe27b7704af3fd
     resource: repo://backend/apps/notifications/urls.py
   - id: openwiki-source-8d770df6915c4b622abcb55c
     resource: repo://backend/apps/notifications/views.py
+  - id: openwiki-source-2b0b09197869aafa2d74a656
+    resource: repo://backend/apps/posts/managers.py
   - id: openwiki-source-d7c72bf8f7866d1d679fc1aa
     resource: repo://backend/apps/posts/services.py
   - id: openwiki-source-e04bad680d091d1bd8c277e3
@@ -59,7 +63,7 @@ sources:
     resource: repo://backend/core/renderers.py
   - id: openwiki-source-6be4859da2e407b024535dfa
     resource: repo://front-end/app/backend/%5B...path%5D/route.ts
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # API Reference: Social, Posts, Reactions, Preferences, and Watchlists
@@ -116,7 +120,9 @@ votes; deleted posts still appear with `is_deleted=true` until the UI filters th
 includes deleted. `my_vote` is null for guests. Caches: detail 5m, thread 60s, feed 60s.
 
 Errors: 400 invalid media/title/body/depth; 401; 403 non-author; 404 missing media/post/user. Side effects: post/reply/
-edit/delete activity; reply/mention notifications.
+edit/delete activity. Replies notify the parent author. Edits/deletions notify the parent author plus descendant reply
+authors, once per activity; unchanged edits produce no activity or notification. Mentions are plain text and create no
+alerts.
 
 ## Reactions
 
@@ -135,8 +141,9 @@ Mounted at `/reactions/`.
 | GET | `posts/<post_id>/vote/state/` | Public | — | `{post_id,upvotes,downvotes,score,user_vote}` |
 
 Post-vote state machine: none→create; same→delete; other→switch. Media reactions: none→create; same→delete; other→switch.
-`DELETE media/<id>/` still requires `kind` and is a toggle, not an unconditional remove. Side effects: activity; upvote
-notification; media like/dislike to AI; post votes not to AI.
+`DELETE media/<id>/` still requires `kind` and is a toggle, not an unconditional remove. Side effects: activity; an
+`upvote`/`downvote` notification on a new vote or direction switch, once per actor/target/direction; no alert on vote
+removal or unchanged saves; media like/dislike to AI; post votes not to AI.
 
 Errors: 400 invalid kind/value; 401; 404 media/post. Post vote state is public; media state is authenticated.
 
@@ -169,7 +176,7 @@ Mounted at `/watchlist/`.
 |---|---|---|---|---|
 | GET | `public/` | Public | `limit` default 50 | list `Watchlist` |
 | GET | `trending/` | Public | `days` default 7, `limit` default 20 | list |
-| GET | `by-media/<media_id>/` | Public | `page`/`page_size` | page |
+| GET | `by-media/<media_id>/` | Public | `page`, `page_size` default 20, max 100 (frontend uses 5) | page |
 | GET | `mine/` | User | `page`, `page_size` | page |
 | GET, POST | `user/<username>/` | Read visible; POST self | POST `{name,description?,visibility?}` | page / 201 list |
 | GET | `user/<username>/public/` | Public + profile access | `page` | public page |
@@ -211,8 +218,11 @@ Mounted at `/notifications/`; all authenticated and self-scoped.
 | GET | `/<username>/` | — | legacy; must be self |
 
 Notification: id, event_type, actor profile/null, subject (`post`/`user`/`export` or unavailable), read, timestamp.
+`event_type` is one of `follow`, `upvote`, `downvote`, `reply`, `post_updated`, `post_deleted`, `export_link_emailed`.
 Post subjects include media summary and deleted/availability flags; exports are available only when ready/unexpired and
-owned by the recipient. Blocked actors are excluded. Errors: 401; 404 wrong username/notification.
+owned by the recipient. Blocked actors are excluded in both directions; self-actions are never notified. Vote alerts are
+deduplicated per actor/target/direction, and post-change alerts per recipient/activity. Errors: 401; 404 wrong
+username/notification.
 
 ## Pagination shapes
 

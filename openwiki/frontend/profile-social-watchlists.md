@@ -4,8 +4,8 @@ title: Frontend Profile, Social, and Watchlists
 description: Route/component/API map for profile editing, account security, analytics, data exports, public profiles/follow/block, watchlist library/detail, item/status/move flows, and refresh events.
 tags: [frontend, profile, social, watchlists, account-security, analytics, gdpr]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1bc0be5d4d107d5f778940fc
     resource: repo://front-end/app/profile/page.tsx
@@ -31,6 +31,8 @@ sources:
     resource: repo://front-end/components/watchlist/watchlist-library.tsx
   - id: openwiki-source-3452bd6cf47103d61eefdfc3
     resource: repo://front-end/lib/analytics-api.ts
+  - id: openwiki-source-01b39eb36ab171690a0a08f8
+    resource: repo://front-end/lib/form-validation.ts
   - id: openwiki-source-b35bb237916f69d49b13f4cc
     resource: repo://front-end/lib/gdpr-api.ts
   - id: openwiki-source-15ef60c0eceda6dd0e647220
@@ -39,7 +41,7 @@ sources:
     resource: repo://front-end/lib/users-api.ts
   - id: openwiki-source-bc6ebb95fc56d1017455e7ce
     resource: repo://front-end/lib/watchlist-events.ts
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Frontend Profile, Social, and Watchlists
@@ -75,11 +77,13 @@ goes through the same-origin `/backend` proxy; guest/private states are handled 
 
 `ProfileEditor`:
 
-- Editable keys: `display_name`, `username`, `bio`, `timezone`, `language`, `is_private`.
-- Avatar is separate: file picker/preview, uploaded via `usersApi.uploadAvatar`.
+- Editable keys: `first_name`, `last_name`, `display_name`, `username`, `bio`, `timezone`, `language`, `is_private`.
+  First/last names accept up to 150 characters and an empty string clears them.
+- Avatar is separate: file picker/preview, uploaded via `usersApi.uploadAvatar`, or removed via
+  `usersApi.removeAvatar()`; remove-photo is part of dirty tracking and revokes the local preview URL.
 - Dirty tracking compares draft vs baseline; `beforeunload` and same-tab link clicks prompt before discarding.
 - Validates changed fields with `profileUpdateSchema` (Zod), builds `FormData` with only changed fields, calls
-  `usersApi.update`, then uploads the avatar if chosen.
+  `usersApi.update`, then uploads or removes the avatar as selected. A successful upload updates the saved draft avatar.
 - After save, refreshes `usersApi.me()`; if refresh fails, keeps the saved notice and asks the user to refresh later.
 - Errors map `ProfileError.fields` to inline fields; avatar errors use `file`/`avatar`.
 - Timezones come from `Intl.supportedValuesOf("timeZone")` with UTC first.
@@ -88,6 +92,8 @@ goes through the same-origin `/backend` proxy; guest/private states are handled 
 
 `AccountSecurity`:
 
+- Receives `hasPassword` from the loaded profile. When it is `false` (OAuth/passkey-only account), the change-password
+  form is not rendered.
 - Loads `mfa/status/` and `passkeys/` in parallel.
 - TOTP: `GET mfa/totp/activate/` returns setup; confirming posts `activation_token` + 6-digit code and displays recovery
   codes. Deactivate posts a code. Recovery codes can be shown/regenerated; regeneration invalidates old codes.
@@ -180,10 +186,10 @@ views reset pages and reload.
 
 | Client | Endpoints/flow |
 |---|---|
-| `users-api.ts` | `me`, public profile, update, avatar upload, `ProfileError`, avatar URL |
+| `users-api.ts` | `me` (including `has_password`), public profile, update, avatar upload/removal, `ProfileError`, avatar URL |
 | `social-api.ts` | follow/unfollow toggle, followers/following, counts |
 | `community-api.ts` | rating stats/top/bulk, my posts, blocks |
-| `watchlist-api.ts` | lists/items/toggle/move/stats, visibility/status labels, page normalization |
+| `watchlist-api.ts` | lists/items/toggle/move/stats, `byMedia(id, page, pageSize=5)`, visibility/status labels, page normalization |
 | `library-api.ts` | saved/reaction library, toggle reaction |
 | `analytics-api.ts` | AI taste profile |
 | `gdpr-api.ts` | export list/request/status/link/revoke/download |

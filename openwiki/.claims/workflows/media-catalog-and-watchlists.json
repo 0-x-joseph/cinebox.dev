@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:cb439ed13b6ff9d324da6c6ac4fdcc1baec3ca062f934714e07175afd788f910",
+  "pageVersion": "sha256:d69b7ee5bd313b3e72a229249be91387fe70c6e213bc137c9fa3dd5a78537cba",
   "claims": [
     {
       "id": "claim_4d81dacc3ffe4995b79d16c43930af0e",
@@ -181,10 +181,32 @@
           "version": "repo-file-v1:sha256:42bcf3d62c8ea9666475176ef71bc38c9c008d514b211c2b10cb8c74fb1ad64d"
         }
       ]
+    },
+    {
+      "id": "claim_9bb26682a6c24d0c95de38fe74cb0251",
+      "statement": "The media frontend uses the extracted CommunityRating component and shared AppLink wrapper; watchlist by-media requests pass page and page_size=5 from MediaCollections.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/media/community-rating.tsx",
+          "version": "repo-file-v1:sha256:ad6ca5a0f022260ae2b830e3e463d9f6354cd93880aa28999ed4b10c2b1d56a6"
+        },
+        {
+          "resource": "repo://front-end/components/media/media-details.tsx",
+          "version": "repo-file-v1:sha256:bbf741845f8abcbf2b5e672b16db0a18414ebc847fa402132d30a204324ae708"
+        },
+        {
+          "resource": "repo://front-end/components/watchlist/media-collections.tsx",
+          "version": "repo-file-v1:sha256:6dd030110e3d92c156bd5c5cba362dea1185950868795ab2ec1a0a73391d2c90"
+        },
+        {
+          "resource": "repo://front-end/lib/watchlist-api.ts",
+          "version": "repo-file-v1:sha256:71b4cd664669372cd942417df2a8b8716a0b6dc36a27fe58c98a6f561f9b1ff6"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

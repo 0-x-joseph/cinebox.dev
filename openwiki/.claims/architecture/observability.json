@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:67e13501b38fc5444c121c7188d15fc16e7449c18c4b4802a1226bf0494b6bc4",
+  "pageVersion": "sha256:2f09e85fde0a0a6d7e00a9fd590f0191736b1f5e7c47ed0cf8a4175d34ea084c",
   "claims": [
     {
       "id": "claim_f0f67bad74d447f09a6defead17fa617",
-      "statement": "The Django API exposes public health, liveness, readiness, and detailed endpoints; readiness checks database, cache round-trip, and migration plan and returns 503 when a check is unhealthy.",
+      "statement": "The Django API exposes public health, liveness, readiness, and detailed endpoints; readiness checks the database, redis_cache, redis_celery, redis_channels, and AI service, and returns 503 when a dependency is not ready; degraded AI status remains available.",
       "evidence": [
         {
           "resource": "repo://backend/apps/health/services.py",
-          "version": "repo-file-v1:sha256:eb425488830f5221a5ac9ab9bd717781307db3d931422601583b9b759ae88f08"
+          "version": "repo-file-v1:sha256:6fe9dc5e8f7d9fe36eb063ccbb97805e0a6179a31aa5283d08e7e01a470b3ef3"
         },
         {
           "resource": "repo://backend/apps/health/views.py",
-          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+          "version": "repo-file-v1:sha256:aca89bf500e1427558dd450f82eea8a0d5e76c8a2cafb0d9fea12ae409d82874"
         }
       ]
     },
@@ -36,11 +36,11 @@
         },
         {
           "resource": "repo://backend/docker-compose.yml",
-          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+          "version": "repo-file-v1:sha256:30d993a6836dbb0fcf980a33ffbc2a1ff3a704a49c7c1126ff2cf47600427b42"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -70,7 +70,7 @@
       "evidence": [
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         },
         {
           "resource": "repo://monitoring/alertmanager/alertmanager.yml",
@@ -102,7 +102,7 @@
       "evidence": [
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         },
         {
           "resource": "repo://monitoring/elk/logstash/pipeline/logstash.conf",
@@ -126,25 +126,25 @@
     },
     {
       "id": "claim_198698c65f8a41e799dd3eeed1cad454",
-      "statement": "Backend and AI ECS logging redact credential-like query parameters and exclude health probes from normal access logging while still counting them in metrics.",
+      "statement": "Backend and AI ECS logging redact credential-like query parameters and exclude health probes from normal access logging while still counting them in metrics; backend exclusions use core/middlewares.py is_health_request.",
       "evidence": [
         {
           "resource": "repo://apps/ai/app/core/redaction.py",
           "version": "repo-file-v1:sha256:97389e40f7afa7c6a67e0375617041adc3768496730c24466aa3d9ddbe36f170"
         },
         {
-          "resource": "repo://backend/apps/health/middlewares.py",
-          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
-        },
-        {
           "resource": "repo://backend/core/logging.py",
           "version": "repo-file-v1:sha256:ec87537b4cb3bcda29aa46cdbaa4387b3ee26e37bb6e4e03b6f4c53aa4637696"
+        },
+        {
+          "resource": "repo://backend/core/middlewares.py",
+          "version": "repo-file-v1:sha256:730d26a1b3a6dbae5ba9e889f4fe492a6bc7038b39b4a4831aee1a79c47d3e55"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:7a4272d457cddf8e82c74e24dce1d4630e05d86e3b29d0eda43c5fda51bdd65d",
+  "pageVersion": "sha256:76b82caaa0aa368c8d742cff3a388831fcde3aabe40d0a2f109284f65d77a85e",
   "claims": [
     {
       "id": "claim_61f3a8c416514830b201c2afdf5be13e",
@@ -36,35 +36,39 @@
     },
     {
       "id": "claim_cdec4b8d265548078a7af2e2dfc6e9fa",
-      "statement": "Notifications are follow/like/reply/mention/export_link_emailed with a generic target limited to social/users/posts/gdpr and unique recipient+actor+event+content+object constraints.",
+      "statement": "Notifications are follow/upvote/downvote/reply/post_updated/post_deleted/export_link_emailed with a generic target limited to social/users/posts/gdpr; uniqueness is recipient+actor+event+content+object for non-activity rows, recipient+activity_id for post changes, and recipient+event+content+object for system notifications.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/models.py",
-          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
         }
       ]
     },
     {
       "id": "claim_46f9d8a49d4c4381a3e545a4f389dc40",
-      "statement": "notify normalizes aliases, rejects unsupported types, suppresses self/inactive/blocked/deleted targets and duplicate reply-mention pairs, and get_or_creates the row.",
+      "statement": "notify normalizes upvoted_post/downvoted_post aliases, rejects unsupported types, requires post_updated/post_deleted to target a Post with activity_id, suppresses self/inactive/blocked/deleted-target cases, and get_or_creates the row.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
     {
       "id": "claim_3a5cae21424c4fd680728852f081d5fb",
-      "statement": "Follow creation notifies the followed user; a new/transitioned upvote notifies the post author; replies notify the parent author; mentions notify up to 50 parsed usernames; downvotes do not notify.",
+      "statement": "Follow creation notifies the followed user; a new vote or direction switch notifies the post author with upvote/downvote once per actor/target/direction; replies notify the parent author; post edits/deletions notify the parent author and descendant reply authors with activity IDs; mentions do not notify.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -74,7 +78,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
@@ -84,11 +88,11 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/serializers.py",
-          "version": "repo-file-v1:sha256:7fb5d688539c1f016aa0045234382b3e094e686626bb2beb7c05583640000424"
+          "version": "repo-file-v1:sha256:95e763cd9b46aa684539633fd5d7e995afb3fc001a270da5d7c0a46f77ae412f"
         },
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
@@ -102,7 +106,7 @@
         },
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
         },
         {
           "resource": "repo://backend/apps/notifications/tasks.py",
@@ -124,7 +128,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -141,10 +145,42 @@
           "version": "repo-file-v1:sha256:612351c00600d6c225831bd6f77af110ee3bd5359ede40663d430e1e3fa0a4fd"
         }
       ]
+    },
+    {
+      "id": "claim_ac27256749d644609364e7bc3deb9f4a",
+      "statement": "Notification inbox reads use NotificationQuerySet methods inbox_for (both block directions), unread, with_display_relations, and read_before; inbox pagination uses NotificationPageSerializer at 20 per page with subject hydration.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/managers.py",
+          "version": "repo-file-v1:sha256:f5b27e0d8eaf66574227e020573d90f543d2a99e16aec852c3fd37df78153f7e"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/serializers.py",
+          "version": "repo-file-v1:sha256:95e763cd9b46aa684539633fd5d7e995afb3fc001a270da5d7c0a46f77ae412f"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc9ab6e560f841b493269c7623da39a7",
+      "statement": "Migrations 0006-0008 add activity_id and conditional/activity uniqueness, delete mention alerts, update event choices, and rename like to upvote while merging duplicate rows and preserving read state.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0006_discussion_notifications.py",
+          "version": "repo-file-v1:sha256:7ba6d85de24e2fc61474fb03e8c9bb53498833b3824b3175a3edc6dc723d69a0"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0007_alter_notification_event_type.py",
+          "version": "repo-file-v1:sha256:47716e96132ab72f143aa9f13d70b2fe3a6a0b917588261e8c249acdb2c652e8"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0008_vote_notifications.py",
+          "version": "repo-file-v1:sha256:de06419be4f0dcad27baa619eeada3155d00b7c97fbebd2398e45d0567cd2d99"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

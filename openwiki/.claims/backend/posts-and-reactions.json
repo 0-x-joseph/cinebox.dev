@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0eeb62ddd2735d4144bc68f07b5d3423e2cb525a146ffae6c3b846c7f14767e6",
+  "pageVersion": "sha256:5c1a80c5f2a0a8ede022595650076e9446015349de96e0b4ca08d0fca6d974f6",
   "claims": [
     {
       "id": "claim_0542dfab13b240b3a2e655453aa7e220",
@@ -12,7 +12,7 @@
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -22,11 +22,11 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/managers.py",
-          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -36,7 +36,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -46,7 +46,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -56,7 +56,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/reactions/services.py",
@@ -126,25 +126,43 @@
     },
     {
       "id": "claim_0bb748e6830042899deb2ea9e87ba4c1",
-      "statement": "Posts/replies write POST_CREATED activity and may notify reply/mentions; upvotes write UPVOTE_POST and may notify the author; media like/dislike reaches the AI outbox but post votes do not.",
+      "statement": "Replies write POST_CREATED activity and notify the parent author; edits/deletions write POST_UPDATED/POST_DELETED and notify the parent plus descendant reply authors with activity IDs; upvotes and downvotes write their activity and notify the author on new/switch; media like/dislike reaches the AI outbox but post votes do not.",
       "evidence": [
         {
           "resource": "repo://backend/apps/ai_gateway/mappers.py",
           "version": "repo-file-v1:sha256:7c9058026a9932b60b5f97f6e7465a391998275e9ed536747afa4df328d1f810"
         },
         {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
+        },
+        {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/reactions/services.py",
           "version": "repo-file-v1:sha256:54f981d539cc9c22e3d326083666346c492d7f55049f750055f9c6b3299228ee"
         }
       ]
+    },
+    {
+      "id": "claim_3b71b5fcddd646d8815a5908356dc60d",
+      "statement": "PostQuerySet.participant_author_ids selects the parent post author plus authors of all descendant replies using the root/path prefix; PostService uses it for post edit and delete notifications.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

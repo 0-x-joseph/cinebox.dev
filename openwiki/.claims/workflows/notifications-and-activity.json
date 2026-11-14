@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:c6def0f9f1d0557eeb377f02466d8f3e148b4a86d5d7695a91cf45f09cc3799e",
+  "pageVersion": "sha256:fc3e2b063436be5cc4ab02d31721dce1d5fc47dde240ea7d6478f2772fc62dae",
   "claims": [
     {
       "id": "claim_dde13a428528485d9b9a76cc692d8bf6",
@@ -36,35 +36,39 @@
     },
     {
       "id": "claim_be25ae6571024289b2ec936219daf2b8",
-      "statement": "Notifications are typed follow, like, reply, mention, or export_link_emailed and store a generic target limited to social, users, posts, and gdpr content types.",
+      "statement": "Notifications are typed follow/upvote/downvote/reply/post_updated/post_deleted/export_link_emailed, store a generic target limited to social/users/posts/gdpr, and have a nullable activity_id.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/models.py",
-          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
         }
       ]
     },
     {
       "id": "claim_c13db36477c042bc904ecbb85bf28952",
-      "statement": "notify suppresses self-actions, inactive recipients, blocked pairs, deleted posts, and duplicate reply/mention combinations, and uses get_or_create for idempotency.",
+      "statement": "notify suppresses self-actions, inactive recipients, blocked pairs, mismatched post deletion state, and enforces activity_id only for post changes; get_or_create provides idempotency.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
     {
       "id": "claim_864f07efc71744e6ac83fe96afde5306",
-      "statement": "Follow creation notifies the followed user; a new or transitioned upvote notifies the post author; replies notify the parent author; mentions notify up to 50 parsed usernames; downvotes do not notify.",
+      "statement": "Follow creation notifies the followed user; a new vote or direction switch notifies the post author with upvote/downvote; replies notify the parent author; edits/deletions notify parent and descendant authors; mentions do not notify.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -74,7 +78,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
@@ -84,17 +88,17 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/serializers.py",
-          "version": "repo-file-v1:sha256:7fb5d688539c1f016aa0045234382b3e094e686626bb2beb7c05583640000424"
+          "version": "repo-file-v1:sha256:95e763cd9b46aa684539633fd5d7e995afb3fc001a270da5d7c0a46f77ae412f"
         },
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         }
       ]
     },
     {
       "id": "claim_0c17f85626d9423890fe65f7185e7b07",
-      "statement": "Notifications are created synchronously in signals during the originating request; only the GDPR export-link notification is created by a Celery task.",
+      "statement": "Notifications are created synchronously: follow/vote in signals, reply and post edit/delete in PostService calls; only the GDPR export-link notification is created by a Celery task.",
       "evidence": [
         {
           "resource": "repo://backend/apps/gdpr/services/exports.py",
@@ -102,11 +106,15 @@
         },
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
         },
         {
           "resource": "repo://backend/apps/notifications/tasks.py",
           "version": "repo-file-v1:sha256:b632aa6b29a8a4dc0688874447369a0cc5eee92c0cda71f6a7ebe71ec86b2e9e"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -124,7 +132,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -159,10 +167,28 @@
           "version": "repo-file-v1:sha256:d2fa1f3446fd9bfe2959822798ba969690576718640999fbc8fff4862ccd4dc6"
         }
       ]
+    },
+    {
+      "id": "claim_36fc5e1e910b41089d9ccf1726cfdf39",
+      "statement": "Post edit/delete notifications carry activity_id and are deduplicated per recipient/activity; recipients are the parent author plus descendant reply authors from PostQuerySet.participant_author_ids.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
+        },
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

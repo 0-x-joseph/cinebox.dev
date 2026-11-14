@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1f46e90c7baa28711ce5371a520b6422c153ce481fc4315ae3eac08f5292ba58",
+  "pageVersion": "sha256:bd1844bf947961663fd3b336e9ad3a97dbb757f57e0b22539ffdc5b4db10b6fd",
   "claims": [
     {
       "id": "claim_51310443d6284a8a9cd01f00a4be66e0",
@@ -62,7 +62,7 @@
       "evidence": [
         {
           "resource": "repo://apps/ai/app/repositories/interaction.py",
-          "version": "repo-file-v1:sha256:9bdb08a51ae3cee1187f518e308ed501b3097b7d4500fc6c3c28a642525c1f7a"
+          "version": "repo-file-v1:sha256:863b1e9264000d6b1dab0f64b568f74548ac0c4c9a1a14d407736aa41d91d890"
         },
         {
           "resource": "repo://apps/ai/app/services/recommender.py",
@@ -140,7 +140,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -174,7 +174,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/chat/chat-provider.tsx",
-          "version": "repo-file-v1:sha256:cb9858212bfc8df1511698ce15bab25e8d066b86138d2dabe71b3303bc8a0849"
+          "version": "repo-file-v1:sha256:3c4d6d12085a4da25da42b9d4ae1f955b8e3c130711d777554050f75fce2d0ad"
         },
         {
           "resource": "repo://front-end/lib/chat-api.ts",
@@ -185,10 +185,38 @@
           "version": "repo-file-v1:sha256:7c220d015ad97289012d23ebc34c0cd5b04509ef2a01504ea23453b19dc31da4"
         }
       ]
+    },
+    {
+      "id": "claim_9f51d87df60e4560ada547cf4a8a35f0",
+      "statement": "The offline weight-calibration package evaluates production/learned/uniform policies on synthetic unseen candidates, writes under data/weight_calibration, is not imported by the runtime, and has no production WeightPolicy loader.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
+        },
+        {
+          "resource": "repo://apps/ai/app/services/interaction_weights.py",
+          "version": "repo-file-v1:sha256:56eb46e676ae821f5f69e7d6a647f69659415b63d0c5e7dfcb12e1bc488f4feb"
+        },
+        {
+          "resource": "repo://apps/ai/tools/weight_calibration/README.md",
+          "version": "repo-file-v1:sha256:32d8aaf1a83dd87dbb9fe1cbf6a118baa10a61858842391a7a0f3f4a97b375e8"
+        }
+      ]
+    },
+    {
+      "id": "claim_f969796f508544d3bc5ace6f91f6ee4d",
+      "statement": "The seven interaction buckets and weights are defined in app/services/interaction_weights.py and re-exported by the interaction repository; production scoring is unchanged by calibration.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/app/services/interaction_weights.py",
+          "version": "repo-file-v1:sha256:56eb46e676ae821f5f69e7d6a647f69659415b63d0c5e7dfcb12e1bc488f4feb"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

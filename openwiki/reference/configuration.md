@@ -30,10 +30,10 @@ sources:
     resource: repo://front-end/next.config.ts
   - id: openwiki-source-2c3f3e04e6559b07f187ac33
     resource: repo://makefile
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 ---
 
 # Configuration Reference
@@ -110,12 +110,20 @@ The Discord webhook is not a Compose variable; it is the file `.secrets/discord_
 | `MFA_TOTP_ISSUER`, `MFA_EPHEMERAL_TOKEN_TIMEOUT` | `Cinebox`, `300` | TOTP issuer and challenge lifetime |
 | `PASSKEY_RP_ID`, `PASSKEY_RP_NAME`, `PASSKEY_RP_ORIGINS` | `localhost`, `Cinebox`, `https://localhost` | WebAuthn scope |
 | `SESSION_COOKIE_SECURE` | `true` | Session cookie `Secure` flag |
+| `ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | allauth absolute-link protocol |
+| `SOCIAL_LOGIN_REDIRECT_URL` | `http://localhost:3000/login/?social=1` | Post-social-login frontend redirect |
+| `JWT_AUTH_SECURE` | `true` | Access/refresh cookie `Secure` flag |
+| `SESSION_COOKIE_PATH` | `/` | Session cookie path shared with admin |
+| `CSRF_TRUSTED_ORIGINS` | `http://localhost:3000,https://cinebox.dev` | Trusted browser origins for unsafe requests |
 | `GDPR_EXPORT_TTL_HOURS`, `GDPR_PRESIGNED_URL_TTL` | `1`, `3600` | Export archive and link lifetime |
 | `NOTIFICATION_READ_RETENTION_DAYS` | `90` | Read-notification purge threshold |
 | `SEED_DEMO_DATA`, `SEED_DEMO_LABEL`, `SEED_DEMO_USERS`, `DEMO_USER_PASSWORD` | `true`, `launch-demo`, `24`, empty | Passed to the backend env but not invoked by the root `migrate` command |
 | `FRONTEND_PORT`, `FRONTEND_BACKEND_ORIGIN` | `3000`, `http://api:8000` | Frontend host port and its Django origin |
 | `HNSW_EF_SEARCH`, `HNSW_ITERATIVE_SCAN` | `100`, `relaxed_order` | AI query recall |
 | `JIT_POSTER_DOWNLOAD_TIMEOUT_S`, `JIT_COVERS_BUDGET_S`, `JIT_WARMUP_VISION_MODEL_ON_STARTUP`, `JIT_RATE_LIMIT_PER_MINUTE` | `0.8`, `1.5`, `false`, `30` | AI JIT budgets |
+| `JIT_MODEL_LOAD_TIMEOUT_S`, `JIT_INFLIGHT_TTL_S` | `120`, `300` | Background CLIP load bound and stale-job reclaim |
+| `CHAT_TOP_K`, `CHAT_MIN_SIMILARITY`, `CHAT_MIN_POOL`, `CHAT_MAX_CITATIONS` | `30`, `0.40`, `10`, `5` | RAG retrieval/citation knobs |
+| `LOG_LEVEL`, `AI_LOG_FILE` | `INFO`, `data/logs/ai.log` | AI logging |
 
 ## Django settings
 
@@ -139,19 +147,19 @@ The Discord webhook is not a Compose variable; it is the file `.secrets/discord_
 | `JWT_AUTH_SECURE` | `true` | Access/refresh cookie `Secure`; only disable for local LAN HTTP |
 | `SESSION_COOKIE_PATH` | `/` | Required because Django admin shares the session cookie |
 | `SESSION_COOKIE_SECURE` | `true` | Session cookies |
-| `CSRF_TRUSTED_ORIGINS` | `http://localhost:3000,https://cinebox.dev` | **Not passed by root Compose**, so defaults apply |
+| `CSRF_TRUSTED_ORIGINS` | `http://localhost:3000,https://cinebox.dev` | Passed by root Compose with the same default; `.env.example` lists an `https://localhost` variant |
 | `PASSKEY_RP_ID` | `cinebox.dev` (settings) / `localhost` (Compose) | Effective value in Compose is `localhost` unless set |
 | `PASSKEY_RP_ORIGINS` | `https://cinebox.dev` (settings) / `https://localhost` (Compose) | Must include the real SPA origin |
 | `PASSKEY_RP_NAME` | `Cinebox` | Display name |
 | `MFA_TOTP_ISSUER` | `Cinebox` | Authenticator label |
 | `MFA_EPHEMERAL_TOKEN_TIMEOUT` | `300` | Seconds |
 | `ACCOUNT_EMAIL_VERIFICATION` | `optional` | `optional` or `mandatory` |
-| `ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | Not in examples/Compose |
+| `ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | Passed by Compose and documented in `.env.example` |
 | `TRUSTED_EMAIL_PROVIDERS` | `forty_two` | Providers whose email is treated as verified |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | empty | Provider disabled when absent |
 | `FORTY_TWO_CLIENT_ID`, `FORTY_TWO_CLIENT_SECRET`, `FORTY_TWO_REDIRECT_URI`, `FORTY_TWO_SCOPE` | empty / `public` | 42 provider |
 | `LOGIN_REDIRECT_URL` | `http://localhost:3000/` | Post-login landing |
-| `SOCIAL_LOGIN_REDIRECT_URL` | `http://localhost:3000/login/?social=1` | Not in Compose example |
+| `SOCIAL_LOGIN_REDIRECT_URL` | `http://localhost:3000/login/?social=1` | Passed by Compose and documented in `.env.example` |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `DEFAULT_FROM_EMAIL` | `localhost`, `587`, empty, empty, `true`, `false`, `noreply@transcendence.local` | SMTP |
 | `EMAIL_CONFIRM_REDIRECT_BASE_URL`, `PASSWORD_RESET_CONFIRM_REDIRECT_BASE_URL`, `PASSWORD_RESET_REDIRECT_BASE_URL`, `SIGNUP_REDIRECT_BASE_URL` | localhost frontend paths | allauth email links |
 
@@ -194,16 +202,16 @@ alias overrides it to `True`.
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/cinebox_ai` | Compose builds it from `POSTGRES_*` and `ai-db` |
 | `REDIS_URL` | `redis://localhost:6379/0` | Compose uses `ai-redis` |
 | `AI_SERVICE_SECRET` | `dev-internal-secret-change-me-32bytes-min` | Must match Django |
-| `PRIMARY_LLM_PROVIDER` | `gemini` | `gemini` or `groq`; ordering falls back to the other vendor |
+| `PRIMARY_LLM_PROVIDER` | `gemini` (settings/Compose); `.env.example` sets `groq` | `gemini` or `groq`; ordering falls back to the other vendor |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | unset | Chat/expansion unavailable without a key |
 | `TMDB_API_KEY` | unset | JIT metadata/poster fetching |
 | `TMDB_BASE_URL` | `https://api.themoviedb.org/3` | |
 | `HNSW_EF_SEARCH` | `100` | Per-connection recall |
 | `HNSW_ITERATIVE_SCAN` | `relaxed_order` | pgvector 0.8+ |
-| `CHAT_TOP_K`, `CHAT_MIN_SIMILARITY`, `CHAT_MAX_CITATIONS`, `CHAT_MIN_POOL` | `30`, `0.40`, `5`, `10` | **Not passed by root Compose**; standalone `.env` only |
+| `CHAT_TOP_K`, `CHAT_MIN_SIMILARITY`, `CHAT_MAX_CITATIONS`, `CHAT_MIN_POOL` | `30`, `0.40`, `5`, `10` | Passed by root Compose |
 | `JIT_POSTER_DOWNLOAD_TIMEOUT_S`, `JIT_COVERS_BUDGET_S`, `JIT_RATE_LIMIT_PER_MINUTE` | `0.8`, `1.5`, `30` | JIT behavior |
 | `JIT_WARMUP_VISION_MODEL_ON_STARTUP` | `false` | Preload CLIP (~600 MB) |
-| `JIT_MODEL_LOAD_TIMEOUT_S`, `JIT_INFLIGHT_TTL_S` | `120`, `300` | **Not passed by root Compose** |
+| `JIT_MODEL_LOAD_TIMEOUT_S`, `JIT_INFLIGHT_TTL_S` | `120`, `300` | Passed by root Compose |
 | `ENVIRONMENT` | `development` | Log field |
 | `LOG_LEVEL` | `INFO` | Logging |
 | `AI_LOG_FILE` | `data/logs/ai.log` | Rotating file |
@@ -243,23 +251,17 @@ alias overrides it to `True`.
    `seed_demo`; root Compose does not. `DEMO_USER_PASSWORD` is read by the management command directly, not settings.
 3. **Passkey defaults disagree.** Compose defaults to `localhost` / `https://localhost`; `core/settings.py` and
    `backend/.env.example` default to `cinebox.dev` / `https://cinebox.dev`. The Compose environment wins in the root stack.
-4. **`CSRF_TRUSTED_ORIGINS` is not passed by Compose.** The settings defaults apply unless set inside the container. This
-   is safe for the documented localhost/cinebox.dev origins but must be overridden for another production host.
-5. **`CORS_ALLOWED_ORIGINS` is hardcoded.** It cannot be changed with an environment variable; edit settings for a new
-   origin.
-6. **`JWT_AUTH_SECURE` is not passed by Compose.** It defaults to `true`; local plain-HTTP testing must set it inside the
-   container (or in `backend/.env` when running outside Compose).
-7. **AI chat tuning is absent from the root stack.** `CHAT_TOP_K`, `CHAT_MIN_SIMILARITY`, `CHAT_MAX_CITATIONS`,
-   `CHAT_MIN_POOL`, `JIT_MODEL_LOAD_TIMEOUT_S`, and `JIT_INFLIGHT_TTL_S` are read by pydantic-settings only if present in
-   the AI container environment; root Compose does not pass them, so the code defaults apply.
-8. **`AI_SERVICE_URL` defaults differ.** Compose `http://ai-api:8000`, `backend/.env.example`
+4. **`CORS_ALLOWED_ORIGINS` is hardcoded.** It cannot be changed with an environment variable; edit settings for a new
+   origin. `CSRF_TRUSTED_ORIGINS` is now configurable and passed by Compose.
+5. **`AI_SERVICE_URL` defaults differ.** Compose `http://ai-api:8000`, `backend/.env.example`
    `http://host.docker.internal:8000`, settings `http://127.0.0.1:8001`.
-9. **`SOCIAL_LOGIN_REDIRECT_URL` and `ACCOUNT_DEFAULT_HTTP_PROTOCOL` are absent from the Compose example** and fall back
-   to `http://localhost:3000/login/?social=1` and `https`.
-10. **`SEAWEEDFS_PUBLIC_URL` must match the browser-facing origin.** The Compose default `https://localhost` is used to
-    build GDPR presigned links; a different public host produces links to the wrong host.
-11. **Frontend `.env.local.example` does not exist.** The committed file is `front-end/.env.example`; Next also loads
-    `.env.local`/`.env.e2e.local` in development as usual.
+6. **`SEAWEEDFS_PUBLIC_URL` must match the browser-facing origin.** The Compose default `https://localhost` is used to
+   build GDPR presigned links; a different public host produces links to the wrong host.
+7. **Frontend `.env.local.example` does not exist.** The committed file is `front-end/.env.example`; Next also loads
+   `.env.local`/`.env.e2e.local` in development as usual.
+8. **Commented gateway examples were removed from `.env.example`.** `ALLOWED_HOSTS`, `TMDB_BASE_URL`, and `AI_SERVICE_URL`
+   now rely on the Compose anchor/settings defaults rather than commented example lines; the live rows above list the
+   effective values.
 
 ## Related pages
 

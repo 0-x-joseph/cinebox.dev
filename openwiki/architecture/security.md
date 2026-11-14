@@ -4,6 +4,8 @@ title: Security and Authentication Model
 description: Identity planes, cookie and CSRF rules, OAuth/MFA/passkey flows, per-domain authorization, blocks and privacy, internal AI JWT, secret handling, upload validation, and private object storage.
 tags: [security, authentication, authorization, jwt, csrf, oauth, passkeys]
 sources:
+  - id: openwiki-source-5f5b95b3d6a215fa02ceb945
+    resource: repo://.env.example
   - id: openwiki-source-0c6475ac3178a8e65415807d
     resource: repo://apps/ai/app/core/auth.py
   - id: openwiki-source-107abc639acd5b0493810901
@@ -26,8 +28,12 @@ sources:
     resource: repo://backend/apps/chat/services.py
   - id: openwiki-source-2afd0fd08a8b88fc010382b7
     resource: repo://backend/apps/gdpr/views.py
-  - id: openwiki-source-e28bacbfafbe50547f6d71ad
-    resource: repo://backend/apps/health/middlewares.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
+  - id: openwiki-source-40e8be96c61dd74ee3966241
+    resource: repo://backend/apps/notifications/managers.py
+  - id: openwiki-source-e0ab9d54b3a0c945e536089a
+    resource: repo://backend/apps/notifications/models.py
   - id: openwiki-source-c733d76f7f0369baa3d647e3
     resource: repo://backend/apps/notifications/services.py
   - id: openwiki-source-d7c72bf8f7866d1d679fc1aa
@@ -42,14 +48,18 @@ sources:
     resource: repo://backend/apps/watchlists/managers.py
   - id: openwiki-source-b019f62e56b4089ecd85b571
     resource: repo://backend/apps/watchlists/services.py
+  - id: openwiki-source-608014c17b77ec6bbac0cd9e
+    resource: repo://backend/core/middlewares.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
     resource: repo://backend/core/settings.py
   - id: openwiki-source-a1d6287d1de0de2f8acd517c
     resource: repo://backend/core/storage.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+  - id: openwiki-source-b79fbbd921df689b4bbdc82f
+    resource: repo://docker-compose.yml
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 ---
 
 # Security and Authentication Model
@@ -92,13 +102,17 @@ Detailed implementation pages:
 - The login, register, MFA, passkey, refresh, and social-session views explicitly call
   `JWTCookieAuthentication().enforce_csrf(request)` through `CookieIssuingCSRFMixin`, so cookie-authenticated
   state-changing calls require the CSRF token.
-- `apps.health.middlewares.CSRFTokenMiddleware` makes Django issue the `csrftoken` cookie for `/api/` responses; the
+- `core.middlewares.CSRFTokenMiddleware` makes Django issue the `csrftoken` cookie for `/api/` responses; the
   frontend reads only that cookie and sends `X-CSRFToken` on unsafe requests.
-- `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_SAMESITE="Lax"`, `SESSION_COOKIE_HTTPONLY=True`. Cookie `Secure` can be
-  disabled only for local LAN HTTP testing; the default must stay on for public hosts.
+- `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_SAMESITE="Lax"`, `SESSION_COOKIE_HTTPONLY=True`,
+  `SESSION_COOKIE_PATH="/"`. Cookie `Secure` can be disabled only for local LAN HTTP testing; the default must stay on for
+  public hosts.
 - `CSRF_TRUSTED_ORIGINS` defaults to `http://localhost:3000` and `https://cinebox.dev`. `CORS_ALLOWED_ORIGINS` lists the
   local frontend and `https://cinebox.dev`, with `CORS_ALLOW_CREDENTIALS=True` so cookies can travel when a client uses a
   direct cross-origin call.
+- Deployment defaults add `ACCOUNT_DEFAULT_HTTP_PROTOCOL=https`, `JWT_AUTH_SECURE=True` (with `JWT_AUTH_HTTPONLY`), and
+  `SOCIAL_LOGIN_REDIRECT_URL=http://localhost:3000/login/?social=1`. The Compose anchor supplies the same values, and
+  `.env.example` documents the overrides.
 - OAuth callbacks end with a Django session. `POST /api/v1/auth/session/` uses `SessionAuthentication`, which enforces
   CSRF on the exchange; this is what prevents another origin from spending an ambient OAuth session. The endpoint then
   issues JWT cookies.
@@ -159,6 +173,21 @@ Blocking, in `BlockService.block`:
 6. Blocks direct-conversation creation and rejects messages in an existing direct conversation (`ConversationAccessService`).
 7. Causes profile-scoped content routes to return `403`.
 
+### Notification authorization and deduplication
+
+`NotificationQuerySet.inbox_for` always filters on `recipient=request.user` and excludes actors in either block
+direction. Notification creation independently returns `None` for self-actions, inactive recipients, blocked
+relationships, deleted posts, and unsupported event types.
+
+- Vote alerts are emitted for both `upvote` and `downvote`. A new vote or direction switch creates the corresponding
+  alert once per actor/target/direction; removing a vote does not create an alert, and unchanged or metadata-only saves
+  are ignored.
+- Reply alerts go only to the parent author; `@username` text is plain text and creates no notification.
+- Post edits and deletions create `post_updated`/`post_deleted` alerts for the parent author and the authors of descendant
+  replies. Each action carries an `activity_id`, and the uniqueness constraint is per recipient and activity, so repeated
+  or concurrent writes cannot duplicate the alert.
+- A deleted post cannot be the target of a vote or reply notification.
+
 ### Chat and conversation authorization
 
 `ConversationAccessService.require_participant` checks the `ConversationParticipant` row on every REST request and on
@@ -178,6 +207,10 @@ on protected routes and rejects missing, expired, wrong-signature, or `user_id`-
 
 > The AI README describes the claims as `sub` and `iss`; the implementation in `backend/apps/ai_gateway/token.py` and
 > `apps/ai/app/core/auth.py` uses `user_id`, `iat`, and `exp`. Trust the code.
+
+Backend readiness/detailed probes call `AI_SERVICE_URL/ai/health` with no `Authorization` or `X-Internal-Auth` header,
+2-second connect/1-second read timeouts, and redirects disabled. Probe failure details are generic and do not echo
+internal hosts or credentials.
 
 ## Intentional public surfaces
 

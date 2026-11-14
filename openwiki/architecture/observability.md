@@ -4,15 +4,13 @@ title: Observability and Logging
 description: Hub for health probes, Prometheus metrics and alerts, Grafana, Alertmanager, ECS logs, and the ELK pipeline, with links to detailed operation pages.
 tags: [observability, prometheus, grafana, alertmanager, elk, logging]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
   - id: openwiki-source-b15c642da25c2a898a2c98a6
     resource: repo://apps/ai/app/core/redaction.py
-  - id: openwiki-source-e28bacbfafbe50547f6d71ad
-    resource: repo://backend/apps/health/middlewares.py
   - id: openwiki-source-e71e0dfbf13125a8969c024b
     resource: repo://backend/apps/health/services.py
   - id: openwiki-source-e40a75bb94424c151919592f
@@ -21,6 +19,8 @@ sources:
     resource: repo://backend/core/beat.py
   - id: openwiki-source-8a8e6affdd5ce819d594e1ca
     resource: repo://backend/core/logging.py
+  - id: openwiki-source-608014c17b77ec6bbac0cd9e
+    resource: repo://backend/core/middlewares.py
   - id: openwiki-source-3641e44aef067384d4965781
     resource: repo://backend/docker-compose.yml
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
@@ -43,7 +43,7 @@ sources:
     resource: repo://monitoring/prometheus/alerts.yml
   - id: openwiki-source-62ef6c1127c2a48885b676d5
     resource: repo://monitoring/prometheus/prometheus.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Observability and Logging
@@ -65,11 +65,22 @@ Metrics flow from both services and exporters into Prometheus, then Grafana and 
 |---|---|---|
 | `GET /api/v1/health/` | None | 200 healthy message |
 | `GET /api/v1/health/live/` | None | 200 `{"status":"live"}` |
-| `GET /api/v1/health/ready/` | DB, cache round-trip, migration plan | 200 only when all checks healthy; else 503 |
-| `GET /api/v1/health/detailed/` | Same with per-check detail | 200/503 |
+| `GET /api/v1/health/ready/` | Database, three Redis instances, AI service | 200 `ready`/`not_ready` map; 503 when any dependency is not ready |
+| `GET /api/v1/health/detailed/` | Same dependencies with per-check status/detail | 200 when ready, 503 otherwise |
 
-The migration check reports pending migrations but classifies itself healthy; a pending migration does not fail
-readiness. The `api` container healthcheck calls `/health/ready/` every 30 s.
+Dependency checks are implemented by `HealthService.check_all`:
+
+- Database: a dedicated connection copies the default settings, applies a 2-second connect timeout and a 1-second
+  statement timeout on PostgreSQL, runs `SELECT 1`, and expects `(1,)`.
+- Redis: separate `PING` checks for `redis_cache`, `redis_celery`, and `redis_channels`, with 2-second connect and
+  1-second socket timeouts and retries disabled.
+- AI: `GET {AI_SERVICE_URL}/ai/health` with the same timeouts and redirects disabled. A `200` with `healthy` is healthy;
+  `200` with `degraded` remains available but marks the report degraded; any other status/payload is unhealthy.
+
+`CheckStatus` is `healthy`, `unhealthy`, or `degraded`; readiness is true only when every check is `healthy` or
+`degraded`. All four endpoints are public, use `authentication_classes([])`, and are wrapped in `never_cache`. Probe
+failure details are deliberately generic, so internal hosts and credentials are not exposed. The `api` container
+healthcheck calls `/health/ready/` every 30 s with a 20-second request timeout inside a 25-second Compose timeout.
 
 ### AI
 
@@ -154,7 +165,8 @@ repository, and a daily 02:00 snapshot policy with 90-day expiry, min 7 and max 
 `cinebox.ndjson` after readiness.
 
 Both services redact credential-like query parameters (`token`, `api_key`, `password`, `secret`, `code`, `state`, …).
-Backend access logs exclude health probes; AI health probes are suppressed from disk logs but still counted in telemetry
+Backend `core/middlewares.py` excludes health requests from access and slow-request logging via `is_health_request`;
+Prometheus middleware still counts them. AI health probes are suppressed from disk logs but still counted in telemetry
 and metrics.
 
 ## Log queries

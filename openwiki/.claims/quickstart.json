@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1a8cfcc31d22c019bd61876425f8156c98dced1216c3f91d4c8c4aa3b288c25c",
+  "pageVersion": "sha256:88107f0953300153e9fa0ffb9ef5d44281e457eaf75a92eaa9fadb5c8c6ebcdd",
   "claims": [
     {
       "id": "claim_41ce3eeaecf24e2b8087ce9e5703e7d8",
@@ -8,11 +8,11 @@
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:eca6a23ebe63cdb86e7c0878c1d5b251ba63a468f84113d0632ef91c7da3bd22"
+          "version": "repo-file-v1:sha256:037fde97162a2042638a0f8325ece118877f7f563ce114af96c1bc13a0daefe6"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -22,7 +22,7 @@
       "evidence": [
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         },
         {
           "resource": "repo://makefile",
@@ -50,39 +50,43 @@
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:eca6a23ebe63cdb86e7c0878c1d5b251ba63a468f84113d0632ef91c7da3bd22"
+          "version": "repo-file-v1:sha256:037fde97162a2042638a0f8325ece118877f7f563ce114af96c1bc13a0daefe6"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
     {
       "id": "claim_3a9da2d895894003a12d4dc9b2ad47f7",
-      "statement": "Standard health verification checks /api/v1/health/ready/ on the API and /health/ready on the AI service; worker health is verified with celery inspect ping.",
+      "statement": "Standard health verification checks /api/v1/health/ready/ (database, three Redis instances, AI /ai/health) on the API and /health/ready on the AI service; worker health is verified with celery inspect ping.",
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:eca6a23ebe63cdb86e7c0878c1d5b251ba63a468f84113d0632ef91c7da3bd22"
+          "version": "repo-file-v1:sha256:037fde97162a2042638a0f8325ece118877f7f563ce114af96c1bc13a0daefe6"
+        },
+        {
+          "resource": "repo://backend/apps/health/services.py",
+          "version": "repo-file-v1:sha256:6fe9dc5e8f7d9fe36eb063ccbb97805e0a6179a31aa5283d08e7e01a470b3ef3"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
     {
       "id": "claim_61a0732bddea486a9305163a47b1083a",
-      "statement": "Backend tests can run hermetically with manage.py test, AI tests use the apps/ai Makefile and a _test database, and frontend quality runs npm check plus Node/Playwright test commands.",
+      "statement": "Backend tests can run hermetically with manage.py test or via scripts/test-backend.sh with disposable PostgreSQL/Redis; AI tests use the apps/ai Makefile and a _test database; frontend quality runs npm check plus Node/Playwright commands.",
       "evidence": [
         {
           "resource": "repo://apps/ai/Makefile",
-          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
         },
         {
-          "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "resource": "repo://backend/scripts/test-backend.sh",
+          "version": "repo-file-v1:sha256:0b8e1e3abb10bcb25e0a5a24a883c0126fd8ea70f5a0add181954f2de8267a4e"
         },
         {
           "resource": "repo://front-end/package.json",
@@ -96,17 +100,31 @@
       "evidence": [
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         },
         {
           "resource": "repo://makefile",
           "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
         }
       ]
+    },
+    {
+      "id": "claim_66db3d1e1f184a4fbf68c46446958202",
+      "statement": "The repository includes a docs/devops documentation set covering container builds, Compose topology, CI/CD, nginx/TLS, observability, runbooks, and storage/seeds.",
+      "evidence": [
+        {
+          "resource": "repo://docs/devops/README.md",
+          "version": "repo-file-v1:sha256:bbb543d8d4a14f5dd423e8de7ccabc6eefa81cdead1b79739cf2d455c157f7a6"
+        },
+        {
+          "resource": "repo://docs/devops/container-builds.md",
+          "version": "repo-file-v1:sha256:aeb740acd166590302b1ad3f1fbc3e21dde7c9673f29bf25008aa9571d7cf3a2"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

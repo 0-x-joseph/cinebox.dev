@@ -4,8 +4,8 @@ title: Deployment and Infrastructure
 description: Hub for the Docker Compose platform — service groups, public boundary, startup, nginx, storage, CI, and links to the detailed DevOps pages.
 tags: [infrastructure, docker-compose, nginx, ci-cd, storage, deployment]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-12b489f03196617a8a5adcc4
     resource: repo://.github/workflows/backend.ci.yml
@@ -19,6 +19,8 @@ sources:
     resource: repo://backend/core/storage.py
   - id: openwiki-source-5df33118dd2eb750f93cb988
     resource: repo://backend/docker/Dockerfile
+  - id: openwiki-source-115e267c60604e6c1c26de12
+    resource: repo://backend/scripts/test-backend.sh
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
   - id: openwiki-source-ac0e0fca2e028f53c50116b5
@@ -31,7 +33,7 @@ sources:
     resource: repo://makefile
   - id: openwiki-source-c8dace78595d256644091b32
     resource: repo://monitoring/elk/seaweedfs/setup-object-storage.sh
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Deployment and Infrastructure
@@ -91,6 +93,13 @@ flowchart TB
 It waits for `backend-db` health and `seaweed-setup` completion, using the bootstrap S3 identity. `api` depends on
 `migrate` completion and all three Redis services being healthy; its command runs `collectstatic` then Daphne. `worker`
 and `beat` share the image and depend on `migrate`/`redis-celery`. `nginx` waits for `api` and `front-end` health.
+The backend readiness probe allows a 20-second request inside a 25-second Compose healthcheck timeout because readiness
+now probes the database, three Redis instances, and the AI service.
+
+The shared Compose anchors add deployment defaults for `ACCOUNT_DEFAULT_HTTP_PROTOCOL`, `SOCIAL_LOGIN_REDIRECT_URL`,
+`JWT_AUTH_SECURE`, `SESSION_COOKIE_PATH`, and `CSRF_TRUSTED_ORIGINS`, plus AI chat retrieval, JIT model-load/in-flight
+timeouts, `LOG_LEVEL`, and `AI_LOG_FILE`. See [Configuration Reference](../reference/configuration.md) for the full
+variable matrix.
 
 The root `migrate` command does **not** call `seed_demo`, despite `SEED_DEMO_*` being present in the shared environment
 anchor. The older `backend/docker-compose.yml` variant does. See [Demo Data and Catalog Seeding](../workflows/demo-data-and-seeding.md).
@@ -136,14 +145,20 @@ served by presigned URLs or the authenticated download view. Django’s three al
 | AI | `python:3.11-slim`, CPU Torch, pre-baked MiniLM + CLIP, `HF_HUB_OFFLINE=1`, non-root `appuser`, Uvicorn |
 | Nginx | `nginx:1.27-alpine` + OpenSSL entrypoint |
 
+`docs/devops/container-builds.md` covers the image/runtime-role distinctions in more detail: one backend image supplies
+migrations, Daphne, Celery worker, and Beat; the frontend runtime carries only the standalone build; the AI image bakes
+in CPU-only Torch and embedding weights; and nginx generates a self-signed certificate only when none is persisted.
+
 ## CI summary
 
 Two application workflows are present in the current tree:
 
 - `ci.yml` (PR/push to `main`): gitleaks secret scan, reusable backend CI, AI Ruff, AI Bandit + pip-audit, frontend
   lint/build, Compose health/test job, and Trivy-scanned GHCR publication on `main`.
-- `backend.ci.yml` (reusable/dispatch/nightly 06:00): Ruff lint/format, Bandit + poetry audit, PostgreSQL-backed test and
-  migration check with coverage artifacts.
+- `backend.ci.yml` (reusable/dispatch/nightly 06:00): Ruff lint/format, Bandit + poetry audit, and an isolated test job
+  that runs `TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8`, combines parallel coverage, and
+  uploads the coverage artifact. The script starts disposable PostgreSQL 16 and Redis 7 containers on random loopback
+  ports rather than using workflow service containers.
 
 A separately generated `openwiki-update.yml` workflow is **not present** in this working tree; the previous wiki claim
 referring to it is stale. Full job details: [CI, Security Gates, and Image Publishing](../devops/ci-cd.md).

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:116a41d7c04ce62db00d04efb7c5987fa38fbd089bb25ed3667c13e279cf9eb9",
+  "pageVersion": "sha256:40b58d212a2c6f146c0e2aa0e820efe5c02e73f68046a60473d46d25d45ca6d4",
   "claims": [
     {
       "id": "claim_3bd98fc6d10b44dfbbbeb36178f88811",
@@ -96,21 +96,17 @@
     },
     {
       "id": "claim_4d0fda40880e4ec5b0a4d09e346eab8f",
-      "statement": "Root Compose passes JIT_POSTER_DOWNLOAD_TIMEOUT_S, JIT_COVERS_BUDGET_S, JIT_WARMUP_VISION_MODEL_ON_STARTUP, and JIT_RATE_LIMIT_PER_MINUTE, but not JIT_MODEL_LOAD_TIMEOUT_S or JIT_INFLIGHT_TTL_S.",
+      "statement": "Root Compose passes JIT_POSTER_DOWNLOAD_TIMEOUT_S, JIT_COVERS_BUDGET_S, JIT_WARMUP_VISION_MODEL_ON_STARTUP, JIT_RATE_LIMIT_PER_MINUTE, JIT_MODEL_LOAD_TIMEOUT_S, and JIT_INFLIGHT_TTL_S, plus both HNSW settings.",
       "evidence": [
         {
-          "resource": "repo://apps/ai/app/core/config.py",
-          "version": "repo-file-v1:sha256:a4915805053a3318debec805776644c892b4dd780d1319565f611344f938c265"
-        },
-        {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

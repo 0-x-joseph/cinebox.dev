@@ -4,19 +4,21 @@ title: Observability and ELK Operations
 description: Operational detail for Prometheus targets/alerts, Grafana provisioning and panels, Alertmanager/Discord, ECS log fields, Logstash transforms, Elasticsearch ILM/SLM, Kibana setup, and health signals.
 tags: [devops, observability, prometheus, grafana, alertmanager, elk, elasticsearch, kibana]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
   - id: openwiki-source-94430a0486611d75c190e66e
     resource: repo://apps/ai/app/core/telemetry.py
-  - id: openwiki-source-e28bacbfafbe50547f6d71ad
-    resource: repo://backend/apps/health/middlewares.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
   - id: openwiki-source-e40a75bb94424c151919592f
     resource: repo://backend/apps/health/views.py
   - id: openwiki-source-8a8e6affdd5ce819d594e1ca
     resource: repo://backend/core/logging.py
+  - id: openwiki-source-608014c17b77ec6bbac0cd9e
+    resource: repo://backend/core/middlewares.py
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
   - id: openwiki-source-1e772981bccd32968af14a19
@@ -37,7 +39,7 @@ sources:
     resource: repo://monitoring/prometheus/alerts.yml
   - id: openwiki-source-62ef6c1127c2a48885b676d5
     resource: repo://monitoring/prometheus/prometheus.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Observability and ELK Operations
@@ -158,8 +160,8 @@ and response bytes (omitted for streaming SSE). Query strings redact credential-
 and beat logs are not ingested by the file inputs. Verify with `docker compose exec logstash ls /logs/worker
 /logs/beat`.
 
-Health probes are skipped from backend access logs and suppressed from AI disk/console logs but still counted in
-telemetry/metrics.
+Health probes are skipped from backend access and slow-request logs by `core.middlewares.is_health_request` and suppressed
+from AI disk/console logs, but are still counted in Prometheus/telemetry metrics.
 
 ## Elasticsearch retention and snapshots
 
@@ -192,7 +194,7 @@ service.name: "backend-worker" or service.name: "backend-beat"
 
 | Service | Probe |
 |---|---|
-| `api` | `/api/v1/health/ready/` (DB/cache/migrations) |
+| `api` | `/api/v1/health/ready/` (database, `redis_cache`, `redis_celery`, `redis_channels`, AI `/ai/health`) |
 | `ai-api` | `/health/ready` (DB/vector/catalog; Redis degraded) |
 | `backend-db` | `pg_isready` |
 | `ai-db` | `pg_isready` |
@@ -202,6 +204,11 @@ service.name: "backend-worker" or service.name: "backend-beat"
 | `object-storage` | master HTTP + S3 gateway 200/400/403 |
 | `front-end` | Node `fetch('/')` |
 | `nginx` | waits for api/front health, no own healthcheck |
+
+The backend readiness/detailed probes are public, never cached, and perform short-timeout dependency checks: database
+`SELECT 1`, Redis `PING` on all three instances, and AI `/ai/health` without internal credentials. `degraded` AI remains
+ready; an unavailable required dependency returns 503 with generic details. The `api` healthcheck allows 20 seconds for the
+request inside a 25-second Compose timeout.
 
 ## Symptom → signal
 

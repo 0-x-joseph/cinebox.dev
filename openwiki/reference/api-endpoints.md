@@ -4,8 +4,8 @@ title: API Endpoint Reference
 description: Cross-domain API conventions and route index, linking to the detailed auth/users/media, social/content, and chat/AI/GDPR endpoint pages.
 tags: [api, endpoints, rest, websocket, reference]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-9bae5801e394745d85aede4a
     resource: repo://apps/ai/app/api/routes/analytics.py
@@ -35,12 +35,18 @@ sources:
     resource: repo://backend/apps/chat/urls.py
   - id: openwiki-source-2afd0fd08a8b88fc010382b7
     resource: repo://backend/apps/gdpr/views.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
   - id: openwiki-source-7eefeafc7a12aa7aa947da4a
     resource: repo://backend/apps/health/urls.py
   - id: openwiki-source-e40a75bb94424c151919592f
     resource: repo://backend/apps/health/views.py
   - id: openwiki-source-032d15f3e4c6c2d2a4a42a09
     resource: repo://backend/apps/media/views.py
+  - id: openwiki-source-e0ab9d54b3a0c945e536089a
+    resource: repo://backend/apps/notifications/models.py
+  - id: openwiki-source-c733d76f7f0369baa3d647e3
+    resource: repo://backend/apps/notifications/services.py
   - id: openwiki-source-8d770df6915c4b622abcb55c
     resource: repo://backend/apps/notifications/views.py
   - id: openwiki-source-0be007e1c341e974c72f82c2
@@ -53,7 +59,7 @@ sources:
     resource: repo://backend/core/renderers.py
   - id: openwiki-source-a0923d381ba47c6090448508
     resource: repo://backend/core/urls.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # API Endpoint Reference
@@ -86,18 +92,23 @@ below. Detailed tables live on three pages:
 | Prefix | Domain | Auth summary | Detail |
 |---|---|---|---|
 | `/api/v1/auth/` | Register/login/refresh/MFA/passkeys/OAuth | Public plus authenticated management; CSRF on cookie writes | [Auth/users/media](api-auth-users-media.md) |
-| `/api/v1/users/` | Profiles/avatars | `me` auth; public profile public/private-conditioned | [Auth/users/media](api-auth-users-media.md) |
+| `/api/v1/users/` | Profiles/avatars; `me` includes first/last name and `has_password` | `me` auth; public profile public/private-conditioned | [Auth/users/media](api-auth-users-media.md) |
 | `/api/v1/media/` | TMDB catalog/search/discover/trending/genres | Public | [Auth/users/media](api-auth-users-media.md) |
-| `/api/v1/health/` | Health checks | Public | [Auth/users/media](api-auth-users-media.md) |
+| `/api/v1/health/` | Liveness/readiness/detailed dependency checks | Public | [Auth/users/media](api-auth-users-media.md) |
 | `/api/v1/social/` | Follow/block | Authenticated | [Social/content](api-social-posts-watchlists.md) |
 | `/api/v1/posts/` | Posts/threads/feeds | Public reads; auth writes | [Social/content](api-social-posts-watchlists.md) |
 | `/api/v1/reactions/` | Post votes/media reactions | Auth except public vote state | [Social/content](api-social-posts-watchlists.md) |
 | `/api/v1/preferences/` | Ratings/stats/top | Auth writes; public stats/top | [Social/content](api-social-posts-watchlists.md) |
 | `/api/v1/watchlist/` | Lists/items/visibility | Public discovery; authenticated/owner writes | [Social/content](api-social-posts-watchlists.md) |
-| `/api/v1/notifications/` | Inbox/read | Authenticated, self-scoped | [Social/content](api-social-posts-watchlists.md) |
+| `/api/v1/notifications/` | Inbox/read; event types follow/upvote/downvote/reply/post_updated/post_deleted/export_link_emailed | Authenticated, self-scoped | [Social/content](api-social-posts-watchlists.md) |
 | `/api/v1/chat/` | Conversations/messages/presence | Authenticated | [Chat/AI/GDPR](api-chat-ai-gdpr.md) |
 | `/api/v1/ai/` | Django AI gateway | Public recommendation routes; auth elsewhere | [Chat/AI/GDPR](api-chat-ai-gdpr.md) |
 | `/api/v1/gdpr/` | Data exports | Authenticated, owner-scoped | [Chat/AI/GDPR](api-chat-ai-gdpr.md) |
+
+Health readiness/detailed checks cover the database, `redis_cache`, `redis_celery`, `redis_channels`, and AI `/ai/health`.
+They are public and never cached; a degraded AI response stays 200/ready, while an unavailable required dependency returns
+503. Notification payloads use the event vocabulary above; vote alerts are created per actor/target/direction, and post
+edit/delete alerts are deduplicated per activity.
 
 WebSocket routes are outside `/api/v1/`:
 

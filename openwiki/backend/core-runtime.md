@@ -4,8 +4,8 @@ title: Backend Core Runtime and Settings
 description: Django core package — settings and env loading, installed apps, middleware, ASGI/WSGI/Daphne, Channels, Celery worker/beat, cache/storage aliases, logging, health checks, and test-mode overrides.
 tags: [backend, django, settings, asgi, celery, redis, storage, logging]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1fa5a9ab7f8d683754a57751
     resource: repo://backend/apps/authentication/apps.py
@@ -13,8 +13,6 @@ sources:
     resource: repo://backend/apps/chat/apps.py
   - id: openwiki-source-c4162a1e4c532860dc2bb7b4
     resource: repo://backend/apps/chat/routing.py
-  - id: openwiki-source-e28bacbfafbe50547f6d71ad
-    resource: repo://backend/apps/health/middlewares.py
   - id: openwiki-source-e71e0dfbf13125a8969c024b
     resource: repo://backend/apps/health/services.py
   - id: openwiki-source-e40a75bb94424c151919592f
@@ -29,6 +27,8 @@ sources:
     resource: repo://backend/core/celery.py
   - id: openwiki-source-8a8e6affdd5ce819d594e1ca
     resource: repo://backend/core/logging.py
+  - id: openwiki-source-608014c17b77ec6bbac0cd9e
+    resource: repo://backend/core/middlewares.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
     resource: repo://backend/core/settings.py
   - id: openwiki-source-a1d6287d1de0de2f8acd517c
@@ -39,13 +39,14 @@ sources:
     resource: repo://backend/docker-compose.yml
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Backend Core Runtime and Settings
 
 `backend/core/` is the Django composition root: settings, URL root, ASGI/WSGI entrypoints, Celery app, beat scheduler,
-renderer/responses/exceptions, cache helpers, storage aliases, and ECS logging. Domain behavior lives in `apps/`.
+middleware, renderer/responses/exceptions, cache helpers, storage aliases, and ECS logging. Domain behavior lives in
+`apps/`; request-ID, CSRF-cookie, access-log, and slow-request middleware moved here from the health app.
 
 ## Process entrypoints
 
@@ -90,8 +91,9 @@ If `test` appears in `sys.argv` (Django test runner), settings switch to:
 - `InMemoryChannelLayer`;
 - `LOGGING_CONFIG = None` and `logging.disable(logging.CRITICAL)`.
 
-The database remains whatever `DATABASES` selected; Django creates a test database from it. This is why the local suite
-can run without Redis/Postgres, while the Compose CI job exercises PostgreSQL.
+The database remains whatever `DATABASES` selected; Django creates a test database from it. The local suite can
+therefore run without Redis/PostgreSQL. The CI test job instead runs `scripts/test-backend.sh`, which starts disposable
+PostgreSQL 16 and Redis 7 containers and passes their connection settings to the same test-mode Django process.
 
 ## Installed apps
 
@@ -122,18 +124,22 @@ Order:
 4. `corsheaders.middleware.CorsMiddleware`
 5. `CommonMiddleware`
 6. `CsrfViewMiddleware`
-7. `apps.health.middlewares.CSRFTokenMiddleware` — issues `csrftoken` for `/api/` responses
+7. `core.middlewares.CSRFTokenMiddleware` — issues `csrftoken` for `/api/` responses
 8. `AuthenticationMiddleware`
 9. `allauth.account.middleware.AccountMiddleware`
 10. `MessageMiddleware`
 11. `XFrameOptionsMiddleware`
-12. `RequestIdMiddleware` — accepts inbound `X-Request-ID` or UUID; binds request context; echoes `X-Request-Id`
-13. `RequestResponseLoggingMiddleware` — one ECS access event per `/api/` response, excluding `/api/v1/health/`
-14. `PerformanceLoggingMiddleware` — warns on requests >1 second, excludes health
+12. `core.middlewares.RequestIdMiddleware` — accepts inbound `X-Request-ID` or UUID; binds request context; echoes `X-Request-Id`
+13. `core.middlewares.RequestResponseLoggingMiddleware` — one ECS access event per `/api/` response, excluding health
+14. `core.middlewares.PerformanceLoggingMiddleware` — warns on requests >1 second, excludes health
 15. `PrometheusAfterMiddleware`
 
-Request logging redacts query parameters in `SENSITIVE_QUERY_PARAMS` (`access_token`, `api_key`, `code`, `password`,
-`refresh_token`, `secret`, `state`, `token`, …). `RequestContextFilter` attaches request fields to every log record.
+The three project middlewares implement both `__call__` and `__acall__`, declare `sync_capable`/`async_capable`, and use
+`markcoroutinefunction` when the wrapped handler is asynchronous. `is_health_request` recognizes
+`/api/<API_VERSION>/health` and its subtree, so access and slow-request logging skip probes without disabling
+Prometheus counting. Request logging redacts query parameters in `SENSITIVE_QUERY_PARAMS` (`access_token`, `api_key`,
+`code`, `password`, `refresh_token`, `secret`, `state`, `token`, …). `RequestContextFilter` attaches request fields to
+every log record.
 
 ## ASGI, WebSockets, Channels
 
@@ -194,6 +200,10 @@ Three independent Redis concerns:
 | `PRESENCE_REDIS_URL` | channels URL | Presence sets |
 | `CELERY_BROKER_URL` | `redis://localhost:6379/1` | Celery broker, `noeviction` + AOF |
 
+`REDIS_CACHE_URL` is a named setting as well as the cache `LOCATION`, so readiness can reuse it. `HealthService` sends a
+`PING` directly to `REDIS_CACHE_URL`, `CELERY_BROKER_URL`, and `REDIS_CHANNEL_URL` with a 2-second connect timeout,
+1-second socket timeout, and retries disabled; it does not write cache keys.
+
 `core/cache.py`:
 
 - `cache_get/set/delete` catch all exceptions and fail open.
@@ -234,35 +244,44 @@ are at WARNING.
 
 `RequestResponseLoggingMiddleware` adds status, redacted original URL/query, scheme, HTTP version, response bytes, outcome,
 and duration in nanoseconds. 5xx → ERROR, other ≥400 → WARNING, else INFO. `PerformanceLoggingMiddleware` emits a
-`Slow Request` warning above one second. Health probes are skipped.
+`Slow Request` warning above one second. Both middlewares skip health probes via `is_health_request`.
 
 ## Health checks
 
-`apps/health/views.py` exposes public:
+`apps/health/views.py` exposes public, `never_cache`, `authentication_classes([])` endpoints:
 
-| Path | Checks |
-|---|---|
-| `/api/v1/health/` | none |
-| `/api/v1/health/live/` | none |
-| `/api/v1/health/ready/` | DB cursor, cache set/get round-trip, migration plan |
-| `/api/v1/health/detailed/` | same with details |
+| Path | Checks | Status behavior |
+|---|---|---|
+| `/api/v1/health/` | none | 200 `healthy` |
+| `/api/v1/health/live/` | none | 200 `live` |
+| `/api/v1/health/ready/` | database, `redis_cache`, `redis_celery`, `redis_channels`, AI `/ai/health` | 200 `ready`/`not_ready` map; 503 when not ready |
+| `/api/v1/health/detailed/` | same with per-check status/detail | 200 when ready; 503 for unhealthy |
 
-Readiness returns 503 if any check is unhealthy. The migration check reports pending migrations but classifies itself
-healthy regardless. The `api` Compose healthcheck calls `/health/ready/` every 30 s.
+`HealthService.check_all` returns a `HealthReport` with `CheckStatus` values `healthy`, `unhealthy`, or `degraded`.
+Readiness is true only when every check is available; a degraded AI response keeps readiness true. Database checks use a
+dedicated connection with PostgreSQL connect/statement timeouts and `SELECT 1`; Redis checks use direct `PING`s; the AI
+check calls `/ai/health` with no internal credentials, 2-second connect / 1-second read timeouts, and redirects disabled.
+Failure details are generic, so internal hosts or credentials are not exposed. The `api` Compose healthcheck calls
+`/health/ready/` every 30 seconds with a 20-second request timeout inside a 25-second healthcheck timeout.
 
 ## CORS, CSRF, cookies
 
 - `CORS_ALLOWED_ORIGINS` hardcodes localhost, 127.0.0.1, and `https://cinebox.dev`; `CORS_ALLOW_CREDENTIALS=True`.
-- `CSRF_TRUSTED_ORIGINS` defaults to `http://localhost:3000` and `https://cinebox.dev`; override for another origin.
+- `CSRF_TRUSTED_ORIGINS` defaults to `http://localhost:3000` and `https://cinebox.dev`; Compose defaults it to
+  `http://localhost:3000,https://cinebox.dev`, and `.env.example` lists an `https://localhost` variant.
 - `SESSION_COOKIE_PATH="/"` because Django admin shares the session; secure/HttpOnly/SameSite=Lax by default.
+  `JWT_AUTH_SECURE` defaults true, and `ACCOUNT_DEFAULT_HTTP_PROTOCOL` defaults `https`.
+- `SOCIAL_LOGIN_REDIRECT_URL` defaults to `http://localhost:3000/login/?social=1`.
 - `REST_AUTH` sets HttpOnly JWT cookies, CSRF for cookie auth, MFA/passkeys, and `OLD_PASSWORD_FIELD_ENABLED`.
 
 Full auth matrix: [Security and Authentication Model](../architecture/security.md).
 
 ## Tests
 
-`manage.py test` uses the test-mode cache/channel/logging overrides. CI uses PostgreSQL with migration checks and
-coverage. Commands and gaps: [Testing and Quality Gates](../reference/testing.md).
+`manage.py test` uses the test-mode cache/channel/logging overrides. CI runs `TEST_CHECKS=1 TEST_COVERAGE=1
+bash scripts/test-backend.sh --parallel 8`, which starts disposable PostgreSQL 16 and Redis 7 containers, performs
+system/migration checks, runs the suite with parallel coverage, and then combines the coverage files. Commands and gaps:
+[Testing and Quality Gates](../reference/testing.md).
 
 ## Related pages
 

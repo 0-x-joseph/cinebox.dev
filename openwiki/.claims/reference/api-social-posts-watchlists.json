@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4ad23df4dc03b6d9957700d45198e4b277e9a193edd772d2615daceb882d3dc8",
+  "pageVersion": "sha256:3852adaae3cd5fea7e539d836f6207491e3df45be9f2169f3be70ff4ec46adf9",
   "claims": [
     {
       "id": "claim_acdbf46d8728418b8e2ebd27c13f6208",
@@ -58,7 +58,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/posts/views.py",
@@ -168,7 +168,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/notifications/urls.py",
@@ -176,7 +176,7 @@
         },
         {
           "resource": "repo://backend/apps/notifications/views.py",
-          "version": "repo-file-v1:sha256:23c6fc16f6e0771067299cee617a910ba92a73ad6f9135ce40925a0dec764123"
+          "version": "repo-file-v1:sha256:a2ab4423932ff2bf15d1e72e08820d42595084c2dad1f8585ce66cd38bc6bce0"
         }
       ]
     },
@@ -193,10 +193,42 @@
           "version": "repo-file-v1:sha256:681a40861f4a14bb2703cd5ca33a113b11750ac1f304c03d5cbb4361cb2bdbda"
         }
       ]
+    },
+    {
+      "id": "claim_c4eea3723a9748aaaf95d7ce9f0588ba",
+      "statement": "Notification event_type values are follow, upvote, downvote, reply, post_updated, post_deleted, and export_link_emailed; vote alerts are per actor/target/direction, and edit/delete alerts are per recipient/activity.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
+        }
+      ]
+    },
+    {
+      "id": "claim_fa3ee23c147d4722b95a6d79dc312be9",
+      "statement": "Post replies notify the parent author; edits/deletions notify the parent plus descendant reply authors and no-op edits do not; votes notify on new/switch but not removal; mentions create no alerts.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
+        },
+        {
+          "resource": "repo://backend/apps/posts/managers.py",
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
+        },
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

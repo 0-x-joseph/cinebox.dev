@@ -4,11 +4,9 @@ title: AI Embeddings and JIT Enrichment
 description: Text and poster embedding models, document formulation, versions, HNSW tuning, just-in-time catalog ingestion, poster budgets, background jobs, and in-flight job ownership.
 tags: [ai, embeddings, clip, minilm, jit, pgvector, hnsw]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
-  - id: openwiki-source-e6b043a102cd95bc3c4bd1f6
-    resource: repo://apps/ai/app/core/config.py
   - id: openwiki-source-de9136eb628004258137fa99
     resource: repo://apps/ai/app/core/db.py
   - id: openwiki-source-965ed19aebf46dccd28be71d
@@ -25,7 +23,7 @@ sources:
     resource: repo://apps/ai/migrations/004_rebuild_hnsw_after_bulk.sql
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI Embeddings and JIT Enrichment
@@ -195,8 +193,8 @@ This is per process, not per cluster. Multiple `ai-api` replicas can each run th
 | `HNSW_EF_SEARCH` | `100` | Per-connection search breadth |
 | `HNSW_ITERATIVE_SCAN` | `relaxed_order` | Filtered-query recall mode |
 
-Root Compose passes the first four and the HNSW keys; `JIT_MODEL_LOAD_TIMEOUT_S` and `JIT_INFLIGHT_TTL_S` are read from
-the AI `.env` when running the standalone AI Compose stack and otherwise use code defaults.
+Root Compose passes all six JIT keys and both HNSW keys into the AI service. The standalone AI Compose stack can override
+the same values through its environment, and the AI settings module supplies the defaults when a key is absent.
 
 ## Diagnostics
 

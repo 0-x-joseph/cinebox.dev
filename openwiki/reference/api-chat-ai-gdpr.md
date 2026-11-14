@@ -4,8 +4,8 @@ title: "API Reference: Chat, AI Gateway, and GDPR"
 description: Endpoint reference for chat REST/WebSocket, Django AI gateway, direct FastAPI AI routes, GDPR exports, SSE frames, and the gateway-vs-direct auth matrix.
 tags: [api, chat, websocket, ai-gateway, gdpr, sse, reference]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-9bae5801e394745d85aede4a
     resource: repo://apps/ai/app/api/routes/analytics.py

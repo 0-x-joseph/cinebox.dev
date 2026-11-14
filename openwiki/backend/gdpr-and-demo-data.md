@@ -4,8 +4,8 @@ title: GDPR and Demo Data Backend
 description: Implementation reference for the GDPR export lifecycle, archive collector, private storage/presigning, purge tasks, and the demo seed ledger/seed/cleanup commands.
 tags: [backend, gdpr, privacy, exports, demo-data, seeding, celery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-8d54416d1ce5dff0463cf19d
     resource: repo://backend/apps/activity/services.py
@@ -19,6 +19,8 @@ sources:
     resource: repo://backend/apps/demo_data/models.py
   - id: openwiki-source-f0ddb0a63dedefadc82f86a4
     resource: repo://backend/apps/demo_data/services.py
+  - id: openwiki-source-5752076790712f5a9663e9d6
+    resource: repo://backend/apps/demo_data/tests.py
   - id: openwiki-source-7c54f0a81b9e3581b0fb1716
     resource: repo://backend/apps/gdpr/models.py
   - id: openwiki-source-d04d960e389f9fc9306234b1
@@ -37,7 +39,7 @@ sources:
     resource: repo://backend/docker-compose.yml
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # GDPR and Demo Data Backend
@@ -247,7 +249,8 @@ data an operator removed. To recreate the same label, delete the `SeedBatch` row
 - **Follows:** 3–7 per user; counters recomputed manually.
 - **Ratings/reactions:** 10 media per user with 2.5–5.0 ratings and like/dislike derived from the rating.
 - **Posts:** 2 top-level posts per user, 3 replies each; paths/root/depth built manually.
-- **Votes/notifications:** random votes and follow/reply/like notifications with random read state.
+- **Votes/notifications:** random votes plus follow/reply notifications with random read state. Every seeded `PostVote`
+  also creates an `upvote` or `downvote` notification matching its value (both directions, not just upvotes).
 - **Chats:** groups of 4 and direct pairs with six messages each.
 - **Activity:** synthetic rows with `context={"seed_batch": label, "synthetic": True}`.
 

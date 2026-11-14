@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:c68d83f44f9286b795d6ad578ab44f19efee0d005035dbf333f6d4e555208cb8",
+  "pageVersion": "sha256:bf1b1f55fd46a4685afa1f32831d3c23f2ea3a225619d58d9eaaf83daa920a24",
   "claims": [
     {
       "id": "claim_8abf2a2d4a9e43bebcb9e3d9557913c1",
@@ -36,7 +36,7 @@
         },
         {
           "resource": "repo://backend/apps/health/views.py",
-          "version": "repo-file-v1:sha256:f59142b45b6a45df695c8d69fc96cfb4398d7252dfcfae326712899af4b2e8dc"
+          "version": "repo-file-v1:sha256:aca89bf500e1427558dd450f82eea8a0d5e76c8a2cafb0d9fea12ae409d82874"
         },
         {
           "resource": "repo://backend/apps/media/views.py",
@@ -44,7 +44,7 @@
         },
         {
           "resource": "repo://backend/apps/notifications/views.py",
-          "version": "repo-file-v1:sha256:23c6fc16f6e0771067299cee617a910ba92a73ad6f9135ce40925a0dec764123"
+          "version": "repo-file-v1:sha256:a2ab4423932ff2bf15d1e72e08820d42595084c2dad1f8585ce66cd38bc6bce0"
         },
         {
           "resource": "repo://backend/apps/social/views/follow.py",
@@ -155,10 +155,38 @@
           "version": "repo-file-v1:sha256:c70f9f315112b29a0885cc03f31daf8a73644f5f3945c1c94940c06ed5b96fb5"
         }
       ]
+    },
+    {
+      "id": "claim_d508f9a2baf04b0bad90af6b231dae8f",
+      "statement": "Notification route payloads use event types follow, upvote, downvote, reply, post_updated, post_deleted, and export_link_emailed; vote alerts are per actor/target/direction and post-change alerts per activity.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/models.py",
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/services.py",
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
+        }
+      ]
+    },
+    {
+      "id": "claim_a3bc6a01a2224be29890a1fbc5ec4ca2",
+      "statement": "Health readiness/detailed routes are public and never cached, check database, three Redis instances, and AI /ai/health, stay ready for degraded AI, and return 503 for unavailable required dependencies.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/health/services.py",
+          "version": "repo-file-v1:sha256:6fe9dc5e8f7d9fe36eb063ccbb97805e0a6179a31aa5283d08e7e01a470b3ef3"
+        },
+        {
+          "resource": "repo://backend/apps/health/views.py",
+          "version": "repo-file-v1:sha256:aca89bf500e1427558dd450f82eea8a0d5e76c8a2cafb0d9fea12ae409d82874"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

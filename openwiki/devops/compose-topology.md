@@ -4,8 +4,8 @@ title: Compose Topology and Startup
 description: Complete Docker Compose service inventory, dependencies, healthchecks, port bindings, volumes, environment anchors, startup ordering, and root-vs-backend-local differences.
 tags: [devops, docker-compose, startup, healthchecks, volumes, ports]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-3641e44aef067384d4965781
     resource: repo://backend/docker-compose.yml
@@ -17,7 +17,7 @@ sources:
     resource: repo://makefile
   - id: openwiki-source-1e772981bccd32968af14a19
     resource: repo://monitoring/alertmanager/alertmanager.yml
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Compose Topology and Startup
@@ -92,7 +92,8 @@ flowchart TB
   `daphne -v 0 -b 0.0.0.0 -p 8000 core.asgi:application`.
 - Volumes `staticfiles:/app/staticfiles`, `backend_logs:/app/logs`.
 - Depends on `migrate` completed and `redis-cache`/`redis-channels`/`redis-celery` healthy.
-- Healthcheck: `urlopen('http://127.0.0.1:8000/api/v1/health/ready/')`, every 30 s, start 20 s, 3 retries.
+- Healthcheck: `urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=20)`, every 30 s, 25 s timeout, start
+  20 s, 3 retries. The longer budget covers database, three Redis, and AI dependency probes.
 - No host port; nginx reaches `api:8000`.
 
 ### `worker`
@@ -145,6 +146,24 @@ flowchart TB
 
 `docker-compose.ai-full.yml` overrides only `ai-db` volumes to `./data/pgdata-full` and `./apps/ai/data/seed-full`.
 `apps/ai/docker-compose.full.yml` is the standalone AI variant and uses `./data/pgdata` + `./data/seed-full`.
+
+### Environment anchors
+
+`x-backend-env` now also supplies `ACCOUNT_DEFAULT_HTTP_PROTOCOL=https`, `SOCIAL_LOGIN_REDIRECT_URL`, `JWT_AUTH_SECURE`,
+`SESSION_COOKIE_PATH=/`, and `CSRF_TRUSTED_ORIGINS` with `http://localhost:3000,https://cinebox.dev` defaults.
+
+`x-ai-env` passes the chat retrieval knobs (`CHAT_TOP_K=30`, `CHAT_MIN_SIMILARITY=0.40`, `CHAT_MIN_POOL=10`,
+`CHAT_MAX_CITATIONS=5`), JIT limits (`JIT_MODEL_LOAD_TIMEOUT_S=120`, `JIT_INFLIGHT_TTL_S=300`), and logging
+(`LOG_LEVEL=INFO`, `AI_LOG_FILE=data/logs/ai.log`). `PRIMARY_LLM_PROVIDER` defaults to `gemini` in Compose; the shipped
+`.env.example` sets it to `groq`, so the effective provider order depends on the selected env file.
+
+### Runtime roles and images
+
+`docs/devops/container-builds.md` distinguishes the image from its runtime roles: the backend image is used by migrations,
+Daphne, Celery worker, and Beat; the frontend carries only the Next standalone server; the AI image bakes in CPU-only Torch
+and embedding weights; and nginx adds OpenSSL/entrypoint TLS bootstrap. A container is a running image, named volumes are
+Docker-managed (`down -v` removes them), and AI PostgreSQL bind mounts survive that command. Healthchecks report state but
+do not restart a container by themselves.
 
 ### Observability
 
