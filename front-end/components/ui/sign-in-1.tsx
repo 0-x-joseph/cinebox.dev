@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/card";
 
 interface AuthFormProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "content" | "onSubmit"> {
-  logoSrc: string;
+  logoSrc?: string;
   logoAlt?: string;
   title: string;
   description?: string;
@@ -56,15 +56,17 @@ const AuthForm = React.forwardRef<HTMLDivElement, AuthFormProps>(
         {...props}
       >
         <CardHeader className="text-center">
-          <div className="mb-4 flex justify-center">
-            <Image
-              src={logoSrc}
-              alt={logoAlt}
-              width={48}
-              height={48}
-              className="rounded-[4px] object-contain"
-            />
-          </div>
+          {logoSrc && (
+            <div className="mb-4 flex justify-center">
+              <Image
+                src={logoSrc}
+                alt={logoAlt}
+                width={48}
+                height={48}
+                className="rounded-[4px] object-contain"
+              />
+            </div>
+          )}
           <CardTitle className="text-2xl font-semibold tracking-tight">
             <h2>{title}</h2>
           </CardTitle>

@@ -41,7 +41,7 @@
   color: #07100f;
 }
 
-.genre-menu__toggle:disabled {
+.genre-menu__toggle[aria-disabled="true"] {
   cursor: wait;
   opacity: 0.45;
 }

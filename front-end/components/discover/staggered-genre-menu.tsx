@@ -26,6 +26,7 @@ export function StaggeredGenreMenu({
   disabled = false,
 }: StaggeredGenreMenuProps) {
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const iconRef = useRef<HTMLSpanElement>(null);
@@ -39,6 +40,7 @@ export function StaggeredGenreMenu({
   }, []);
 
   const close = useCallback(() => {
+    toggleRef.current?.focus({ preventScroll: true });
     const elements = [...layerRefs.current, panelRef.current].filter(Boolean);
     gsap.to(elements, {
       xPercent: 105,
@@ -46,7 +48,13 @@ export function StaggeredGenreMenu({
       ease: "power3.in",
       stagger: 0.025,
       overwrite: true,
-      onComplete: () => setOpen(false),
+      onComplete: () => {
+        // Focus may have returned to a genre during the closing animation.
+        if (panelRef.current?.contains(document.activeElement)) {
+          toggleRef.current?.focus({ preventScroll: true });
+        }
+        setOpen(false);
+      },
     });
     gsap.to(iconRef.current, { rotate: 0, duration: 0.35, ease: "power3.inOut" });
   }, []);
@@ -109,13 +117,17 @@ export function StaggeredGenreMenu({
       </div>
 
       <button
+        ref={toggleRef}
         type="button"
         className="genre-menu__toggle"
         aria-label={open ? "Close genres" : "Open genres"}
         aria-expanded={open}
         aria-controls="discover-genre-panel"
-        disabled={disabled}
-        onClick={open ? close : show}
+        aria-disabled={disabled && !open}
+        onClick={() => {
+          if (open) close();
+          else if (!disabled) show();
+        }}
       >
         <span>{open ? "Close" : "Genres"}</span>
         <span ref={iconRef} className="genre-menu__icon" aria-hidden="true">
@@ -129,6 +141,7 @@ export function StaggeredGenreMenu({
         ref={panelRef}
         className="genre-menu__panel"
         aria-hidden={!open}
+        inert={!open}
       >
         <div>
           <p className="genre-menu__eyebrow">Explore by genre</p>
