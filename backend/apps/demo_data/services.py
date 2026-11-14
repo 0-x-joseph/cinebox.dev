@@ -395,14 +395,15 @@ class DemoSeeder:
             [vote.post.created_at for vote in votes],
         )
         for vote in votes:
-            if vote.value == 1:
-                self.notification(
-                    vote.post.author,
-                    vote.user,
-                    vote.post,
-                    Notification.Type.LIKE,
-                    vote.created_at,
-                )
+            self.notification(
+                vote.post.author,
+                vote.user,
+                vote.post,
+                Notification.Type.UPVOTE
+                if vote.value == PostVote.UPVOTE
+                else Notification.Type.DOWNVOTE,
+                vote.created_at,
+            )
         for post in all_posts:
             self.activity(
                 post.author,

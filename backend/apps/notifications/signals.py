@@ -19,7 +19,7 @@ def remember_vote(sender, instance, raw=False, **kwargs):
 
 
 @receiver(post_save, sender=PostVote, dispatch_uid="notifications.vote")
-def liked_post(sender, instance, created, raw=False, update_fields=None, **kwargs):
+def react_post(sender, instance, created, raw=False, update_fields=None, **kwargs):
     if raw or (update_fields is not None and "value" not in update_fields):
         return
     NotificationService.notify_vote(instance, created=created)

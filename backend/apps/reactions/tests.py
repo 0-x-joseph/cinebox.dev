@@ -244,36 +244,48 @@ class ReactionServiceTests(ReactionFixtureMixin, TestCase):
                     PostService.detail(self.post, self.user)["score"], expected
                 )
 
-    def test_upvote_notifications_remain_deduplicated_across_toggle_cycles(self):
+    def test_vote_notifications_remain_deduplicated_across_toggle_cycles(self):
         for operation in (
             PostVoteService.upvote,
             PostVoteService.upvote,
             PostVoteService.downvote,
             PostVoteService.upvote,
+            PostVoteService.downvote,
+            PostVoteService.downvote,
         ):
             operation(self.user, self.post)
-        notification = Notification.objects.get()
-        self.assertEqual(notification.event_type, Notification.Type.LIKE)
-        self.assertEqual(notification.recipient_id, self.author.pk)
-        self.assertEqual(notification.actor_id, self.user.pk)
-        self.assertEqual(notification.object_id, str(self.post.pk))
-        self.assertEqual(Activity.objects.count(), 4)
+        self.assertCountEqual(
+            Notification.objects.values_list("event_type", flat=True),
+            [Notification.Type.UPVOTE, Notification.Type.DOWNVOTE],
+        )
+        for notification in Notification.objects.all():
+            self.assertEqual(notification.recipient_id, self.author.pk)
+            self.assertEqual(notification.actor_id, self.user.pk)
+            self.assertEqual(notification.object_id, str(self.post.pk))
+        self.assertEqual(Activity.objects.count(), 6)
 
     def test_failed_vote_activity_rolls_back_creation_and_notification(self):
-        with patch("apps.reactions.services.log", side_effect=RuntimeError):
-            with self.assertRaises(RuntimeError):
-                PostVoteService.upvote(self.user, self.post)
+        for operation in (PostVoteService.upvote, PostVoteService.downvote):
+            with self.subTest(operation=operation.__name__):
+                with patch("apps.reactions.services.log", side_effect=RuntimeError):
+                    with self.assertRaises(RuntimeError):
+                        operation(self.user, self.post)
         self.assertFalse(PostVote.objects.exists())
         self.assertFalse(Notification.objects.exists())
         self.assertFalse(Activity.objects.exists())
 
     def test_failed_vote_activity_rolls_back_switch_and_new_notification(self):
-        PostVote.objects.create(user=self.user, post=self.post, value=-1)
-        with patch("apps.reactions.services.log", side_effect=RuntimeError):
-            with self.assertRaises(RuntimeError):
-                PostVoteService.upvote(self.user, self.post)
-        self.assertEqual(PostVote.objects.get().value, -1)
-        self.assertFalse(Notification.objects.exists())
+        for value in (PostVote.UPVOTE, PostVote.DOWNVOTE):
+            with self.subTest(value=value):
+                PostVote.objects.all().delete()
+                Notification.objects.all().delete()
+                PostVote.objects.create(user=self.user, post=self.post, value=value)
+                existing_alerts = list(Notification.objects.values())
+                with patch("apps.reactions.services.log", side_effect=RuntimeError):
+                    with self.assertRaises(RuntimeError):
+                        PostVoteService.set_vote(self.user, self.post, -value)
+                self.assertEqual(PostVote.objects.get().value, value)
+                self.assertEqual(list(Notification.objects.values()), existing_alerts)
 
     def test_failed_vote_activity_rolls_back_toggle_and_explicit_removal(self):
         PostVote.objects.create(user=self.user, post=self.post, value=1)

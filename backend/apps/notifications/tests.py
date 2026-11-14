@@ -35,6 +35,7 @@ from apps.notifications.tasks import (
 )
 from apps.posts.models import Post
 from apps.posts.services import PostService
+from apps.reactions.models import PostVote
 from apps.reactions.services import PostVoteService
 from apps.social.models import Block, Follow
 from apps.social.services.follow import FollowService
@@ -65,9 +66,9 @@ class NotificationTestCase(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}"
         )
 
-    def like_notification(self):
+    def upvote_notification(self):
         return NotificationService.notify(
-            self.alice, self.bob, Notification.Type.LIKE, self.post
+            self.alice, self.bob, Notification.Type.UPVOTE, self.post
         )
 
     def inbox(self):
@@ -90,21 +91,89 @@ class NotificationTriggerTests(NotificationTestCase):
         Follow.objects.create(follower=self.bob, following=self.alice)
         self.assertEqual(Notification.objects.count(), 1)
 
-    def test_new_upvote_and_downvote_switch(self):
-        PostVoteService.downvote(self.bob, self.post)
-        self.assertFalse(Notification.objects.exists())
-        PostVoteService.upvote(self.bob, self.post)
-        alert = Notification.objects.get()
-        self.assertEqual(alert.event_type, Notification.Type.LIKE)
-        self.assertEqual(alert.target, self.post)
-        PostVoteService.upvote(self.bob, self.post)  # toggle off
-        PostVoteService.upvote(self.bob, self.post)  # on again, same logical alert
-        self.assertEqual(Notification.objects.count(), 1)
+    def test_new_votes_and_both_direction_switches_notify_once(self):
+        for user, first, second in (
+            (self.bob, PostVote.UPVOTE, PostVote.DOWNVOTE),
+            (self.carl, PostVote.DOWNVOTE, PostVote.UPVOTE),
+        ):
+            with self.subTest(first=first):
+                _, action = PostVoteService.set_vote(user, self.post, first)
+                self.assertEqual(action, "created")
+                alerts = Notification.objects.filter(actor=user)
+                initial = alerts.get()
+                self.assertEqual(
+                    initial.event_type, "upvote" if first == 1 else "downvote"
+                )
+                self.assertEqual(initial.recipient, self.alice)
+                self.assertEqual(initial.target, self.post)
+                _, action = PostVoteService.set_vote(user, self.post, second)
+                self.assertEqual(action, "switched")
+                self.assertCountEqual(
+                    alerts.values_list("event_type", flat=True), ["upvote", "downvote"]
+                )
+                alerts.update(read=True)
+                preserved = list(
+                    alerts.order_by("pk").values("id", "timestamp", "read")
+                )
+                for value in (first, first, first, second, second, second):
+                    PostVoteService.set_vote(user, self.post, value)
+                PostVoteService.remove_vote(user, self.post)
+                self.assertEqual(
+                    list(alerts.order_by("pk").values("id", "timestamp", "read")),
+                    preserved,
+                )
 
-    def test_vote_metadata_save_is_not_another_like(self):
-        vote, _ = PostVoteService.upvote(self.bob, self.post)
-        vote.save(update_fields=["updated_at"])
-        self.assertEqual(Notification.objects.count(), 1)
+    def test_unchanged_votes_and_metadata_saves_do_not_recreate_alerts(self):
+        for user, value in (
+            (self.bob, PostVote.UPVOTE),
+            (self.carl, PostVote.DOWNVOTE),
+        ):
+            with self.subTest(value=value):
+                vote, _ = PostVoteService.set_vote(user, self.post, value)
+                Notification.objects.filter(actor=user).delete()
+                vote.save()
+                vote.save(update_fields=["value"])
+                vote.value = -value
+                vote.save(update_fields=["updated_at"])
+                self.assertFalse(Notification.objects.exists())
+                vote.refresh_from_db()
+                self.assertEqual(vote.value, value)
+
+    def test_downvote_api_notifies_post_or_reply_author_and_supports_reading(self):
+        reply = PostService.reply(self.bob, self.post, body="A reply")
+        Notification.objects.all().delete()
+        for target, author, route, data in (
+            (self.post, self.alice, "reactions:post-downvote", {}),
+            (reply, self.bob, "reactions:post-set-vote", {"value": -1}),
+        ):
+            with self.subTest(route=route):
+                self.authenticate(self.carl)
+                url = reverse(route, args=[target.pk])
+                self.assertEqual(
+                    self.client.post(url, data, format="json").status_code, 201
+                )
+                self.authenticate(author)
+                response = self.inbox()
+                self.assertEqual(response.status_code, 200)
+                alert = response.json()["data"][0]
+                self.assertEqual(alert["event_type"], "downvote")
+                self.assertEqual(alert["actor"]["id"], str(self.carl.pk))
+                self.assertEqual(alert["subject"]["id"], target.pk)
+                self.assertEqual(alert["subject"]["parent_id"], target.parent_id)
+                count_url = reverse("notifications-unread-count")
+                self.assertEqual(self.client.get(count_url).data, {"unread_count": 1})
+                self.assertEqual(
+                    self.client.post(
+                        reverse("notifications-read", args=[alert["id"]])
+                    ).status_code,
+                    200,
+                )
+                self.authenticate(self.carl)
+                self.client.post(url, data, format="json")
+                self.client.post(url, data, format="json")
+                self.authenticate(author)
+                self.assertEqual(self.client.get(count_url).data, {"unread_count": 0})
+                self.assertEqual(self.inbox().json()["data"][0]["id"], alert["id"])
 
     def test_reply_metadata_save_does_not_duplicate(self):
         reply = PostService.reply(self.bob, self.post, body="I agree")
@@ -142,6 +211,7 @@ class NotificationTriggerTests(NotificationTestCase):
 
     def test_self_actions_do_not_notify(self):
         PostVoteService.upvote(self.alice, self.post)
+        PostVoteService.downvote(self.alice, self.post)
         PostService.reply(self.alice, self.post, body="@alice hello")
         self.assertFalse(Notification.objects.exists())
 
@@ -150,20 +220,24 @@ class NotificationTriggerTests(NotificationTestCase):
             with self.subTest(blocker=blocker.username):
                 Block.objects.all().delete()
                 Block.objects.create(blocker=blocker, blocked=blocked)
-                self.assertIsNone(self.like_notification())
+                self.assertIsNone(self.upvote_notification())
+                PostVoteService.upvote(self.bob, self.post)
+                PostVoteService.downvote(self.bob, self.post)
                 PostService.reply(self.bob, self.post, body="@alice hello")
                 self.assertFalse(Notification.objects.exists())
 
     def test_deleted_post_is_not_a_notification_source(self):
         PostService.delete_post(self.alice, self.post)
-        self.assertIsNone(self.like_notification())
+        self.assertIsNone(self.upvote_notification())
+        PostVoteService.downvote(self.bob, self.post)
         PostService.reply(self.bob, self.post, body="Reply to a removed post")
         self.assertFalse(Notification.objects.exists())
 
     def test_inactive_recipient_is_not_notified(self):
         self.alice.is_active = False
         self.alice.save(update_fields=["is_active"])
-        self.assertIsNone(self.like_notification())
+        self.assertIsNone(self.upvote_notification())
+        PostVoteService.downvote(self.bob, self.post)
 
     def test_rolled_back_action_rolls_back_notification(self):
         with self.assertRaises(RuntimeError):
@@ -177,7 +251,7 @@ class NotificationTriggerTests(NotificationTestCase):
         self.assertFalse(Post.objects.filter(parent=self.post).exists())
 
     def test_notification_uniqueness_is_enforced_in_database(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         with self.assertRaises(IntegrityError), transaction.atomic():
             Notification.objects.create(
                 recipient=alert.recipient,
@@ -192,6 +266,14 @@ class NotificationTriggerTests(NotificationTestCase):
             follower=self.bob, following=self.alice, created_at=timezone.now()
         )
         follow.save_base(raw=True)
+        vote = PostVote(
+            user=self.bob,
+            post=self.post,
+            value=PostVote.DOWNVOTE,
+            created_at=timezone.now(),
+            updated_at=timezone.now(),
+        )
+        vote.save_base(raw=True)
         self.assertFalse(Notification.objects.exists())
 
 
@@ -394,7 +476,7 @@ class NotificationPayloadTests(NotificationTestCase):
         self.bob.display_name = "Bob"
         self.bob.avatar_key = "bob/avatar.png"
         self.bob.save(update_fields=["display_name", "avatar_key"])
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         with patch("apps.users.serializers.get_avatars_storage") as storage:
             storage.return_value.url.return_value = (
                 "https://localhost/avatars/bob/avatar.png"
@@ -431,7 +513,7 @@ class NotificationPayloadTests(NotificationTestCase):
         self.assertEqual(data["actor"]["avatar"], self.bob.avatar)
 
     def test_edited_content_is_current_and_excerpt_is_bounded(self):
-        self.like_notification()
+        self.upvote_notification()
         self.assertEqual(
             self.inbox().data["results"][0]["subject"]["excerpt"], "My take"
         )
@@ -441,7 +523,7 @@ class NotificationPayloadTests(NotificationTestCase):
         )
 
     def test_soft_deleted_subject_has_no_text(self):
-        self.like_notification()
+        self.upvote_notification()
         # Even if another writer forgot to clear text, serialization hides it.
         Post.objects.filter(pk=self.post.pk).update(
             is_deleted=True, body="secret", title="secret"
@@ -452,7 +534,7 @@ class NotificationPayloadTests(NotificationTestCase):
         self.assertIsNone(subject["excerpt"])
 
     def test_removed_target_is_unavailable(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         self.post.delete()
         subject = self.inbox().data["results"][0]["subject"]
         self.assertEqual(
@@ -460,7 +542,7 @@ class NotificationPayloadTests(NotificationTestCase):
         )
 
     def test_blocking_after_notification_hides_it_immediately(self):
-        self.like_notification()
+        self.upvote_notification()
         self.assertEqual(self.inbox().data["count"], 1)
         Block.objects.create(blocker=self.alice, blocked=self.bob)
         self.assertEqual(self.inbox().data["count"], 0)
@@ -475,7 +557,7 @@ class NotificationPayloadTests(NotificationTestCase):
             post = PostService.create_post(self.alice, self.media, title=str(i))
             alerts.append(
                 NotificationService.notify(
-                    self.alice, self.bob, Notification.Type.LIKE, post
+                    self.alice, self.bob, Notification.Type.UPVOTE, post
                 )
             )
         # Pre-load actor/content type just like the inbox query does. The page
@@ -505,7 +587,7 @@ class NotificationAPITests(NotificationTestCase):
         for i in range(25):
             post = PostService.create_post(self.alice, self.media, title=str(i))
             NotificationService.notify(
-                self.alice, self.bob, Notification.Type.LIKE, post
+                self.alice, self.bob, Notification.Type.UPVOTE, post
             )
         first = self.inbox()
         self.assertEqual(first.data["count"], 25)
@@ -534,7 +616,7 @@ class NotificationAPITests(NotificationTestCase):
         )
 
     def test_mark_read_is_idempotent_and_count_is_current(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         count_url = reverse("notifications-unread-count")
         self.assertEqual(self.client.get(count_url).data["unread_count"], 1)
         for _ in range(2):
@@ -548,7 +630,7 @@ class NotificationAPITests(NotificationTestCase):
         self.assertEqual(self.client.get(count_url).data["unread_count"], 0)
 
     def test_mark_all_read_only_updates_caller(self):
-        self.like_notification()
+        self.upvote_notification()
         other = NotificationService.notify(
             self.bob, self.carl, Notification.Type.FOLLOW, self.carl
         )
@@ -578,7 +660,7 @@ class NotificationAPITests(NotificationTestCase):
         self.assertFalse(other.read)
 
     def test_legacy_toggle_now_sets_read_instead_of_flipping(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         for _ in range(2):
             response = self.client.post(
                 reverse("toggle-read"), {"id": alert.pk}, format="json"
@@ -594,7 +676,7 @@ class NotificationAPITests(NotificationTestCase):
             )
 
     def test_all_endpoints_require_authentication(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         self.client.credentials()
         for method, url in (
             ("get", reverse("notifications-list")),
@@ -606,7 +688,7 @@ class NotificationAPITests(NotificationTestCase):
                 self.assertEqual(getattr(self.client, method)(url).status_code, 401)
 
     def test_cookie_authenticated_write_enforces_csrf(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         browser = APIClient(enforce_csrf_checks=True)
         browser.cookies["access-token"] = str(AccessToken.for_user(self.alice))
         url = reverse("notifications-read", args=[alert.pk])
@@ -618,9 +700,9 @@ class NotificationAPITests(NotificationTestCase):
 
 class NotificationRetentionTests(NotificationTestCase):
     def test_cleanup_deletes_only_old_read_notifications(self):
-        old_read = self.like_notification()
+        old_read = self.upvote_notification()
         old_unread = NotificationService.notify(
-            self.alice, self.carl, Notification.Type.LIKE, self.post
+            self.alice, self.carl, Notification.Type.UPVOTE, self.post
         )
         recent = NotificationService.notify(
             self.alice, self.bob, Notification.Type.FOLLOW, self.bob
@@ -637,7 +719,7 @@ class NotificationRetentionTests(NotificationTestCase):
 
     @override_settings(NOTIFICATION_READ_RETENTION_DAYS=30)
     def test_cleanup_honors_retention_setting_and_batches(self):
-        alert = self.like_notification()
+        alert = self.upvote_notification()
         Notification.objects.filter(pk=alert.pk).update(
             read=True, timestamp=timezone.now() - timedelta(days=31)
         )
@@ -746,7 +828,8 @@ class NotificationSchemaTests(SimpleTestCase):
             set(components[event_schema]["enum"]),
             {
                 "follow",
-                "like",
+                "upvote",
+                "downvote",
                 "reply",
                 "post_updated",
                 "post_deleted",
@@ -768,6 +851,7 @@ class NotificationSchemaTests(SimpleTestCase):
 class NotificationMigrationTests(TransactionTestCase):
     def test_discussion_migration_preserves_other_alerts_and_reverses(self):
         old = ("notifications", "0005_export_link_notifications")
+        new = ("notifications", "0006_discussion_notifications")
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
         executor.migrate([old])
@@ -804,7 +888,7 @@ class NotificationMigrationTests(TransactionTestCase):
                 .order_by("pk")
                 .values()
             )
-            MigrationExecutor(connection).migrate(latest)
+            MigrationExecutor(connection).migrate([new])
             self.assertEqual(
                 list(Notification.objects.order_by("pk").values(*preserved[0])),
                 preserved,
@@ -875,6 +959,100 @@ class NotificationMigrationTests(TransactionTestCase):
         finally:
             MigrationExecutor(connection).migrate(latest)
 
+    def test_vote_migration_preserves_rows_merges_duplicates_and_reverses(self):
+        old = ("notifications", "0006_discussion_notifications")
+        new = ("notifications", "0008_vote_notifications")
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        executor.migrate([old])
+        try:
+            OldNotification = executor.loader.project_state([old]).apps.get_model(
+                "notifications", "Notification"
+            )
+            recipient = User.objects.create_user(username="vote-migration-reader")
+            actor = User.objects.create_user(username="vote-migration-writer")
+            media = Media.objects.create(tmdb_id=550, media_type="movie", title="Movie")
+            posts = Post.objects.bulk_create(
+                [
+                    Post(author=recipient, media=media, title=str(i), path=str(i))
+                    for i in range(4)
+                ]
+            )
+            now = timezone.now()
+
+            def alert(event, target, age, read=False):
+                row = OldNotification.objects.create(
+                    recipient_id=recipient.pk,
+                    actor_id=actor.pk,
+                    event_type=event,
+                    content_type_id=ContentType.objects.get_for_model(target).pk,
+                    object_id=str(target.pk),
+                    read=read,
+                )
+                OldNotification.objects.filter(pk=row.pk).update(
+                    timestamp=now - timedelta(days=age)
+                )
+                return row
+
+            single = alert("like", posts[0], 4, read=True)
+            older_like = alert("like", posts[1], 4)
+            alert("upvote", posts[1], 2, read=True)
+            older_upvote = alert("upvote", posts[2], 6)
+            alert("like", posts[2], 1, read=True)
+            unread = alert("like", posts[3], 3)
+            alert("upvote", posts[3], 1)
+            downvote = alert("downvote", posts[0], 0)
+            follow = alert("follow", actor, 2, read=True)
+            expected = list(
+                OldNotification.objects.filter(
+                    pk__in=[
+                        single.pk,
+                        older_like.pk,
+                        older_upvote.pk,
+                        unread.pk,
+                        downvote.pk,
+                        follow.pk,
+                    ]
+                )
+                .order_by("pk")
+                .values()
+            )
+            for row in expected:
+                if row["event_type"] == "like":
+                    row["event_type"] = "upvote"
+                if row["id"] in (older_like.pk, older_upvote.pk):
+                    row["read"] = True
+
+            MigrationExecutor(connection).migrate([new])
+            self.assertEqual(
+                list(Notification.objects.order_by("pk").values()), expected
+            )
+            replayed = NotificationService.notify(
+                recipient, actor, Notification.Type.UPVOTE, posts[0]
+            )
+            self.assertEqual(replayed.pk, single.pk)
+            self.assertTrue(replayed.read)
+            self.assertEqual(
+                list(Notification.objects.order_by("pk").values()), expected
+            )
+
+            MigrationExecutor(connection).migrate([old])
+            reversed_rows = [
+                row
+                | {
+                    "event_type": "like"
+                    if row["event_type"] == "upvote"
+                    else row["event_type"]
+                }
+                for row in expected
+                if row["event_type"] != "downvote"
+            ]
+            self.assertEqual(
+                list(OldNotification.objects.order_by("pk").values()), reversed_rows
+            )
+        finally:
+            MigrationExecutor(connection).migrate(latest)
+
 
 class NotificationRefactorTests(TestCase):
     def setUp(self):
@@ -896,7 +1074,7 @@ class NotificationRefactorTests(TestCase):
 
     def alert(self):
         return NotificationService.notify(
-            self.recipient, self.actor, Notification.Type.LIKE, self.post
+            self.recipient, self.actor, Notification.Type.UPVOTE, self.post
         )
 
     def test_service_inbox_stays_lazy_and_recipient_scoped(self):
@@ -954,10 +1132,11 @@ class NotificationRefactorTests(TestCase):
                 block.delete()
         self.assertEqual(NotificationService.unread_count(self.recipient), 1)
 
-    def test_creation_preserves_legacy_event_aliases(self):
+    def test_creation_maps_event_aliases(self):
         for alias, canonical, target in (
             ("followed_user", Notification.Type.FOLLOW, self.actor),
-            ("liked_post", Notification.Type.LIKE, self.post),
+            ("upvoted_post", Notification.Type.UPVOTE, self.post),
+            ("downvoted_post", Notification.Type.DOWNVOTE, self.post),
             ("post_created", Notification.Type.REPLY, self.post),
         ):
             with self.subTest(alias=alias):
@@ -967,7 +1146,7 @@ class NotificationRefactorTests(TestCase):
                 self.assertEqual(notification.event_type, canonical)
 
     def test_unsupported_events_fail_without_creating_notifications(self):
-        for event in ("unsupported", "mention"):
+        for event in ("unsupported", "mention", "like", "liked_post"):
             with (
                 self.subTest(event=event),
                 self.assertRaisesMessage(
@@ -981,7 +1160,8 @@ class NotificationRefactorTests(TestCase):
         for event, target, activity_id in (
             (Notification.Type.POST_UPDATED, self.post, None),
             (Notification.Type.POST_DELETED, self.actor, 1),
-            (Notification.Type.LIKE, self.post, 1),
+            (Notification.Type.UPVOTE, self.post, 1),
+            (Notification.Type.DOWNVOTE, self.post, 1),
         ):
             with self.subTest(event=event), self.assertRaises(ValueError):
                 NotificationService.notify(
@@ -1079,7 +1259,7 @@ class NotificationRefactorTests(TestCase):
                 Notification(
                     recipient=self.recipient,
                     actor=self.actor,
-                    event_type=Notification.Type.LIKE,
+                    event_type=Notification.Type.UPVOTE,
                     content_type=content_type,
                     object_id=str(number),
                 )
@@ -1120,7 +1300,7 @@ class NotificationRefactorTests(TestCase):
             Notification.objects.create(
                 recipient=self.recipient,
                 actor=self.actor,
-                event_type=Notification.Type.LIKE,
+                event_type=Notification.Type.UPVOTE,
                 content_type=ContentType.objects.get_for_model(model),
                 object_id=object_id,
             )
@@ -1164,7 +1344,7 @@ class NotificationRefactorTests(TestCase):
         )
         for target in [*recipients, *posts]:
             NotificationService.notify(
-                self.recipient, self.actor, Notification.Type.LIKE, target
+                self.recipient, self.actor, Notification.Type.UPVOTE, target
             )
         rows = list(NotificationService.inbox(self.recipient))
         with self.assertNumQueries(2):
@@ -1182,7 +1362,7 @@ class NotificationRefactorTests(TestCase):
                 path=str(number),
             )
             NotificationService.notify(
-                self.recipient, self.actor, Notification.Type.LIKE, post
+                self.recipient, self.actor, Notification.Type.UPVOTE, post
             )
         Notification.objects.update(
             read=True, timestamp=timezone.now() - timedelta(days=91)
@@ -1308,15 +1488,20 @@ class NotificationConcurrencyTests(TransactionTestCase):
 
     @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_notification_creation_is_deduplicated(self):
-        results = self.run_concurrently(
-            lambda: (
-                NotificationService.notify(
-                    self.recipient, self.actor, Notification.Type.LIKE, self.post
-                ).pk
-            )
-        )
-        self.assertEqual(results[0], results[1])
-        self.assertEqual(Notification.objects.count(), 1)
+        for event in (Notification.Type.UPVOTE, Notification.Type.DOWNVOTE):
+            with self.subTest(event=event):
+                results = self.run_concurrently(
+                    lambda: (
+                        NotificationService.notify(
+                            self.recipient, self.actor, event, self.post
+                        ).pk
+                    )
+                )
+                self.assertEqual(results[0], results[1])
+                self.assertEqual(
+                    Notification.objects.filter(event_type=event).count(), 1
+                )
+        self.assertEqual(Notification.objects.count(), 2)
 
     @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_action_notifications_are_deduplicated(self):
@@ -1361,7 +1546,7 @@ class NotificationConcurrencyTests(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_read_requests_are_idempotent(self):
         alert = NotificationService.notify(
-            self.recipient, self.actor, Notification.Type.LIKE, self.post
+            self.recipient, self.actor, Notification.Type.UPVOTE, self.post
         )
         results = self.run_concurrently(
             lambda: NotificationService.mark_read(self.recipient, alert.pk).read
@@ -1379,7 +1564,7 @@ class NotificationConcurrencyTests(TransactionTestCase):
                 path=str(number),
             )
             NotificationService.notify(
-                self.recipient, self.actor, Notification.Type.LIKE, post
+                self.recipient, self.actor, Notification.Type.UPVOTE, post
             )
         hidden = NotificationService.notify(
             self.recipient, self.other, Notification.Type.FOLLOW, self.other

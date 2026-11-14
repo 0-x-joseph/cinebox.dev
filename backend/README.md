@@ -1700,7 +1700,8 @@ Follow/vote signals and explicit `PostService` calls use `NotificationService`:
 | Event type | Trigger | Recipient |
 |---|---|---|
 | `follow` | New follow | User being followed |
-| `like` | New upvote or downvote switched to upvote | Post author |
+| `upvote` | New upvote or downvote switched to upvote | Post/reply author |
+| `downvote` | New downvote or upvote switched to downvote | Post/reply author |
 | `reply` | New reply | Immediate parent author |
 | `post_updated` | Title or body changes | Parent author and users who replied beneath the changed post |
 | `post_deleted` | Post/reply soft-deleted | Same discussion participants |
@@ -1712,22 +1713,36 @@ Self-actions, inactive recipients and blocked pairs are suppressed. Unchanged
 edits, tree-metadata saves and repeated deletion produce no new event.
 `@username` is ordinary text and does not produce mention notifications.
 
-Follow/like/reply deduplication remains per actor/recipient/event/target; export
+Follow/upvote/downvote/reply deduplication is per actor/recipient/event/target; export
 alerts remain deduplicated per owner/export. Edit/delete alerts use the existing
 activity row's ID internally, so separate edits produce separate alerts and
 reprocessing one action preserves its notification and read state. Post mutations,
 activity and notifications share one transaction.
+
+Each vote direction has its own alert. Switching directions can leave one
+historical `upvote` and one `downvote` alert for the same actor and post. Repeated
+toggles preserve the existing alert's ID, timestamp and read state. Removing a
+vote or saving its metadata produces no alert. Vote changes and their alerts
+share the vote service's transaction.
 
 Migration `notifications.0006_discussion_notifications` removes existing mention
 alerts and adds a nullable internal `activity_id`. Other existing alerts retain
 their IDs, timestamps and read state. Reversing removes action-based alerts;
 deleted mention alerts cannot be restored.
 
+Migration `notifications.0008_vote_notifications` renames existing `like` alerts
+to `upvote`. If both names already exist for the same event, it keeps the oldest
+alert's ID and timestamp and marks it read if either copy was read. Other alerts
+are preserved. Reversing renames `upvote` to `like` and deletes `downvote` alerts;
+merged duplicates and deleted downvote alerts cannot be restored.
+
 ### Frontend handoff
 
 The endpoints, response fields, read operations and pagination format stay the
 same. Add `post_updated` ("edited a post/reply") and `post_deleted` ("deleted a
 post/reply") to the event labels; use `subject.parent_id` to distinguish replies.
+Replace the `like` label with `upvote` ("upvoted your post/reply") and add
+`downvote` ("downvoted your post/reply").
 Remove `mention` from the supported event types. For deleted subjects, display a
 placeholder using `is_deleted` and the null title/excerpt. Keep the unknown-event
 fallback, and use a system label when `actor` is null for export-email alerts.

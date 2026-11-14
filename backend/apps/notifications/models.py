@@ -11,7 +11,8 @@ User = get_user_model()
 class Notification(models.Model):
     class Type(models.TextChoices):
         FOLLOW = "follow", "Follow"
-        LIKE = "like", "Post like"
+        UPVOTE = "upvote", "Post Up Vote"
+        DOWNVOTE = "downvote", "Post Down Vote"
         REPLY = "reply", "Reply"
         POST_UPDATED = "post_updated", "Post edited"
         POST_DELETED = "post_deleted", "Post deleted"

@@ -24,7 +24,8 @@ class NotificationService:
     def notify(cls, recipient, actor, event_type, target, *, activity_id=None):
         aliases = {
             "followed_user": Notification.Type.FOLLOW,
-            "liked_post": Notification.Type.LIKE,
+            "upvoted_post": Notification.Type.UPVOTE,
+            "downvoted_post": Notification.Type.DOWNVOTE,
             "post_created": Notification.Type.REPLY,
         }
         event_type = aliases.get(event_type, event_type)
@@ -172,14 +173,18 @@ class NotificationService:
 
     @classmethod
     def notify_vote(cls, vote, *, created):
-        if vote.value == PostVote.UPVOTE and (
-            created
-            or getattr(vote, "_previous_notification_vote", None) != PostVote.UPVOTE
+        if (
+            not created
+            and getattr(vote, "_previous_notification_vote", None) == vote.value
         ):
-            return cls.notify(
-                vote.post.author, vote.user, Notification.Type.LIKE, vote.post
-            )
-        return None
+            return None
+        event_type = {
+            PostVote.UPVOTE: Notification.Type.UPVOTE,
+            PostVote.DOWNVOTE: Notification.Type.DOWNVOTE,
+        }.get(vote.value)
+        if event_type is None:
+            return None
+        return cls.notify(vote.post.author, vote.user, event_type, vote.post)
 
     @classmethod
     def notify_reply(cls, post):

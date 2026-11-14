@@ -41,6 +41,23 @@ class DemoDataTests(TestCase):
         self.assertEqual(Watchlist.objects.public().count(), 8)
         self.assertGreater(Message.objects.count(), 0)
         self.assertGreater(Notification.objects.count(), 0)
+        vote_alerts = Notification.objects.filter(
+            event_type__in=[Notification.Type.UPVOTE, Notification.Type.DOWNVOTE]
+        )
+        self.assertCountEqual(
+            vote_alerts.values_list(
+                "recipient_id", "actor_id", "object_id", "event_type"
+            ),
+            [
+                (
+                    vote.post.author_id,
+                    vote.user_id,
+                    str(vote.post_id),
+                    "upvote" if vote.value == 1 else "downvote",
+                )
+                for vote in PostVote.objects.select_related("post")
+            ],
+        )
         for record in batch.records.all():
             self.assertIsNotNone(record.target, str(record))
         for user in User.objects.all():
