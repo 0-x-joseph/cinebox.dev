@@ -12,18 +12,23 @@ import ecs_logging
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.http import HttpResponse, StreamingHttpResponse
-from django.test import AsyncRequestFactory, RequestFactory, SimpleTestCase
+from django.test import (
+    AsyncRequestFactory,
+    RequestFactory,
+    SimpleTestCase,
+    override_settings,
+)
 from django.utils.functional import SimpleLazyObject
 
-from apps.health.middlewares import (
+from core.exceptions import custom_exception_handler
+from core.logging import RequestContextFilter, request_context
+from core.middlewares import (
     PerformanceLoggingMiddleware,
     RequestIdMiddleware,
     RequestResponseLoggingMiddleware,
     http_version,
     original_url,
 )
-from core.exceptions import custom_exception_handler
-from core.logging import RequestContextFilter, request_context
 
 
 class _CaptureHandler(logging.Handler):
@@ -185,7 +190,7 @@ class RequestLoggingTests(LoggingTestCase):
             headers={"x-request-id": "proxy-123"},
         )
         with patch(
-            "apps.health.middlewares.time.perf_counter_ns",
+            "core.middlewares.time.perf_counter_ns",
             side_effect=[1_000_000_000, 1_012_345_678],
         ):
             response = self.access_response(request)
@@ -223,6 +228,19 @@ class RequestLoggingTests(LoggingTestCase):
         self.access_response(self.factory.get("/api/v1/health/live/"))
         self.assertEqual(self.capture.lines, [])
 
+    @override_settings(API_VERSION="v2")
+    def test_health_logging_exclusion_uses_api_version_and_exact_prefix(self):
+        middleware = RequestResponseLoggingMiddleware(
+            PerformanceLoggingMiddleware(lambda request: HttpResponse())
+        )
+        with patch("core.middlewares.time.perf_counter_ns") as clock:
+            for path in ("/api/v2/health", "/api/v2/health/ready/"):
+                middleware(self.factory.get(path))
+            clock.assert_not_called()
+        self.assertEqual(self.capture.lines, [])
+        middleware(self.factory.get("/api/v2/health-records/"))
+        self.assertEqual(self.record()["message"], "API Request Completed")
+
     def test_streaming_body_size_is_omitted(self):
         response = StreamingHttpResponse(iter([b"hello"]))
         self.addCleanup(response.close)
@@ -232,7 +250,7 @@ class RequestLoggingTests(LoggingTestCase):
     def test_slow_warning_uses_nanoseconds(self):
         middleware = PerformanceLoggingMiddleware(lambda request: HttpResponse())
         with patch(
-            "apps.health.middlewares.time.perf_counter_ns",
+            "core.middlewares.time.perf_counter_ns",
             side_effect=[1_000_000_000, 2_500_000_000],
         ):
             middleware(self.factory.get("/api/v1/probe/"))

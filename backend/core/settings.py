@@ -393,14 +393,14 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "apps.health.middlewares.CSRFTokenMiddleware",
+    "core.middlewares.CSRFTokenMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "apps.health.middlewares.RequestIdMiddleware",
-    "apps.health.middlewares.RequestResponseLoggingMiddleware",
-    "apps.health.middlewares.PerformanceLoggingMiddleware",
+    "core.middlewares.RequestIdMiddleware",
+    "core.middlewares.RequestResponseLoggingMiddleware",
+    "core.middlewares.PerformanceLoggingMiddleware",
     "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
 
@@ -474,6 +474,8 @@ else:
         }
     }
 
+REDIS_CACHE_URL = env.str("REDIS_CACHE_URL", default="redis://localhost:6379/0")
+
 # Use in-memory cache during tests to ensure isolation and speed
 if "test" in sys.argv or any("test" in arg for arg in sys.argv):
     CACHES = {
@@ -494,7 +496,7 @@ else:
     CACHES = {
         "default": {
             "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": env.str("REDIS_CACHE_URL", default="redis://localhost:6379/0"),
+            "LOCATION": REDIS_CACHE_URL,
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
                 "SOCKET_CONNECT_TIMEOUT": 5,
@@ -589,6 +591,12 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_DIST": "SIDECAR",
     "REDOC_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "ENUM_NAME_OVERRIDES": {
+        "HealthStatusEnum": ["healthy", "unhealthy", "degraded"],
+        "HealthReadinessStatusEnum": ["ready", "not_ready"],
+        "HealthLivenessStatusEnum": ["live"],
+        "HealthAvailabilityStatusEnum": ["healthy"],
+    },
 }
 
 TMDB_API_KEY = env.str("TMDB_API_KEY")
