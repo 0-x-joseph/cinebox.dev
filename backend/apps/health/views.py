@@ -1,19 +1,27 @@
+from django.views.decorators.cache import never_cache
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.health.services import (
-    CheckStatus,
-    check_cache,
-    check_database,
-    check_migrations,
-    label,
-    run_checks,
+from apps.health.docs import (
+    detailed_health_schema,
+    health_check_schema,
+    liveness_schema,
+    readiness_schema,
 )
+from apps.health.serializers import DetailedHealthSerializer, ReadinessSerializer
+from apps.health.services import HealthService
 
 
+@never_cache
+@health_check_schema
 @api_view(["GET"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def health_check(request):
     return Response(
@@ -22,50 +30,38 @@ def health_check(request):
     )
 
 
+@never_cache
+@detailed_health_schema
 @api_view(["GET"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def health_check_detailed(request):
-    results = run_checks(check_database, check_cache, check_migrations)
-    healthy = all(r.ok for r in results)
-
-    payload = {
-        "status": label(
-            CheckStatus.HEALTHY if healthy else CheckStatus.UNHEALTHY, "health"
-        ),
-        "checks": {
-            r.name: {
-                "status": label(r.status, "health"),
-                **({"detail": r.detail} if r.detail else {}),
-            }
-            for r in results
-        },
-    }
-    return Response(
-        payload,
-        status=status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE,
-    )
+    return _dependency_response(DetailedHealthSerializer)
 
 
+@never_cache
+@liveness_schema
 @api_view(["GET"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def liveness_check(request):
     return Response({"status": "live"}, status=status.HTTP_200_OK)
 
 
+@never_cache
+@readiness_schema
 @api_view(["GET"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def readiness_check(request):
-    results = run_checks(check_database, check_cache, check_migrations)
-    ready = all(r.ok for r in results)
+    return _dependency_response(ReadinessSerializer)
 
-    payload = {
-        "status": label(
-            CheckStatus.HEALTHY if ready else CheckStatus.UNHEALTHY, "readiness"
-        ),
-        "checks": {r.name: label(r.status, "readiness") for r in results},
-        "details": {r.name: r.detail for r in results if r.detail},
-    }
+
+def _dependency_response(serializer):
+    report = HealthService.check_all()
     return Response(
-        payload,
-        status=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
+        serializer(report).data,
+        status=status.HTTP_200_OK
+        if report.ready
+        else status.HTTP_503_SERVICE_UNAVAILABLE,
     )

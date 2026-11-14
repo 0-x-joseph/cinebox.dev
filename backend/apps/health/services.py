@@ -1,105 +1,134 @@
 import logging
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Optional
+from contextlib import closing
+from dataclasses import dataclass
+from enum import StrEnum
 
-from django.core.cache import cache
+import httpx
+from django.conf import settings
 from django.db import connections
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 logger = logging.getLogger("trans")
+CONNECT_TIMEOUT = 2
+READ_TIMEOUT = 1
 
 
-class CheckStatus(str, Enum):
+class CheckStatus(StrEnum):
     HEALTHY = "healthy"
     UNHEALTHY = "unhealthy"
-    UNKNOWN = "unknown"
-
-    def __str__(self):
-        return self.value
+    DEGRADED = "degraded"
 
 
-@dataclass
+@dataclass(frozen=True)
 class CheckResult:
-    """Immutable result from a single health check."""
-
     name: str
     status: CheckStatus
-    detail: Optional[str] = None
-    metadata: dict = field(default_factory=dict)
+    detail: str = ""
 
     @property
     def ok(self) -> bool:
-        return self.status == CheckStatus.HEALTHY
+        return self.status in (CheckStatus.HEALTHY, CheckStatus.DEGRADED)
 
 
-STATUS_LABELS = {
-    "health": {
-        CheckStatus.HEALTHY: "healthy",
-        CheckStatus.UNHEALTHY: "unhealthy",
-        CheckStatus.UNKNOWN: "unknown",
-    },
-    "liveness": {
-        CheckStatus.HEALTHY: "alive",
-        CheckStatus.UNHEALTHY: "not_alive",
-        CheckStatus.UNKNOWN: "unknown",
-    },
-    "readiness": {
-        CheckStatus.HEALTHY: "ready",
-        CheckStatus.UNHEALTHY: "not_ready",
-        CheckStatus.UNKNOWN: "unknown",
-    },
-}
+@dataclass(frozen=True)
+class HealthReport:
+    checks: tuple[CheckResult, ...]
+
+    @property
+    def ready(self) -> bool:
+        return all(check.ok for check in self.checks)
+
+    @property
+    def status(self) -> CheckStatus:
+        if not self.ready:
+            return CheckStatus.UNHEALTHY
+        if any(check.status == CheckStatus.DEGRADED for check in self.checks):
+            return CheckStatus.DEGRADED
+        return CheckStatus.HEALTHY
 
 
-def label(status: CheckStatus, contract: str = "health") -> str:
-    return STATUS_LABELS[contract][status]
-
-
-def check_database(alias: str = "default") -> CheckResult:
-    try:
-        connections[alias].cursor()
-        return CheckResult("database", CheckStatus.HEALTHY)
-    except Exception as e:
-        logger.error(
-            "Database health check failed",
-            exc_info=True,
-            extra={"db.connection_name": alias},
-        )
-        return CheckResult("database", CheckStatus.UNHEALTHY, detail=str(e))
-
-
-def check_cache() -> CheckResult:
-    key = "health_check"
-    try:
-        cache.set(key, "test", 10)
-        if cache.get(key) == "test":
-            return CheckResult("cache", CheckStatus.HEALTHY)
-        return CheckResult(
-            "cache", CheckStatus.UNHEALTHY, detail="cache round-trip mismatch"
-        )
-    except Exception as e:
-        logger.error("Cache health check failed", exc_info=True)
-        return CheckResult("cache", CheckStatus.UNHEALTHY, detail=str(e))
-
-
-def check_migrations() -> CheckResult:
-    try:
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connections["default"])
-        plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
-        if plan:
+class HealthService:
+    @classmethod
+    def check_database(cls) -> CheckResult:
+        try:
+            with closing(connections["default"].copy(alias="health")) as connection:
+                if connection.vendor == "postgresql":
+                    options = connection.settings_dict["OPTIONS"]
+                    options["connect_timeout"] = CONNECT_TIMEOUT
+                    options["options"] = (
+                        f"{options.get('options', '')} "
+                        f"-c statement_timeout={READ_TIMEOUT * 1000}"
+                    ).strip()
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+                    if cursor.fetchone() != (1,):
+                        return CheckResult(
+                            "database",
+                            CheckStatus.UNHEALTHY,
+                            "Database returned an unexpected result.",
+                        )
+        except Exception:
+            logger.exception("Database health check failed")
             return CheckResult(
-                "migrations",
-                CheckStatus.HEALTHY,
-                detail=f"{len(plan)} pending migration(s)",
-                metadata={"pending": len(plan)},
+                "database", CheckStatus.UNHEALTHY, "Database is unavailable."
             )
-        return CheckResult("migrations", CheckStatus.HEALTHY)
-    except Exception as e:
-        logger.error("Migration check failed", exc_info=True)
-        return CheckResult("migrations", CheckStatus.UNKNOWN, detail=str(e))
+        return CheckResult("database", CheckStatus.HEALTHY)
 
+    @classmethod
+    def check_redis(cls, name: str, url: str) -> CheckResult:
+        try:
+            with Redis.from_url(
+                url,
+                socket_connect_timeout=CONNECT_TIMEOUT,
+                socket_timeout=READ_TIMEOUT,
+                retry=Retry(NoBackoff(), 0),
+            ) as client:
+                if client.ping():
+                    return CheckResult(name, CheckStatus.HEALTHY)
+        except Exception:
+            logger.exception("Redis health check failed", extra={"health.check": name})
+        return CheckResult(name, CheckStatus.UNHEALTHY, "Redis is unavailable.")
 
-def run_checks(*checks) -> list[CheckResult]:
-    return [c() for c in checks]
+    @classmethod
+    def check_ai(cls) -> CheckResult:
+        try:
+            with httpx.Client(
+                timeout=httpx.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT),
+                follow_redirects=False,
+            ) as client:
+                response = client.get(
+                    f"{settings.AI_SERVICE_URL.rstrip('/')}/ai/health"
+                )
+                response.raise_for_status()
+                payload = response.json()
+        except Exception:
+            logger.exception("AI service health check failed")
+            return CheckResult(
+                "ai_service", CheckStatus.UNHEALTHY, "AI service is unavailable."
+            )
+        state = payload.get("status") if isinstance(payload, dict) else None
+        if response.status_code == 200 and state == "healthy":
+            return CheckResult("ai_service", CheckStatus.HEALTHY)
+        if response.status_code == 200 and state == "degraded":
+            return CheckResult(
+                "ai_service", CheckStatus.DEGRADED, "AI service is degraded."
+            )
+        return CheckResult(
+            "ai_service",
+            CheckStatus.UNHEALTHY,
+            "AI service returned an unhealthy or invalid health response.",
+        )
+
+    @classmethod
+    def check_all(cls) -> HealthReport:
+        return HealthReport(
+            (
+                cls.check_database(),
+                cls.check_redis("redis_cache", settings.REDIS_CACHE_URL),
+                cls.check_redis("redis_celery", settings.CELERY_BROKER_URL),
+                cls.check_redis("redis_channels", settings.REDIS_CHANNEL_URL),
+                cls.check_ai(),
+            )
+        )
