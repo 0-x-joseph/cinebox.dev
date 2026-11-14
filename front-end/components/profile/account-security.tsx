@@ -37,7 +37,7 @@ async function securityRequest<T>(
   return (payload.data ?? payload) as T;
 }
 
-export function AccountSecurity() {
+export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [keys, setKeys] = useState<Passkey[]>([]);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -334,7 +334,7 @@ export function AccountSecurity() {
           ))}
         </ul>
       </fieldset>
-      <ChangePassword />
+      {hasPassword === true && <ChangePassword />}
     </section>
   );
 }
