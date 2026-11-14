@@ -477,6 +477,11 @@ successfully scheduling and executing tasks.
 | `beat` | Live PID, scheduler heartbeat no older than 90 seconds, and Redis broker ping |
 | `migrate` | Exit code of the one-shot job; no HTTP health check |
 
+API readiness requires PostgreSQL, all three backend Redis instances and the AI
+service at `AI_SERVICE_URL`. Compose's HTTP request timeout is 20 seconds, with
+a 25-second container probe timeout, to allow the individual probes to finish.
+The AI service must be reachable for the API to become healthy and nginx to start.
+
 Beat uses `core.beat.HeartbeatScheduler`, extending Celery's persistent
 scheduler. It updates `/app/run/celery/celerybeat-heartbeat` after each completed tick;
 `--max-interval=30` bounds the sleep between ticks even when no task is due.
@@ -1488,16 +1493,107 @@ required for these additions.
 
 # Health
 
-```txt
-GET /api/v1/health/            {"status": "healthy", "message": "API is running"}
-GET /api/v1/health/live/       {"status": "live"}       — process liveness, no dependencies
-GET /api/v1/health/ready/      Readiness: database + cache + pending migrations
-GET /api/v1/health/detailed/   Same checks, per-check breakdown
+| GET endpoint | Purpose |
+|---|---|
+| `/api/v1/health/` | Basic API availability: `healthy` |
+| `/api/v1/health/live/` | Dependency-free process liveness: `live` |
+| `/api/v1/health/ready/` | Required dependencies: `ready` or `not_ready` |
+| `/api/v1/health/detailed/` | Per-dependency results: `healthy`, `degraded` or `unhealthy` |
+
+These endpoints are public and ignore bearer tokens and JWT cookies, including
+expired credentials. Responses include `Cache-Control: no-store` and the normal
+request-ID header and JSON metadata. `/live/` also supplies the CSRF cookie used
+by browser clients before authentication.
+
+`HealthService` runs five checks for `/ready/` and `/detailed/`:
+
+| Check | Probe | Configuration |
+|---|---|---|
+| `database` | `SELECT 1` on a short-lived connection | Django's default database |
+| `redis_cache` | Redis `PING` | `REDIS_CACHE_URL` |
+| `redis_celery` | Redis `PING` | `CELERY_BROKER_URL` |
+| `redis_channels` | Redis `PING` | `REDIS_CHANNEL_URL` |
+| `ai_service` | `GET /ai/health` | `AI_SERVICE_URL` |
+
+Each dependency is checked even if an earlier probe fails. PostgreSQL probes use
+a two-second connection timeout and a one-second statement timeout, scoped to
+the probe connection. Redis and AI probes use two-second connection and
+one-second read timeouts. Redis retries are disabled; Redis probes only ping.
+
+All five dependencies must be available for HTTP `200`. An AI response of
+`200` with `status: "degraded"` remains ready, following the AI service's
+availability contract. It appears as `degraded` in detailed results and includes
+`"AI service is degraded."` in readiness details. Timeouts, connection failures,
+redirects and invalid AI responses fail the check. Any failed check produces HTTP
+`503`; public details are stable messages and exceptions are logged server-side.
+
+Successful readiness response (HTTP `200`):
+
+```json
+{
+  "success": true,
+  "status_code": 200,
+  "message": "OK",
+  "data": {
+    "status": "ready",
+    "checks": {
+      "database": "ready",
+      "redis_cache": "ready",
+      "redis_celery": "ready",
+      "redis_channels": "ready",
+      "ai_service": "ready"
+    },
+    "details": {}
+  },
+  "errors": null,
+  "meta": {
+    "api_version": "v1",
+    "request_id": "probe-123",
+    "timestamp": "2026-11-13T12:00:00+00:00"
+  }
+}
 ```
 
-`ready/` and `detailed/` return `503` with the failing check named if the database,
-the cache or unapplied migrations disagree. `ready/` is what the Docker section
-above curls. Metrics are on `django_prometheus` at the site root (`/metrics`).
+Failed readiness response (HTTP `503`):
+
+```json
+{
+  "success": false,
+  "status_code": 503,
+  "message": "Service Unavailable",
+  "data": null,
+  "errors": {
+    "status": "not_ready",
+    "checks": {
+      "database": "ready",
+      "redis_cache": "ready",
+      "redis_celery": "not_ready",
+      "redis_channels": "ready",
+      "ai_service": "ready"
+    },
+    "details": {"redis_celery": "Redis is unavailable."}
+  },
+  "meta": {
+    "api_version": "v1",
+    "request_id": "probe-124",
+    "timestamp": "2026-11-13T12:01:00+00:00"
+  }
+}
+```
+
+Detailed responses put a `{status, detail?}` object under each check name. Like
+readiness, their payload is in `data` on HTTP `200` and in `errors` on HTTP `503`.
+Metrics are served by `django_prometheus` at the site root (`/metrics`). Shared
+request-ID, CSRF-cookie and access-logging middleware live in `core/middlewares.py`.
+
+Run the health and shared logging tests with:
+
+```bash
+./scripts/test-backend.sh apps.health core.test_logging
+```
+
+The isolated runner supplies PostgreSQL and Redis for integration checks. AI
+responses, outages and timeouts are simulated in tests.
 
 ---
 
@@ -1841,7 +1937,7 @@ remaining dotted key is `ecs.version`, which is a single top-level ECS field
 name rather than a group, so it is left as it is.
 
 `core/logging.py` also adds request metadata through a handler filter;
-`apps/health/middlewares.py` emits access events. Application code passes ECS
+`core/middlewares.py` emits access events. Application code passes ECS
 field names directly in `extra=`.
 
 ## Output streams
