@@ -11,7 +11,16 @@ import { avatarUrl, ProfileError, usersApi, type UserProfile } from "@/lib/users
 import { profileUpdateSchema, zodFieldErrors } from "@/lib/form-validation";
 import styles from "./profile.module.css";
 
-const editable = ["display_name", "username", "bio", "timezone", "language", "is_private"] as const;
+const editable = [
+  "display_name",
+  "username",
+  "first_name",
+  "last_name",
+  "bio",
+  "timezone",
+  "language",
+  "is_private",
+] as const;
 const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 
 export function ProfileEditor({
@@ -23,6 +32,7 @@ export function ProfileEditor({
 }) {
   const [draft, setDraft] = useState(profile);
   const [baseline, setBaseline] = useState(profile);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [avatar, setAvatar] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>();
   const previewRef = useRef<string | undefined>(undefined);
@@ -30,7 +40,7 @@ export function ProfileEditor({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const dirty = !!avatar || editable.some((key) => draft[key] !== baseline[key]);
+  const dirty = removeAvatar || !!avatar || editable.some((key) => draft[key] !== baseline[key]);
 
   useEffect(
     () => () => {
@@ -71,6 +81,7 @@ export function ProfileEditor({
 
   function reset() {
     setDraft(baseline);
+    setRemoveAvatar(false);
     setAvatar(null);
     setPreview(undefined);
     setMessage("");
@@ -100,7 +111,14 @@ export function ProfileEditor({
     try {
       if ([...body.keys()].length) await usersApi.update(body);
       // The profile serializer no longer accepts avatar uploads.
-      if (avatar) await usersApi.uploadAvatar(avatar);
+      if (removeAvatar) {
+        await usersApi.removeAvatar();
+        savedDraft.avatar = null;
+      } else if (avatar) {
+        const uploaded = await usersApi.uploadAvatar(avatar);
+        if (uploaded) savedDraft.avatar = uploaded.avatar;
+      }
+      setRemoveAvatar(false);
       setBaseline(savedDraft);
       setDraft(savedDraft);
       setAvatar(null);
@@ -135,7 +153,7 @@ export function ProfileEditor({
     }
   }
 
-  const image = preview || avatarUrl(draft.avatar);
+  const image = removeAvatar ? undefined : preview || avatarUrl(draft.avatar);
 
   return (
     <form noValidate onSubmit={save} className={styles.editor}>
@@ -200,6 +218,25 @@ export function ProfileEditor({
             >
               Upload photo
             </Button>
+            {image && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-3 h-9 rounded-full px-4"
+                onClick={() => {
+                  setRemoveAvatar(!!baseline.avatar);
+                  setAvatar(null);
+                  setPreview(undefined);
+                  if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+                  previewRef.current = undefined;
+                  if (fileRef.current) fileRef.current.value = "";
+                  setMessage("");
+                  setErrors((current) => ({ ...current, avatar: "" }));
+                }}
+              >
+                Remove photo
+              </Button>
+            )}
             <p className={styles.hint}>JPG, PNG or WebP. Up to 5 MB.</p>
           </div>
           <input
@@ -226,6 +263,7 @@ export function ProfileEditor({
               previewRef.current = URL.createObjectURL(file);
               setPreview(previewRef.current);
               setAvatar(file);
+              setRemoveAvatar(false);
               setMessage("");
               setErrors((current) => ({ ...current, avatar: "" }));
             }}
@@ -267,16 +305,31 @@ export function ProfileEditor({
             <span className={styles.hint}>Read-only on your account.</span>
           </label>
 
-          <label className={styles.field}>
-            First name
-            <Input value={draft.first_name || ""} placeholder="Not provided" readOnly />
-            <span className={styles.hint}>Read-only on your account.</span>
-          </label>
-          <label className={styles.field}>
-            Last name
-            <Input value={draft.last_name || ""} placeholder="Not provided" readOnly />
-            <span className={styles.hint}>Read-only on your account.</span>
-          </label>
+          {(
+            [
+              ["first_name", "First name", "given-name"],
+              ["last_name", "Last name", "family-name"],
+            ] as const
+          ).map(([key, label, autoComplete]) => (
+            <label key={key} className={styles.field}>
+              {label}
+              <Input
+                name={key}
+                autoComplete={autoComplete}
+                value={draft[key] || ""}
+                maxLength={150}
+                placeholder="Not provided"
+                onChange={(event) => change(key, event.target.value)}
+                aria-invalid={!!errors[key]}
+                aria-describedby={errors[key] ? `${key}-error` : undefined}
+              />
+              {errors[key] && (
+                <span id={`${key}-error`} className={styles.error}>
+                  {errors[key]}
+                </span>
+              )}
+            </label>
+          ))}
           <label className={`${styles.field} ${styles.wide}`}>
             Timezone
             <select
