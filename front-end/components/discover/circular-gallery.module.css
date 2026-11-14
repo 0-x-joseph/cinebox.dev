@@ -35,3 +35,10 @@
   background-position: center;
   background-size: cover;
 }
+
+.fallbackTitle {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
