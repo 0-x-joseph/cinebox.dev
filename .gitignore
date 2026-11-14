@@ -68,4 +68,7 @@ data/
 .secrets/*
 .secrets
 .vscode/
-docs/
+# Keep other local docs ignored; include the maintained DevOps guides.
+/docs/*
+!/docs/README.md
+!/docs/devops/
