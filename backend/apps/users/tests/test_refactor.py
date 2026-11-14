@@ -599,7 +599,16 @@ class UserSchemaTests(SimpleTestCase):
         update = components["PatchedUserUpdate"]
         self.assertEqual(
             set(update["properties"]),
-            {"username", "display_name", "bio", "is_private", "language", "timezone"},
+            {
+                "username",
+                "display_name",
+                "first_name",
+                "last_name",
+                "bio",
+                "is_private",
+                "language",
+                "timezone",
+            },
         )
         self.assertNotIn("required", update)
         avatar = schema["paths"]["/api/v1/users/me/avatar/"]["post"]
