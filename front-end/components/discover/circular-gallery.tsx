@@ -132,10 +132,24 @@ function createTextTexture(
   if (!context) throw new Error("Could not get 2d context");
 
   context.font = font;
-  const metrics = context.measureText(text);
-  const textWidth = Math.ceil(metrics.width);
   const fontSize = getFontSize(font);
   const textHeight = Math.ceil(fontSize * 1.2);
+  // Match the poster width while keeping every title at the same scale.
+  const maxTextWidth = Math.floor(((textHeight + 20) * 0.95) / 0.15) - 20;
+  let label = text;
+  if (context.measureText(label).width > maxTextWidth) {
+    const characters = Array.from(text);
+    let low = 0;
+    let high = characters.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      const candidate = `${characters.slice(0, middle).join("").trimEnd()}…`;
+      if (context.measureText(candidate).width <= maxTextWidth) low = middle;
+      else high = middle - 1;
+    }
+    label = `${characters.slice(0, low).join("").trimEnd()}…`;
+  }
+  const textWidth = Math.ceil(context.measureText(label).width);
 
   canvas.width = textWidth + 20;
   canvas.height = textHeight + 20;
@@ -145,7 +159,7 @@ function createTextTexture(
   context.textBaseline = "middle";
   context.textAlign = "center";
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillText(text, canvas.width / 2, canvas.height / 2);
+  context.fillText(label, canvas.width / 2, canvas.height / 2);
 
   const texture = new Texture(gl, { generateMipmaps: false });
   texture.image = canvas;
@@ -223,10 +237,8 @@ class Title {
     });
     this.mesh = new Mesh(this.gl, { geometry, program });
     const aspect = width / height;
-    // The title inherits the poster's transform, so its local width must stay
-    // within the unit plane even when the title is long or the gallery resizes.
-    const textWidthScaled = Math.min(0.15 * aspect, 0.95);
-    const textHeightScaled = textWidthScaled / aspect;
+    const textHeightScaled = 0.15;
+    const textWidthScaled = textHeightScaled * aspect;
     this.mesh.scale.set(textWidthScaled, textHeightScaled, 1);
     this.mesh.position.y = -0.5 - textHeightScaled * 0.5 - 0.05;
     this.mesh.setParent(this.plane);
@@ -900,7 +912,9 @@ export default function CircularGallery({
               className={styles.fallbackImage}
               style={{ backgroundImage: `url(${item.image})` }}
             />
-            <span>{item.text}</span>
+            <span className={styles.fallbackTitle} title={item.text}>
+              {item.text}
+            </span>
           </Link>
         ))}
       </div>

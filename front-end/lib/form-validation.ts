@@ -99,6 +99,8 @@ export const changePasswordFormSchema = z
   });
 
 export const profileFieldSchema = z.object({
+  first_name: z.string().trim().max(150, "First name must be 150 characters or fewer."),
+  last_name: z.string().trim().max(150, "Last name must be 150 characters or fewer."),
   display_name: z.string().trim().max(50, "Display name must be 50 characters or fewer."),
   username,
   bio: z.string().trim().min(1, "Enter a bio."),

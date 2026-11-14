@@ -123,3 +123,18 @@ test("MFA supports recovery codes; authenticator actions require six digits", ()
   assert.deepEqual(schemas.passkeyLoginFormSchema.parse({ username: " " }), { username: "" });
   assert.deepEqual(schemas.passkeyNameFormSchema.parse({ name: " " }), { name: "My passkey" });
 });
+
+test("profile names are normalized, optional in PATCH, and allow clearing", () => {
+  assert.deepEqual(
+    schemas.profileUpdateSchema.parse({ first_name: " Alice ", last_name: " Cinema " }),
+    { first_name: "Alice", last_name: "Cinema" },
+  );
+  assert.deepEqual(schemas.profileUpdateSchema.parse({ first_name: "", last_name: "" }), {
+    first_name: "",
+    last_name: "",
+  });
+  assert.deepEqual(schemas.profileUpdateSchema.parse({}), {});
+  for (const key of ["first_name", "last_name"]) {
+    assert.equal(schemas.profileUpdateSchema.safeParse({ [key]: "x".repeat(151) }).success, false);
+  }
+});
