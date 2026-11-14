@@ -42,6 +42,9 @@ class UserPublicSerializer(ModelSerializer):
 class UserMeSerializer(ModelSerializer):
     avatar = AvatarField()
     is_verified = serializers.BooleanField(source="is_email_verified", read_only=True)
+    has_password = serializers.BooleanField(
+        source="has_usable_password", read_only=True
+    )
 
     class Meta:
         model = User
@@ -56,6 +59,7 @@ class UserMeSerializer(ModelSerializer):
             "is_verified",
             "language",
             "timezone",
+            "has_password",
             "followers_count",
             "following_count",
             "last_active",
@@ -71,6 +75,8 @@ class UserUpdateSerializer(ModelSerializer):
         fields = [
             "username",
             "display_name",
+            "first_name",
+            "last_name",
             "bio",
             "is_private",
             "language",
