@@ -246,7 +246,7 @@ function AccountProfile() {
                   <ProfileEditor profile={profile} onSaved={setProfile} />
                 </div>
                 <div id="security-panel" hidden={section !== "security"}>
-                  {section === "security" && <AccountSecurity />}
+                  {section === "security" && <AccountSecurity hasPassword={profile.has_password} />}
                 </div>
                 <div id="exports-panel" hidden={section !== "exports"}>
                   {section === "exports" && <DataExports />}

@@ -14,6 +14,7 @@ export interface PublicProfile {
 }
 
 export interface UserProfile extends PublicProfile {
+  readonly has_password: boolean;
   email: string;
   first_name: string;
   last_name: string;
