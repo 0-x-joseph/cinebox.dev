@@ -4,8 +4,8 @@ title: Chat and Presence
 description: Conversation and message REST APIs, WebSocket frame protocol, participant and block authorization, message persistence and ordering, Redis-backed presence, and frontend messaging behavior.
 tags: [chat, websocket, presence, redis, messaging, channels]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-038cf686e3fec5a5250a4f97
     resource: repo://backend/apps/chat/consumers.py

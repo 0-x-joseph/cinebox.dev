@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:dc9cdd036daf14beb3f70fdf22131ceabe3c856e4ec6eed39f772922a155b8c3",
+  "pageVersion": "sha256:0a6304627c407d977c9e0a20d63eec272fc2fa9df34088e05619fbfdcac0baa8",
   "claims": [
     {
       "id": "claim_cd270faf3b114e8a91b0b030bc23c9ad",
@@ -12,7 +12,7 @@
         },
         {
           "resource": "repo://backend/apps/demo_data/services.py",
-          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
         }
       ]
     },
@@ -26,7 +26,7 @@
         },
         {
           "resource": "repo://backend/apps/demo_data/services.py",
-          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
         }
       ]
     },
@@ -44,7 +44,7 @@
         },
         {
           "resource": "repo://backend/apps/demo_data/services.py",
-          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
         }
       ]
     },
@@ -54,7 +54,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/demo_data/services.py",
-          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
         }
       ]
     },
@@ -68,7 +68,7 @@
         },
         {
           "resource": "repo://backend/apps/demo_data/services.py",
-          "version": "repo-file-v1:sha256:670fc2868e468504dd5f542db5c4739ea8af9c023d69789c6cac3a72206324ab"
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
         }
       ]
     },
@@ -78,7 +78,7 @@
       "evidence": [
         {
           "resource": "repo://apps/ai/README.md",
-          "version": "repo-file-v1:sha256:6297a9c3acede8b0079e6ac56c34220e0945088f0604bf1c2ff1a48e6e42b8ea"
+          "version": "repo-file-v1:sha256:7df4b5df462a8b6dde4119aa4754658c2721cf9a70b17806d8f490dc66622f26"
         },
         {
           "resource": "repo://docker-compose.ai-full.yml",
@@ -86,7 +86,7 @@
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -120,7 +120,7 @@
       "evidence": [
         {
           "resource": "repo://apps/ai/Makefile",
-          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
         }
       ]
     },
@@ -130,11 +130,11 @@
       "evidence": [
         {
           "resource": "repo://backend/docker-compose.yml",
-          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+          "version": "repo-file-v1:sha256:30d993a6836dbb0fcf980a33ffbc2a1ff3a704a49c7c1126ff2cf47600427b42"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -147,10 +147,38 @@
           "version": "repo-file-v1:sha256:4df3462932371e464bc549a30c5bf7cbd57682d64b9f1a1fff4d7c2310dce4d2"
         }
       ]
+    },
+    {
+      "id": "claim_64eb742cdd014f80bad09eaa9ecf77d1",
+      "statement": "Each demo-seeded PostVote creates an upvote or downvote notification matching its value.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/demo_data/services.py",
+          "version": "repo-file-v1:sha256:2828a811e4790c17a4f8b6d7cdd10564e96260a10bbc3d55aa9e2619033c5698"
+        },
+        {
+          "resource": "repo://backend/apps/demo_data/tests.py",
+          "version": "repo-file-v1:sha256:6ec3072e978b2007dac83da90e03274a60707f1236e53151e1da5e745cb4d866"
+        }
+      ]
+    },
+    {
+      "id": "claim_36a17086cb864122b3d927ba20de8671",
+      "statement": "AI weights-calibrate is an offline experiment writing under data/weight_calibration; it is not a catalog seed and is not restored by Compose.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/Makefile",
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
+        },
+        {
+          "resource": "repo://apps/ai/tools/weight_calibration/README.md",
+          "version": "repo-file-v1:sha256:32d8aaf1a83dd87dbb9fe1cbf6a118baa10a61858842391a7a0f3f4a97b375e8"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

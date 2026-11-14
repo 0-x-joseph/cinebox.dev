@@ -4,8 +4,8 @@ title: Social Feed and Discussions
 description: Discussion posts, replies, thread path/depth semantics, hot/top/new ranking, offset pagination, soft deletion, post votes, media reactions, and how these actions feed activity, notifications, and the AI outbox.
 tags: [posts, discussions, threads, votes, reactions, ratings, feed]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-124b7ad60d1fd68b7e898653
     resource: repo://backend/apps/ai_gateway/mappers.py
@@ -31,7 +31,7 @@ sources:
     resource: repo://front-end/components/media/post-thread.tsx
   - id: openwiki-source-87f46294d1968cea24080c28
     resource: repo://front-end/lib/posts-api.ts
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Social Feed and Discussions
@@ -87,8 +87,13 @@ appears in detail/thread/feed payloads with `is_deleted=true` and empty text; th
 them from rendered reply counts. Editing a deleted post is rejected. A repeated delete is a no-op and logs no second
 activity. There is no hard-delete endpoint and no cascade delete of the subtree.
 
+`PostService.reply` writes `POST_CREATED` and notifies the parent author. Edits and deletions log `POST_UPDATED` or
+`POST_DELETED` and notify the parent author plus authors of descendant replies, once per activity. An edit whose title and
+body are unchanged returns early and creates no activity or notification. `@username` text is plain text and creates no
+alerts.
+
 Potential edge: `reply` does not reject a deleted parent; it only checks depth. The UI normally prevents replying to a
-deleted node, but the service allows it.
+deleted node, and `notify_reply` returns no alert for a deleted parent.
 
 ### Ranking and pagination
 
@@ -140,8 +145,9 @@ endpoint uses the reaction service. Both reflect the same rows.
 ### Side effects
 
 - `UPVOTE_POST` / `DOWNVOTE_POST` / `REACTION_REMOVED` Activity rows.
-- An upvote on a new vote or a transition to upvote creates a `like` notification for the post author; downvotes do not
-  notify. Self-votes and blocked pairs are suppressed by `NotificationService`.
+- A new vote or direction switch creates an `upvote`/`downvote` notification for the post author, once per actor, target,
+  and direction. Unchanged saves, metadata saves, and vote removal create no alert. Self-votes and blocked pairs are
+  suppressed by `NotificationService`.
 - Post votes are **not** sent to the AI service: the AI outbox mapper handles only media-level like/dislike, not post
   votes.
 
@@ -176,12 +182,12 @@ Ratings are covered with the media domain, but they belong in this event map:
 
 | Action | Activity | Notification | AI outbox |
 |---|---|---|---|
-| Create top-level post | `post_created` | Mentions | — |
-| Reply | `post_created` | `reply` to parent author; mentions (deduped against reply) | — |
-| Edit post | `post_updated` | New mentions only | — |
-| Delete post | `post_deleted` | — | — |
-| Upvote | `liked_post` (`UPVOTE_POST`) | `like` to author on new/transition | — |
-| Downvote | `downvote_post` | — | — |
+| Create top-level post | `post_created` | — | — |
+| Reply | `post_created` | `reply` to parent author | — |
+| Edit post | `post_updated` | `post_updated` to parent + descendant authors, per activity | — |
+| Delete post | `post_deleted` | `post_deleted` to parent + descendant authors, per activity | — |
+| Upvote | `liked_post` (`UPVOTE_POST`) | `upvote` to author on new/switch | — |
+| Downvote | `downvote_post` | `downvote` to author on new/switch | — |
 | Remove vote | `reaction_removed` | — | — |
 | Like/dislike media | `like`/`dislike` | — | `like`/`dislike` |
 | Remove media reaction | `reaction_removed` | — | — |

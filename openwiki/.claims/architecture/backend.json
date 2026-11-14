@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d110597bb440bf960390d1102c67b7f31a2b95d1c53518983af2431c2ca2b5b2",
+  "pageVersion": "sha256:5d9f85bd8f85af76132b1fddbb95bbfee452442f5968e8c47d3f674bc8853ae2",
   "claims": [
     {
       "id": "claim_0925a70ad32e411bb7378324cc75fe00",
@@ -12,7 +12,7 @@
         },
         {
           "resource": "repo://backend/pyproject.toml",
-          "version": "repo-file-v1:sha256:1285c3200e6f19418723706b4b41f4b8fd39c20ff15c8ab5d2a3f948eb01895c"
+          "version": "repo-file-v1:sha256:1507446d6177addada9542f3076cd99507396f1b6218f6e2878662c4119faa5c"
         }
       ]
     },
@@ -26,7 +26,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -54,7 +54,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -90,7 +90,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -104,7 +104,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -114,7 +114,7 @@
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://backend/core/storage.py",
@@ -124,15 +124,15 @@
     },
     {
       "id": "claim_64122d5d0b9745248688f83bcfa404cd",
-      "statement": "Request ID, ECS access logging, slow-request warnings, and credential redaction are implemented by project middlewares and core/logging.py.",
+      "statement": "Request ID, CSRF cookie issuance for /api/, ECS access logging, slow-request warnings, and credential redaction are implemented by core/middlewares.py and core/logging.py.",
       "evidence": [
-        {
-          "resource": "repo://backend/apps/health/middlewares.py",
-          "version": "repo-file-v1:sha256:3d81a71e63c0e5973f0e83e78595226689cf92f4126c1ac2dd8e5f926a0d5c13"
-        },
         {
           "resource": "repo://backend/core/logging.py",
           "version": "repo-file-v1:sha256:ec87537b4cb3bcda29aa46cdbaa4387b3ee26e37bb6e4e03b6f4c53aa4637696"
+        },
+        {
+          "resource": "repo://backend/core/middlewares.py",
+          "version": "repo-file-v1:sha256:730d26a1b3a6dbae5ba9e889f4fe492a6bc7038b39b4a4831aee1a79c47d3e55"
         }
       ]
     },
@@ -142,13 +142,13 @@
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

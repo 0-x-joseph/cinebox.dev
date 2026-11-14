@@ -4,8 +4,8 @@ title: Backend Data Model Reference
 description: Full Django model inventory with fields, constraints, indexes, relationships, denormalized counters, soft deletes, and cross-service key conventions.
 tags: [backend, data-model, django, postgres, schema, constraints, indexes]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1379ddc0e5112dd7bc9fe8db
     resource: repo://apps/ai/app/db/sql/000_core_baseline.sql
@@ -25,6 +25,12 @@ sources:
     resource: repo://backend/apps/gdpr/models.py
   - id: openwiki-source-ffe42710b8078c1627e04572
     resource: repo://backend/apps/media/models.py
+  - id: openwiki-source-019ffe507baf7bf430300d41
+    resource: repo://backend/apps/notifications/migrations/0006_discussion_notifications.py
+  - id: openwiki-source-7ca9160ea948e587c31c068d
+    resource: repo://backend/apps/notifications/migrations/0007_alter_notification_event_type.py
+  - id: openwiki-source-2c11a757ef8a8500fe7c97d1
+    resource: repo://backend/apps/notifications/migrations/0008_vote_notifications.py
   - id: openwiki-source-e0ab9d54b3a0c945e536089a
     resource: repo://backend/apps/notifications/models.py
   - id: openwiki-source-2b0b09197869aafa2d74a656
@@ -45,7 +51,7 @@ sources:
     resource: repo://backend/apps/users/models.py
   - id: openwiki-source-399891f63011e52f4cdb331f
     resource: repo://backend/apps/watchlists/models.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Backend Data Model Reference
@@ -275,15 +281,21 @@ read-only); no retention task.
 | `content_type` | FK `ContentType`, cascade | Limited to social/users/posts/gdpr in admin |
 | `object_id` | `CharField(36)` | UUID strings |
 | `target` | `GenericForeignKey` | |
-| `event_type` | `CharField(50)` | follow/like/reply/mention/export_link_emailed |
+| `event_type` | `CharField(50)` | follow/upvote/downvote/reply/post_updated/post_deleted/export_link_emailed |
+| `activity_id` | nullable `PositiveBigIntegerField` (editable false) | Links post-change alerts to their Activity row |
 | `read` | `BooleanField`, indexed | |
 | `timestamp` | `DateTimeField`, indexed | |
 
-- `UniqueConstraint (recipient, actor, event_type, content_type, object_id)` `unique_notification_event`.
+- `UniqueConstraint (recipient, actor, event_type, content_type, object_id)` `unique_notification_event`, conditional on
+  `activity_id IS NULL`.
 - Partial `UniqueConstraint (recipient, event_type, content_type, object_id)` where `actor IS NULL`
   `unique_system_notification_event`.
+- `UniqueConstraint (recipient, activity_id)` `unique_notification_activity`.
 - Indexes `(recipient, read, timestamp)`, `(object_id, content_type)`.
 - Ordering `-timestamp, -id`.
+- Manager: `NotificationQuerySet` with `inbox_for`, `unread`, `with_display_relations`, `read_before`.
+- Migrations `0006_discussion_notifications` (activity field/constraints, delete mentions), `0007` (event choices),
+  `0008_vote_notifications` (like→upvote merge, downvote support).
 
 `content_type`'s `limit_choices_to` is an admin/form hint, not a DB constraint.
 

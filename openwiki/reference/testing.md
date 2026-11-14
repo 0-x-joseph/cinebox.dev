@@ -16,8 +16,14 @@ sources:
     resource: repo://apps/ai/scripts/bootstrap_test_db.py
   - id: openwiki-source-6d241dbcb802a314093f99b2
     resource: repo://apps/ai/tests/test_catalog_repository.py
+  - id: openwiki-source-1af3d25fb4bcda8143258f34
+    resource: repo://apps/ai/tests/test_interaction_weights.py
   - id: openwiki-source-23b1600b157c7f99ae6582bf
     resource: repo://apps/ai/tests/test_schema_initialization.py
+  - id: openwiki-source-f29f4485a818d04cdb6dd306
+    resource: repo://apps/ai/tests/test_weight_calibration.py
+  - id: openwiki-source-f26b2c9e25825c706f8b7591
+    resource: repo://apps/ai/tools/weight_calibration/README.md
   - id: openwiki-source-07d0639151bf78e91b37e4d4
     resource: repo://backend/apps/authentication/tests/test_auth_flows.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
@@ -30,6 +36,8 @@ sources:
     resource: repo://backend/core/tests.py
   - id: openwiki-source-7138f9ac9047424692a868e6
     resource: repo://backend/manage.py
+  - id: openwiki-source-115e267c60604e6c1c26de12
+    resource: repo://backend/scripts/test-backend.sh
   - id: openwiki-source-7656f39c014d290eb282d913
     resource: repo://front-end/docs/e2e-testing.md
   - id: openwiki-source-7f38ac314ca8826ad4d1b878
@@ -38,10 +46,10 @@ sources:
     resource: repo://front-end/playwright.config.ts
   - id: openwiki-source-1e7ef97746da9ae230113225
     resource: repo://front-end/scripts/auth-session.test.mjs
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 ---
 
 # Testing and Quality Gates
@@ -68,8 +76,8 @@ poetry run python manage.py test
 
 `manage.py test` overrides only the cache, channel layer, and logging in test mode (`LocMemCache`,
 `InMemoryChannelLayer`, `logging.disable(CRITICAL)`). The database is whatever `DATABASES` selected: with `DB_HOST` empty
-the suite runs on SQLite, while the Compose job sets `backend-db` and the suite runs on PostgreSQL. No Redis or S3 is
-required for the local SQLite run.
+the suite runs on SQLite; the CI test job runs `scripts/test-backend.sh`, which starts disposable PostgreSQL 16 and Redis
+7 containers and supplies their URLs. No Redis or S3 is required for the local SQLite run.
 
 Per-app and per-class runs:
 
@@ -82,9 +90,16 @@ poetry run python manage.py test apps.watchlists.tests.WatchlistServiceTests
 Coverage, as CI runs it:
 
 ```bash
-poetry run coverage run manage.py test --noinput
+TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8
+poetry run coverage combine
 poetry run coverage xml -o reports/coverage.xml
 ```
+
+`TEST_CHECKS=1` runs `manage.py check`, `makemigrations --check --dry-run`, and `migrate --noinput` before the suite.
+`TEST_COVERAGE=1` erases old data and collects parallel coverage. The script starts `postgres:16-alpine` and
+`redis:7-alpine` containers on random loopback ports with host networking, labels them, and removes them on exit
+(including `--keepdb`). It requires Linux, Bash, Docker, `ss`, `setsid`, and GNU coreutils. `tblib` is a dev dependency
+that keeps parallel worker tracebacks readable.
 
 The backend suite includes cross-cutting modules: `core/tests.py` (envelope/renderer, pagination, request id),
 `core/test_logging.py` (ECS fields and redaction), `core/test_cache.py`, `core/test_beat.py` (heartbeat/PID/broker checks),
@@ -94,7 +109,7 @@ hardening in `apps/authentication/tests/`.
 
 ## AI service (FastAPI)
 
-**Location:** `apps/ai/tests/`, 38 modules, 49 test classes, 289 test methods.
+**Location:** `apps/ai/tests/`, 41 modules and 318 test methods.
 
 Docker run (bootstraps a dedicated test database first):
 
@@ -130,6 +145,19 @@ Coverage groups include:
 | Embeddings/posters | `test_embedder`, `test_poster_service`, `test_poster_embeddings` |
 | Ops/security | `test_auth`, `test_rate_limiter`, `test_prometheus`, `test_telemetry`, `test_logging`, `test_ops_hardening` |
 | Ingestion/seeds | `test_build_id_queue`, `test_run_ingest`, `test_ingest_catalog`, `test_download_seed` |
+| Interaction weights/calibration | `test_interaction_weights`, `test_weight_calibration`, `test_weight_calibration_training` |
+
+`make test` now mounts `./tools` into the container so calibration tests can import the offline package. Those modules
+need the dev extras, including `scikit-learn`, and skip when the tools package or dev dependencies are unavailable (as in
+the production Docker test image). Run them on the host with:
+
+```bash
+cd apps/ai
+PYTHONPATH=. .venv/bin/python -m unittest \
+  tests.test_interaction_weights \
+  tests.test_weight_calibration \
+  tests.test_weight_calibration_training
+```
 
 ## Frontend (Next.js)
 
@@ -138,7 +166,7 @@ Coverage groups include:
 | Command | What it proves |
 |---|---|
 | `npm run check` | `prettier --check`, ESLint with `--max-warnings=0`, and strict TypeScript (`tsc --noEmit`) |
-| `npm run test:unit` | Node test runner over `scripts/*.test.mjs` (10 files: auth session, SSE, chat API, form validation, watchlist API/item, post votes, messaging socket, media ratings, collection text) |
+| `npm run test:unit` | Node test runner over `scripts/*.test.mjs` (10 files: auth session incl. sessionVersion replacement, SSE, chat API, form validation incl. first/last names, watchlist API/item, post votes, messaging socket, media ratings, collection text) |
 | `npm run test:e2e:mocked` | Playwright mocked desktop + Pixel 7 projects; route interception, no backend required |
 | `npm run test:e2e:live` | Playwright live desktop + mobile projects against a running backend and dedicated test account |
 | `npm run test:e2e` | Both mocked and live; live tests skip without the required enablement/credentials |
@@ -164,9 +192,11 @@ of `npm run test:unit` or the Playwright projects.
 | Command | Requires |
 |---|---|
 | `cd backend && poetry run python manage.py test` | Python/Poetry only (SQLite, locmem, in-memory channels) |
+| `cd backend && TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8` | Linux, Bash, Docker, `ss`, `setsid`, GNU coreutils |
 | `make test` | Running Compose stack (`api` and `ai-api` containers) |
 | `cd apps/ai && make test` | Docker + `ai-db` + `ai-api` image |
 | `cd apps/ai && make test-local` | Host venv; DB integration tests skip without PostgreSQL |
+| `cd apps/ai && make weights-calibrate` | AI database + host venv dev extras (`scikit-learn`) |
 | `cd front-end && npm run test:unit` | Node 22+ and `npm ci` |
 | `cd front-end && npm run test:e2e:mocked` | Node + Playwright browser; no backend |
 | `cd front-end && npm run test:e2e:live` | Frontend + backend + dedicated test account |
@@ -196,7 +226,7 @@ Reusable, manually dispatchable, and scheduled nightly at 06:00. Python 3.14, Po
 |---|---|---|
 | `backend-lint` | non-schedule; `all`/`lint` | `poetry check --lock`, `poetry install --with dev --no-root`, `ruff check .`, `ruff format --check .` |
 | `backend-security` | schedule; `all`/`security` | Bandit (`-ll`, JSON report), `poetry audit --json`, artifact upload |
-| `backend-tests` | non-schedule; `all`/`tests` | PostgreSQL 16 service, `manage.py check`, `makemigrations --check --dry-run`, `migrate --noinput`, `coverage run manage.py test`, coverage XML artifact |
+| `backend-tests` | non-schedule; `all`/`tests` | `TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8`, `coverage combine`, coverage XML artifact; the script starts disposable PostgreSQL 16/Redis 7 containers |
 
 ### `.github/workflows/openwiki-update.yml`
 
@@ -215,8 +245,9 @@ gates a PR.
 - Live Playwright tests skip unless `E2E_REAL_BACKEND=1` and a dedicated account are configured, so they do not protect
   the default PR path.
 - Legacy `scripts/*.smoke.mjs` and `*.live.mjs` scripts are outside both the unit and Playwright runners.
-- `manage.py test` uses SQLite and in-memory services; behavior that depends on PostgreSQL-specific constraints,
-  `select_for_update`, or Redis semantics is better exercised by the Compose job than by the local suite.
+- Plain `manage.py test` uses SQLite and in-memory services; behavior that depends on PostgreSQL-specific constraints,
+  `select_for_update`, or Redis semantics is better exercised by `scripts/test-backend.sh` or the Compose job than by the
+  local suite.
 
 ## Related pages
 

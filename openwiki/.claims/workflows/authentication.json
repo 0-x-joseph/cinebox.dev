@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b3f1dee62451f5cc6dfcda956751e06383fced196f0190b3faad19bbd8305895",
+  "pageVersion": "sha256:df65bd6ebe01014bd4ac1cd79ebb1fb7f53d8a97bb09e33c8fe363307964b0e4",
   "claims": [
     {
       "id": "claim_e74ac00dbb7e4dabae4aad2466a58e32",
@@ -12,7 +12,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -66,7 +66,7 @@
         },
         {
           "resource": "repo://front-end/lib/auth-session.ts",
-          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
         }
       ]
     },
@@ -120,7 +120,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -134,7 +134,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://front-end/docs/authentication.md",
@@ -183,10 +183,28 @@
           "version": "repo-file-v1:sha256:85919266b8f4656e92dbcc437079e131fdd9cb543b54bb7c1006074bacb4a174"
         }
       ]
+    },
+    {
+      "id": "claim_878bba7a731f4311b337ea6886af0ceb",
+      "statement": "sessionChanged increments sessionVersion and clears the cached session probe, so a login replacing a pending probe discards the stale result; /users/me/ has_password lets the UI hide the change-password form for accounts without a usable password.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
+        },
+        {
+          "resource": "repo://front-end/components/profile/account-security.tsx",
+          "version": "repo-file-v1:sha256:9e352bfa8a8f1e8cc433b20fbdeaeb486520bd26791a711ce1301d4c9251b729"
+        },
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

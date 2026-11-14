@@ -4,8 +4,8 @@ title: "API Reference: Auth, Users, and Media"
 description: Endpoint-level reference for authentication/accounts, users/profiles/avatars, media catalog, health, and docs, including request/response fields, auth/CSRF, pagination, and errors.
 tags: [api, auth, users, media, health, reference]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-eb54090d4ded06947afb51c5
     resource: repo://backend/apps/authentication/serializers/jwt.py
@@ -17,8 +17,14 @@ sources:
     resource: repo://backend/apps/authentication/views/cookies.py
   - id: openwiki-source-60389b8b3d2cf6ec3c2c0244
     resource: repo://backend/apps/authentication/views/mfa.py
+  - id: openwiki-source-dbac8cc7840aa928cd30ea25
+    resource: repo://backend/apps/health/serializers.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
   - id: openwiki-source-7eefeafc7a12aa7aa947da4a
     resource: repo://backend/apps/health/urls.py
+  - id: openwiki-source-e40a75bb94424c151919592f
+    resource: repo://backend/apps/health/views.py
   - id: openwiki-source-926b7abd1d06a367cc432843
     resource: repo://backend/apps/media/exceptions.py
   - id: openwiki-source-6d6f4316f52f309fcf9bd18c
@@ -41,7 +47,7 @@ sources:
     resource: repo://backend/core/renderers.py
   - id: openwiki-source-a0923d381ba47c6090448508
     resource: repo://backend/core/urls.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # API Reference: Auth, Users, and Media
@@ -117,18 +123,19 @@ Mounted at `/users/`.
 | Method | Path | Auth | Request | Response `data` |
 |---|---|---|---|---|
 | GET | `me/` | Authenticated | — | `UserMe` |
-| PATCH | `me/` | Authenticated | `username`, `display_name`, `bio`, `is_private`, `language`, `timezone` | `{message}` |
+| PATCH | `me/` | Authenticated | `username`, `display_name`, `first_name`, `last_name`, `bio`, `is_private`, `language`, `timezone` | `{message}` |
 | POST | `me/avatar/` | Authenticated | multipart `file` | `UserMe` |
 | DELETE | `me/avatar/` | Authenticated | — | `UserMe` |
 | GET | `<username>/` | Public; private requires auth | — | `UserPublic` |
 
-`UserMe` fields: id, username, display_name, email, avatar, bio, is_private, is_verified, language, timezone,
-followers_count, following_count, last_active, created_at, updated_at.
+`UserMe` fields: id, username, display_name, first_name, last_name, email, avatar, bio, is_private, is_verified,
+language, timezone, `has_password` (read-only, from `has_usable_password`), followers_count, following_count, last_active,
+created_at, updated_at.
 `UserPublic`: id, username, display_name, avatar, bio, followers_count, following_count, timezone, created_at.
 
 Avatar: JPEG/PNG/WebP, ≤5 MB, ≤4096×4096, re-encoded; response avatar URL resolves through the public avatars storage
-alias. PATCH ignores read-only fields (email/avatar/counters). Errors: 400 field validation, 401, 403 CSRF, 404 unknown
-username.
+alias. PATCH ignores read-only fields (email/avatar/counters) and accepts an empty first/last name to clear it. Errors: 400
+field validation, 401, 403 CSRF, 404 unknown username.
 
 ## Media catalog
 
@@ -197,16 +204,18 @@ Detail enrichment failure returns 200 with `extras_available:false` if the Media
 |---|---|---|---|
 | GET | `/health/` | Public | `{status:"healthy",message:"API is running"}` |
 | GET | `/health/live/` | Public | `{status:"live"}` |
-| GET | `/health/ready/` | Public | `{status:"healthy",checks:{database,cache,migrations}}`; 503 on failure |
-| GET | `/health/detailed/` | Public | per-check detail + 503 on failure |
+| GET | `/health/ready/` | Public | `{status:"ready"|"not_ready", checks:{database,redis_cache,redis_celery,redis_channels,ai_service}, details:{...}}`; 503 when a required dependency is not ready |
+| GET | `/health/detailed/` | Public | `{status:"healthy"|"degraded"|"unhealthy", checks:{<name>:{status,detail?}}}`; 503 when unhealthy |
 | GET | `/schema/` | Public | OpenAPI schema |
 | GET | `/docs/` | Public | Swagger UI |
 | GET | `/redoc/` | Public | Redoc |
 | GET | `/metrics` | Internal | Prometheus exposition |
 | — | `/admin/` | Staff session | Django admin/dj-control-room |
 
-`/health/ready/` checks the DB cursor, cache round-trip, and migration plan. A pending migration is reported but does not
-fail readiness. See [Backend Core Runtime](../backend/core-runtime.md).
+All four health endpoints are public (`authentication_classes([])`, `AllowAny`) and `never_cache`. Readiness/detailed
+probes check the database, `redis_cache`, `redis_celery`, `redis_channels`, and the AI service's `/ai/health` with short
+timeouts. A `200` AI response with `degraded` keeps readiness true; an unavailable required dependency returns 503 with
+the same envelope and generic details. See [Backend Core Runtime](../backend/core-runtime.md).
 
 ## Envelope/pagination reminder
 

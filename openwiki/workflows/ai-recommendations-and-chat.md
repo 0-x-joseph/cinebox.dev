@@ -4,8 +4,8 @@ title: AI Gateway, Recommendations, and Chat
 description: End-to-end Django-to-FastAPI integration for recommendations, SSE chat, analytics, internal authentication, and the Celery interaction outbox with its retry and failure semantics.
 tags: [ai, gateway, recommendations, rag, sse, outbox, celery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-4e14da615245b5582bd80380
     resource: repo://apps/ai/app/api/routes/chat.py
@@ -17,10 +17,16 @@ sources:
     resource: repo://apps/ai/app/repositories/catalog.py
   - id: openwiki-source-cb3269de4c526cf288b13ee9
     resource: repo://apps/ai/app/repositories/interaction.py
+  - id: openwiki-source-159ff82e754ea6584d77349a
+    resource: repo://apps/ai/app/services/interaction_weights.py
   - id: openwiki-source-371bdd310650204a73bba336
     resource: repo://apps/ai/app/services/llm.py
   - id: openwiki-source-349ca77a4db78b695540a59e
     resource: repo://apps/ai/app/services/recommender.py
+  - id: openwiki-source-374c6a250af3012fde5a920c
+    resource: repo://apps/ai/Makefile
+  - id: openwiki-source-f26b2c9e25825c706f8b7591
+    resource: repo://apps/ai/tools/weight_calibration/README.md
   - id: openwiki-source-107abc639acd5b0493810901
     resource: repo://backend/apps/ai_gateway/client.py
   - id: openwiki-source-124b7ad60d1fd68b7e898653
@@ -49,7 +55,7 @@ sources:
     resource: repo://front-end/lib/sse.ts
   - id: openwiki-source-00b3214d059d7a24dca31843
     resource: repo://infrastructure/nginx/nginx.conf
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI Gateway, Recommendations, and Chat
@@ -140,10 +146,19 @@ release_date?}`.
 | 1–2 positive interactions, or platform under 50 positive interactions / 5 active users | Profile-embedding content-based (`source: "content-based"`) |
 | At least 3 positive interactions and a sufficient platform | Hybrid of content and item co-occurrence (`source: "hybrid"`) |
 
-Positive weights are action-based: like 3, watchlist 2, view 1, rating ≥7 → 3, rating ≥5 → 1, rating <5 → -3, dislike -3.
-Seen titles are excluded from results. The behavior weight rises from 0 at 3 interactions to a cap of 0.7 at 10, then
-blends content and collaborative scores. Co-occurrence requires support from at least two distinct users. If the blended
-list is empty, the service falls back to popular.
+Positive weights are action-based and defined in `app/services/interaction_weights.py`: like 3, watchlist 2, view 1,
+rating ≥7 → 3, rating ≥5 → 1, rating <5 → -3, dislike -3; analytics actions → 0. Seen titles are excluded from results.
+The behavior weight rises from 0 at 3 interactions to a cap of 0.7 at 10, then blends content and collaborative scores.
+Co-occurrence requires support from at least two distinct users. If the blended list is empty, the service falls back to
+popular.
+
+#### Offline weight calibration
+
+`apps/ai/tools/weight_calibration/` validates the seven bucket weights on synthetic users and unseen future candidates,
+comparing production, learned, and uniform policies with Recall@10 and NDCG@10. It writes datasets/artifacts under the
+Git-ignored `data/weight_calibration/` directory and is not imported by the runtime. No `WeightPolicy` loader is wired in:
+the heuristic above remains production, and a synthetic artifact is never promoted automatically. A future real-data
+artifact must be validated and explicitly promoted before it can change scoring.
 
 `reason` tells the user what seeded the result (`Because you liked X`, `Because you rated X 8.5`, `Because X is on your
 watchlist`, `Because you viewed X`). The frontend `/foryou` page requests pages of up to 50 (default 24), advances by the

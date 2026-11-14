@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0fdbeb27d41f82d40ddb66b3143518d8384b899f326f7619d0c665ee6054f2fd",
+  "pageVersion": "sha256:4e10a2b95ee897aa68f6750f46021e12f3232d52fc59822174fcb3ca03fce1a5",
   "claims": [
     {
       "id": "claim_501b01d4a2ff4ab7b346641f91effa61",
-      "statement": "PATCH /users/me/ accepts only username, display_name, bio, is_private, language, and timezone, locks the row, and returns a message rather than the profile.",
+      "statement": "PATCH /users/me/ accepts username, display_name, first_name, last_name, bio, is_private, language, and timezone, locks the row, and returns a message rather than the profile; UserMe also exposes read-only has_password.",
       "evidence": [
         {
           "resource": "repo://backend/apps/users/serializers.py",
-          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
         },
         {
           "resource": "repo://backend/apps/users/services.py",
@@ -36,7 +36,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/users/services.py",
@@ -82,11 +82,11 @@
         },
         {
           "resource": "repo://backend/apps/users/serializers.py",
-          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -110,11 +110,11 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
         },
         {
           "resource": "repo://backend/apps/social/services/follow.py",
@@ -132,7 +132,7 @@
         },
         {
           "resource": "repo://backend/apps/notifications/services.py",
-          "version": "repo-file-v1:sha256:5d6c860224ebf4237fb8aac5a98ce3dda4f9d6d231bd56e62f346905e5aed1cd"
+          "version": "repo-file-v1:sha256:1c097b4a6f5b02e7cf67e65ecd516d133d813574accf57028b555e210b4e5f7e"
         },
         {
           "resource": "repo://backend/apps/social/services/block.py",
@@ -153,10 +153,32 @@
           "version": "repo-file-v1:sha256:b5b9fec44728ad83e0fc3638b1be495d409478047ce4c02ee0ed61fe040f1f9d"
         }
       ]
+    },
+    {
+      "id": "claim_378d68551f9b4910b847ca5ebcec00d3",
+      "statement": "First/last names are editable through profile PATCH with a 150-character limit and empty-string clearing; the frontend hides the change-password form when has_password is false and supports avatar removal.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
+        },
+        {
+          "resource": "repo://front-end/components/profile/account-security.tsx",
+          "version": "repo-file-v1:sha256:9e352bfa8a8f1e8cc433b20fbdeaeb486520bd26791a711ce1301d4c9251b729"
+        },
+        {
+          "resource": "repo://front-end/components/profile/profile-editor.tsx",
+          "version": "repo-file-v1:sha256:33b96343848bea51269a9b998888d4a5f014dde99fc28df9d4ffc44ff2f2b72f"
+        },
+        {
+          "resource": "repo://front-end/lib/form-validation.ts",
+          "version": "repo-file-v1:sha256:f12a1548800ea1f4d158ab0c0b198270abbc05011ec496dde2fc8fc2a2f62a9b"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

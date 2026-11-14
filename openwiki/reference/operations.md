@@ -36,10 +36,10 @@ sources:
     resource: repo://monitoring/elk/logstash/pipeline/logstash.conf
   - id: openwiki-source-f3e4305791c8d8309bd9f0bc
     resource: repo://monitoring/elk/setup/elasticsearch-setup.sh
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 ---
 
 # Operations and Troubleshooting
@@ -86,9 +86,9 @@ Changing `.env` does not update a running container. Use `docker compose up -d -
 # Container status and health
 docker compose ps
 
-# Django readiness (DB, cache, migrations)
+# Django readiness (database, three Redis instances, AI /ai/health)
 docker compose exec -T api \
-  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5).status == 200"
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=20).status == 200"
 
 # AI readiness (pgvector + non-empty catalog; Redis may be degraded)
 docker compose exec -T ai-api \
@@ -110,6 +110,12 @@ docker compose exec -T ai-redis redis-cli ping
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8333/
 ```
 
+Backend readiness returns a per-check map for `database`, `redis_cache`, `redis_celery`, `redis_channels`, and
+`ai_service`. A degraded AI response stays ready with rate limiting bypassed; a required dependency failure returns 503.
+The Compose healthcheck allows 20 seconds for the request inside a 25-second timeout. The full symptom runbooks and
+backup/restore procedures are in [Runbooks, Backup, and Recovery](../devops/runbooks-and-backup.md), with topology and
+container-build notes in the `docs/devops/` set.
+
 The root `beat` service disables its Compose healthcheck. The `core.beat` probe (`python -m core.beat`) checks the PID, a
 90-second scheduler heartbeat, and broker connectivity, but it only applies where beat runs `HeartbeatScheduler` — the
 `backend/docker-compose.yml` variant, not the root `celery beat` container.
@@ -118,7 +124,7 @@ The root `beat` service disables its Compose healthcheck. The `core.beat` probe 
 
 | Symptom | Diagnose | Likely cause | Fix |
 |---|---|---|---|
-| `BackendDown` alert / API unhealthy | `docker compose ps api`, `docker compose logs api`, readiness payload | DB/cache unreachable, pending migration, bad settings, crash loop | Fix dependency or settings; `make migrate`; recreate `api` |
+| `BackendDown` alert / API unhealthy | `docker compose ps api`, `docker compose logs api`, readiness payload (check database/redis_*/ai_service) | DB/Redis/AI unreachable, pending migration, bad settings, crash loop | Fix dependency or settings; `make migrate`; recreate `api` |
 | `AIServiceDown` alert / AI 503 | `docker compose logs ai-api`, `/health/ready` | `ai-db` unhealthy, pgvector missing, empty `catalog_items`, model image broken | Check `ai-db`; restore seed or run ingestion; rebuild `ai-api` |
 | `PostgreSQLDown` | `backend-postgres-exporter` logs, `pg_isready` | DB container down, credentials, disk full | Restart `backend-db`; check volume/disk; restore from dump |
 | `RedisDown` | exporter logs, `redis-cli ping`, `docker compose logs redis-*` | Redis container down, memory/OOM, eviction policy mistake | Restart the specific Redis; do not merge broker/channels into an LRU instance |

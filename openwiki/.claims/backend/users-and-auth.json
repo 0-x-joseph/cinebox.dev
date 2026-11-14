@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e3e15b773d9488e0bde354a97477b4c35863a82dd1401a5c53c2504a803e3131",
+  "pageVersion": "sha256:26455b8df6078d5735907d14364fbac36715354ec21bda7f3f0fe25777331d1c",
   "claims": [
     {
       "id": "claim_80723ad91b91446fb8134fae05f3d545",
@@ -14,11 +14,11 @@
     },
     {
       "id": "claim_a45ef4d1c8da4b3a91ad7a289c26bbb8",
-      "statement": "Profile PATCH accepts only username/display_name/bio/is_private/language/timezone and returns a message; email and avatar are not writable there, and the public serializer exposes a narrower projection.",
+      "statement": "Profile PATCH accepts only username/display_name/first_name/last_name/bio/is_private/language/timezone and returns a message; email and avatar are not writable there, and the public serializer exposes a narrower projection.",
       "evidence": [
         {
           "resource": "repo://backend/apps/users/serializers.py",
-          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
         },
         {
           "resource": "repo://backend/apps/users/views.py",
@@ -32,7 +32,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/users/services.py",
@@ -54,7 +54,7 @@
         },
         {
           "resource": "repo://backend/apps/users/serializers.py",
-          "version": "repo-file-v1:sha256:de1d921e41be3ce7165bea4f7edf4ed8bf81f100d9c585a8b3ea8c272fefc5fb"
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
         }
       ]
     },
@@ -104,7 +104,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -128,7 +128,7 @@
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://front-end/docs/authentication.md",
@@ -160,7 +160,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -181,10 +181,20 @@
           "version": "repo-file-v1:sha256:c688cd06da0543db3917f94a816b57675448e86a71888c21ac85f1de0a9f594d"
         }
       ]
+    },
+    {
+      "id": "claim_63bc1a86720243c8ba6f59c639b6c639",
+      "statement": "UserMeSerializer exposes read-only first_name, last_name, and has_password (from has_usable_password); UserUpdateSerializer accepts first_name and last_name.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/users/serializers.py",
+          "version": "repo-file-v1:sha256:263fdc2085ccc9a66d537bb7b93f61e848b4b5dbbceff5b44417caffae8b54ae"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

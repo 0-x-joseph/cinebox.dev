@@ -4,8 +4,8 @@ title: Notifications and Activity Log
 description: The Activity event backbone, notification creation and deduplication, read-state REST API, block and self suppression, retention, and how Activity rows feed the AI outbox.
 tags: [notifications, activity, signals, celery, events, retention]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-aff02503ff99bbbbd0303806
     resource: repo://backend/apps/activity/admin.py
@@ -33,11 +33,15 @@ sources:
     resource: repo://backend/apps/notifications/signals.py
   - id: openwiki-source-06c10ea1707a4423061fc862
     resource: repo://backend/apps/notifications/tasks.py
+  - id: openwiki-source-2b0b09197869aafa2d74a656
+    resource: repo://backend/apps/posts/managers.py
+  - id: openwiki-source-d7c72bf8f7866d1d679fc1aa
+    resource: repo://backend/apps/posts/services.py
   - id: openwiki-source-568dcb2f10e25ca5a5cac8bb
     resource: repo://backend/apps/preferences/services.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
     resource: repo://backend/core/settings.py
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Notifications and Activity Log
@@ -79,11 +83,11 @@ test).
 | Remove media reaction | `reaction_removed` | media id | — | — |
 | Rate media | `media_rated` | media id, rating (1–5) | — | `rate` (doubled to 0–10) |
 | Remove rating | `rate_removed` | media id | — | — |
-| Create post/reply | `post_created` | post/media/parent/root ids | `reply` to parent author; `mention` notifications | — |
-| Edit post | `post_updated` | post id | mention diff | — |
-| Delete post | `post_deleted` | post id | — | — |
-| Upvote post | `liked_post` (`UPVOTE_POST`) | post id, value, action | `like` to post author | — |
-| Downvote post | `downvote_post` | post id, value, action | — | — |
+| Create reply | `post_created` | post/media/parent/root ids | `reply` to parent author; mentions are plain text | — |
+| Edit post | `post_updated` | post id | `post_updated` to parent author + descendant authors, per activity | — |
+| Delete post | `post_deleted` | post id | `post_deleted` to parent author + descendant authors, per activity | — |
+| Upvote post | `liked_post` (`UPVOTE_POST`) | post id, value, action | `upvote` to post author on new/switch | — |
+| Downvote post | `downvote_post` | post id, value, action | `downvote` to post author on new/switch | — |
 | Remove vote | `reaction_removed` | post id | — | — |
 | GDPR export request/download/link/revoke | `export_*` events | export id | `export_link_emailed` for a sent link | — |
 
@@ -95,49 +99,56 @@ The AI mapping is intentionally narrower than the Activity vocabulary: see
 
 ### Categories
 
-`Notification.Type`: `follow`, `like`, `reply`, `mention`, `export_link_emailed`.
+`Notification.Type`: `follow`, `upvote`, `downvote`, `reply`, `post_updated`, `post_deleted`,
+`export_link_emailed`.
 
-Each row has `recipient`, nullable `actor`, generic `target` (`content_type` + `object_id`), `event_type`, `read`, and
-`timestamp`. Generic targets are limited by `limit_choices_to` to `social`, `users`, `posts`, and `gdpr`.
+Each row has `recipient`, nullable `actor`, generic `target` (`content_type` + `object_id`), `event_type`, nullable
+`activity_id`, `read`, and `timestamp`. Generic targets are limited by `limit_choices_to` to `social`, `users`, `posts`,
+and `gdpr`.
 
 ### Creation and deduplication
 
-`NotificationService.notify`:
+`NotificationService.notify(recipient, actor, event_type, target, *, activity_id=None)`:
 
-1. Normalizes aliases (`followed_user` → `follow`, `liked_post` → `like`, `post_created` → `reply`).
+1. Normalizes aliases (`followed_user` → `follow`, `upvoted_post` → `upvote`, `downvoted_post` → `downvote`,
+   `post_created` → `reply`).
 2. Rejects unsupported types and `export_link_emailed` (that type has a dedicated path).
-3. Suppresses self-notifications (`actor == recipient`) and inactive recipients.
-4. Suppresses any pair with a block in either direction.
-5. Suppresses deleted post targets.
-6. Suppresses a mention notification when the same actor/recipient already has a `reply` notification for that post.
-7. Uses `get_or_create` on `(recipient, actor, event_type, content_type, object_id)`, so repeat signals are idempotent.
+3. Requires `post_updated`/`post_deleted` to target a `Post` with an `activity_id`; rejects `activity_id` elsewhere.
+4. Suppresses self-notifications (`actor == recipient`) and inactive recipients.
+5. Suppresses any pair with a block in either direction.
+6. Suppresses a `Post` target unless the row's deletion state matches: normal events need `is_deleted=False`,
+   `post_deleted` needs `is_deleted=True`.
+7. Uses `get_or_create` on the applicable unique tuple, so repeat signals are idempotent. Post changes also dedupe on
+   `(recipient, activity_id)`.
 
-Signals:
+Signals and service calls:
 
-| Signal | Producer | Notification |
+| Trigger | Producer | Notification |
 |---|---|---|
 | `post_save` Follow (created) | `notifications.signals.followed_user` | `follow` to the followed user |
-| `pre_save`/`post_save` PostVote | `remember_vote` + `liked_post` | `like` only for a new upvote or a transition to upvote; downvotes do not notify |
-| `pre_save`/`post_save` Post | `remember_mentions` + `post_notifications` | `reply` to the parent author; `mention` to parsed `@username` names (max 50) |
+| `pre_save`/`post_save` PostVote | `remember_vote` + `react_post` | `upvote`/`downvote` for a new vote or direction switch, once per actor/target/direction; no alert for unchanged saves or removal |
+| Reply creation | `PostService.reply` → `notify_reply` | `reply` to the parent author |
+| Post edit/deletion | `PostService` → `notify_post_changed` | `post_updated`/`post_deleted` to parent + descendant reply authors, linked to the activity |
 | GDPR link email task | `notify_export_link_emailed` | `export_link_emailed`, system actor (null) |
 
-Mention parsing is `(?<![\w@])@([A-Za-z0-9_.-]{1,150})(?![\w.-])` over title + body. On post edit, the new mention set
-minus the previous set gets notified; only title/body changes trigger the post signals.
+Mentions are no longer parsed: `@username` text creates no alert on creation or edit. A no-op edit returns before saving,
+so it creates neither Activity nor notification. Post-change recipients come from
+`PostQuerySet.participant_author_ids(post)`.
 
 `notify_export_link_emailed` validates that the export exists and belongs to the recipient; a mismatch returns no
 notification. It is the only notification created from a Celery task.
 
 ### Inbox and read state
 
-`NotificationService.inbox(user)`:
+`NotificationService.inbox(user)` delegates to `NotificationQuerySet.inbox_for(user)`:
 
 - Filters `recipient=user`.
 - Excludes actors the user blocked and actors who blocked the user.
-- Orders by `-timestamp, -id`.
+- Orders by `-timestamp, -id` and selects actor/content-type relations.
 - `username` on the legacy endpoint must equal the caller's username or 404.
-- `unread_count` and `mark_read` operate on the same filtered queryset, so a blocked actor's notification cannot be
-  marked/read/counted.
-- `mark_read` is idempotent; `mark_all_read` updates all unread inbox rows.
+- `unread_count` adds `unread()`; `mark_read`/`mark_all_read` update only unread rows on the same filtered queryset, so a
+  blocked actor's notification cannot be marked/read/counted.
+- `read_before(cutoff)` powers retention batches.
 
 The serializer hydrates subjects lazily:
 
@@ -162,7 +173,8 @@ REST endpoints (all authenticated, always scoped to caller):
 | POST | `/api/v1/notifications/toggle-read/` | Mark by body `{id}` |
 | GET | `/api/v1/notifications/<username>/` | Legacy inbox; must be self |
 
-Responses set `Cache-Control: private, no-store`.
+Responses set `Cache-Control: private, no-store`. The list endpoint uses `NotificationPageSerializer.paginate`: page size
+20, `count`/`next`/`previous`/`results`, and batched subject hydration for the page.
 
 ## Synchronous versus asynchronous
 
@@ -170,7 +182,8 @@ Responses set `Cache-Control: private, no-store`.
 |---|---|
 | Activity row creation | Synchronous in the request/service transaction |
 | AI outbox `Interaction` row creation | Synchronous `Activity.post_save` signal |
-| Follow/like/reply/mention notifications | Synchronous `post_save`/`pre_save` signals |
+| Follow/vote notifications | Synchronous `post_save`/`pre_save` signals |
+| Reply and post edit/delete notifications | Synchronous service calls inside the post transaction |
 | GDPR link notification | Celery task `notify_export_link_emailed` |
 | AI interaction delivery | Celery `drain_outbox` every 10 s, then per-user delivery tasks |
 | Read-notification purge | Celery beat daily at 03:00 |

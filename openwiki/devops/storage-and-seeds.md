@@ -4,8 +4,8 @@ title: Object Storage and Seed Data
 description: SeaweedFS buckets, identities, bucket policy, Django storage aliases, GDPR private objects, Elasticsearch snapshots, AI seed modes/download, and safe reset rules.
 tags: [devops, seaweedfs, s3, storage, seeds, gdpr, elasticsearch]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-aeb130751573f902b32af591
     resource: repo://apps/ai/data/seed/00_init_test_db.sql
@@ -17,6 +17,8 @@ sources:
     resource: repo://apps/ai/Makefile
   - id: openwiki-source-c365aafa3492e4db935425c5
     resource: repo://apps/ai/scripts/download_seed.py
+  - id: openwiki-source-f26b2c9e25825c706f8b7591
+    resource: repo://apps/ai/tools/weight_calibration/README.md
   - id: openwiki-source-12caf5b148888694138675ad
     resource: repo://backend/apps/gdpr/services/exporter.py
   - id: openwiki-source-b806128bb2abc96e7a5e4eb5
@@ -39,7 +41,7 @@ sources:
     resource: repo://monitoring/elk/seaweedfs/setup-object-storage.sh
   - id: openwiki-source-f3e4305791c8d8309bd9f0bc
     resource: repo://monitoring/elk/setup/elasticsearch-setup.sh
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Object Storage and Seed Data
@@ -176,6 +178,10 @@ and excludes global state. Snapshots are independent of the app bucket policy.
 PostgreSQL’s `docker-entrypoint-initdb.d` runs the files only when the data directory is empty. The seed directory also
 contains `00_init_test_db.sql`, which creates `cinebox_ai_test` and enables pgvector there. The dumps exclude
 `conversations` and `interactions` table data, so seeds do not contain user chat/behavior.
+
+`make weights-calibrate` writes synthetic datasets and a versioned artifact under the Git-ignored
+`data/weight_calibration/` directory. That output is an offline experiment result, not a catalog seed: it is never
+restored into PostgreSQL by Compose and does not contain user data or production vectors.
 
 Root full mode uses `docker-compose.ai-full.yml`:
 

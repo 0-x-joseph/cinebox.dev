@@ -4,8 +4,8 @@ title: Data Model Reference
 description: Index of the two database schemas and the cross-service identity keys that connect Django and the AI service.
 tags: [data-model, database, django, postgresql, pgvector, schema]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-e072e8e4e8129b1d76a0c215
     resource: repo://apps/ai/app/api/routes/interactions.py

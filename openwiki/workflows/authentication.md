@@ -4,8 +4,8 @@ title: Authentication and Account Lifecycle
 description: Registration, email verification, password and passkey login, TOTP MFA, JWT cookie refresh/logout, password reset, and Google/42 OAuth session exchange across Django and the Next.js client.
 tags: [authentication, accounts, jwt, oauth, mfa, passkeys, cookies]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-6e1902eb04f2643b43a211c9
     resource: repo://backend/apps/authentication/serializers/email.py
@@ -27,19 +27,23 @@ sources:
     resource: repo://backend/apps/authentication/views/session.py
   - id: openwiki-source-a4d782ef05e663547cfdd770
     resource: repo://backend/apps/authentication/views/social.py
+  - id: openwiki-source-abcb16541cb8f8456de51c4f
+    resource: repo://backend/apps/users/serializers.py
   - id: openwiki-source-cd61ad921db961c66b16a3df
     resource: repo://backend/core/settings.py
   - id: openwiki-source-6be4859da2e407b024535dfa
     resource: repo://front-end/app/backend/%5B...path%5D/route.ts
   - id: openwiki-source-f09edcb165de770a057335e7
     resource: repo://front-end/app/email/confirm/%5Bkey%5D/page.tsx
+  - id: openwiki-source-658113264dbe5a5bb1fb3506
+    resource: repo://front-end/components/profile/account-security.tsx
   - id: openwiki-source-677eddc72ca9ed930ef2c0d6
     resource: repo://front-end/docs/authentication.md
   - id: openwiki-source-b8b593e10d898f01bfbf5e07
     resource: repo://front-end/lib/auth-api.ts
   - id: openwiki-source-21cef7bd06f725a6e3215af7
     resource: repo://front-end/lib/auth-session.ts
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Authentication and Account Lifecycle
@@ -126,6 +130,11 @@ sequenceDiagram
   cookies.
 - A password change requires `old_password` (`OLD_PASSWORD_FIELD_ENABLED=True`) and revokes existing tokens/sessions through
   `LOGOUT_ON_PASSWORD_CHANGE=True` and `CHECK_REVOKE_TOKEN=True`.
+- `sessionChanged()` increments `sessionVersion`, clears the cached session probe, and broadcasts `auth-session-changed`.
+  A login that replaces a pending probe makes the old probe's result stale; its callers transparently receive the fresh
+  account instead of the previous one.
+- `/users/me/` exposes `has_password` (from `has_usable_password`). The profile UI hides the change-password form for
+  OAuth/passkey-only accounts, while MFA/passkey management remains available.
 
 ## Password reset
 

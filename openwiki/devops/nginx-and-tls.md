@@ -4,8 +4,8 @@ title: Nginx Edge and TLS
 description: Nginx image/config/entrypoint — HTTP-to-HTTPS redirect, self-signed TLS bootstrap, every location/upstream, headers, timeouts, SSE/WebSocket behavior, static and object-storage routing, and exposure boundaries.
 tags: [devops, nginx, tls, reverse-proxy, sse, websocket]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-95b448254fe546d1ba9c9ca4
     resource: repo://backend/apps/chat/middleware.py

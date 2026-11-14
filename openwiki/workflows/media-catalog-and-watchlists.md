@@ -4,8 +4,8 @@ title: Media Catalog, Discovery, Ratings, and Watchlists
 description: TMDB-backed media details and discovery, the local Media cache, ratings/preferences, watchlist CRUD and visibility, caching/invalidation, and the frontend routes and clients.
 tags: [media, tmdb, catalog, ratings, watchlists, discovery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-124b7ad60d1fd68b7e898653
     resource: repo://backend/apps/ai_gateway/mappers.py
@@ -37,11 +37,19 @@ sources:
     resource: repo://front-end/app/watchlists/%5Bid%5D/page.tsx
   - id: openwiki-source-be1ee22a163a132c96716674
     resource: repo://front-end/app/watchlists/page.tsx
+  - id: openwiki-source-88cc7bc033b923fcd044c846
+    resource: repo://front-end/components/media/community-rating.tsx
+  - id: openwiki-source-aad89fd67a033375124801c0
+    resource: repo://front-end/components/media/media-details.tsx
+  - id: openwiki-source-30179d55e6dd5584941fa435
+    resource: repo://front-end/components/watchlist/media-collections.tsx
   - id: openwiki-source-c22df41530a972ef618ed4e0
     resource: repo://front-end/lib/media-api.ts
   - id: openwiki-source-8dad824f4badba8d70fd972d
     resource: repo://front-end/lib/media-ratings-api.ts
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+  - id: openwiki-source-3fd38b9c6a715df0f3fa6805
+    resource: repo://front-end/lib/watchlist-api.ts
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Media Catalog, Discovery, Ratings, and Watchlists
@@ -221,8 +229,11 @@ authenticated viewer who can see a public or followers-only list can read its it
 | `/foryou` | `ForYouExperience` | AI recommendations (separate feature) |
 
 Clients: `lib/media-api.ts` (details/search/discover/trending/genres plus image normalization), `lib/media-ratings-api.ts`
-(1–5 ratings), `lib/watchlist-api.ts` (lists/items/toggle/move/stats), `lib/library-api.ts` (saved/reaction library),
-`lib/community-api.ts` (ratings stats/top-rated/blocks). `lib/watchlist-events.ts` emits refresh events after mutations.
+(1–5 ratings), `lib/watchlist-api.ts` (lists/items/toggle/move/stats; `byMedia(mediaId, page, pageSize=5)`), `lib/library-api.ts`
+(saved/reaction library), `lib/community-api.ts` (ratings stats/top-rated/blocks). `lib/watchlist-events.ts` emits refresh
+events after mutations. `MediaDetails` composes the extracted `CommunityRating` component (`community-rating.tsx`) and uses
+the shared `AppLink` wrapper for card/navigation links. `MediaCollections` requests five by-media watchlist entries per
+page.
 
 ## Failure behavior
 

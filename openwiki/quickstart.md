@@ -6,22 +6,28 @@ tags: [quickstart, overview, docker-compose, local-development]
 sources:
   - id: openwiki-source-374c6a250af3012fde5a920c
     resource: repo://apps/ai/Makefile
-  - id: openwiki-source-cd61ad921db961c66b16a3df
-    resource: repo://backend/core/settings.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
+  - id: openwiki-source-115e267c60604e6c1c26de12
+    resource: repo://backend/scripts/test-backend.sh
   - id: openwiki-source-54c42b3fc23534d2132942d3
     resource: repo://docker-compose.ai-full.yml
   - id: openwiki-source-b79fbbd921df689b4bbdc82f
     resource: repo://docker-compose.yml
+  - id: openwiki-source-35a7b017cb6092030965eaac
+    resource: repo://docs/devops/container-builds.md
+  - id: openwiki-source-e7cf2736a24b2a4bb0146b2c
+    resource: repo://docs/devops/README.md
   - id: openwiki-source-7f38ac314ca8826ad4d1b878
     resource: repo://front-end/package.json
   - id: openwiki-source-2c3f3e04e6559b07f187ac33
     resource: repo://makefile
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 ---
 
 # Quickstart
@@ -77,13 +83,17 @@ requires understanding the seed restore rules (see [Demo Data and Catalog Seedin
 make ps
 
 docker compose exec -T api \
-  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5).status == 200"
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=20).status == 200"
 
 docker compose exec -T ai-api \
   python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready', timeout=5).status == 200"
 
 docker compose exec -T worker celery -A core inspect ping
 ```
+
+Backend readiness checks the database, three Redis instances, and AI `/ai/health`; a degraded AI response remains ready,
+while an unavailable required dependency returns 503. The Compose healthcheck allows 20 seconds for this request inside a
+25-second timeout.
 
 Service URLs:
 
@@ -107,8 +117,14 @@ make test
 # Backend only (SQLite when DB_HOST is empty; locmem cache, in-memory channels)
 cd backend && poetry install --with dev && poetry run python manage.py test
 
+# Backend with disposable PostgreSQL 16 + Redis 7 and CI checks/coverage
+cd backend && TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8
+
 # AI only, inside Docker (bootstraps cinebox_ai_test)
 cd apps/ai && make test
+
+# AI offline interaction-weight calibration (host venv dev extras)
+cd apps/ai && make weights-calibrate
 
 # Frontend
 cd front-end && npm ci && npm run check && npm run test:unit
@@ -145,6 +161,7 @@ Full test/CI mapping and known gaps are in [Testing and Quality Gates](reference
 | Change profile/watchlists UI | [Frontend Profile, Social, and Watchlists](frontend/profile-social-watchlists.md) | `front-end/components/{profile,watchlist}/` |
 | Change chat/messaging UI | [Frontend Chat and Messaging UI](frontend/chat-messaging-ui.md) | `front-end/components/{chat,messaging}/` |
 | Change deployment/nginx/CI | [Deployment and Infrastructure](architecture/infrastructure.md) | `docker-compose.yml`, `infrastructure/nginx/`, `.github/workflows/` |
+| Understand image/runtime roles | [Compose Topology and Startup](devops/compose-topology.md) | `docs/devops/container-builds.md`, Dockerfiles |
 | Inspect Compose services/startup | [Compose Topology and Startup](devops/compose-topology.md) | `docker-compose*.yml`, `makefile` |
 | Change nginx/TLS | [Nginx Edge and TLS](devops/nginx-and-tls.md) | `infrastructure/nginx/` |
 | Change storage/seeds | [Object Storage and Seed Data](devops/storage-and-seeds.md) | `monitoring/elk/seaweedfs/`, `apps/ai/scripts/download_seed.py` |
@@ -162,8 +179,9 @@ Full test/CI mapping and known gaps are in [Testing and Quality Gates](reference
 | Path | What it is |
 |---|---|
 | `front-end/` | Next.js app, API proxy, components, unit/Playwright tests |
-| `backend/` | Django project, domain apps, migrations, Postman/security docs |
-| `apps/ai/` | FastAPI service, SQL schema/migrations, scripts, notebooks, seeds, tests |
+| `backend/` | Django project, domain apps, migrations, architecture/security docs, test script |
+| `apps/ai/` | FastAPI service, SQL schema/migrations, scripts, notebooks, seeds, tests, offline calibration tools |
+| `docs/` | Human-written DevOps/readme documentation, including container builds, Compose, CI, nginx, ELK, runbooks |
 | `infrastructure/nginx/` | nginx image and TLS bootstrap |
 | `monitoring/` | Prometheus, Grafana, Alertmanager, Elasticsearch/Logstash/Kibana configs |
 | `docker-compose.yml` | Standard stack; `docker-compose.ai-full.yml` for full catalog |
@@ -171,7 +189,6 @@ Full test/CI mapping and known gaps are in [Testing and Quality Gates](reference
 | `.env.example` | Required/optional platform variables (placeholders only) |
 | `.secrets/` | Local Docker secret files (never commit values) |
 | `openwiki/` | This generated wiki |
-| `openwiki-old/` | Previous wiki snapshot kept in the working tree; not the current source of truth |
 
 ## Important cautions
 

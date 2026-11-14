@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b303581e45d4144783f24c3275e2665ef63b99c4aa762311db0a4789ea0ed21c",
+  "pageVersion": "sha256:c4a03cd79e94d04f8d79984807cb77a18b1d48cb0d51cf40d155ab8516e18097",
   "claims": [
     {
       "id": "claim_74bab3a6111044999e0eece629aacf27",
@@ -12,11 +12,11 @@
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://front-end/components/media/post-thread.tsx",
-          "version": "repo-file-v1:sha256:d3837cf46dbd989d4b19049fa5910114b6fd2d49ca76927775430c07375f42b9"
+          "version": "repo-file-v1:sha256:8b79ff86b40ab69a0a090e19a2785ae6c4fcf871965cb4b6d7249c60b167b3fa"
         }
       ]
     },
@@ -30,7 +30,7 @@
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -40,11 +40,11 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/managers.py",
-          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/posts/views.py",
@@ -58,7 +58,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         }
       ]
     },
@@ -100,15 +100,15 @@
     },
     {
       "id": "claim_2485529003984d25b11fa69f58f8d382",
-      "statement": "Creating a post/reply writes POST_CREATED activity and may create reply/mention notifications; upvotes write UPVOTE_POST activity and may notify the author; downvotes/removals do not notify.",
+      "statement": "Replies write POST_CREATED and notify the parent author; edits/deletions write POST_UPDATED/POST_DELETED and notify parent + descendant authors with activity IDs; new/switched votes write their activity and notify the author; downvote/removal rules are direction-specific; mentions do not notify.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/signals.py",
-          "version": "repo-file-v1:sha256:d2f7b6cb41042a6c2577ec238478ce4dbf1df86aa3546fb68be2c1dc3fb94053"
+          "version": "repo-file-v1:sha256:372f9015afc2a61c1457280be4496463e470cd8b076f2a5fc1213f6caefefcab"
         },
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/reactions/services.py",
@@ -136,7 +136,7 @@
       "evidence": [
         {
           "resource": "repo://backend/apps/posts/services.py",
-          "version": "repo-file-v1:sha256:cc83a9a578066db5ff282be5210840ac3d48a98e0fc8a6f2348791b864c64d1e"
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
         },
         {
           "resource": "repo://backend/apps/reactions/services.py",
@@ -150,7 +150,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/media/post-thread.tsx",
-          "version": "repo-file-v1:sha256:d3837cf46dbd989d4b19049fa5910114b6fd2d49ca76927775430c07375f42b9"
+          "version": "repo-file-v1:sha256:8b79ff86b40ab69a0a090e19a2785ae6c4fcf871965cb4b6d7249c60b167b3fa"
         },
         {
           "resource": "repo://front-end/lib/posts-api.ts",
@@ -171,10 +171,20 @@
           "version": "repo-file-v1:sha256:b81950fc95cd85e9208ba4db280a8b6d68242ce0737ad2b29a3ef49064a1bb8a"
         }
       ]
+    },
+    {
+      "id": "claim_3e2e3a6d0bf74f79a7709c19e00bc842",
+      "statement": "No-op post edits return without saving, Activity, or notification; @username text is plain text and creates no alert.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/posts/services.py",
+          "version": "repo-file-v1:sha256:ff8e0e02a3d75b9ac54d43e131acbe9b7f4d5e344459f99ccdb2fd77bd9cdeb5"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T22:11:38.356Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

@@ -1,18 +1,22 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:32289f4696cc9003b964df86f7201310d20df355735ebd5d177a92f8fdb7ecb9",
+  "pageVersion": "sha256:360e5b6cd87e77fc468bbd967f7e121c8643b00730c143da18c9641e05ffa54c",
   "claims": [
     {
       "id": "claim_2320139626ae4428add75bf89d64e47a",
-      "statement": "Django tests run with manage.py test; test mode swaps to LocMemCache, InMemoryChannelLayer, and disabled logging but leaves the configured database, so local runs use SQLite when DB_HOST is empty and Compose runs PostgreSQL.",
+      "statement": "Django tests run with manage.py test; test mode swaps to LocMemCache, InMemoryChannelLayer, and disabled logging but leaves the configured database, so plain local runs use SQLite while scripts/test-backend.sh supplies disposable PostgreSQL/Redis containers.",
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://backend/manage.py",
           "version": "repo-file-v1:sha256:ff74bf38476d5f576499175b511eb6d63ec8336de2e478b64a644b6260b6c386"
+        },
+        {
+          "resource": "repo://backend/scripts/test-backend.sh",
+          "version": "repo-file-v1:sha256:0b8e1e3abb10bcb25e0a5a24a883c0126fd8ea70f5a0add181954f2de8267a4e"
         }
       ]
     },
@@ -30,7 +34,7 @@
         },
         {
           "resource": "repo://backend/core/test_logging.py",
-          "version": "repo-file-v1:sha256:4ffeb83fffe5e303bf5a824f871e729e3f077884abeb8a71dc729c9f8325c535"
+          "version": "repo-file-v1:sha256:16c7ac171239dec8bae44223de3d73fd8e023af9181153cfcfb95fa8191a320f"
         },
         {
           "resource": "repo://backend/core/tests.py",
@@ -40,11 +44,11 @@
     },
     {
       "id": "claim_c5be4f08d01e46688dff20a2531d74ad",
-      "statement": "The AI test suite has 38 modules, 49 test classes, and 289 test methods; make test bootstraps a database ending in _test before running unittest discover.",
+      "statement": "The AI test suite has 41 modules and 318 test methods; make test bootstraps a database ending in _test before running unittest discover and mounts the offline tools package for calibration tests.",
       "evidence": [
         {
           "resource": "repo://apps/ai/Makefile",
-          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
         },
         {
           "resource": "repo://apps/ai/scripts/bootstrap_test_db.py",
@@ -80,7 +84,7 @@
         },
         {
           "resource": "repo://front-end/scripts/auth-session.test.mjs",
-          "version": "repo-file-v1:sha256:9e678e382b9cdf10e0c9e493c777dc93c2fb31d5736338ffcf327a03a4efbd0b"
+          "version": "repo-file-v1:sha256:7c2e72f788f6910102def06bafdfb356ee31d6edcb8d92b609e1c713f364b3e6"
         }
       ]
     },
@@ -110,11 +114,11 @@
     },
     {
       "id": "claim_df03398114d442fb8349ffdd60a7a699",
-      "statement": "backend.ci.yml separates lint (Ruff check and format), security (Bandit and poetry audit), and tests (PostgreSQL service, migration check, coverage); security also runs nightly at 06:00.",
+      "statement": "backend.ci.yml separates lint (Ruff check and format), security (Bandit and poetry audit), and tests (isolated test script with disposable PostgreSQL 16/Redis 7, migration checks, parallel coverage); security also runs nightly at 06:00.",
       "evidence": [
         {
           "resource": "repo://.github/workflows/backend.ci.yml",
-          "version": "repo-file-v1:sha256:d1c920ff7b14c3db0710da78c5e151a5d4fc9e0ef33b9d765da85d066c0eecef"
+          "version": "repo-file-v1:sha256:c791b31ba515d58d2d1076321856e2f1f578e47e3e073341e4e3e2a328b670c0"
         }
       ]
     },
@@ -131,10 +135,28 @@
           "version": "repo-file-v1:sha256:831f206d0341467795d11e46561a21d1f369c2dc836c79bef755362ff1e964bd"
         }
       ]
+    },
+    {
+      "id": "claim_9b4beaf335fd47728746f34851f0e9f6",
+      "statement": "AI interaction-weight/calibration tests import the offline tools package, require dev extras including scikit-learn, and skip when the package or extras are unavailable; make test mounts ./tools.",
+      "evidence": [
+        {
+          "resource": "repo://apps/ai/tests/test_interaction_weights.py",
+          "version": "repo-file-v1:sha256:90a1787ecbec518c70b31b39e0804c4436f4e44c2dbe659e4bed3412fe31fab9"
+        },
+        {
+          "resource": "repo://apps/ai/tests/test_weight_calibration.py",
+          "version": "repo-file-v1:sha256:da8c456a882b2229cc270a59f593a9cb16021b352798e178971337b27542ffd1"
+        },
+        {
+          "resource": "repo://apps/ai/tools/weight_calibration/README.md",
+          "version": "repo-file-v1:sha256:32d8aaf1a83dd87dbb9fe1cbf6a118baa10a61858842391a7a0f3f4a97b375e8"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

@@ -4,8 +4,8 @@ title: AI Gateway Backend
 description: Django ai_gateway internals — endpoint allowlist, serializers, internal JWT, SSE relay/cleanup, Interaction outbox, Activity mapping, drain/delivery leases, retries, and failure modes.
 tags: [backend, ai-gateway, proxy, jwt, sse, outbox, celery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-107abc639acd5b0493810901
     resource: repo://backend/apps/ai_gateway/client.py

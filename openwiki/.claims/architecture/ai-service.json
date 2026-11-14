@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1ce38123f2ea50c8dd34b7c7d4ca3b27ae94fba287e7ee6cbcadc5cbf34ee45c",
+  "pageVersion": "sha256:e7b2619ab9f31c6876ae7c1b1fd5a4e8ff212fcd229a76d282fa69e6458a43ff",
   "claims": [
     {
       "id": "claim_ffc36eda739c478ab6e56b1129219330",
@@ -130,17 +130,17 @@
       "evidence": [
         {
           "resource": "repo://apps/ai/Makefile",
-          "version": "repo-file-v1:sha256:2095bfbf8aba87d62be140addeebf9c227df1b1621d4af27857e5c49b93aea9b"
+          "version": "repo-file-v1:sha256:c30bdc5d4edb70cc8d949f7bfe63ce13bb62caa32e648096a7f981bdc6ef3558"
         },
         {
           "resource": "repo://apps/ai/README.md",
-          "version": "repo-file-v1:sha256:6297a9c3acede8b0079e6ac56c34220e0945088f0604bf1c2ff1a48e6e42b8ea"
+          "version": "repo-file-v1:sha256:7df4b5df462a8b6dde4119aa4754658c2721cf9a70b17806d8f490dc66622f26"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

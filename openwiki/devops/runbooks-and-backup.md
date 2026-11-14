@@ -4,8 +4,8 @@ title: Runbooks, Backup, and Recovery
 description: Operational runbooks for health, Celery/outbox, GDPR exports, database/Redis/S3/AI/email/ELK failures, backups and restores, destructive resets, and escalation signals.
 tags: [devops, runbook, troubleshooting, backup, restore, celery, gdpr, elk]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
@@ -27,6 +27,8 @@ sources:
     resource: repo://backend/apps/gdpr/services/exports.py
   - id: openwiki-source-87c8829ee0671ea56572dec9
     resource: repo://backend/apps/gdpr/tasks.py
+  - id: openwiki-source-e71e0dfbf13125a8969c024b
+    resource: repo://backend/apps/health/services.py
   - id: openwiki-source-e40a75bb94424c151919592f
     resource: repo://backend/apps/health/views.py
   - id: openwiki-source-97e04711b96681c627ec19a9
@@ -43,7 +45,7 @@ sources:
     resource: repo://monitoring/elk/logstash/pipeline/logstash.conf
   - id: openwiki-source-f3e4305791c8d8309bd9f0bc
     resource: repo://monitoring/elk/setup/elasticsearch-setup.sh
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Runbooks, Backup, and Recovery
@@ -65,13 +67,18 @@ Health:
 
 ```bash
 docker compose exec -T api \
-  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=5).status == 200"
+  python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=20).status == 200"
 
 docker compose exec -T ai-api \
   python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health/ready', timeout=5).status == 200"
 
 docker compose exec -T worker celery -A core inspect ping
 ```
+
+Backend readiness checks `database`, `redis_cache`, `redis_celery`, `redis_channels`, and `ai_service`. A `200` body
+contains `ready`/`not_ready` per check; `503` means a required dependency failed. AI `degraded` remains ready (Redis rate
+limiting bypassed). Failure details are intentionally generic, so use `docker compose logs` for the underlying cause. The
+Compose healthcheck allows 20 seconds for this request inside a 25-second timeout.
 
 `beat` health is disabled in root Compose. In backend-local Compose, `python -m core.beat` checks PID, <90 s heartbeat,
 and broker.
@@ -82,9 +89,10 @@ and broker.
 
 1. `docker compose ps api backend-db redis-cache redis-channels redis-celery`.
 2. `docker compose logs api` for startup/migration/settings errors.
-3. `GET /api/v1/health/ready/` from inside `api`.
+3. `GET /api/v1/health/ready/` from inside `api`; read the per-check map for `database`, `redis_cache`, `redis_celery`,
+   `redis_channels`, or `ai_service`.
 4. Check `migrate` exit status; `docker compose logs migrate`.
-5. Verify DB creds/`ALLOWED_HOSTS`/Redis URLs.
+5. Verify DB creds/`ALLOWED_HOSTS`/Redis URLs and AI reachability from the API container.
 
 Fix dependency/settings, `make migrate` if needed, then `docker compose up -d --force-recreate api`.
 

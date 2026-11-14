@@ -4,8 +4,8 @@ title: Social Graph Backend
 description: Follow and Block models, locking and count signals, follower/following/count endpoints, block status/list semantics, cache keys/invalidation, and cross-domain block effects.
 tags: [backend, social, follow, block, privacy, caching]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-e81e3c78fdc09b61f3cedbe4
     resource: repo://backend/apps/chat/services.py

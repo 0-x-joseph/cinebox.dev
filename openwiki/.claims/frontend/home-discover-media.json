@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9ed60bbcd095e391161549bdf1cb4d0b61d6cc71a75c0fb56baa69895d00ce9d",
+  "pageVersion": "sha256:8b7f3f0d0cf2bc4252c9a1f5e7554693b9c804cd12b870b24c169a96ccd8e318",
   "claims": [
     {
       "id": "claim_02be6f27bd714132a997ff872dc14d76",
@@ -18,7 +18,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/home/home-dashboard.tsx",
-          "version": "repo-file-v1:sha256:904d88c0ea57a2aa6ed6cc6defe89151707811e473a8dbff381640aaba796fca"
+          "version": "repo-file-v1:sha256:2df04adfec40200ae38613419755ecd90f2aa99cc359d2529eee678ce770a4bc"
         },
         {
           "resource": "repo://front-end/components/home/home-experience.tsx",
@@ -56,7 +56,7 @@
         },
         {
           "resource": "repo://front-end/components/discover/media-masonry.tsx",
-          "version": "repo-file-v1:sha256:70c9c552784384a612d49a5792e211cc55e3ac261d1218e873c62d6e946e39f1"
+          "version": "repo-file-v1:sha256:41f5792d74206b73adc1c61448940c34fd315ff71e06b333c422dd4d9093ba14"
         }
       ]
     },
@@ -70,7 +70,7 @@
         },
         {
           "resource": "repo://front-end/components/media/media-details.tsx",
-          "version": "repo-file-v1:sha256:aafad136fe236e671ac0786c84a17dc4326ba7bf399bdf46394c194334ba042d"
+          "version": "repo-file-v1:sha256:bbf741845f8abcbf2b5e672b16db0a18414ebc847fa402132d30a204324ae708"
         }
       ]
     },
@@ -80,21 +80,21 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/media/media-details.tsx",
-          "version": "repo-file-v1:sha256:aafad136fe236e671ac0786c84a17dc4326ba7bf399bdf46394c194334ba042d"
+          "version": "repo-file-v1:sha256:bbf741845f8abcbf2b5e672b16db0a18414ebc847fa402132d30a204324ae708"
         }
       ]
     },
     {
       "id": "claim_a3133b0ff8204b65b6e163454ea5bc56",
-      "statement": "CommunityRating uses public 1–5 stats and reloads on ratings-changed; PersonalRating handles guest/loading/error/ready, calls authenticated rating endpoints, and prevents double submission.",
+      "statement": "CommunityRating (now in community-rating.tsx) uses public 1–5 stats and reloads on ratings-changed; PersonalRating handles guest/loading/error/ready, calls authenticated rating endpoints, and prevents double submission.",
       "evidence": [
         {
-          "resource": "repo://front-end/components/media/community-ratings.tsx",
-          "version": "repo-file-v1:sha256:f5faa0c192f5c289b33695ea0f123c6559664a730a01735d721ebd8ab48dd496"
+          "resource": "repo://front-end/components/media/community-rating.tsx",
+          "version": "repo-file-v1:sha256:ad6ca5a0f022260ae2b830e3e463d9f6354cd93880aa28999ed4b10c2b1d56a6"
         },
         {
           "resource": "repo://front-end/components/media/personal-rating.tsx",
-          "version": "repo-file-v1:sha256:cc4c7d92ddf9155cdcd8940b66f5d05cf6c9ad3090541226132622fe998dfef3"
+          "version": "repo-file-v1:sha256:2b15fd949a737662e2a84f992615ddb019ae6177263d4afeb264b0ada660ff53"
         }
       ]
     },
@@ -104,7 +104,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/media/media-discussion.tsx",
-          "version": "repo-file-v1:sha256:c8e3a4c4d5c548717e8dfa403a6db6beb2e6b0bdb1e0375502d84ce50a1bb1ad"
+          "version": "repo-file-v1:sha256:f0968eca9328fe50b09813a2e081d80ca58796dd6717e1147e99d705b71ed5da"
         },
         {
           "resource": "repo://front-end/lib/posts-api.ts",
@@ -128,7 +128,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

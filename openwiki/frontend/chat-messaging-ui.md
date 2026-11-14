@@ -4,8 +4,8 @@ title: Frontend Chat and Messaging UI
 description: The two chat surfaces — /chat AI RAG chat (SSE, citations, markdown, localStorage history) and /chat-user user messaging (REST, WebSocket, presence, optimistic sends, reconnect).
 tags: [frontend, chat, messaging, sse, websocket, presence]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-1d83b3b3ed21434cda12d7e7
     resource: repo://backend/apps/chat/urls.py
@@ -29,7 +29,7 @@ sources:
     resource: repo://front-end/lib/messaging-socket.ts
   - id: openwiki-source-09bacaa8fca4a9e188fc2bac
     resource: repo://front-end/lib/sse.ts
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Frontend Chat and Messaging UI
@@ -50,8 +50,10 @@ the expanded page at `/chat`. `ChatPage` consumes the provider context; if the p
 
 `components/chat/chat-provider.tsx`:
 
-- Resolves the session owner with `getSession()` and stores it in state.
-- Listens for `auth-session-changed`, `storage`, and window `focus`; each re-identifies the owner.
+- Resolves the session owner with `getSession()` and stores it in state; the context also exposes
+  `sessionLoading: !ready`.
+- Listens for `auth-session-changed`, `storage`, and window `focus`; each re-identifies the owner. The listener effect
+  re-runs on `pathname` changes, so navigation refreshes the view of session state.
 - Persists conversations under `localStorage["cinebox:chat:v1:<user-id>"]`.
 - On owner change/sign-out, aborts any in-flight stream and clears the active conversation.
 - Loads saved conversations through `decodeHistory`, which validates conversation ids, message roles/content, and
@@ -104,6 +106,8 @@ in again.
   `lib/chat-markdown.ts` (title references, links, code safety).
 - The feed auto-scrolls only while the user is near the bottom (`follow` ref); scrolling up stops auto-follow.
 - The composer sends on submit; busy/signed-out states disable it. Stop aborts the current request.
+- While the session probe is pending, the composer area shows “Checking your session…” instead of the sign-in prompt. The
+  floating launcher likewise waits for readiness before redirecting an anonymous user to `/login?next=%2Fchat`.
 - Suggestions are shown for an empty conversation.
 
 No server-side history list is fetched. The AI service persists turns for export/analytics, but the UI is explicitly

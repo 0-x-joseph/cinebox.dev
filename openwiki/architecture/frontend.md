@@ -4,8 +4,8 @@ title: Next.js Frontend Architecture
 description: Hub for the Next.js App Router client — routing, same-origin proxy, session model, component organization, styling, tests, and links to detailed frontend pages.
 tags: [frontend, nextjs, react, architecture, proxy, cookies]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-6be4859da2e407b024535dfa
     resource: repo://front-end/app/backend/%5B...path%5D/route.ts
@@ -39,7 +39,7 @@ sources:
     resource: repo://front-end/playwright.config.ts
   - id: openwiki-source-a546fc6aa935d9140e11fad4
     resource: repo://front-end/tsconfig.json
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Next.js Frontend Architecture
@@ -110,7 +110,10 @@ TMDB sizes `w300`, `w500`, `w780`, `w1280`, `original` and caches successful ima
 - JWTs remain in HttpOnly cookies; JS reads only `csrftoken`.
 - Unsafe methods get `X-CSRFToken`; the CSRF cookie is primed through `account-confirm-email/`.
 - A 401 triggers one single-flight refresh through `auth/token/refresh/`, then one retry.
-- `getSession()` deduplicates `users/me/` probes, and `sessionChanged()` broadcasts `auth-session-changed`.
+- `getSession()` deduplicates pending `users/me/` probes, and `sessionChanged()` broadcasts
+  `auth-session-changed`.
+- Each probe carries a `sessionVersion`. `sessionChanged()` increments it, drops the cached promise, and any in-flight
+  probe from the previous version is discarded: its callers transparently receive the result of a fresh `getSession()`.
 - Components do not share a global auth context; they subscribe to that event.
 
 Full details: [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) and
@@ -129,7 +132,7 @@ Full details: [Frontend Routing and Proxy](../frontend/routing-and-proxy.md) and
 | `components/profile` | Editor, public profile, analytics, security, blocks, exports, posts/ratings |
 | `components/watchlist` | Library provider, list forms/dialogs, title actions |
 | `components/navigation` | Nav, notifications, profile menu, footer |
-| `components/ui` | Vendored shadcn/base primitives and animation components |
+| `components/ui` | Vendored shadcn/base primitives and animation components; `AppLink` wraps `next/link` with prefetch off by default |
 | `components/landing`, `components/legal` | Intro effects and legal shell |
 
 Tailwind 4 is CSS-first in `app/globals.css` (no `tailwind.config`); feature layouts use CSS Modules. `components.json`
@@ -141,8 +144,9 @@ because of a vulnerable transitive dependency; `app/shadcn-utilities.css` is cop
 
 - **Home/discover:** `home-discovery.ts`, `media-api.ts`, galleries, search, detail normalization, `/media-image` URLs,
   ratings, discussion and recommendations. See [Home, Discover, and Media](../frontend/home-discover-media.md).
-- **Profile/social/watchlists:** profile edit/avatar, account security (MFA/passkeys), analytics, data exports, follow/
-  block, watchlist library/detail. See [Profile, Social, and Watchlists](../frontend/profile-social-watchlists.md).
+- **Profile/social/watchlists:** profile editing including first/last name, avatar upload or removal, account security
+  (MFA/passkeys; the password form is hidden when `has_password` is false), analytics, data exports, follow/block,
+  watchlist library/detail. See [Profile, Social, and Watchlists](../frontend/profile-social-watchlists.md).
 - **Chat:** `/chat` consumes SSE (`conversation_id`, `sources`, `message`) and stores history in localStorage; `/chat-user`
   uses REST plus WebSocket with heartbeat, reconnect, optimistic sends, and presence. See
   [Chat and Messaging UI](../frontend/chat-messaging-ui.md).

@@ -4,16 +4,20 @@ title: CI, Security Gates, and Image Publishing
 description: GitHub Actions workflows, triggers, job commands, Compose integration tests, Trivy scans, GHCR publishing, permissions, and known coverage gaps.
 tags: [devops, ci, github-actions, security, trivy, ghcr]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-12b489f03196617a8a5adcc4
     resource: repo://.github/workflows/backend.ci.yml
   - id: openwiki-source-164e2da859b5277df81c7d94
     resource: repo://.github/workflows/ci.yml
+  - id: openwiki-source-070c6307b3860e1806baf566
+    resource: repo://backend/pyproject.toml
+  - id: openwiki-source-115e267c60604e6c1c26de12
+    resource: repo://backend/scripts/test-backend.sh
   - id: openwiki-source-7f38ac314ca8826ad4d1b878
     resource: repo://front-end/package.json
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # CI, Security Gates, and Image Publishing
@@ -115,10 +119,17 @@ working directory `backend`.
 |---|---|---|
 | `backend-lint` | not schedule; `checks` all/lint | Python 3.14, `pipx install poetry==2.5.1`, `poetry check --lock`, `poetry install --with dev --no-root`, `ruff check .`, `ruff format --check .` |
 | `backend-security` | schedule; all/security | install Poetry, `poetry check --lock`, install dev, Bandit `-c pyproject.toml -r apps core manage.py -ll -f json -o reports/bandit.json`, `poetry run poetry audit --json > reports/dependency-audit.json`, upload `backend-security` artifact (14 days) |
-| `backend-tests` | not schedule; all/tests | PostgreSQL 16 service (`cinebox_ci`), `manage.py check`, `makemigrations --check --dry-run`, `migrate --noinput`, `coverage run manage.py test --noinput`, `coverage xml`, upload `backend-coverage` artifact (14 days) |
+| `backend-tests` | not schedule; all/tests | Python 3.14, Poetry install, `TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8`, `coverage combine`, `coverage xml -o reports/coverage.xml`, upload `backend-coverage` artifact (14 days) |
 
-The tests job supplies CI-only `SECRET_KEY`, DB/ALLOWED_HOSTS, TMDB/AI placeholders, empty OAuth credentials, and SMTP
-placeholders. It does not use the repository `.env` or real secrets.
+The test job no longer declares a PostgreSQL service or a workflow-level env block. `scripts/test-backend.sh` starts its
+own disposable PostgreSQL 16 and Redis 7 containers on random loopback ports using host networking, labels them for
+cleanup, and removes the containers/volumes on exit (including `--keepdb`). It requires Linux, Bash, Docker, `ss`,
+`setsid`, and GNU coreutils.
+
+`TEST_CHECKS=1` runs `manage.py check`, `makemigrations --check --dry-run`, and `migrate --noinput` before the suite.
+`TEST_COVERAGE=1` erases old coverage data and collects parallel data files. All arguments are forwarded to
+`manage.py test --noinput`; CI passes `--parallel 8`. The workflow then runs `coverage combine` before generating the XML
+report. `tblib` is a dev dependency so parallel worker tracebacks stay readable.
 
 Nightly schedule `0 6 * * *` runs only `backend-security` (the job conditions exclude lint/tests on scheduled events).
 
@@ -138,7 +149,7 @@ Tool versions:
 | Frontend Node | 22 |
 | Ruff | latest installed by pip in AI job; backend uses pinned dev dep |
 | Trivy action | v0.36.0 |
-| PostgreSQL CI service | 16-alpine |
+| Test databases | disposable `postgres:16-alpine` + `redis:7-alpine` containers per backend test run |
 
 ## Local equivalents
 
@@ -150,7 +161,9 @@ poetry run ruff check .
 poetry run ruff format --check .
 poetry run bandit -c pyproject.toml -r apps core manage.py -ll
 poetry run poetry audit
-poetry run coverage run manage.py test --noinput
+TEST_CHECKS=1 TEST_COVERAGE=1 bash scripts/test-backend.sh --parallel 8
+poetry run coverage combine
+poetry run coverage xml -o reports/coverage.xml
 
 # AI
 cd apps/ai

@@ -4,8 +4,8 @@ title: Demo Data and Catalog Seeding
 description: Django demo batch seeding and cleanup, the SeedBatch/SeedRecord ownership ledger, idempotency and tombstones, and the small/full AI catalog seed restore and download path.
 tags: [seeding, demo-data, catalog, postgres, snapshots, operations]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-aeb130751573f902b32af591
     resource: repo://apps/ai/data/seed/00_init_test_db.sql
@@ -17,6 +17,8 @@ sources:
     resource: repo://apps/ai/README.md
   - id: openwiki-source-c365aafa3492e4db935425c5
     resource: repo://apps/ai/scripts/download_seed.py
+  - id: openwiki-source-f26b2c9e25825c706f8b7591
+    resource: repo://apps/ai/tools/weight_calibration/README.md
   - id: openwiki-source-b04a8add5659a0fc7a47dcdb
     resource: repo://backend/apps/demo_data/catalogue.py
   - id: openwiki-source-f28c4dc7613b0dc36454d42e
@@ -27,6 +29,8 @@ sources:
     resource: repo://backend/apps/demo_data/models.py
   - id: openwiki-source-f0ddb0a63dedefadc82f86a4
     resource: repo://backend/apps/demo_data/services.py
+  - id: openwiki-source-5752076790712f5a9663e9d6
+    resource: repo://backend/apps/demo_data/tests.py
   - id: openwiki-source-3641e44aef067384d4965781
     resource: repo://backend/docker-compose.yml
   - id: openwiki-source-54c42b3fc23534d2132942d3
@@ -35,7 +39,7 @@ sources:
     resource: repo://docker-compose.yml
   - id: openwiki-source-2c3f3e04e6559b07f187ac33
     resource: repo://makefile
-generated: { by: "opencode", at: "2026-11-10T22:11:38.356Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Demo Data and Catalog Seeding
@@ -81,7 +85,7 @@ never reuse a demo password outside a demonstration environment.
 | Follows | Each user follows 3–7 others; follower/following counters are recomputed in bulk |
 | Ratings/reactions | 10 media per user, ratings from 2.5–5.0, like/dislike derived from the rating |
 | Posts | Two top-level discussions per user plus three replies each; thread `path`/`root`/`depth` built manually |
-| Votes/notifications | Random post votes, follow/reply/like notifications, read state randomized |
+| Votes/notifications | Random post votes, follow/reply notifications, read state randomized; every seeded vote creates an `upvote` or `downvote` alert matching its value |
 | Chats | Groups of four and direct pairs with six messages each |
 | Activity | Synthetic rows with `context={"seed_batch": ..., "synthetic": True}` |
 
@@ -116,6 +120,10 @@ The AI service ships two catalog datasets:
 PostgreSQL's `docker-entrypoint-initdb.d` mechanism runs the files only when the data directory is empty. The seed folder
 also contains `00_init_test_db.sql`, which creates `cinebox_ai_test` and enables pgvector there. The SQL dump excludes
 `conversations` and `interactions` table data in the `dump-seed` targets, so the seed is catalog data, not user history.
+
+`make weights-calibrate` (from `apps/ai`) is a separate offline experiment, not a seed workflow: it reads catalog
+embeddings, generates synthetic interaction data, and writes under the Git-ignored `data/weight_calibration/` directory.
+It never restores into PostgreSQL or changes the served catalog.
 
 ### Small mode
 

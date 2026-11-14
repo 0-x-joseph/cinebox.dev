@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:cb8acaec04a1f352c96699116524ee7a9b6c4738801d925da963fb82a7b8f0ea",
+  "pageVersion": "sha256:abaf9595360e5e075f1e1bc78549d2177de01ba8477c4ed0ba4c6680937c5e15",
   "claims": [
     {
       "id": "claim_3de79edb173548119844faee05040b95",
@@ -8,11 +8,11 @@
       "evidence": [
         {
           "resource": "repo://.env.example",
-          "version": "repo-file-v1:sha256:f3f0cbc8c2b2c59b10289481766e54b8a99f42daea93fc5b95b9a76f04b97f37"
+          "version": "repo-file-v1:sha256:4d99bc912b53cc3a793869f555894e9d42bc364e59b66c24757839fa72933f67"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -22,13 +22,13 @@
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
     {
       "id": "claim_144c5d5f2763483bbd960dd3572767fe",
-      "statement": "AI settings use pydantic-settings with .env support, and the root Compose ai-api service passes only the x-ai-env variables, not CHAT_* or JIT_MODEL_LOAD_TIMEOUT_S/JIT_INFLIGHT_TTL_S.",
+      "statement": "AI settings use pydantic-settings with .env support, and root Compose passes the x-ai-env variables including CHAT_* retrieval settings and JIT_MODEL_LOAD_TIMEOUT_S/JIT_INFLIGHT_TTL_S.",
       "evidence": [
         {
           "resource": "repo://apps/ai/app/core/config.py",
@@ -36,7 +36,7 @@
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -54,7 +54,7 @@
         },
         {
           "resource": "repo://front-end/lib/auth-session.ts",
-          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
         },
         {
           "resource": "repo://front-end/next.config.ts",
@@ -68,7 +68,7 @@
       "evidence": [
         {
           "resource": "repo://.env.example",
-          "version": "repo-file-v1:sha256:f3f0cbc8c2b2c59b10289481766e54b8a99f42daea93fc5b95b9a76f04b97f37"
+          "version": "repo-file-v1:sha256:4d99bc912b53cc3a793869f555894e9d42bc364e59b66c24757839fa72933f67"
         },
         {
           "resource": "repo://apps/ai/app/core/config.py",
@@ -86,11 +86,11 @@
       "evidence": [
         {
           "resource": "repo://backend/docker-compose.yml",
-          "version": "repo-file-v1:sha256:31b861465316e1ae8d28b38a13b3f04843a9f380d76a36c599d70d35857128ec"
+          "version": "repo-file-v1:sha256:30d993a6836dbb0fcf980a33ffbc2a1ff3a704a49c7c1126ff2cf47600427b42"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -104,25 +104,25 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
     {
       "id": "claim_105cb18a68214a85a0c4996ea0960f83",
-      "statement": "CSRF_TRUSTED_ORIGINS and JWT_AUTH_SECURE are not passed by root Compose, and CORS_ALLOWED_ORIGINS is hardcoded in settings rather than environment-configurable.",
+      "statement": "CSRF_TRUSTED_ORIGINS and JWT_AUTH_SECURE are now passed by root Compose with defaults, while CORS_ALLOWED_ORIGINS remains hardcoded in settings rather than environment-configurable.",
       "evidence": [
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         },
         {
           "resource": "repo://docker-compose.yml",
-          "version": "repo-file-v1:sha256:bd6ca09f59fc6b263fac74369e87286f3a50a1c60d4dcb3eee25a38bda214d89"
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
         }
       ]
     },
@@ -136,7 +136,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -149,10 +149,24 @@
           "version": "repo-file-v1:sha256:7ef63bcfd6e2625cf7d58d47fb6a0c00866834c2b1708789bf31b3d5f0eda17a"
         }
       ]
+    },
+    {
+      "id": "claim_2cc7d6df560a4396a4479eb597d3819c",
+      "statement": "Root Compose supplies ACCOUNT_DEFAULT_HTTP_PROTOCOL=https, SOCIAL_LOGIN_REDIRECT_URL, JWT_AUTH_SECURE=true, SESSION_COOKIE_PATH=/, and CSRF_TRUSTED_ORIGINS defaults; .env.example documents the same backend overrides.",
+      "evidence": [
+        {
+          "resource": "repo://.env.example",
+          "version": "repo-file-v1:sha256:4d99bc912b53cc3a793869f555894e9d42bc364e59b66c24757839fa72933f67"
+        },
+        {
+          "resource": "repo://docker-compose.yml",
+          "version": "repo-file-v1:sha256:fcfd82485d7cae42b649f514951ab3ef22fdde4531e6e7cd899515bcc24b45c7"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

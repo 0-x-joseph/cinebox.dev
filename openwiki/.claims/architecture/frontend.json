@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:faa0b358120403fd5050f42531876824f3c83f2cb484e0fa31728e246cebc73d",
+  "pageVersion": "sha256:2313ad38137f08d56597c874dca7fea00bc772eea9940ec93d2e299435f49b83",
   "claims": [
     {
       "id": "claim_7420eef415ab4c2ab635c3b62cac8bef",
@@ -50,7 +50,7 @@
         },
         {
           "resource": "repo://front-end/lib/auth-session.ts",
-          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
         }
       ]
     },
@@ -60,11 +60,11 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/navigation/app-navigation.tsx",
-          "version": "repo-file-v1:sha256:9091bcc09917a837992833f61a3680c1e69e275d5bae329e3f66893ef4aef087"
+          "version": "repo-file-v1:sha256:40741509ec31777509a5799f304bd08118ac669a705dae326d8089cf93d2e5a4"
         },
         {
           "resource": "repo://front-end/lib/auth-session.ts",
-          "version": "repo-file-v1:sha256:1b768897dbdc11284e643394b25eef47f5d785d617071d6b1fd64b581ea1e6a5"
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
         }
       ]
     },
@@ -141,10 +141,20 @@
           "version": "repo-file-v1:sha256:e7a8667e9fd662a03c4036ab0897a2d66c6c0ba9d153b743d162de7c26b845d5"
         }
       ]
+    },
+    {
+      "id": "claim_fdd6d522f4b94e7eb1473ef23b67c52c",
+      "statement": "getSession tags each pending users/me probe with a sessionVersion; sessionChanged increments the version, clears the cached promise, and stale probe callers receive a fresh probe result instead of the previous account.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/lib/auth-session.ts",
+          "version": "repo-file-v1:sha256:b94b281bfe00b39478860a6b65b8eed9c1f8084dde03e221efaf3984bae5d93e"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

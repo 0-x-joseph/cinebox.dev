@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:674184684b5e16df79d9a8005bf1a108a9fdc017468ce440ea91944dd7be36ae",
+  "pageVersion": "sha256:12a6bf296f67696ac9173187084aed2a0ac07aac2bab096f70d2d6875c19bd0a",
   "claims": [
     {
       "id": "claim_f6416048b75445e38a777065ef39d1e7",
@@ -12,21 +12,25 @@
         },
         {
           "resource": "repo://front-end/components/profile/profile-page.tsx",
-          "version": "repo-file-v1:sha256:3c2133a7b8e6eb1e67561bb72e0d564a40811e0075e3eeb788a4d203eae306fc"
+          "version": "repo-file-v1:sha256:17a2d68768f2a09a1af1fcd44c4de6ad0da137e74c80d1e17a3fde7db050ac84"
         }
       ]
     },
     {
       "id": "claim_5555ce0978304ff5880ca827372a0cc4",
-      "statement": "ProfileEditor edits display_name/username/bio/timezone/language/is_private, validates changed fields with Zod, sends multipart FormData, uploads avatar separately, warns on unsaved changes, and refreshes me after save.",
+      "statement": "ProfileEditor edits first_name/last_name/display_name/username/bio/timezone/language/is_private, validates changed fields with Zod, sends multipart FormData, uploads or removes the avatar separately, warns on unsaved changes, and refreshes me after save.",
       "evidence": [
         {
           "resource": "repo://front-end/components/profile/profile-editor.tsx",
-          "version": "repo-file-v1:sha256:b56813b4419ada50eac8d11f009334cef7a82a1e8c744dcab8cabdec992481e1"
+          "version": "repo-file-v1:sha256:33b96343848bea51269a9b998888d4a5f014dde99fc28df9d4ffc44ff2f2b72f"
+        },
+        {
+          "resource": "repo://front-end/lib/form-validation.ts",
+          "version": "repo-file-v1:sha256:f12a1548800ea1f4d158ab0c0b198270abbc05011ec496dde2fc8fc2a2f62a9b"
         },
         {
           "resource": "repo://front-end/lib/users-api.ts",
-          "version": "repo-file-v1:sha256:f48a43386362b3e1b5567a90c74c298da48a851bd384b8f35d154822c1a00fd8"
+          "version": "repo-file-v1:sha256:13f3efca9cc4af98fbdb35fd8d93dfd594b336241a973adefe846102d25c8bbf"
         }
       ]
     },
@@ -36,7 +40,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/profile/account-security.tsx",
-          "version": "repo-file-v1:sha256:197e62c4e336835f934f163ba0fcf8b0a8a34d32a2c0a0db06ce62d99360ee3b"
+          "version": "repo-file-v1:sha256:9e352bfa8a8f1e8cc433b20fbdeaeb486520bd26791a711ce1301d4c9251b729"
         }
       ]
     },
@@ -46,11 +50,11 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/profile/public-profile-content.tsx",
-          "version": "repo-file-v1:sha256:892736a82c2dd2011782aee23cc0abe73ac9d82c3e4c9ca62e159935acb58587"
+          "version": "repo-file-v1:sha256:b7c04361d50163f1fe1614e0422ffea6a9a985345de6705cac4eff4aacfdd29d"
         },
         {
           "resource": "repo://front-end/components/profile/social-profile.tsx",
-          "version": "repo-file-v1:sha256:7c3cf4f278e69187e1ca670ee2ad4926afd20c333ca16fa25dad795c43eb897b"
+          "version": "repo-file-v1:sha256:2c3015b72beaad19b3e1c95ec7f2145b8d70e73fe5694cef04c6936947221565"
         }
       ]
     },
@@ -60,7 +64,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/watchlist/watchlist-library.tsx",
-          "version": "repo-file-v1:sha256:ec191298f2389b174c2894ed9500adb08a8ef37fc3686cb266b1aa36850e6f00"
+          "version": "repo-file-v1:sha256:2ed7a50abd241be0ae98a5092264868e852385662ada666cd831515b58fabab0"
         },
         {
           "resource": "repo://front-end/lib/watchlist-events.ts",
@@ -74,7 +78,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/watchlist/watchlist-detail.tsx",
-          "version": "repo-file-v1:sha256:15da3343571b336657877d9c90c38e54bbd2732a4c957fcb51878cb4b1d6e97b"
+          "version": "repo-file-v1:sha256:017e66be8b744972e66ca7b3d58734d16f38b60abee61d8a9fae9f606acd8488"
         }
       ]
     },
@@ -88,7 +92,7 @@
         },
         {
           "resource": "repo://front-end/components/watchlist/watchlist-detail.tsx",
-          "version": "repo-file-v1:sha256:15da3343571b336657877d9c90c38e54bbd2732a4c957fcb51878cb4b1d6e97b"
+          "version": "repo-file-v1:sha256:017e66be8b744972e66ca7b3d58734d16f38b60abee61d8a9fae9f606acd8488"
         }
       ]
     },
@@ -112,7 +116,7 @@
       "evidence": [
         {
           "resource": "repo://front-end/components/profile/profile-analytics.tsx",
-          "version": "repo-file-v1:sha256:38ea4dd2a075072ceb996825eaa8096c5f40ef53fcae03ac834b8022ce92715c"
+          "version": "repo-file-v1:sha256:b58b89fc673834ab1b5ca72ec3ca215eac00469511a02578f95cb7729688299a"
         },
         {
           "resource": "repo://front-end/lib/analytics-api.ts",
@@ -133,10 +137,38 @@
           "version": "repo-file-v1:sha256:6f947d12e4532e3f2a40987ff882d81b774f547505131e486927d2377e16e8ed"
         }
       ]
+    },
+    {
+      "id": "claim_87bf23227d274f448eb60e9527989d6a",
+      "statement": "AccountSecurity receives hasPassword and hides the change-password form when the profile reports no usable password.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/profile/account-security.tsx",
+          "version": "repo-file-v1:sha256:9e352bfa8a8f1e8cc433b20fbdeaeb486520bd26791a711ce1301d4c9251b729"
+        },
+        {
+          "resource": "repo://front-end/components/profile/profile-page.tsx",
+          "version": "repo-file-v1:sha256:17a2d68768f2a09a1af1fcd44c4de6ad0da137e74c80d1e17a3fde7db050ac84"
+        }
+      ]
+    },
+    {
+      "id": "claim_70750b83ace44304a279403bd066ffc0",
+      "statement": "ProfileEditor supports removing the current avatar via usersApi.removeAvatar, with remove-photo participating in dirty tracking and preview cleanup.",
+      "evidence": [
+        {
+          "resource": "repo://front-end/components/profile/profile-editor.tsx",
+          "version": "repo-file-v1:sha256:33b96343848bea51269a9b998888d4a5f014dde99fc28df9d4ffc44ff2f2b72f"
+        },
+        {
+          "resource": "repo://front-end/lib/users-api.ts",
+          "version": "repo-file-v1:sha256:13f3efca9cc4af98fbdb35fd8d93dfd594b336241a973adefe846102d25c8bbf"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

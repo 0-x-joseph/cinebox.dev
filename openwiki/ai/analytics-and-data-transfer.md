@@ -4,8 +4,8 @@ title: AI Analytics and Data Transfer
 description: Catalog, operations, and user taste analytics computations, plus AI-service export/import formats, limits, validation, and ownership rules.
 tags: [ai, analytics, taste-profile, data-export, data-import, csv, xml]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-fa83d3cd5ddfecf4cca77f3e
     resource: repo://apps/ai/app/api/routes/data_transfer.py
@@ -21,7 +21,7 @@ sources:
     resource: repo://apps/ai/app/services/analytics.py
   - id: openwiki-source-208cf73a2e35f85c942730ed
     resource: repo://apps/ai/app/services/data_transfer.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI Analytics and Data Transfer
@@ -290,6 +290,25 @@ Empty input, no valid rows, malformed JSON/CSV/XML, invalid action/content type/
 fields raise `DataTransferValidationError`; the route maps that to HTTP 400 with the exception text. Unexpected insert
 errors become a generic 500. Imports commit both interaction and conversation inserts independently; there is no
 all-or-nothing transaction across the two tables. There is no explicit payload size limit or row cap on import.
+
+## Interaction action buckets and weights
+
+The canonical action sets and affinity weights live in `app/services/interaction_weights.py`; the interaction repository
+re-exports them for existing callers. The policy uses seven fixed buckets:
+
+| Bucket | Actions / rating band | Production weight |
+|---|---|---|
+| `view` | `view` | 1.0 |
+| `watchlist` | `watchlist` | 2.0 |
+| `like` | `like` | 3.0 |
+| `rate_high` | `rate` with rating ≥ 7.0 | 3.0 |
+| `rate_mid` | `rate` with 5.0 ≤ rating < 7.0 | 1.0 |
+| `rate_low` | `rate` with rating < 5.0 | -3.0 |
+| `dislike` | `dislike` | -3.0 |
+
+Analytics-only actions (`search_query`, `removed_watchlist`, `liked_review`, `downvote_comment`, `edit_review`,
+`delete_review`, `comment`) return no bucket and a weight of `0.0`. The bucket order is fixed for the offline calibration
+artifact and learning-to-rank features; the production values remain unchanged and are not loaded from that artifact.
 
 ## Related pages
 

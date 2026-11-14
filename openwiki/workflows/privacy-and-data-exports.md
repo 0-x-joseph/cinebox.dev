@@ -4,8 +4,8 @@ title: Privacy and GDPR Data Exports
 description: The ExportRequest lifecycle, private SeaweedFS archive storage, presigned email links, access checks, purge scheduling, and the separate AI-service data export/import contract.
 tags: [gdpr, privacy, data-export, seaweedfs, presigned-urls, celery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T22:11:38.356Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-fa83d3cd5ddfecf4cca77f3e
     resource: repo://apps/ai/app/api/routes/data_transfer.py

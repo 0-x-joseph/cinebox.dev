@@ -4,8 +4,8 @@ title: Users and Authentication App Internals
 description: User/profile/avatar internals, allauth/dj-rest-auth integration, JWT cookie and session views, MFA/passkey views, OAuth adapters/providers, email links, and auth settings.
 tags: [backend, users, authentication, oauth, mfa, passkeys, jwt, avatars]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-9d9de8ac9bc72e8633c649b1
     resource: repo://backend/apps/authentication/adapters/account.py
@@ -49,7 +49,7 @@ sources:
     resource: repo://backend/core/settings.py
   - id: openwiki-source-677eddc72ca9ed930ef2c0d6
     resource: repo://front-end/docs/authentication.md
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Users and Authentication App Internals
@@ -86,16 +86,19 @@ property backed by allauth `EmailAddress`.
 | Serializer | Fields |
 |---|---|
 | `UserPublicSerializer` | id, username, display_name, avatar, bio, followers_count, following_count, timezone, created_at |
-| `UserMeSerializer` | id, username, display_name, email, avatar, bio, is_private, is_verified, language, timezone, followers_count, following_count, last_active, created_at, updated_at |
-| `UserUpdateSerializer` | username, display_name, bio, is_private, language, timezone (only writable profile fields) |
+| `UserMeSerializer` | id, username, display_name, first_name, last_name, email, avatar, bio, is_private, is_verified, language, timezone, `has_password` (from `has_usable_password`), followers_count, following_count, last_active, created_at, updated_at |
+| `UserUpdateSerializer` | username, display_name, first_name, last_name, bio, is_private, language, timezone (only writable profile fields) |
 | `AvatarUploadSerializer` | `file` multipart |
 | `UserUpdateResponseSerializer` | `message` |
 
 `AvatarField.to_representation`: if `avatar_key` exists, `get_avatars_storage().url(key)`; else the legacy `User.avatar`
 URL or null. `is_verified` maps `is_email_verified`.
 
-Email and avatar are **not** writable through `PATCH /users/me/`; avatar has its own endpoint. `date_of_birth` is a model
-field but is not exposed by these serializers.
+Email and avatar are **not** writable through `PATCH /users/me/`; avatar has its own endpoint. First and last names are
+now editable through the profile PATCH, with a 150-character limit each and an empty string allowed to clear them.
+`has_password` is read-only and exposes whether the account has a usable password, so the frontend can hide the
+change-password form for OAuth/passkey-only accounts. `date_of_birth` is a model field but is not exposed by these
+serializers.
 
 ## User service
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:cbc2e64a27790a06ba92dc2bdabf8224eacc3d99783d31f821898000bbd72022",
+  "pageVersion": "sha256:fbe5bf56037e4250ff654450b578c5f7c34f767ff5c468954b63ae7babcb82ee",
   "claims": [
     {
       "id": "claim_1dcf0dce182e4baaaa09b21a361fc8ab",
@@ -104,11 +104,11 @@
     },
     {
       "id": "claim_fb7b9e328c084048b90bd047413152f7",
-      "statement": "Notification uses recipient/actor FKs, a generic target limited to social/users/posts/gdpr, read/timestamp flags, a five-column unique constraint, and a partial unique constraint for null actors.",
+      "statement": "Notification uses recipient/actor FKs, a generic target limited to social/users/posts/gdpr, read/timestamp flags and nullable activity_id; uniqueness is recipient+actor+event+content+object for non-activity rows, recipient+activity_id for post changes, and recipient+event+content+object for system rows.",
       "evidence": [
         {
           "resource": "repo://backend/apps/notifications/models.py",
-          "version": "repo-file-v1:sha256:6c3a56255ed7f8a372181ceb8b187e0c49d08d1057654d6ed5a7ea701529b056"
+          "version": "repo-file-v1:sha256:c0f91756624b96b0631e16f4a48bd02c70a01dc358a495892848ee420b46e346"
         }
       ]
     },
@@ -162,7 +162,7 @@
         },
         {
           "resource": "repo://backend/apps/posts/managers.py",
-          "version": "repo-file-v1:sha256:7bb4d2e0ed5fa8c095d8eb9e26ae97ace0719f69703527a4921be370a9c40d25"
+          "version": "repo-file-v1:sha256:e15105e044996b64ec749cc2393f7737a83cefb57ab72ab9140757c70d91fe6c"
         },
         {
           "resource": "repo://backend/apps/preferences/services.py",
@@ -191,10 +191,28 @@
           "version": "repo-file-v1:sha256:69f3c616429697a89701bd610d48fd0e748797ce035cea12d7c0b7ed8b77ef0d"
         }
       ]
+    },
+    {
+      "id": "claim_a149f113199a4c01bec29204a9ba86b9",
+      "statement": "Notification migrations 0006-0008 add activity_id and conditional/activity uniqueness, delete mention alerts, change event choices, and rename like to upvote while merging duplicates and preserving read state.",
+      "evidence": [
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0006_discussion_notifications.py",
+          "version": "repo-file-v1:sha256:7ba6d85de24e2fc61474fb03e8c9bb53498833b3824b3175a3edc6dc723d69a0"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0007_alter_notification_event_type.py",
+          "version": "repo-file-v1:sha256:47716e96132ab72f143aa9f13d70b2fe3a6a0b917588261e8c249acdb2c652e8"
+        },
+        {
+          "resource": "repo://backend/apps/notifications/migrations/0008_vote_notifications.py",
+          "version": "repo-file-v1:sha256:de06419be4f0dcad27baa619eeada3155d00b7c97fbebd2398e45d0567cd2d99"
+        }
+      ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

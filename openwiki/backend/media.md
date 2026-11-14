@@ -4,8 +4,8 @@ title: Media Catalog Backend
 description: Django media app — TMDB client/mappers, write-once Media cache, detail enrichment and fallback, search/discover/trending/genres, Redis TTLs, activity tracking, and error mapping.
 tags: [backend, media, tmdb, catalog, caching, discovery]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-a8e8e8baf1bc1365f353ef93
     resource: repo://backend/apps/media/clients.py

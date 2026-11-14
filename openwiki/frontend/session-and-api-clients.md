@@ -4,8 +4,8 @@ title: Frontend Session and API Clients
 description: cookieFetch/CSRF/refresh/session state machine, error normalization, and the per-domain API clients for users, media, watchlists, posts, messaging, chat, recommendations, analytics, and GDPR.
 tags: [frontend, session, api, csrf, refresh, clients, sse]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-3452bd6cf47103d61eefdfc3
     resource: repo://front-end/lib/analytics-api.ts
@@ -13,6 +13,8 @@ sources:
     resource: repo://front-end/lib/auth-session.ts
   - id: openwiki-source-633a66929cefd61c854cbe5e
     resource: repo://front-end/lib/chat-api.ts
+  - id: openwiki-source-01b39eb36ab171690a0a08f8
+    resource: repo://front-end/lib/form-validation.ts
   - id: openwiki-source-b35bb237916f69d49b13f4cc
     resource: repo://front-end/lib/gdpr-api.ts
   - id: openwiki-source-c22df41530a972ef618ed4e0
@@ -33,7 +35,11 @@ sources:
     resource: repo://front-end/lib/users-api.ts
   - id: openwiki-source-3fd38b9c6a715df0f3fa6805
     resource: repo://front-end/lib/watchlist-api.ts
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+  - id: openwiki-source-1e7ef97746da9ae230113225
+    resource: repo://front-end/scripts/auth-session.test.mjs
+  - id: openwiki-source-7b9a390f712d28e971ef60e2
+    resource: repo://front-end/scripts/form-validation.test.mjs
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # Frontend Session and API Clients
@@ -63,12 +69,15 @@ pagination normalization.
 ### `getSession()`
 
 - Deduplicates concurrent calls with `sessionLoading`.
+- Tags each pending probe with the current `sessionVersion`.
 - `GET users/me/` as a probe.
 - 401 → `null`; non-OK → error; invalid payload (no id) → error.
-- Returns the `data` object (or raw object).
+- Returns the `data` object (or raw object). If the version changed while the probe was in flight, the stale result is
+  discarded and replaced with a fresh `getSession()` result, so callers never receive the previous account.
 
 ### `sessionChanged()`
 
+- Increments `sessionVersion` and clears the cached `sessionLoading` promise.
 - Removes legacy `access_token`/`refresh_token` localStorage entries.
 - Writes `auth-session-event` timestamp.
 - Dispatches `auth-session-changed`.
@@ -105,7 +114,8 @@ Login returns `{user?, mfa_required?, ephemeral_token?}`; no tokens are read or 
 - Social mutations (`social/...` non-GET) dispatch `watchlistsChanged()`.
 
 `usersApi`: `me()` (actually `getSession`), `public`, `update(FormData)`, `uploadAvatar`, `removeAvatar`.
-`avatarUrl(value)`:
+`UserProfile` includes read-only `has_password`; profile updates may include trimmed `first_name`/`last_name` (max 150
+characters each, empty string clears), in addition to the existing fields. `avatarUrl(value)`:
 
 - Null → undefined.
 - Absolute URL: keeps only http/https; `/avatars/*` becomes a same-origin path; localhost/127.0.0.1 becomes
@@ -147,8 +157,9 @@ Helpers:
 - `resolveMediaId(media)` uses a valid `id` or fetches detail; invalid/missing id errors.
 - Optional-auth is used for public list/detail reads.
 
-API surface: `publicByUser`, `mine`, `browse(public|trending)`, `byMedia`, `user(username,page,q)`, `detail`, `items`
-(with optional `q`/`status`), `stats`, create/edit/remove/setDefault, saved/toggle, add/removeItem/status/move.
+API surface: `publicByUser`, `mine`, `browse(public|trending)`, `byMedia(mediaId, page=1, pageSize=5)`,
+`user(username,page,q)`, `detail`, `items` (with optional `q`/`status`), `stats`, create/edit/remove/setDefault,
+saved/toggle, add/removeItem/status/move. The by-media request sends both `page` and `page_size`.
 
 ## `posts-api.ts`
 
@@ -203,7 +214,7 @@ API surface: `publicByUser`, `mine`, `browse(public|trending)`, `byMedia`, `user
 | Pattern | Implementation |
 |---|---|
 | Single-flight refresh | `refreshing` promise in auth-session |
-| Single-flight session | `sessionLoading` promise |
+| Single-flight session | `sessionLoading` promise + `sessionVersion` discard |
 | Single-flight media read | `inFlightRequests` map |
 | Optional session | `sessionProbe` + proxy 204-to-401 conversion |
 | Mutation refresh | `watchlistsChanged`, `ratings-changed`, `auth-session-changed` |
@@ -211,6 +222,13 @@ API surface: `publicByUser`, `mine`, `browse(public|trending)`, `byMedia`, `user
 | Error typing | `AuthApiError`/`ProfileError`/`AnalyticsError`/`AuthApiError` |
 | No-store | All cookieFetch/media reads |
 | Abort | Signals passed to fetch; SSE/socket cleanup |
+
+## Unit tests
+
+`scripts/auth-session.test.mjs` covers concurrent probes, refresh-on-expiry, and the new login case: starting a probe,
+calling `sessionChanged()`, then verifying that the stale account result is discarded and both old/new callers receive the
+fresh session. `scripts/form-validation.test.mjs` covers first/last-name trimming, 150-character limits, optional PATCH
+payloads, and clearing names with empty strings.
 
 ## Related pages
 

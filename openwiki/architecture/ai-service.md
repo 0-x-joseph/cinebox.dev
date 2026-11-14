@@ -4,8 +4,8 @@ title: FastAPI AI Service Architecture
 description: Hub for the standalone FastAPI AI service — runtime topology, layering, data stores, route families, embedding/ingestion architecture, and links to the detailed AI pages.
 tags: [ai, fastapi, architecture, pgvector, services]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-0928d1bb442512aeb429778e
     resource: repo://apps/ai/app/api/health.py
@@ -41,7 +41,7 @@ sources:
     resource: repo://apps/ai/README.md
   - id: openwiki-source-4d68dfeb76a6d61f75f8ccc6
     resource: repo://apps/ai/tests/test_db.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # FastAPI AI Service Architecture
@@ -98,7 +98,7 @@ flowchart TD
 | Layer | Modules | Responsibility |
 |---|---|---|
 | Routes | `api/routes/{recommendations,chat,analytics,interactions,data_transfer}.py`, `api/health.py` | Request models, auth dependency, rate limits, response/SSE |
-| Services | `recommender`, `llm`, `embedder`, `jit_catalog`, `poster`, `analytics`, `rate_limiter`, `data_transfer` | Blending, RAG, vectors, JIT, analytics, limits, import/export |
+| Services | `recommender`, `llm`, `embedder`, `jit_catalog`, `poster`, `analytics`, `rate_limiter`, `data_transfer`, `interaction_weights` | Blending, RAG, vectors, JIT, analytics, limits, import/export, action buckets and affinity weights |
 | Repositories | `catalog`, `interaction`, `conversation`, `ingest_queue` | SQL for catalog, behavior, chats, queue |
 | Pipelines | `pipelines/ingest_catalog.py` | TMDB fetch/normalization, quality gates, credits |
 | Cross-cutting | `core/{config,auth,db,logging,telemetry,prometheus,redaction,tmdb}.py` | Settings, JWT, pooling, ECS logs, metrics, redaction |
@@ -106,6 +106,14 @@ flowchart TD
 There is no ORM. `psycopg` v3 executes SQL directly with `dict_row`; `app/core/db.py` provides a
 `psycopg_pool.ConnectionPool` (`min_size=2`, `max_size=10`), applies `hnsw.ef_search` and `hnsw.iterative_scan`, and falls
 back to direct connections.
+
+### Offline tooling
+
+`apps/ai/tools/weight_calibration/` is a development package outside the FastAPI runtime layer. It generates synthetic
+interaction datasets from catalog embeddings, fits and validates the seven-bucket policy, and writes datasets/artifacts
+under the Git-ignored `data/weight_calibration/` directory. It is not imported by `app/`, is not copied into the
+production image, and does not change recommendation scoring. `make weights-calibrate` is the convenience entry point;
+the committed fixture and the `11_weight_recovery.ipynb` notebook exercise the same package without a database.
 
 ## Data stores
 

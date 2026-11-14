@@ -4,8 +4,8 @@ title: AI RAG Chat Pipeline
 description: Query expansion, history, embedding retrieval, the similarity-floor ladder, media intent, citation parsing/caps, provider failover, SSE generation, persistence, and fallback behavior for /ai/chat.
 tags: [ai, rag, chat, llm, sse, retrieval, gemini, groq]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-4e14da615245b5582bd80380
     resource: repo://apps/ai/app/api/routes/chat.py
@@ -19,7 +19,7 @@ sources:
     resource: repo://apps/ai/app/services/rate_limiter.py
   - id: openwiki-source-61ab4ba56ce6a87a90c1548b
     resource: repo://apps/ai/tests/test_rag_retrieval_quality.py
-generated: { by: "opencode", at: "2026-11-10T23:48:54.228Z" }
+generated: { by: "opencode", at: "2026-11-14T22:41:06.395Z" }
 ---
 
 # AI RAG Chat Pipeline
@@ -244,6 +244,9 @@ milliseconds. If no provider produces any token:
 | `PRIMARY_LLM_PROVIDER` | `gemini` | Provider order |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | unset | Provider availability |
 | `JIT_RATE_LIMIT_PER_MINUTE` | 30 | Not used by chat; applies to public JIT recommendation POSTs |
+
+Root Compose forwards all four `CHAT_*` settings and defaults `PRIMARY_LLM_PROVIDER` to `gemini`; the shipped
+`.env.example` explicitly sets `PRIMARY_LLM_PROVIDER=groq`, so a deployment using that file starts with Groq first.
 
 Log events:
 

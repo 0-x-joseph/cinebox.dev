@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e1cb147d6641f428ed9f835c5fb8326527e101de9f773132587e00337567d677",
+  "pageVersion": "sha256:a9b4c8ef88cb6e38a70e65e8e5ca4786786df8c4fdaa508b15f64a299c1678b2",
   "claims": [
     {
       "id": "claim_98f287ef3b084d28a5b98819e8a94be0",
@@ -120,7 +120,7 @@
         },
         {
           "resource": "repo://backend/core/settings.py",
-          "version": "repo-file-v1:sha256:074ca0c3ccfcd6fb3353c10dba1b087d4f9e1616dbecbd9c00cff1e8862ab010"
+          "version": "repo-file-v1:sha256:c0143be6c33b43a69863fd6990a0af09c961c2040c16e66eccfa00ccf88a1496"
         }
       ]
     },
@@ -164,7 +164,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.7.2",
-    "at": "2026-11-10T23:48:54.228Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-14T22:41:06.395Z"
   }
 }

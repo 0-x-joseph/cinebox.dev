@@ -4,8 +4,8 @@ title: Frontend Routing and Proxy
 description: Complete App Router map, server/client boundaries, same-origin /backend proxy behavior, cookie/OAuth/session handling, /media-image proxy, next.config rewrites, and build/runtime env caveats.
 tags: [frontend, nextjs, app-router, proxy, cookies, oauth, routes]
 verified:
-  - by: openwiki/0.7.2
-    at: 2026-11-10T23:48:54.228Z
+  - by: openwiki/0.9.0
+    at: 2026-11-14T22:41:06.395Z
 sources:
   - id: openwiki-source-6be4859da2e407b024535dfa
     resource: repo://front-end/app/backend/%5B...path%5D/route.ts
