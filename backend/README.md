@@ -308,7 +308,7 @@ Trusted local pickle round-trips in the parallel-test regression suite have
 line-specific `# nosec B301` justifications; there is no global pickle-rule skip.
 Do not patch dependencies inside `.venv`: upgrade through Poetry and re-audit.
 
-The security dependency update uses Django 6.0.9, DRF 3.17.2, and PyJWT 2.13.0.
+See `poetry.lock` for the current backend dependency versions.
 DRF's patched JSON parser buffers `request.body` to enforce Django's upload-size
 limit. The AI proxy regression now checks that JSON already parsed by another
 Request wrapper is still forwarded intact, with upstream HTTP calls mocked.

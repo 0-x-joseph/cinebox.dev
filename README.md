@@ -112,7 +112,7 @@ Discord was the team's communication server. Scrum meetings were held weekly to 
 | --- | --- | --- |
 | Frontend | Next.js **16.4.1**, React **19.2.8**, TypeScript, Node.js **22** | Component-based routing and UI with typed API integration; a standalone production build for containers. |
 | Styling and interaction | Tailwind CSS **4**, local shadcn-style components, Base UI/Radix primitives, Lucide, CSS Modules, Framer Motion, GSAP, OGL | Shared controls and utility styling, with specialized animation and gallery rendering. Using these libraries is not itself a claim of a custom design-system or advanced-3D module. |
-| Application backend | Python **3.14**, Django **6.0.9**, Django REST Framework **3.17.2**, Daphne | ORM, migrations, administration, request validation, REST endpoints, and an ASGI runtime for live connections. |
+| Application backend | Python **3.14**, Django **6.0.11**, Django REST Framework **3.18.3**, Daphne | ORM, migrations, administration, request validation, REST endpoints, and an ASGI runtime for live connections. |
 | Authentication | django-allauth, dj-rest-auth, SimpleJWT, TOTP, WebAuthn | Established authentication building blocks, OAuth provider integration, secure-cookie sessions, second factors, and passkeys. The dj-rest-auth source revision is pinned in `backend/pyproject.toml`. |
 | Real-time messaging | Django Channels, Redis channel layer, WebSockets | Authenticated conversation groups, online presence, and targeted live delivery. |
 | AI backend | Python **3.11**, FastAPI, Pydantic, Uvicorn, psycopg | Independent, validated API for retrieval, recommendation, and model-serving workflows. |
