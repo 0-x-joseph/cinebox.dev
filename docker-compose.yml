@@ -2,7 +2,7 @@ x-backend-env: &backend-env
   DEBUG: "false"
   ENVIRONMENT: ${ENVIRONMENT:-prod}
   SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
-  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api}${LAN_IP:+,${LAN_IP}}
   DB_NAME: ${DB_NAME:?DB_NAME is required}
   DB_USER: ${DB_USER:?DB_USER is required}
   DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
@@ -43,7 +43,7 @@ x-backend-env: &backend-env
   SOCIAL_LOGIN_REDIRECT_URL: ${SOCIAL_LOGIN_REDIRECT_URL:-http://localhost:3000/login/?social=1}
   JWT_AUTH_SECURE: ${JWT_AUTH_SECURE:-true}
   SESSION_COOKIE_PATH: ${SESSION_COOKIE_PATH:-/}
-  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,https://cinebox.dev}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,https://cinebox.dev}${LAN_IP:+,https://${LAN_IP}}
   GDPR_EXPORT_TTL_HOURS: ${GDPR_EXPORT_TTL_HOURS:-1}
   GDPR_PRESIGNED_URL_TTL: ${GDPR_PRESIGNED_URL_TTL:-3600}
   NOTIFICATION_READ_RETENTION_DAYS: ${NOTIFICATION_READ_RETENTION_DAYS:-90}
@@ -59,8 +59,8 @@ x-backend-env: &backend-env
   AWS_STORAGE_BUCKET_NAME: cinebox-media
   AWS_S3_REGION_NAME: us-east-1
   SEAWEEDFS_ENDPOINT: http://object-storage:8333
-  SEAWEEDFS_ASSET_HOST: localhost
-  SEAWEEDFS_PUBLIC_URL: https://localhost
+  SEAWEEDFS_ASSET_HOST: ${LAN_IP:-localhost}
+  SEAWEEDFS_PUBLIC_URL: https://${LAN_IP:-localhost}
 
 
 
@@ -154,6 +154,8 @@ services:
     build:
       context: ./infrastructure/nginx
       dockerfile: ./Dockerfile
+    environment:
+      LAN_IP: ${LAN_IP:-}
     ports:
       - "8080:80"
       - "443:443"
@@ -573,6 +575,7 @@ volumes:
   pgdata:
   redis-celery-data:
   certs:
+    name: ${COMPOSE_PROJECT_NAME}_certs${LAN_IP:+_${LAN_IP}}
   prometheus_data:
   grafana_data:
   alertmanager_data:

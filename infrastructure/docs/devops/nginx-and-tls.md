@@ -10,11 +10,11 @@ admin, WebSocket, static/avatar, object-storage, and frontend traffic, and appli
 
 1. Creates `/etc/nginx/certs`.
 2. If `tls.crt` or `tls.key` is missing, generates a 2048-bit RSA self-signed certificate valid 365 days with
-   `CN=localhost` and SAN `DNS:localhost, IP:127.0.0.1`.
+   `CN=localhost` and SAN `DNS:localhost, IP:127.0.0.1`. If `LAN_IP` is set, that address is also included.
 3. Starts `nginx -g "daemon off;"`.
 
 There is no automatic renewal and no ACME integration. A real deployment must mount a trusted certificate/key or replace
-the entrypoint path. The Compose `certs` volume persists the generated files.
+the entrypoint path. Compose persists the generated files in a separate `certs` volume for each `LAN_IP`, so enabling or changing the LAN address does not overwrite the localhost certificate.
 
 The TLS server listens on 443 with `ssl_protocols TLSv1.2 TLSv1.3`; no explicit cipher list, OCSP stapling, or HTTP/2
 directive is configured. `Strict-Transport-Security "max-age=31536000"` is added to HTTPS responses.
