@@ -7,6 +7,9 @@ COPY . .
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runner
+# The standalone server only needs Node.js. Leave npm and its dependencies in the builder.
+RUN rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
