@@ -2,6 +2,24 @@
 
 # CineBox — Intelligent Movie/TV Social Platform
 
+**Discover movies and TV, build your watchlist, and find what to watch next with AI-assisted recommendations.**
+
+[![CI status on main](https://github.com/0-x-joseph/cinebox.dev/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/0-x-joseph/cinebox.dev/actions/workflows/ci.yml?query=branch%3Amain)
+[![AI catalog release: ai-seed-v2](https://img.shields.io/badge/AI%20catalog%20release-ai--seed--v2-6f42c1?logo=github)](https://github.com/bneayoub/ft_transcendence/releases/tag/ai-seed-v2)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Pull requests welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+
+[![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)](front-end/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](front-end/package.json)
+[![Django](https://img.shields.io/badge/Django-092E20?logo=django&logoColor=white)](backend/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](apps/ai/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)](apps/ai/pyproject.toml)
+[![PostgreSQL with pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)](#technical-stack)
+[![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)](#technical-stack)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
+[Getting started](#instructions) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/0-x-joseph/cinebox.dev/issues)
+
 ## Description
 
 **CineBox** is a containerized movie and TV discovery platform that combines a personal film library, a social community, and AI-assisted recommendations. Its goal is to help people find their next title, organize what they want to watch, and discuss their discoveries with other members.
@@ -24,10 +42,12 @@ The project runs as one Docker Compose stack: a Next.js frontend, a Django appli
 - [Project management](#project-management)
 - [Technical stack](#technical-stack)
 - [Instructions](#instructions)
+- [Production deployment plan](DEPLOYMENT.md)
 - [Database schema](#database-schema)
 - [Features list and ownership](#features-list-and-ownership)
 - [Modules and point calculation](#modules-and-point-calculation)
 - [Individual contributions](#individual-contributions)
+- [Contributing](#contributing)
 - [Resources](#resources)
 - [License](#license)
 
@@ -148,11 +168,13 @@ Frontend form checks provide immediate feedback, while DRF serializers and FastA
 
 All commands in this section run from the **repository root**, unless stated otherwise. The root Compose configuration starts the complete project; service-local Compose files are separate development environments.
 
+For the planned production setup on **OVHcloud VPS-4**, including Grafana Cloud, OVH backups and required Compose changes, see the [deployment plan](DEPLOYMENT.md).
+
 ### Prerequisites
 
 | Requirement | Notes |
 | --- | --- |
-| Git | Access to this repository; SSH authentication for the clone command below. |
+| Git | Used to clone the repository. |
 | Docker Engine or Docker Desktop | Running daemon with Linux-container support and permission to run Docker. |
 | Docker Compose v2+ | Must support `docker compose`, health-based dependencies, and one-shot setup services. |
 | GNU Make | Wraps the Compose commands; direct Compose commands also work. |
@@ -174,8 +196,8 @@ For development outside Docker, the repository uses **Node.js 22**, **Python 3.1
 Clone into a new directory:
 
 ```bash
-git clone git@github.com:bneayoub/ft_transcendence.git
-cd ft_transcendence
+git clone https://github.com/0-x-joseph/cinebox.dev.git
+cd cinebox.dev
 ```
 
 Create the local environment file:
@@ -716,6 +738,10 @@ Only functional, fully demonstrated modules count. This selection provides 10 po
   snapshots, CI scan disk pressure, credentials, startup ordering, and frontend
   routing through Nginx.
 - Produced architecture diagrams and operational documentation.
+
+## Contributing
+
+Bug reports, documentation improvements, and pull requests are welcome. Read the [contribution guide](CONTRIBUTING.md) for local setup, checks, and pull requests, and the [Code of Conduct](CODE_OF_CONDUCT.md) for community standards and private reporting.
 
 ## Resources
 
